@@ -1,0 +1,25 @@
+﻿RefreshAll done at 2026-11-10T08:29:09
+table 契約 rows=4 cols=7 refreshed=
+table 顧客 rows=5 cols=6 refreshed=
+table 商談 rows=6 cols=7 refreshed=
+table 工事 rows=4 cols=11 refreshed=
+table ToDo rows=5 cols=7 refreshed=
+--- [verify-normal] dashboard values
+2025 | 8,800,000 | 1
+2026 | 63,000,000 | 2
+2027 | 0 | 0
+合計 | 71,800,000 | 3
+佐藤一郎 | 8,800,000 | 0 | 0 | 8,800,000
+鈴木花子 | 0 | 23,000,000 | 0 | 23,000,000
+高橋健 | 0 | 40,000,000 | 0 | 40,000,000
+合計 | 8,800,000 | 63,000,000 | 0 | 71,800,000
+佐藤一郎 | 1 | 16,500,000
+鈴木花子 | 0 | 0
+高橋健 | 0 | 0
+未着手 | 3
+進行中 | 1
+完了 | 1
+合計 | 5
+ToDoシート件数との照合 | OK
+個人別合計と年度別合計の照合 | OK
+dashboard formulas=36 error_cells=0
