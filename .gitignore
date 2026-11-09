@@ -1,0 +1,28 @@
+﻿# OS / editor temp
+Thumbs.db
+Desktop.ini
+.DS_Store
+~$*
+*.tmp
+*.bak
+.vscode/
+.idea/
+# Office lock/temp files
+.~lock.*
+# Python
+__pycache__/
+*.pyc
+.venv/
+# Credentials / secrets (never commit)
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+*.p12
+*secret*
+*credential*
+*token*
+# Real customer data must never be committed (mock uses fictional data only)
+data/real/
+data/private/
