@@ -1,0 +1,4 @@
+﻿data sources: {'https://nojimak.sharepoint.com/sites/nojima-crm-mock'}
+37 formulas; #REF: []
+{'工事': 22, 'ToDo': 4}
+sheets ['ダッシュボード', '顧客', '商談', '契約', '工事', 'ToDo'] tables {'顧客': ['T_顧客'], '商談': ['T_商談'], '契約': ['T_契約'], '工事': ['T_工事'], 'ToDo': ['T_ToDo']}

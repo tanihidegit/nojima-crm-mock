@@ -1,0 +1,26 @@
+﻿mode=fixture started=2026-11-10T09:01:51 xlsx_sha256=52268AB72DFDEEB2DBA95521B6BBFFA633ECCA005C9D6EAC2D27A85E39273DD5
+PASS: query 'fx契約' initial refresh returned success
+PASS: query 'fx工事' initial refresh returned success
+PASS: fixture 工事 rows = 9 (expected 9, join does not multiply rows)
+PASS: fixture PX1 売上計上日(JST) = 2026/03/31 (expected 2026/03/31)
+PASS: fixture PX1 会計年度 = '2025' (expected '2025')
+PASS: fixture PX2 売上計上日(JST) = 2026/04/01 (expected 2026/04/01)
+PASS: fixture PX2 会計年度 = '2026' (expected '2026')
+PASS: fixture PX3 売上計上日(JST) = 2026/04/01 (expected 2026/04/01)
+PASS: fixture PX3 会計年度 = '2026' (expected '2026')
+PASS: fixture PX4 売上計上日(JST) = 2026/07/01 (expected 2026/07/01)
+PASS: fixture PX4 会計年度 = '' (expected '')
+PASS: fixture PX5 売上計上日(JST) =  (expected )
+PASS: fixture PX5 会計年度 = '' (expected '')
+PASS: fixture PX6 売上計上日(JST) = 2026/07/01 (expected 2026/07/01)
+PASS: fixture PX6 会計年度 = '' (expected '')
+PASS: fixture PX7 売上計上日(JST) = 2027/01/01 (expected 2027/01/01)
+PASS: fixture PX7 会計年度 = '2026' (expected '2026')
+PASS: fixture PX8 売上計上日(JST) = 2027/04/01 (expected 2027/04/01)
+PASS: fixture PX8 会計年度 = '2027' (expected '2027')
+PASS: fixture PX9 売上計上日(JST) = 2026/04/01 (expected 2026/04/01)
+PASS: fixture PX9 会計年度 = '2026' (expected '2026')
+PASS: fixture FY2025 revenue = 1000000 (expected 1,000,000)
+PASS: fixture FY2026 revenue = 21000000 (expected 2M+3M+7M+9M = 21,000,000)
+PASS: fixture FY2027 revenue = 8000000 (expected 8,000,000)
+result=PASS ended=2026-11-10T09:02:01

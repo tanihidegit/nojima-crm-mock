@@ -1,0 +1,3 @@
+﻿mode=negative started=2026-11-10T09:02:04 xlsx_sha256=52268AB72DFDEEB2DBA95521B6BBFFA633ECCA005C9D6EAC2D27A85E39273DD5
+ERR: [Expression.Error] キーがテーブルのどの行とも一致しませんでした。
+result=FAIL ended=2026-11-10T09:02:12
