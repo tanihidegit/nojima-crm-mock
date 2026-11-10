@@ -1,0 +1,138 @@
+{
+ "taken": "2026-11-10T00:39:53.798Z",
+ "page": {
+  "CheckOutType": 2,
+  "ETag": "\"{0CA138E1-A348-4C4E-8A94-8120E59A5945},12\"",
+  "Level": 2,
+  "MajorVersion": 1,
+  "MinorVersion": 1,
+  "Name": "CollabHome.aspx",
+  "TimeLastModified": "2026-11-06T00:58:10Z",
+  "UIVersionLabel": "1.1"
+ },
+ "itemId": 2,
+ "title": "Home",
+ "layout": "Home",
+ "canvasLen": 11114,
+ "welcome": "SitePages/CollabHome.aspx",
+ "nav": [
+  {
+   "Id": 1031,
+   "IsDocLib": true,
+   "IsVisible": true,
+   "Title": "ホーム",
+   "Url": "/sites/nojima-crm-mock"
+  },
+  {
+   "Id": 2002,
+   "IsDocLib": true,
+   "IsVisible": true,
+   "Title": "スレッド",
+   "Url": "/sites/nojima-crm-mock/_layouts/15/groupstatus.aspx?Target=CONVERSATIONS&Source=QuickLaunch"
+  },
+  {
+   "Id": 2003,
+   "IsDocLib": true,
+   "IsVisible": true,
+   "Title": "ドキュメント",
+   "Url": "/sites/nojima-crm-mock/Shared Documents/Forms/AllItems.aspx"
+  },
+  {
+   "Id": 2004,
+   "IsDocLib": true,
+   "IsVisible": true,
+   "Title": "ノートブック",
+   "Url": "/sites/nojima-crm-mock/_layouts/15/Doc.aspx?sourcedoc={9aaa03e7-eafd-4e07-89c8-fad9ca6a1a30}&action=editnew"
+  },
+  {
+   "Id": 2005,
+   "IsDocLib": true,
+   "IsVisible": true,
+   "Title": "ページ",
+   "Url": "/sites/nojima-crm-mock/SitePages/Forms/ByAuthor.aspx"
+  },
+  {
+   "Id": 1033,
+   "IsDocLib": true,
+   "IsVisible": true,
+   "Title": "最近使った項目",
+   "Url": ""
+  },
+  {
+   "Id": 2007,
+   "IsDocLib": true,
+   "IsVisible": true,
+   "Title": "顧客",
+   "Url": "/sites/nojima-crm-mock/Lists/List/AllItems.aspx"
+  },
+  {
+   "Id": 2009,
+   "IsDocLib": true,
+   "IsVisible": true,
+   "Title": "商談",
+   "Url": "/sites/nojima-crm-mock/Lists/List1/AllItems.aspx"
+  },
+  {
+   "Id": 2011,
+   "IsDocLib": true,
+   "IsVisible": true,
+   "Title": "契約",
+   "Url": "/sites/nojima-crm-mock/Lists/List2/AllItems.aspx"
+  },
+  {
+   "Id": 2013,
+   "IsDocLib": true,
+   "IsVisible": true,
+   "Title": "工事",
+   "Url": "/sites/nojima-crm-mock/Lists/List3/AllItems.aspx"
+  },
+  {
+   "Id": 2015,
+   "IsDocLib": true,
+   "IsVisible": true,
+   "Title": "ToDo",
+   "Url": "/sites/nojima-crm-mock/Lists/ToDo/AllItems.aspx"
+  },
+  {
+   "Id": 1034,
+   "IsDocLib": true,
+   "IsVisible": true,
+   "Title": "サイト コンテンツ",
+   "Url": "/sites/nojima-crm-mock/_layouts/15/viewlsts.aspx"
+  }
+ ],
+ "perms": [
+  {
+   "n": "野島建設CRM・幹部承認用モック 所有者",
+   "roles": [
+    "フル コントロール"
+   ],
+   "members": [
+    "システム アカウント",
+    "野島建設CRM・幹部承認用モック 所有者"
+   ]
+  },
+  {
+   "n": "野島建設CRM・幹部承認用モック 閲覧者",
+   "roles": [
+    "閲覧"
+   ],
+   "members": []
+  },
+  {
+   "n": "野島建設CRM・幹部承認用モック メンバー",
+   "roles": [
+    "編集"
+   ],
+   "members": [
+    "野島建設CRM・幹部承認用モック メンバー"
+   ]
+  }
+ ],
+ "web": {
+  "HasUniqueRoleAssignments": true,
+  "Title": "野島建設CRM・幹部承認用モック",
+  "Url": "https://nojimak.sharepoint.com/sites/nojima-crm-mock"
+ },
+ "canvasSha": "852a9c697897d273900100d1a8e521bf7b479ad3724893ef8197b6893806a81e"
+}
