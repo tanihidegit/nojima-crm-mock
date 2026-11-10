@@ -1,0 +1,2 @@
+﻿ERR: Xlsx not found: C:\Users\tanih\orca\projects\nojima-crm-mock\tools\..\evidence\no_such_file.xlsx
+result=FAIL ended=2026-11-10T09:02:13

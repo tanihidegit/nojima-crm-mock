@@ -1,0 +1,65 @@
+﻿mode=downstream started=2026-11-10T09:01:35 xlsx_sha256=52268AB72DFDEEB2DBA95521B6BBFFA633ECCA005C9D6EAC2D27A85E39273DD5
+PASS: row 5 is P004
+PASS: [downstream-A completion] dashboard E16 = 88300000 (expected 88300000)
+PASS: [downstream-A completion] dashboard C9 = 4 (expected 4)
+PASS: [downstream-A completion] dashboard C20 = 0 (expected 0)
+PASS: [downstream-A completion] dashboard C13 = 16500000 (expected 16500000)
+PASS: [downstream-A completion] dashboard C7 = 3 (expected 3)
+PASS: [downstream-A completion] dashboard B32 = 0 (expected 0)
+PASS: [downstream-A completion] dashboard B7 = 79500000 (expected 79500000)
+PASS: [downstream-A completion] dashboard E13 = 25300000 (expected 25300000)
+PASS: [downstream-A completion] dashboard B9 = 88300000 (expected 88300000)
+PASS: [downstream-A completion] dashboard B31 = OK (expected OK)
+PASS: [downstream-A completion] dashboard B6 = 8800000 (expected 8800000)
+PASS: [downstream-A completion] dashboard B20 = 0 (expected 0)
+--- [downstream-A completion] dashboard values
+2025 | 8,800,000 | 1
+2026 | 79,500,000 | 3
+2027 | 0 | 0
+合計 | 88,300,000 | 4
+佐藤一郎 | 8,800,000 | 16,500,000 | 0 | 25,300,000
+鈴木花子 | 0 | 23,000,000 | 0 | 23,000,000
+高橋健 | 0 | 40,000,000 | 0 | 40,000,000
+合計 | 8,800,000 | 79,500,000 | 0 | 88,300,000
+佐藤一郎 | 0 | 0
+鈴木花子 | 0 | 0
+高橋健 | 0 | 0
+未着手 | 3
+進行中 | 1
+完了 | 1
+合計 | 5
+ToDoシート件数との照合 | OK
+個人別合計と年度別合計の照合 | OK
+売上計上データ不備（項目数・要0） | 0
+PASS: [downstream-B contradiction(施工中 + date + amount)] dashboard B32 = 2 (expected 2)
+PASS: [downstream-B contradiction(施工中 + date + amount)] dashboard B31 = OK (expected OK)
+PASS: [downstream-B contradiction(施工中 + date + amount)] dashboard B20 = 1 (expected 1)
+PASS: [downstream-B contradiction(施工中 + date + amount)] dashboard C7 = 2 (expected 2)
+PASS: [downstream-B contradiction(施工中 + date + amount)] dashboard B7 = 63000000 (expected 63000000)
+PASS: [downstream-B contradiction(施工中 + date + amount)] dashboard C9 = 3 (expected 3)
+PASS: [downstream-B contradiction(施工中 + date + amount)] dashboard B9 = 71800000 (expected 71800000)
+PASS: [downstream-B contradiction(施工中 + date + amount)] dashboard C20 = 16500000 (expected 16500000)
+--- [downstream-B contradiction] dashboard values
+2025 | 8,800,000 | 1
+2026 | 63,000,000 | 2
+2027 | 0 | 0
+合計 | 71,800,000 | 3
+佐藤一郎 | 8,800,000 | 0 | 0 | 8,800,000
+鈴木花子 | 0 | 23,000,000 | 0 | 23,000,000
+高橋健 | 0 | 40,000,000 | 0 | 40,000,000
+合計 | 8,800,000 | 63,000,000 | 0 | 71,800,000
+佐藤一郎 | 1 | 16,500,000
+鈴木花子 | 0 | 0
+高橋健 | 0 | 0
+未着手 | 3
+進行中 | 1
+完了 | 1
+合計 | 5
+ToDoシート件数との照合 | OK
+個人別合計と年度別合計の照合 | OK
+売上計上データ不備（項目数・要0） | 2
+PASS: [downstream-C 完成引渡済 without amount (amount must not be invented)] dashboard B7 = 63000000 (expected 63000000)
+PASS: [downstream-C 完成引渡済 without amount (amount must not be invented)] dashboard B32 = 1 (expected 1)
+dashboard formulas=37 error_cells=0 ref_errors=0
+PASS: dashboard has no error cells / #REF
+result=PASS ended=2026-11-10T09:01:38

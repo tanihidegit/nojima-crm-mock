@@ -1,0 +1,6 @@
+﻿verify: exit=0 expected=0 -> OK
+downstream: exit=0 expected=0 -> OK
+fixture: exit=0 expected=0 -> OK
+negative: exit=1 expected=1 -> OK
+bad-path: exit=1 expected=1 -> OK
+workbook sha256 after tests: 52268AB72DFDEEB2DBA95521B6BBFFA633ECCA005C9D6EAC2D27A85E39273DD5

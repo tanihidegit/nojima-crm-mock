@@ -1,0 +1,82 @@
+﻿mode=verify started=2026-11-10T09:00:51 xlsx_sha256=69EA21ADD6394BB8F2FE09BD7E574F42E59C70DCF54D79A06F1428BB7A8521DB
+PASS: workbook has 5 queries (found 5)
+RefreshAll start 2026-11-10T09:00:53
+RefreshAll end 2026-11-10T09:01:12 elapsed=19s
+PASS: RefreshAll finished within 180s (no timeout)
+PASS: connection '接続' not refreshing
+PASS: connection '接続1' not refreshing
+PASS: connection '接続2' not refreshing
+PASS: connection '接続3' not refreshing
+PASS: connection '接続4' not refreshing
+PASS: sentinel restored by re-fetch: 工事!F5 = 施工中
+PASS: sentinel restored by re-fetch: 顧客!B2 = 青山 恒一(架空)
+PASS: [契約] table bound to query '契約'
+PASS: [契約] columns = 契約ID,商談ID,顧客ID,契約日,当初契約金額,変更契約額,最終契約額
+PASS: [契約] rows = 4 (expected 4)
+PASS: [契約] no error cells; numeric/date columns hold numbers/dates
+PASS: [契約] first-column key unique
+PASS: [顧客] table bound to query '顧客'
+PASS: [顧客] columns = 顧客ID,顧客名,顧客区分,担当営業,所在地,登録日
+PASS: [顧客] rows = 5 (expected 5)
+PASS: [顧客] no error cells; numeric/date columns hold numbers/dates
+PASS: [顧客] first-column key unique
+PASS: [商談] table bound to query '商談'
+PASS: [商談] columns = 商談ID,商談名,顧客ID,フェーズ,見込金額,担当営業,受注予定日
+PASS: [商談] rows = 6 (expected 6)
+PASS: [商談] no error cells; numeric/date columns hold numbers/dates
+PASS: [商談] first-column key unique
+PASS: [工事] table bound to query '工事'
+PASS: [工事] columns = 工事ID,工事名,契約ID,着工日,完成引渡日,工事状況,実績担当者,最終売上計上額,売上計上日,会計年度,最終契約額
+PASS: [工事] rows = 4 (expected 4)
+PASS: [工事] no error cells; numeric/date columns hold numbers/dates
+PASS: [工事] first-column key unique
+PASS: [工事] join to 契約 found a 最終契約額 for every row (no unmatched / no row multiplication)
+PASS: [ToDo] table bound to query 'ToDo'
+PASS: [ToDo] columns = ToDo,関連種別,関連ID,担当者,期限,状況,優先度
+PASS: [ToDo] rows = 5 (expected 5)
+PASS: [ToDo] no error cells; numeric/date columns hold numbers/dates
+PASS: [ToDo] first-column key unique
+PASS: [verify-normal] dashboard B6 = 8800000 (expected 8800000)
+PASS: [verify-normal] dashboard B7 = 63000000 (expected 63000000)
+PASS: [verify-normal] dashboard B8 = 0 (expected 0)
+PASS: [verify-normal] dashboard B9 = 71800000 (expected 71800000)
+PASS: [verify-normal] dashboard C6 = 1 (expected 1)
+PASS: [verify-normal] dashboard C7 = 2 (expected 2)
+PASS: [verify-normal] dashboard C8 = 0 (expected 0)
+PASS: [verify-normal] dashboard C9 = 3 (expected 3)
+PASS: [verify-normal] dashboard B13 = 8800000 (expected 8800000)
+PASS: [verify-normal] dashboard C14 = 23000000 (expected 23000000)
+PASS: [verify-normal] dashboard C15 = 40000000 (expected 40000000)
+PASS: [verify-normal] dashboard E16 = 71800000 (expected 71800000)
+PASS: [verify-normal] dashboard B20 = 1 (expected 1)
+PASS: [verify-normal] dashboard C20 = 16500000 (expected 16500000)
+PASS: [verify-normal] dashboard B26 = 3 (expected 3)
+PASS: [verify-normal] dashboard B27 = 1 (expected 1)
+PASS: [verify-normal] dashboard B28 = 1 (expected 1)
+PASS: [verify-normal] dashboard B29 = 5 (expected 5)
+PASS: [verify-normal] dashboard B30 = OK (expected OK)
+PASS: [verify-normal] dashboard B31 = OK (expected OK)
+PASS: [verify-normal] dashboard B32 = 0 (expected 0)
+dashboard formulas=37 error_cells=0 ref_errors=0
+PASS: dashboard has no error cells / #REF
+--- [verify-normal] dashboard values
+2025 | 8,800,000 | 1
+2026 | 63,000,000 | 2
+2027 | 0 | 0
+合計 | 71,800,000 | 3
+佐藤一郎 | 8,800,000 | 0 | 0 | 8,800,000
+鈴木花子 | 0 | 23,000,000 | 0 | 23,000,000
+高橋健 | 0 | 40,000,000 | 0 | 40,000,000
+合計 | 8,800,000 | 63,000,000 | 0 | 71,800,000
+佐藤一郎 | 1 | 16,500,000
+鈴木花子 | 0 | 0
+高橋健 | 0 | 0
+未着手 | 3
+進行中 | 1
+完了 | 1
+合計 | 5
+ToDoシート件数との照合 | OK
+個人別合計と年度別合計の照合 | OK
+売上計上データ不備（項目数・要0） | 0
+saved (normal state restored by refresh)
+result=PASS ended=2026-11-10T09:01:15
