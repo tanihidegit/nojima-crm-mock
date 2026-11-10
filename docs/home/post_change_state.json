@@ -1,0 +1,57 @@
+{
+ "taken": "2026-11-10T00:43:50.654Z",
+ "title": "野島建設CRM ホーム",
+ "page": {
+  "Level": 1,
+  "TimeLastModified": "2026-11-10T00:42:58Z",
+  "UIVersionLabel": "2.0"
+ },
+ "welcome": "SitePages/CollabHome.aspx",
+ "nav": [
+  {
+   "Id": 1031,
+   "Title": "ホーム",
+   "Url": "/sites/nojima-crm-mock"
+  },
+  {
+   "Id": 2003,
+   "Title": "ドキュメント",
+   "Url": "/sites/nojima-crm-mock/Shared Documents/Forms/AllItems.aspx"
+  },
+  {
+   "Id": 1033,
+   "Title": "最近使った項目",
+   "Url": ""
+  },
+  {
+   "Id": 2007,
+   "Title": "顧客",
+   "Url": "/sites/nojima-crm-mock/Lists/List/AllItems.aspx"
+  },
+  {
+   "Id": 2009,
+   "Title": "商談",
+   "Url": "/sites/nojima-crm-mock/Lists/List1/AllItems.aspx"
+  },
+  {
+   "Id": 2011,
+   "Title": "契約",
+   "Url": "/sites/nojima-crm-mock/Lists/List2/AllItems.aspx"
+  },
+  {
+   "Id": 2013,
+   "Title": "工事",
+   "Url": "/sites/nojima-crm-mock/Lists/List3/AllItems.aspx"
+  },
+  {
+   "Id": 2015,
+   "Title": "ToDo",
+   "Url": "/sites/nojima-crm-mock/Lists/ToDo/AllItems.aspx"
+  },
+  {
+   "Id": 1034,
+   "Title": "サイト コンテンツ",
+   "Url": "/sites/nojima-crm-mock/_layouts/15/viewlsts.aspx"
+  }
+ ]
+}
