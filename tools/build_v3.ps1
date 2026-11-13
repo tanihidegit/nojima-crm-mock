@@ -7,6 +7,7 @@ $site = 'https://nojimak.sharepoint.com/sites/nojima-crm-mock'
 $S = '統合ダッシュボード'
 $yenFmt = "$([char]0x00A5)#,##0"
 $script:Fail = $false
+. (Join-Path $PSScriptRoot 'refresh_guard.ps1')
 function Assert($condition, $message) {
   if ($condition) { "PASS: $message" } else { "FAIL: $message"; $script:Fail = $true }
 }
@@ -255,9 +256,17 @@ try {
     foreach ($conn in $wb.Connections) {
       try { $conn.OLEDBConnection.BackgroundQuery = $false } catch {}
     }
+    # RefreshAll は認証エラーでも例外を出さずキャッシュのまま完走する。センチネルが復元されなければ偽PASSを防ぐため中止する
+    $sentinels = Set-RefreshSentinels $wb
     $wb.RefreshAll()
     $xl.CalculateUntilAsyncQueriesDone()
     $xl.CalculateFull()
+    $unrefreshed = @(Get-UnrefreshedSheets $wb $sentinels)
+    if ($unrefreshed.Count -gt 0) {
+      "FAIL: 更新実行確認(センチネル復元) 未更新シート = $($unrefreshed -join ',')"
+      throw "REFRESH_NOT_EXECUTED: サーバーからの再取得を確認できません（認証エラー／キャッシュ残存の可能性: $($unrefreshed -join ',')）。以降の検証は無効のため中止（保存なし）"
+    }
+    "PASS: 更新実行確認(センチネル復元) 5シートすべてサーバーから再取得"
     $ws = $wb.Worksheets.Item($S)
 
     $expected = [ordered]@{
