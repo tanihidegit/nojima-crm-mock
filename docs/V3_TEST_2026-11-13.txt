@@ -1,4 +1,4 @@
-PASS: A5 = 71800000 (expected 71800000)
+﻿PASS: A5 = 71800000 (expected 71800000)
 PASS: B5 = 16500000 (expected 16500000)
 PASS: C5 = 4200000 (expected 4200000)
 PASS: D5 = 4 (expected 4)
@@ -46,5 +46,11 @@ PASS: B32 = 4 (expected 4)
 PASS: C32 = 87000000 (expected 87000000)
 PASS: B33 = 1 (expected 1)
 PASS: C33 = 6000000 (expected 6000000)
-PASS: �S���ҍ��v = �_�b�V���{�[�h���v����
-PASS: ���k�������v = 6
+PASS: 担当者合計 = ダッシュボード合計売上
+PASS: 商談件数合計 = 6
+PASS: 表示異常(######)・数式エラー = 0 (expected 0)
+PASS: Chart2 = 集合縦棒(51), Overlap = 0
+PASS: Chart4 = 横積上棒(58), Overlap = 100
+PASS: Guard1(売上計上日空欄の完成引渡済): A5=71800000 B18=71800000 E5=1
+PASS: Guard2(FY2025-2027範囲外の完成引渡済): A5=71800000 B18=71800000 E5=1
+PASS: Guard3(担当者あり・状況空欄ToDo): D5=4 G18=4 E5=1
