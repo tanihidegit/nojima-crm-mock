@@ -12,24 +12,25 @@
 |---|---|---|
 | 顧客（個人） | **Account**（Person Account）または Account+Contact | Person Accountは有効化後に無効化不可。**要判断 [Q2]** |
 | 顧客（法人） | Account + Contact(担当者) | |
-| 顧客区分(OB等) | Account.Customer_Status__c (選択リスト) | カスタム項目 |
+| 顧客ステータス(OB等) | Account.Customer_Status__c (選択リスト) | カスタム項目 |
 | 物件 | **Property__c**(カスタム、Account参照) | [仮定] |
 | 商談 | **Opportunity** | フェーズ→StageName、受注予定日→CloseDate、見込金額→Amount |
-| 契約 | **Contract**(標準) またはカスタム | 当初額/変更額/最終額のカスタム項目が必要。標準Contractで足りるか検証 [Q3] |
+| 契約 | **Contract**(標準) またはカスタム | 当初額/変更額/最終額のカスタム項目が必要。**標準Contractは組織での有効化（ページレイアウト・項目・タブ設定）が必要**。足りるか検証 [Q3] |
 | 工事 | **Project__c**(カスタム) | 売上計上は契約額と別項目 [Q4] |
 | 小口工事 | Project__c のRecordType または SmallWork__c | [Q5] |
 | 協力業者 | **Account**(RecordType=協力業者) または Vendor__c | 顧客と混在させない方が検索・権限は安全 [仮定] |
 | 施工業者履歴 | **ProjectAssignment__c**(Project×Vendorの関連オブジェクト) | |
 | アフター対応 | **Case**(標準) | 工事への参照項目を追加 |
 | 点検 | **Inspection__c**(カスタム) または Work Order | Work OrderはField Service等のライセンス要否を確認 |
-| ToDo | **Task**(標準、WhatIdで関連付け) | 関連種別→WhatId |
+| ToDo | **Task**(標準、WhatIdで関連付け) | 関連種別→WhatId。**Project__c等のカスタムオブジェクトをWhatIdに使うには、そのオブジェクトで「活動を許可」を有効化**する必要あり。Legacy IDはToDoID付与の可否に依存(DATA_MODEL Q14) |
 
 ## 3. 項目マッピング（主要・抜粋）
 | 元(List.列) | 先 |
 |---|---|
 | 顧客.顧客ID | Account.Legacy_Customer_Id__c (**External ID, Unique**) |
 | 顧客.タイトル | Account.Name |
-| 顧客.顧客種別 | Account.Customer_Type__c / RecordType |
+| 顧客.顧客区分(個人/法人、既存列) | Account.Customer_Type__c / RecordType |
+| 顧客.顧客ステータス(OB等、新列) | Account.Customer_Status__c |
 | 顧客.所在地 | BillingAddress（正規化済みを都道府県/市区町村/番地に分割）|
 | 顧客.電話(正規化) | Account.Phone + Phone_Normalized__c |
 | 顧客.担当営業 | Account.OwnerId（ユーザーマッピング表が必要）|
