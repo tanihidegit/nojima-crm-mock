@@ -29,6 +29,8 @@ SUITES = [  # (name, path[, allow_skip])
     ("e2e_record", "tools/e2e_record/test_record.py"),
     ("dq", "tools/dq/test_validate_seed.py"),
     ("loader_impl", "tools/loader/tests/test_loader.py"),
+    ("views_gen", "tools/views_gen/tests/test_views_gen.py"),
+    ("migrate", "tools/migrate/test_excel_v2_to_seed.py"),
     # needs a headless Edge/Chrome for part of its tests; may skip those (reported, never silent)
     ("karte", "mock/customer_karte/test_karte.py", True),
 ]
