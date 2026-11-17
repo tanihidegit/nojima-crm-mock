@@ -1,5 +1,11 @@
-PASS customer count rendered (5)
+browser: msedge.exe
+PASS counts are derived in JS, not hard-coded in HTML
+PASS tile counts match data/*.csv (customers/deals/contracts/projects)
+PASS KPI values match data/*.csv (customers, 施工中 projects)
+PASS open ToDo count matches data/todos.csv (完了 excluded)
+PASS embedded IDs match csv IDs
 PASS todo rows rendered (4, completed item excluded)
+PASS customer count rendered (5)
 PASS sales KPI not fabricated (未接続 x2)
 PASS no real-looking sales figures (万円/円/￥)
 PASS all data marked fictional (架空)
@@ -9,4 +15,42 @@ PASS not-implemented tiles flagged (未実装 x3 + 点検)
 PASS search '川越' -> 1 result
 PASS search miss -> 0 result
 PASS SharePoint overlay on only with ?sp=1
+PASS overdue (default today=2026-11-17): only 西村邸 見積提出
+PASS overdue ?today=2026-12-15 -> 3 rows
+PASS overdue ?today=2026-11-01 -> none
+PASS due date == today is not overdue
+PASS overdue marked by text (期限超過), not colour only
+PASS invalid ?today falls back to default
+PASS 4 count tiles each tagged 要検証/カスタム (not 標準)
+PASS ToDo panel tagged 要検証
+  contrast body text                  13.98:1
+  contrast muted text on page bg      5.58:1
+  contrast muted text on card         6.05:1
+  contrast muted text on gray-soft    5.25:1
+  contrast disabled chip              5.25:1
+  contrast disabled tile text         6.43:1
+  contrast disabled tile icon         5.25:1
+  contrast badge 既存List               5.98:1
+  contrast badge 未実装                  5.92:1
+  contrast badge warn                 4.60:1
+  contrast banner                     4.60:1
+  contrast KPI 未接続                    6.05:1
+  contrast KPI note                   6.05:1
+  contrast priority 高                 6.54:1
+  contrast priority 中                 5.07:1
+  contrast priority 低                 6.05:1
+  contrast overdue row                7.97:1
+  contrast overdue tag                6.54:1
+  contrast SP tag 標準                  5.00:1
+  contrast SP tag 要拡張                 5.07:1
+  contrast SP tag カスタム                6.63:1
+  contrast SP tag 要検証                 8.69:1
+  contrast header brand sub           9.29:1
+  contrast header user                12.46:1
+  contrast nav link                   8.31:1
+  contrast nav separator              6.63:1
+  contrast cta chip                   14.56:1
+PASS WCAG AA contrast >= 4.5:1 for all text pairs
+PASS min font-size >= 11px in CSS (found 11.0px)
+PASS inline font-size >= 11px
 RESULT: ALL PASS

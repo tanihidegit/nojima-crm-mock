@@ -6,9 +6,9 @@
 <title>野島建設CRM ホーム（ローカルUIモック）</title>
 <style>
 :root{
-  --navy:#0f2a47; --navy-2:#173a61; --ink:#1b2733; --muted:#5d6b7a; --line:#dfe5ec;
+  --navy:#0f2a47; --navy-2:#173a61; --ink:#1b2733; --muted:#566474; --line:#dfe5ec;
   --bg:#f3f6f9; --card:#fff; --accent:#c8742a; --accent-soft:#fbeede; --blue:#1f6fb2; --blue-soft:#e6f0f9;
-  --ok:#2e7d5b; --ok-soft:#e5f3ec; --warn:#8a6a00; --warn-soft:#fff4cc; --gray-soft:#eceff3;
+  --ok:#236649; --ok-soft:#e5f3ec; --warn:#8a6a00; --warn-soft:#fff4cc; --gray-soft:#eceff3;
 }
 *{box-sizing:border-box}
 html,body{margin:0;height:100%}
@@ -16,17 +16,17 @@ body{font-family:"Segoe UI","Yu Gothic UI","Meiryo",sans-serif;color:var(--ink);
 .app{display:grid;grid-template-columns:208px 1fr;grid-template-rows:48px 1fr;height:100vh}
 header{grid-column:1/3;background:var(--navy);color:#fff;display:flex;align-items:center;gap:16px;padding:0 16px}
 header .brand{font-weight:600;font-size:15px;letter-spacing:.02em;width:176px}
-header .brand small{display:block;font-weight:400;font-size:10px;opacity:.7;margin-top:-3px}
+header .brand small{display:block;font-weight:400;font-size:11px;color:#c3d0de;margin-top:-3px}
 .search{flex:1;max-width:560px;position:relative}
 .search input{width:100%;height:32px;border:0;border-radius:4px;padding:0 12px 0 34px;font:inherit;background:#fff;color:var(--ink)}
 .search svg{position:absolute;left:10px;top:8px;width:16px;height:16px;fill:none;stroke:var(--muted);stroke-width:2}
 .spacer{flex:1}
-.user{font-size:12px;opacity:.9}
+.user{font-size:12px;color:#e8eef5}
 nav{background:var(--navy-2);color:#cfdcea;padding:10px 0;overflow:auto}
 nav a{display:flex;align-items:center;gap:10px;padding:8px 16px;color:inherit;text-decoration:none;font-size:13px;border-left:3px solid transparent}
 nav a:hover{background:rgba(255,255,255,.08)}
 nav a.on{background:rgba(255,255,255,.12);color:#fff;border-left-color:var(--accent);font-weight:600}
-nav .sep{margin:10px 16px 4px;font-size:10px;letter-spacing:.1em;color:#8fa6bd}
+nav .sep{margin:10px 16px 4px;font-size:11px;letter-spacing:.1em;color:#b4c6d9}
 nav .dot{width:7px;height:7px;border-radius:50%;background:#8fa6bd;margin-left:auto}
 nav .dot.ok{background:#5fc596}
 main{overflow:auto;padding:14px 20px 20px}
@@ -40,7 +40,7 @@ h1{font-size:18px;margin:0;font-weight:600}
 .chip{border:1px solid var(--line);background:var(--card);border-radius:16px;padding:5px 14px;font-size:13px;color:var(--navy);text-decoration:none;cursor:pointer}
 .chip:focus-visible,a.tile:focus-visible,nav a:focus-visible,.search input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .chip:hover{border-color:var(--blue);background:var(--blue-soft)}
-.chip.off{color:#8a97a5;background:var(--gray-soft);cursor:not-allowed}
+.chip.off{color:#566474;background:var(--gray-soft);cursor:not-allowed}
 .chip.cta{background:var(--navy);color:#fff;border-color:var(--navy)}
 .grid{display:grid;gap:10px}
 .g4{grid-template-columns:repeat(4,1fr)}
@@ -49,15 +49,15 @@ h1{font-size:18px;margin:0;font-weight:600}
 .tile{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;display:flex;gap:12px;align-items:center;position:relative;min-height:74px;box-shadow:0 1px 2px rgba(15,42,71,.05)}
 a.tile{color:inherit;text-decoration:none}
 a.tile:hover{border-color:var(--blue);box-shadow:0 3px 10px rgba(15,42,71,.1)}
-.tile.off{background:#f7f8fa;border-style:dashed;color:#7d8a98}
+.tile.off{background:#f7f8fa;border-style:dashed;color:#4f5c6b}
 .ico{width:40px;height:40px;border-radius:8px;background:var(--blue-soft);color:var(--blue);display:grid;place-items:center;flex:none}
 .ico svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.tile.off .ico{background:var(--gray-soft);color:#8a97a5}
+.tile.off .ico{background:var(--gray-soft);color:#566474}
 .tile .t{font-weight:600;font-size:14px}
 .tile .s{font-size:11.5px;color:var(--muted)}
-.badge{position:absolute;top:7px;right:8px;font-size:10px;padding:1px 7px;border-radius:9px;font-weight:600}
+.badge{position:absolute;top:7px;right:8px;font-size:11px;padding:1px 7px;border-radius:9px;font-weight:600}
 .b-ok{background:var(--ok-soft);color:var(--ok)}
-.b-off{background:var(--gray-soft);color:#6b7886}
+.b-off{background:var(--gray-soft);color:#4f5c6b}
 .b-warn{background:var(--warn-soft);color:var(--warn)}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
 .panel h3{margin:0 0 8px;font-size:13px;display:flex;align-items:center;gap:8px}
@@ -69,13 +69,14 @@ td{padding:5px 6px;border-bottom:1px solid #eef1f5}
 .kpi .k{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 14px}
 .kpi .k .l{font-size:11.5px;color:var(--muted)}
 .kpi .k .v{font-size:22px;font-weight:600;color:var(--navy)}
-.kpi .k .v.na{color:#9aa6b3;font-size:18px}
-.kpi .k .n{font-size:10.5px;color:var(--muted)}
+.kpi .k .v.na{color:#566474;font-size:18px}
+.kpi .k .n{font-size:11px;color:var(--muted)}
+.od td{background:#fdecea;color:#8c1d18;font-weight:600}.od-tag{display:inline-block;margin-left:6px;font-size:11px;font-weight:700;color:#fff;background:#b3261e;border-radius:3px;padding:0 5px}
 .note{font-size:11.5px;color:var(--muted);margin-top:6px}
 .result{margin-top:8px;font-size:12.5px}
-.sp{display:none;position:absolute;right:8px;bottom:6px;font-size:9.5px;font-weight:700;padding:0 6px;border-radius:3px;color:#fff}
+.sp{display:none;position:absolute;right:8px;bottom:6px;font-size:11px;font-weight:700;padding:0 6px;border-radius:3px;color:#fff}
 body.sp-on .sp{display:inline-block}
-.sp.std{background:#2e7d5b}.sp.ext{background:#8a6a00}.sp.cus{background:#a4372f}
+.sp.std{background:#2e7d5b}.sp.ext{background:#8a6a00}.sp.cus{background:#a4372f}.sp.ver{background:#5b3a8a}
 .panel .sp,.kpi .sp,.note .sp,.chips .sp{position:static;margin-left:6px}
 .legend{display:none;gap:10px;font-size:11px;align-items:center}
 body.sp-on .legend{display:flex}
@@ -116,7 +117,7 @@ body.sp-on .legend{display:flex}
     <span class="banner">ローカルUIモック・架空データ・SharePoint未反映</span>
     <label class="toggle"><input type="checkbox" id="sp"> SharePoint再現性を表示</label>
   </div>
-  <div class="legend" style="margin-bottom:6px"><span class="sp std" style="display:inline-block;position:static">標準</span>標準Webパーツで可<span class="sp ext" style="display:inline-block;position:static">要拡張</span>Lists拡張後<span class="sp cus" style="display:inline-block;position:static">カスタム</span>Power Apps/SPFx等が必要</div>
+  <div class="legend" style="margin-bottom:6px"><span class="sp std" style="display:inline-block;position:static">標準</span>標準Webパーツで可<span class="sp ext" style="display:inline-block;position:static">要拡張</span>Lists拡張後<span class="sp cus" style="display:inline-block;position:static">カスタム</span>Power Apps/SPFx等が必要<span class="sp ver" style="display:inline-block;position:static">要検証</span>標準で可能か未確認</div>
 
   <section class="zone" aria-label="顧客検索">
     <h2>顧客を探す</h2>
@@ -138,10 +139,10 @@ body.sp-on .legend{display:flex}
   <section class="zone" aria-label="顧客から工事まで">
     <h2>顧客・商談・契約・工事</h2>
     <div class="grid g4">
-      <a class="tile" href="#"><div class="ico"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 5a3.2 3.2 0 010 6M18 14c2.2.6 3.5 2.6 3.5 5"/></svg></div><div><div class="t">顧客</div><div class="s">登録 <span id="n-c"></span> 件</div></div><span class="badge b-ok">既存List</span><span class="sp std">標準</span></a>
-      <a class="tile" href="#"><div class="ico"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg></div><div><div class="t">商談</div><div class="s">登録 <span id="n-d"></span> 件</div></div><span class="badge b-ok">既存List</span><span class="sp std">標準</span></a>
-      <a class="tile" href="#"><div class="ico"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></svg></div><div><div class="t">契約</div><div class="s">登録 4 件</div></div><span class="badge b-ok">既存List</span><span class="sp std">標準</span></a>
-      <a class="tile" href="#"><div class="ico"><svg viewBox="0 0 24 24"><path d="M3 20h18M5 20V9l7-5 7 5v11M9 20v-6h6v6"/></svg></div><div><div class="t">工事</div><div class="s">登録 <span id="n-p"></span> 件</div></div><span class="badge b-ok">既存List</span><span class="sp std">標準</span></a>
+      <a class="tile" href="#"><div class="ico"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 5a3.2 3.2 0 010 6M18 14c2.2.6 3.5 2.6 3.5 5"/></svg></div><div><div class="t">顧客</div><div class="s">登録 <span id="n-c"></span> 件</div></div><span class="badge b-ok">既存List</span><span class="sp cus">要検証/カスタム</span></a>
+      <a class="tile" href="#"><div class="ico"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg></div><div><div class="t">商談</div><div class="s">登録 <span id="n-d"></span> 件</div></div><span class="badge b-ok">既存List</span><span class="sp cus">要検証/カスタム</span></a>
+      <a class="tile" href="#"><div class="ico"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></svg></div><div><div class="t">契約</div><div class="s">登録 <span id="n-k"></span> 件</div></div><span class="badge b-ok">既存List</span><span class="sp cus">要検証/カスタム</span></a>
+      <a class="tile" href="#"><div class="ico"><svg viewBox="0 0 24 24"><path d="M3 20h18M5 20V9l7-5 7 5v11M9 20v-6h6v6"/></svg></div><div><div class="t">工事</div><div class="s">登録 <span id="n-p"></span> 件</div></div><span class="badge b-ok">既存List</span><span class="sp cus">要検証/カスタム</span></a>
     </div>
   </section>
 
@@ -156,7 +157,8 @@ body.sp-on .legend{display:flex}
 
   <section class="zone" aria-label="ToDoと点検">
     <div class="grid g2">
-      <div class="panel"><h3>自分のToDo（期限順）<span class="badge b-ok" style="position:static">既存List・架空（完了を除く4件）</span><span class="sp std">標準</span></h3>
+      <div class="panel"><h3>自分のToDo（期限順）<span class="badge b-ok" style="position:static">既存List・架空（完了を除く<span id="n-t"></span>件）</span><span class="sp ver">要検証</span></h3>
+        <div class="note" style="margin:0 0 6px">基準日 <span id="today"></span>（期限が基準日より前＝<span class="od-tag">期限超過</span>）</div>
         <table><thead><tr><th>ToDo</th><th>期限</th><th>状況</th><th>優先度</th></tr></thead><tbody id="todo"></tbody></table></div>
       <div class="panel"><h3>今月の点検予定<span class="badge b-off" style="position:static">未実装</span><span class="sp ext">要拡張</span></h3>
         <div class="note" style="margin:18px 0">点検予定Listが未作成のため表示できません。作成後、期限が今月のアイテムを5件表示します。</div></div>
@@ -183,15 +185,24 @@ const customers=[
  ["C003","北野 美和(架空)","個人","高橋健","所沢市"],
  ["C004","さくら介護サービス(架空)","法人","佐藤一郎","熊谷市"],
  ["C005","西村 修(架空)","個人","鈴木花子","越谷市"]];
-const todos=[
- ["西村邸 見積提出","2026-11-12","進行中","高"],
+const deals=["D001","D002","D003","D004","D005","D006"];
+const contracts=["K001","K002","K003","K004"];
+const projects=[["P001","完成引渡済"],["P002","完成引渡済"],["P003","完成引渡済"],["P004","施工中"]];
+const todos=[ // [ToDo, 期限, 状況, 優先度]  完了は表示から除外
  ["青山邸 アフター点検","2026-11-30","未着手","中"],
+ ["西村邸 見積提出","2026-11-12","進行中","高"],
  ["さくら介護 中間検査","2026-12-10","未着手","高"],
- ["みどり 年次点検提案","2026-12-20","未着手","低"]]; // 完了(北野邸)は除外
+ ["北野邸 引渡書類整理","2026-11-08","完了","中"],
+ ["みどり 年次点検提案","2026-12-20","未着手","低"]];
 const $=s=>document.querySelector(s);
+const P=new URLSearchParams(location.search);
+const TODAY=/^\d{4}-\d{2}-\d{2}$/.test(P.get("today")||"")?P.get("today"):"2026-11-17"; // 既定は決定的スクリーンショット用
+const open=todos.filter(t=>t[2]!=="完了").sort((x,y)=>x[1].localeCompare(y[1]));
 $("#n-c").textContent=customers.length; $("#k-c").textContent=customers.length;
-$("#n-d").textContent=6; $("#n-p").textContent=4; $("#k-w").textContent=1;
-$("#todo").innerHTML=todos.map(t=>`<tr><td>${t[0]}</td><td>${t[1]}</td><td>${t[2]}</td><td class="pri-${t[3]}">${t[3]}</td></tr>`).join("");
+$("#n-d").textContent=deals.length; $("#n-k").textContent=contracts.length; $("#n-p").textContent=projects.length;
+$("#k-w").textContent=projects.filter(p=>p[1]==="施工中").length;
+$("#n-t").textContent=open.length; $("#today").textContent=TODAY;
+$("#todo").innerHTML=open.map(t=>{const od=t[1]<TODAY;return `<tr${od?' class="od"':''}><td>${t[0]}</td><td>${t[1]}${od?'<span class="od-tag">期限超過</span>':''}</td><td>${t[2]}</td><td class="pri-${t[3]}">${t[3]}</td></tr>`}).join("");
 function show(f,kw){
   const r=customers.filter(c=>(!f||c[2]===f)&&(!kw||c.join(" ").includes(kw)));
   $("#result").innerHTML= (f||kw)? `<div class="panel"><h3>検索結果 ${r.length} 件</h3><table><thead><tr><th>ID</th><th>顧客名</th><th>区分</th><th>担当営業</th><th>所在地</th></tr></thead><tbody>${r.map(c=>`<tr>${c.map(x=>`<td>${x}</td>`).join("")}</tr>`).join("")||'<tr><td colspan=5>該当なし</td></tr>'}</tbody></table></div>`:"";
@@ -199,7 +210,6 @@ function show(f,kw){
 document.querySelectorAll(".chip[data-f]").forEach(a=>a.addEventListener("click",()=>{$("#q").value="";show(a.dataset.f,"");}));
 document.querySelectorAll(".chip[data-f]").forEach(a=>a.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();a.click();}}));
 $("#q").addEventListener("input",e=>show("",e.target.value.trim()));
-const P=new URLSearchParams(location.search);
 if(P.get("sp")==="1"){$("#sp").checked=true;document.body.classList.add("sp-on");}
 if(P.get("q")){$("#q").value=P.get("q");show("",P.get("q"));}
 $("#sp").addEventListener("change",e=>document.body.classList.toggle("sp-on",e.target.checked));
