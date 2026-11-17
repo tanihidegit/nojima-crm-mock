@@ -9,10 +9,13 @@ approval for real data; real-data migration remains out of scope.
 import argparse
 import csv
 import importlib.util
+import io
 import json
+import os
+import shutil
 import sys
+import tempfile
 import unicodedata
-from collections import defaultdict
 from pathlib import Path
 
 
@@ -26,6 +29,7 @@ OUTPUTS = {
 }
 KEYS = {"CustomersV1": "CustomerId", "Properties": "PropertyId", "WorkHistory": "WorkId"}
 PREFIXES = {"CustomersV1": "C", "Properties": "B", "WorkHistory": "W"}
+INPUT_ENCODINGS = ("auto", "utf-8", "utf-8-sig", "cp932")
 
 
 class MigrationError(Exception):
@@ -43,13 +47,26 @@ def _safe_label(value, prefix, row_number):
     return "<row#{0}>".format(row_number)
 
 
-def _read_csv(path, dataset):
+def _decode_input(raw, encoding, dataset):
+    """Decode an Excel export strictly, without exposing decoder details."""
     try:
-        with Path(path).open(encoding="utf-8-sig", newline="") as fh:
-            reader = csv.DictReader(fh)
-            if not reader.fieldnames:
-                raise MigrationError("INPUT_HEADER_MISSING", dataset)
-            return list(reader)
+        if encoding == "auto":
+            try:
+                return raw.decode("utf-8-sig")
+            except UnicodeDecodeError:
+                return raw.decode("cp932")
+        return raw.decode(encoding)
+    except UnicodeError:
+        raise MigrationError("INPUT_UNREADABLE", dataset) from None
+
+
+def _read_csv(path, dataset, encoding):
+    try:
+        raw = Path(path).read_bytes()
+        reader = csv.DictReader(io.StringIO(_decode_input(raw, encoding, dataset), newline=""))
+        if not reader.fieldnames:
+            raise MigrationError("INPUT_HEADER_MISSING", dataset)
+        return list(reader)
     except MigrationError:
         raise
     except (OSError, UnicodeError, csv.Error):
@@ -119,15 +136,15 @@ def _ascii_identifier(value, prefix, dataset, row_number):
     return value
 
 
-def transform(input_dir, config_path, schema_path=DEFAULT_SCHEMA):
+def transform(input_dir, config_path, schema_path=DEFAULT_SCHEMA, input_encoding="auto"):
     """Return Lists rows and a count-only report; never prints or logs values."""
     schema = _load_json(schema_path, "SCHEMA_INVALID")
     config = _load_json(config_path, "CONFIG_INVALID")
     _require_config(config)
     input_dir = Path(input_dir)
-    customers = _read_csv(input_dir / "customers_v2.csv", "customers_v2")
-    properties = _read_csv(input_dir / "properties_v2.csv", "properties_v2")
-    contracts = _read_csv(input_dir / "contracts_v2.csv", "contracts_v2")
+    customers = _read_csv(input_dir / "customers_v2.csv", "customers_v2", input_encoding)
+    properties = _read_csv(input_dir / "properties_v2.csv", "properties_v2", input_encoding)
+    contracts = _read_csv(input_dir / "contracts_v2.csv", "contracts_v2", input_encoding)
     key_path = config["contract_customer_property_key_path"]
 
     result = {name: [] for name in OUTPUTS}
@@ -185,7 +202,6 @@ def transform(input_dir, config_path, schema_path=DEFAULT_SCHEMA):
 
 def write_seed(rows, output_dir, schema):
     output_dir = Path(output_dir)
-    output_dir.mkdir(parents=True, exist_ok=True)
     for list_name, filename in OUTPUTS.items():
         with (output_dir / filename).open("w", encoding="utf-8-sig", newline="") as fh:
             writer = csv.DictWriter(fh, fieldnames=_headers(schema, list_name), lineterminator="\n")
@@ -213,20 +229,60 @@ def _allowed_input(input_dir, confirmed):
         return confirmed
 
 
+def _allowed_config(config_path, input_dir, confirmed):
+    """A config is synthetic only when co-located with input or checked-in fixtures."""
+    for root in (Path(input_dir), FIXTURES):
+        try:
+            Path(config_path).resolve().relative_to(root.resolve())
+            return True
+        except ValueError:
+            continue
+    return confirmed
+
+
+def _commit_output(rows, output_dir, schema_path, schema):
+    """Validate a same-directory staging tree before one atomic directory rename."""
+    output_dir = Path(output_dir)
+    parent = output_dir.parent
+    if output_dir.exists():
+        raise MigrationError("OUTPUT_EXISTS")
+    if not parent.is_dir():
+        raise MigrationError("OUTPUT_PARENT_INVALID")
+    stage = None
+    try:
+        stage = Path(tempfile.mkdtemp(prefix=".excel-v2-", dir=parent))
+        write_seed(rows, stage, schema)
+        validated = validate_output(schema_path, stage)
+        os.replace(stage, output_dir)
+        stage = None
+        return validated
+    except MigrationError:
+        raise
+    except OSError:
+        raise MigrationError("OUTPUT_WRITE_FAILED") from None
+    finally:
+        if stage is not None:
+            shutil.rmtree(stage, ignore_errors=True)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Offline synthetic Excel-v2 CSV migration")
     parser.add_argument("--input-dir", type=Path, default=FIXTURES)
     parser.add_argument("--config", type=Path, default=FIXTURES / "migration_config.json")
     parser.add_argument("--schema", type=Path, default=DEFAULT_SCHEMA)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--encoding", choices=INPUT_ENCODINGS, default="auto",
+                        help="Excel CSV encoding; auto tries UTF-8/BOM then CP932 strictly")
     parser.add_argument("--i-confirm-synthetic", action="store_true")
     args = parser.parse_args(argv)
     try:
         if not _allowed_input(args.input_dir, args.i_confirm_synthetic):
             raise MigrationError("SYNTHETIC_CONFIRMATION_REQUIRED")
-        rows, counts = transform(args.input_dir, args.config, args.schema)
-        write_seed(rows, args.out, _load_json(args.schema, "SCHEMA_INVALID"))
-        validated = validate_output(args.schema, args.out)
+        if not _allowed_config(args.config, args.input_dir, args.i_confirm_synthetic):
+            raise MigrationError("SYNTHETIC_CONFIG_CONFIRMATION_REQUIRED")
+        schema = _load_json(args.schema, "SCHEMA_INVALID")
+        rows, counts = transform(args.input_dir, args.config, args.schema, args.encoding)
+        validated = _commit_output(rows, args.out, args.schema, schema)
         print("migration: PASS lists={0} rows={1}".format(len(validated), sum(validated.values())))
         for name in OUTPUTS:
             print("migration: list={0} rows={1}".format(name, counts[name]))
