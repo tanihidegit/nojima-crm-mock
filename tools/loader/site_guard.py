@@ -31,8 +31,9 @@ def _wrap(call):
     mod = _load()
     try:
         return call(mod)
-    except mod.GuardError as e:
-        raise GuardError(str(e)) from None
+    except mod.GuardError:
+        # the imported guard's text may echo input (e.g. a raw allowlist line): never propagate it
+        raise GuardError("guard refused the input") from None
 
 
 def load_allowlist(path):
@@ -50,3 +51,43 @@ def check_site(url, allowlist_patterns):
 
 def check_approval(ref):
     return _wrap(lambda m: m.check_approval(ref))
+
+
+_TOKEN = object()
+
+
+class VerifiedSite:
+    """Capability: proof that `canonical` passed the allowlist/demo/root guard.
+
+    Only `verify_site()` can mint one (constructing directly with the wrong token raises), and
+    `loader.execute()` accepts nothing else. It carries the allowlist patterns so execute() can
+    re-check the site and the post-connect URL with the same guard.
+    """
+
+    __slots__ = ("canonical", "patterns")
+
+    def __init__(self, canonical, patterns, _token=None):
+        if _token is not _TOKEN:
+            raise GuardError("VerifiedSite can only be created by verify_site()")
+        object.__setattr__(self, "canonical", canonical)
+        object.__setattr__(self, "patterns", tuple(patterns))
+
+    def __setattr__(self, name, value):
+        raise AttributeError("VerifiedSite is immutable")
+
+
+def verify_site(url, allowlist_path):
+    patterns = load_allowlist(allowlist_path)
+    return VerifiedSite(check_site(url, patterns), patterns, _token=_TOKEN)
+
+
+def recheck(site):
+    """Re-run the guard on a capability (defence in depth inside execute())."""
+    if not isinstance(site, VerifiedSite):
+        raise GuardError("a VerifiedSite is required")
+    canonical, patterns = getattr(site, "canonical", None), getattr(site, "patterns", None)
+    if not isinstance(canonical, str) or not isinstance(patterns, tuple) or not patterns:
+        raise GuardError("verified site is incomplete")
+    if check_site(canonical, list(patterns)) != canonical:
+        raise GuardError("site no longer verifies")
+    return site

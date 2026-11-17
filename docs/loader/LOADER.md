@@ -19,7 +19,7 @@ python -I tools/loader/loader.py --site https://<tenant>.sharepoint.com/sites/<s
 | `loader.py` | CSV/スキーマ検証、依存順（CustomersV1 → Properties → WorkHistory）、CSV→フィールド payload 変換、dry-run 計画、`execute()`（抽象クライアント） |
 | `client.py` | `Client` 抽象インターフェース、テスト用 `FakeClient`（メモリ内）。実装は他に無い |
 | `site_guard.py` | PR #24 `tools/provision/provision.py` のサイト/allowlist/承認ガードを **import** して使う薄いラッパー。ガードを読み込めなければ全拒否（fail closed） |
-| `tests/test_loader.py`, `tests/fixtures/` | 38 テスト。合成の小フィクスチャ（顧客2・物件2・工事2） |
+| `tests/test_loader.py`, `tests/fixtures/` | 66 テスト（ゲート・変異・AST import 検査を含む）。合成の小フィクスチャ（顧客2・物件2・工事2） |
 
 ## 検証（すべて満たさなければ fail closed、クライアント呼出し 0 回）
 
@@ -30,8 +30,21 @@ python -I tools/loader/loader.py --site https://<tenant>.sharepoint.com/sites/<s
 1. 先に全行を preflight 読取り。既存で行 hash が**異なれば CONFLICT**。**1 件も書かず**に失敗（更新・upsert はしない）。
 2. 既存で同一なら `skippedIdentical`。再実行は create 0。
 3. 新規のみ依存順に create。失敗したら以降を中止（部分成功は件数で可視化）。
-4. 承認参照 `PO-APPROVED:<ref>` が無い/不正、クライアントが `Client` でない、計画が空/不正ならクライアント呼出し 0 回で拒否。
+4. 承認参照 `PO-APPROVED:<ref>` が無い/不正、クライアントが `Client` でない、サイトが検証済み capability でない、計画が `validate()` 由来でない/再検証に失敗する場合は、クライアント呼出し 0 回で拒否（下記「実行ゲート」）。
 5. lookup は業務 ID（親 List, 親キー）で渡し、実 item ID の解決はクライアント側。SharePoint item ID を保存・出力しない。
+
+## 実行ゲート（`execute(rows, client, site, approval_ref)`）
+
+順序は固定で、テスト（ソース順序検査と、ゲート行を削除した変異コピーでの比較）で保護している。
+
+1. `client` が `Client`（抽象）であること。
+2. 承認参照の書式（#24 のガードを import）。
+3. `site` が **`VerifiedSite` capability**（`site_guard.verify_site()` だけが発行。直接生成・文字列・偽造は拒否）で、execute 内でも allowlist/デモ/ルート拒否を再実行。
+4. `check_rows()` で行を **execute 内で厳密に再検証**（`ValidatedRows` 型のみ、行の形・ID 接頭辞・重複・型・lookup の親リスト・孤児・コード列の整合・工事の物件が同じ顧客・行 hash の再計算・上限）。CLI だけに頼らない。
+5. `client.connect(site.canonical)` の後、**`client.connected_site_url()`（実際の接続先、リダイレクト後）を検証**。不一致・取得失敗・例外は `disconnect()` して、**最初の read/write の前**に停止（PR #42 の `Get-PnPWeb.Url` 検証と同じ考え方）。
+6. preflight 読取り → create → 常に `disconnect()`。
+
+将来の実クライアントは `connect` / `connected_site_url` / `disconnect` / `get_row_hash` / `create_item` を実装しないと生成できない（抽象メソッド）ため、検証フックを省略できない。**実クライアントは本 PR の対象外**（PO ゲートと別レビューが必要）。
 
 ## 依存関係と順序
 

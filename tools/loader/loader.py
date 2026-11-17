@@ -47,6 +47,25 @@ def _sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def row_hash(fields, lookups):
+    """Order-independent row hash, recomputable by execute() without the schema."""
+    canon = json.dumps({"fields": fields, "lookups": {k: list(v) for k, v in lookups.items()}},
+                       sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return _sha(canon.encode("utf-8"))
+
+
+_ROWS_TOKEN = object()
+
+
+class ValidatedRows(dict):
+    """Rows that came out of validate(). execute() accepts only this type and still re-checks it."""
+
+    def __init__(self, data, _token=None):
+        if _token is not _ROWS_TOKEN:
+            raise LoaderError("ValidatedRows can only be created by validate()")
+        super().__init__(data)
+
+
 # ------------------------------------------------------------------ inputs
 def load_schema(schema_path):
     try:
@@ -87,9 +106,9 @@ def _convert(field, value):
 
 # -------------------------------------------------------------- validation
 def validate(schema_path=DEFAULT_SCHEMA, sample_dir=DEFAULT_SAMPLE, use_dq=None):
-    """Return (rows_by_list, manifest). Raise LoaderError (fail closed) on ANY problem.
+    """Return (ValidatedRows, manifest). Raise LoaderError (fail closed) on ANY problem.
 
-    rows_by_list[list] = [{"key", "fields", "lookups", "hash"}]; manifest holds SHAs/counts.
+    rows[list] = [{"key", "fields", "lookups", "hash"}]; manifest holds SHAs/counts.
     """
     lists, schema_sha = load_schema(schema_path)
     findings, parsed, csv_shas = [], {}, {}
@@ -100,7 +119,7 @@ def validate(schema_path=DEFAULT_SCHEMA, sample_dir=DEFAULT_SAMPLE, use_dq=None)
             continue
         try:
             header, rows, csv_shas[name] = read_csv(path)
-        except (UnicodeDecodeError, csv.Error):
+        except (OSError, UnicodeDecodeError, csv.Error):
             findings.append(("CSV_UNREADABLE", name, "-"))
             continue
         expected = ["Title"] + [f["internalName"] for f in lists[name]["fields"]]
@@ -182,18 +201,15 @@ def validate(schema_path=DEFAULT_SCHEMA, sample_dir=DEFAULT_SAMPLE, use_dq=None)
         raise LoaderError("validation failed", sorted(set(findings)))
 
     for name, _, _ in DATASETS:
-        order = ["Title"] + [f["internalName"] for f in lists[name]["fields"]]
         for r in out[name]:
-            canon = json.dumps([[n, r["fields"].get(n), r["lookups"].get(n)] for n in order],
-                               ensure_ascii=False, separators=(",", ":"))
-            r["hash"] = _sha(canon.encode("utf-8"))
+            r["hash"] = row_hash(r["fields"], r["lookups"])
             del r["_row"]
     manifest = {
         "schemaSha256": schema_sha,
         "csvSha256": csv_shas,
         "rowCounts": {n: len(out[n]) for n, _, _ in DATASETS},
     }
-    return out, manifest
+    return ValidatedRows(out, _token=_ROWS_TOKEN), manifest
 
 
 # -------------------------------------------------------------------- plan
@@ -215,33 +231,134 @@ def build_plan(rows, manifest, canonical_site):
 
 
 def authorize_site(site, allowlist_path):
+    """Return a VerifiedSite capability or raise a value-free LoaderError."""
     try:
-        return site_guard.check_site(site, site_guard.load_allowlist(allowlist_path))
-    except site_guard.GuardError as e:
-        raise LoaderError("site refused: %s" % e, [("SITE_REFUSED", "-", "-")])
+        return site_guard.verify_site(site, allowlist_path)
+    except site_guard.GuardError:
+        raise LoaderError("site refused", [("SITE_REFUSED", "-", "-")]) from None
 
 
 # ----------------------------------------------------------------- execute
-def execute(rows, client, canonical_site, approval_ref):
+LOOKUP_PARENTS = {"CustomersV1": {}, "Properties": {"Customer": "CustomersV1"},
+                  "WorkHistory": {"Customer": "CustomersV1", "Property": "Properties"}}
+KEY_PREFIX = {"CustomersV1": "C", "Properties": "B", "WorkHistory": "W"}
+MAX_ROWS_PER_LIST = 10000
+HASH_RE = re.compile(r"[0-9a-f]{64}")
+
+
+def _row_findings(name, i, r, keys, bad):
+    label = "<row#%d>" % (i + 1)
+    if not isinstance(r, dict) or set(r) != {"key", "fields", "lookups", "hash"}:
+        bad.append(("ROW_SHAPE", name, label))
+        return False
+    key = r["key"]
+    if not isinstance(key, str) or not ID_RE.fullmatch(key) or key[0] != KEY_PREFIX[name]:
+        bad.append(("ID_INVALID", name, label))
+        return False
+    if key in keys:
+        bad.append(("DUPLICATE_ID", name, key))
+    keys.add(key)
+    f, lk = r["fields"], r["lookups"]
+    if (not isinstance(f, dict) or not isinstance(lk, dict) or not isinstance(f.get("Title"), str)
+            or not f["Title"] or not all(isinstance(k, str) for k in f)
+            or not all(isinstance(v, (str, int)) and not isinstance(v, bool) for v in f.values())):
+        bad.append(("FIELDS_INVALID", name, key))
+        return False
+    allowed = LOOKUP_PARENTS[name]
+    for fname, ref in lk.items():
+        if (fname not in allowed or not isinstance(ref, (tuple, list)) or len(ref) != 2
+                or ref[0] != allowed[fname] or not isinstance(ref[1], str) or not ID_RE.fullmatch(ref[1])):
+            bad.append(("LOOKUP_INVALID", name, key))
+            return False
+    if not isinstance(r["hash"], str) or not HASH_RE.fullmatch(r["hash"]) \
+            or r["hash"] != row_hash(f, {k: tuple(v) for k, v in lk.items()}):
+        bad.append(("HASH_MISMATCH", name, key))
+    return True
+
+
+def check_rows(rows):
+    """Strict structural re-validation of execute() input. Raises LoaderError (codes/IDs only)."""
+    if not isinstance(rows, ValidatedRows) or set(rows) != {n for n, _, _ in DATASETS}:
+        raise LoaderError("rows are not a validated plan", [("ROWS_INVALID", "-", "-")])
+    bad, keys, good = [], {}, {}
+    for name, _, _ in DATASETS:
+        lst = rows[name]
+        if not isinstance(lst, list) or len(lst) > MAX_ROWS_PER_LIST:
+            raise LoaderError("rows are not a validated plan", [("ROWS_INVALID", name, "-")])
+        keys[name], good[name] = set(), []
+        for i, r in enumerate(lst):
+            if _row_findings(name, i, r, keys[name], bad):
+                good[name].append(r)
+    prop_customer = {r["key"]: r["lookups"].get("Customer", (None, None))[1] for r in good["Properties"]}
+    for name in ("Properties", "WorkHistory"):
+        for r in good[name]:
+            lk = r["lookups"]
+            for fname, ref in lk.items():
+                if ref[1] not in keys[ref[0]]:
+                    bad.append(("ORPHAN_REFERENCE", name, r["key"]))
+            for fname, code in (("Customer", "CustomerCode"), ("Property", "PropertyCode")):
+                if fname in lk and r["fields"].get(code, lk[fname][1]) != lk[fname][1]:
+                    bad.append(("CODE_MIRROR_MISMATCH", name, r["key"]))
+            if name == "WorkHistory" and "Property" in lk:
+                owner = prop_customer.get(lk["Property"][1])
+                if owner is not None and owner != lk.get("Customer", (None, None))[1]:
+                    bad.append(("PROPERTY_CUSTOMER_MISMATCH", name, r["key"]))
+    if not any(rows[n] for n, _, _ in DATASETS):
+        bad.append(("EMPTY_INPUT", "-", "-"))
+    if bad:
+        raise LoaderError("rows failed re-validation", sorted(set(bad)))
+
+
+def _verify_connected_site(client, site):
+    """Post-connect check (mirrors PR #42's Get-PnPWeb.Url assertion). Disconnects on any failure."""
+    try:
+        url = client.connected_site_url()
+        ok = isinstance(url, str) and site_guard.check_site(url, list(site.patterns)) == site.canonical
+    except (ClientError, site_guard.GuardError):
+        ok = False
+    if not ok:
+        client.disconnect()
+        raise LoaderError("connected site verification failed; disconnected before any read or write",
+                          [("CONNECTED_SITE_MISMATCH", "-", "-")])
+
+
+def execute(rows, client, site, approval_ref):
     """Idempotent create-only load through an abstract Client (tests use FakeClient only).
 
-    Preflight reads every item first: any CONFLICT (same key, different row hash) aborts before the
-    first write. Identical rows are skipped, so a re-run creates nothing. Lists load in dependency
-    order and stop at the first failure. Returns per-list counts (no values).
+    Gate order (each fails closed with ZERO client calls unless stated):
+      client type -> approval ref -> VerifiedSite capability (+ guard re-check) -> strict row
+      re-validation -> connect -> post-connect site verification (disconnects on mismatch, still
+      before any read/write) -> preflight reads -> creates -> disconnect.
+    Preflight reads every item first: a same-key row with a different hash is a CONFLICT that aborts
+    before the first write. Identical rows are skipped, so a re-run creates nothing. Lists load in
+    dependency order and stop at the first failure. Returns per-list counts (no values).
     """
     if not isinstance(client, Client):
         raise LoaderError("client must implement Client")
     try:
         site_guard.check_approval(approval_ref)
-    except site_guard.GuardError as e:
-        raise LoaderError("approval refused: %s" % e, [("APPROVAL_REFUSED", "-", "-")])
-    if not canonical_site or not isinstance(rows, dict) or not any(rows.get(n) for n, _, _ in DATASETS):
-        raise LoaderError("nothing to load", [("EMPTY_INPUT", "-", "-")])
+        site_guard.recheck(site)
+    except site_guard.GuardError:
+        raise LoaderError("approval or site refused", [("APPROVAL_OR_SITE_REFUSED", "-", "-")]) from None
+    check_rows(rows)
 
+    try:
+        client.connect(site.canonical)
+    except ClientError:
+        client.disconnect()
+        raise LoaderError("connect failed", [("CONNECT_FAILED", "-", "-")]) from None
+    try:
+        _verify_connected_site(client, site)
+        return _load(rows, client)
+    finally:
+        client.disconnect()
+
+
+def _load(rows, client):
     todo, summary, conflicts = [], {}, []
     for name, _, _ in DATASETS:
         s = summary[name] = {"attempted": 0, "created": 0, "skippedIdentical": 0, "conflicts": 0, "failed": 0}
-        for r in rows.get(name, []):
+        for r in rows[name]:
             try:
                 existing = client.get_row_hash(name, r["key"])
             except ClientError:
@@ -287,14 +404,18 @@ def main(argv=None):
                               [("EXECUTE_NOT_AVAILABLE", "-", "-")])
         site = authorize_site(args.site, args.allowlist)
         rows, manifest = validate(args.schema, args.sample_dir)
-        text = json.dumps(build_plan(rows, manifest, site), ensure_ascii=False, indent=2) + "\n"
+        text = json.dumps(build_plan(rows, manifest, site.canonical), ensure_ascii=False, indent=2) + "\n"
     except LoaderError as e:
         print("FAIL: %s" % e)
         for code, lst, rid in e.findings[:50]:
             print("  %s %s %s" % (code, lst, rid))
         return 1
     if args.out:
-        args.out.write_text(text, encoding="utf-8", newline="\n")
+        try:
+            args.out.write_text(text, encoding="utf-8", newline="\n")
+        except OSError:
+            print("FAIL: plan could not be written")
+            return 1
         print("plan written (dry-run): %d lists" % len(json.loads(text)["lists"]))
     else:
         sys.stdout.write(text)
