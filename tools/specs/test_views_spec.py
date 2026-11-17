@@ -9,19 +9,19 @@ Checks:
  4. view design rules: first filter column is indexed and not a Neq/Contains/IsNull op; rowLimit <= 5000.
  5. link_patterns: filterField is a field of the pattern's list.
 Usage: python -I tools/specs/test_views_spec.py [path/to/lists.json]
-Without an argument, lists.json is read via `git show` from origin/impl/data-decisions-20261117
-(PR #25). If that branch is unavailable the test SKIPS (exit 0) with a clear message.
+Without an argument, provisioning/schema/lists.json from the working tree is used when present
+(integrated tree, PR #25 merged); otherwise the committed snapshot
+tools/specs/fixtures/lists_schema_pr25_snapshot.json is used. No git refs are read.
 No network, no tenant access. Offline only.
 """
 import glob
 import json
 import os
 import re
-import subprocess
 import sys
 
-BRANCH = "origin/impl/data-decisions-20261117"
-SCHEMA_PATH = "provisioning/schema/lists.json"
+SCHEMA_PATH = os.path.join("provisioning", "schema", "lists.json")
+SNAPSHOT = os.path.join("tools", "specs", "fixtures", "lists_schema_pr25_snapshot.json")
 BUILTIN = {"Title", "ID", "Created", "Modified", "Author", "Editor", "LinkTitle", "Attachments"}
 NON_INDEXABLE_OPS = {"Neq", "Contains", "IsNull", "IsNotNull"}
 SKIP_KEYS = {"$comment", "$schema"}
@@ -41,15 +41,11 @@ def load_schema(argv):
     if len(argv) > 1:
         with open(argv[1], encoding="utf-8") as f:
             return json.load(f)
-    try:
-        out = subprocess.run(
-            ["git", "show", BRANCH + ":" + SCHEMA_PATH],
-            cwd=repo_root(), check=True, capture_output=True,
-        ).stdout.decode("utf-8")
-        return json.loads(out)
-    except Exception as e:  # branch/ref unavailable
-        print("SKIP: cannot read %s:%s (%s). Run `git fetch origin` or pass a lists.json path." % (BRANCH, SCHEMA_PATH, type(e).__name__))
-        return None
+    real = os.path.join(repo_root(), SCHEMA_PATH)
+    path = real if os.path.isfile(real) else os.path.join(repo_root(), SNAPSHOT)
+    print("schema source: %s" % os.path.relpath(path, repo_root()).replace(os.sep, "/"))
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
 
 
 def main(argv):

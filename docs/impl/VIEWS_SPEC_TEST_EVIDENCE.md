@@ -1,7 +1,7 @@
 # VIEWS_SPEC テスト記録 — Issue #22
 
-対象: `docs/impl/views/*.json` と `docs/impl/STANDARD_SP_SPEC.md`。オフライン（git showのみ。テナント・M365未使用）。
-実行: リポジトリルートで `python -I tools/specs/test_views_spec.py`（引数なし）。`lists.json` は PR #25 のブランチ `origin/impl/data-decisions-20261117` から `git show` で読む（未取得なら `git fetch origin`。ブランチが無い場合はSKIPと表示して終了コード0）。任意でlists.jsonのパスを引数に渡せる。
+対象: `docs/impl/views/*.json` と `docs/impl/STANDARD_SP_SPEC.md`。オフライン（git ref は使わない。テナント・M365未使用）。
+実行: リポジトリルートで `python -I tools/specs/test_views_spec.py`（引数なし）。`lists.json` は作業ツリーの `provisioning/schema/lists.json`（PR #25 マージ後）を優先し、無ければ同梱スナップショット `tools/specs/fixtures/lists_schema_pr25_snapshot.json` を使う（使用元は実行時に表示）。任意でlists.jsonのパスを引数に渡せる。
 
 ## 検査内容
 1. `views/*.json` がすべて有効なJSON。
