@@ -115,6 +115,11 @@ def main(argv):
     if not files:
         print("FAIL: no docs/impl/views/*.json")
         return 1
+    fmt_list = {}
+    mp = os.path.join(repo_root(), "docs", "impl", "views", "format_targets.json")
+    if os.path.exists(mp):
+        with open(mp, encoding="utf-8") as f:
+            fmt_list = {e["file"]: e["list"] for e in json.load(f)["formats"]}
     for p in files:
         fn = os.path.basename(p)
         try:
@@ -124,7 +129,14 @@ def main(argv):
             errors.append("%s: invalid JSON (%s)" % (fn, e))
             continue
         before = len(errors)
-        walk(doc, None, fn)
+        ctx0 = fmt_list.get(fn)
+        if fn.startswith(("column_format_", "form_format_")):
+            if ctx0 is None:
+                errors.append("%s: not listed in format_targets.json" % fn)
+            for bad in ("list", "$comment"):
+                if bad in doc:
+                    errors.append("%s: non-schema key %r must live in format_targets.json" % (fn, bad))
+        walk(doc, ctx0, fn)
         if isinstance(doc, dict) and "views" in doc:
             view_rules(doc, fn)
         print("%s %s" % ("OK  " if len(errors) == before else "FAIL", fn))

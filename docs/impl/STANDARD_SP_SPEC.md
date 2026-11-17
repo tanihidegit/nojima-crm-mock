@@ -3,7 +3,7 @@
 状態: **docs/JSONのみ。テナント・SharePoint・M365には一切アクセスしていない。** Power Apps / SPFx は使わない（標準のList、ビュー、列書式JSON、フォーム書式JSON、標準Webパーツ、標準の権限のみ）。
 対象: PR #25 の3 List（`CustomersV1` / `Properties` / `WorkHistory`、`provisioning/schema/lists.json`）。**#25 は未マージ。本PRはそのスキーマを参照するだけで、スキーマを変更しない。**
 関連（すべて別ブランチ・参照のみ）: PR #23 `FEASIBILITY_READONLY.md` / `ENV_PLAN.md`（サンドボックスは**チームレス・コミュニケーションサイト**案）、PR #21/#19 カルテ実装方式、PR #16 ホームUX、PR #15 `PERMISSIONS.md`。
-成果物: 本書 + `docs/impl/views/*.json`（ビュー・書式・リンク・権限のサンプル）+ `tools/specs/test_views_spec.py`（列名の整合テスト）+ `VIEWS_SPEC_TEST_EVIDENCE.md`。
+成果物: 本書 + `docs/impl/views/*.json`（ビュー・書式・リンク・権限のサンプル。貼付用の書式JSON `column_format_*` / `form_format_*` はスキーマ上のキーのみとし、対象Listや注記は `format_targets.json` に分離。フォーム書式の `$schema` は列書式スキーマURLの流用で要検証）+ `tools/specs/test_views_spec.py`（列名の整合テスト）+ `VIEWS_SPEC_TEST_EVIDENCE.md`。
 
 凡例: **要検証** = オフラインでは確認できない。サンドボックスサイト（承認後）で検証する。末尾の「要検証一覧」に集約。**書いてあることはMicrosoftの仕様に関する筆者の理解であり、実機で確認するまで確定事項ではない。**
 
@@ -20,13 +20,13 @@
 ### 1.1 ビュー（`views/customers_views.json`）
 | ビュー | 目的 | 先頭フィルター（インデックス列） |
 |---|---|---|
-| 顧客検索（既定、#25に既存） | 名前（正規化）順の一覧。`DedupState=通常` を提案として追加 | `DedupState` |
+| 顧客検索（既定、#25に既存・**フィルター追加は本書の提案**） | 名前（正規化）順の一覧。`DedupState=通常` フィルターは**PROPOSED**（#25のv1決定は「フィルターなし」、本書との差分） | `DedupState` |
 | 商談中 | 営業の日常ビュー | `CustomerStatus`（Eq） |
 | ステータス別（#25既存） | グループ化 | なし（全件・1,000件規模） |
 | 担当営業別 | `SalesRep` でグループ化 | `DedupState` |
 | 重複候補（管理） | 名寄せ確認 | `DedupState` |
 - `SalesRep` はテキスト列（#25）で人列ではない。**`[Me]` による「自分の担当」ビューは作れない**。「自分の担当」はフィルターペインでの手動選択になる。人列化は#25側の判断事項。
-- `DedupState` が空の顧客は `Eq 通常` で消える。`Neq 統合済` は非インデックス扱いになり得るため避け、**`DedupState` に既定値「通常」を設定する**ことを#25側に提案（要#25確認）。
+- `DedupState` が空の顧客は `Eq 通常` で消える。`Neq 統合済` は非インデックス扱いになり得るため避ける。**#25の `lists.json` には列の `default` キーが無く、既定値「通常」は現状表現できない**。採用する場合は#25側に default の追加（またはシード/入力での必須化）が必要（要#25確認）。差分が受け入れられなければ、フィルターなしの#25定義のままにし、統合済の除外はフィルターペインで行う。
 
 ### 1.2 検索の方式
 | 手段 | できること | できない/不確実 |
@@ -68,7 +68,7 @@
 | 顧客別工事履歴（#25既存） | `CustomerCode`（テキスト）で並べ、URLで1顧客に絞る | 顧客→工事履歴リンク（L1） |
 | 建物別工事履歴（提案） | `PropertyCode`（テキスト） | 建物→工事履歴リンク（L3） |
 | 進行中の工事（#25既存） | `WorkStatus` Eq 計画 Or 施工中 | 同一インデックス列のOr（要検証） |
-| 直近1年の完成（提案） | `CompletedOn` Geq [Today]-365（インデックス列を先頭） | 実績確認 |
+| 直近1年の完成（提案） | `CompletedOn` Geq 今日-365日（CAML: `<Today OffsetDays="-365"/>`。JSONは `caml` 参照、要検証。インデックス列を先頭） | 実績確認 |
 | 小口のみ（提案） | `WorkClass` Eq 小口 | 小口の一覧 |
 - Lookup列（`Customer` `Property`）は**画面表示と整合性のため**に使い、**絞り込みの主キーにはテキストID列を使う**（§4）。
 - 建物別は `Property` が任意（#25）のため、`PropertyCode` が空の工事はどの建物にも出ない。建物未確定の工事は顧客別でのみ見える。
@@ -94,6 +94,7 @@ CustomersV1.CustomerId (Text, unique, 不変)
 |---|---|---|
 | リストビューしきい値 | 5,000件（既定）。顧客約1,000件では当面制約なし | 件数拡大（ENV_PLANの5,000超テスト）で実測 |
 | インデックス | 先頭フィルターは**インデックス列のEq/Geq/BeginsWith**。#25で `CustomerId` `CustomerStatus` `SalesRep` `Area` `NameNormalized` `DedupState` / `PropertyId` `Customer` `CustomerCode` `City` / `WorkId` `Customer` `CustomerCode` `Property` `PropertyCode` `ContractCode` `WorkClass` `WorkType` `CompletedOn` `WorkStatus` がindexed | 1Listあたりのインデックス数上限（筆者の理解で20）に対し十分余裕 |
+| 低選択性の列 | `CustomerStatus` `DedupState` `WorkClass` `WorkStatus` のように値の種類が少なく1値に大量の行が該当する列は、インデックスを付けても**5,000件しきい値の回避にならない**（絞り込み後の件数がしきい値を超えればブロックされ得る。筆者の理解、要検証）。しきい値対策に有効なのは選択性の高い列（`CustomerId` `PropertyId` `CompletedOn` の範囲等） | 現状の約1,000件では問題にならない |
 | 避けるもの | 先頭フィルターに `Neq`/`Contains`/`IsNull`、複数列のOr、計算列、非インデックス列の並べ替え＋フィルター | 件数が少ないうちは動くため**気付かない**。`test_views_spec.py` で「先頭フィルター=インデックス列・Neq等でない」を機械チェック |
 | 行数/ページ | ビューの項目数上限は #25 の100件（既定）。上限は5,000以下 | 1ページあたりの表示数とページングの挙動は要検証 |
 | ルックアップ列 | 1ビューのLookup列は12までの制約（筆者の理解）。WorkHistoryは2列 | OK |
@@ -171,8 +172,8 @@ CustomersV1.CustomerId (Text, unique, 不変)
 | V10 | リスト検索ボックスの日本語部分一致・かな/全角半角・追加直後の反映 | 代表名で実測 |
 | V11 | フィルターペインの値一覧の件数上限・挙動 | 1,000件で確認 |
 | V12 | 同一インデックス列のOrビュー（進行中の工事）が高速/可 | 5,000超データ（別承認）で実測 |
-| V13 | `[Today]-365` 日付フィルターがビュー定義/CAMLで動く | ビュー作成 |
-| V14 | `DedupState` 既定値「通常」の設定（#25側）と空値の扱い | #25の定義確認・実測 |
+| V13 | `<Today OffsetDays="-365"/>` の日付フィルターがビュー定義/CAMLで動く | ビュー作成 |
+| V14 | `DedupState=通常` フィルター（#25との差分）と、#25に `default` キーが無い点の扱い・空値の挙動 | #25の定義確認・実測 |
 | V15 | ListWebパーツの「ソースに接続」動的フィルターが使えるか（方式③） | 空白ページに3つのWebパーツを配置 |
 | V16 | ③でキーがLookup列/テキスト列のどちらで動くか、選択なし時の表示 | 同上 |
 | V17 | ビューのグループ化の表示件数上限 | 1,000件で確認 |

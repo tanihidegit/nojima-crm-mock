@@ -1,0 +1,23 @@
+{
+  "$comment": "貼付用の書式JSON(column_format_*/form_format_*)から非スキーマキー(list, $comment)を分離した付随メタ。テストが対象Listの解決に使う。書式JSONは未テスト・要検証。",
+  "formats": [
+    {
+      "file": "column_format_customers_CustomerId.json",
+      "list": "CustomersV1",
+      "kind": "column",
+      "note": "CustomerId列に適用。リンク先URLは Lists/<internalName> と仮定。@currentWeb と文字列連結の可否は要検証。"
+    },
+    {
+      "file": "column_format_workhistory_Customer.json",
+      "list": "WorkHistory",
+      "kind": "column",
+      "note": "Customer(Lookup)列に適用。lookupId/lookupValue の可否は要検証。"
+    },
+    {
+      "file": "form_format_customer_karte.json",
+      "list": "CustomersV1",
+      "kind": "form",
+      "note": "フォーム書式。$schema は列書式スキーマURLを流用(フォーム書式に同URLが有効か、header/body/footer が効くか 要検証)。関連リスト埋め込みは標準に無くリンクのみ。"
+    }
+  ]
+}

@@ -4,34 +4,83 @@
   "views": [
     {
       "name": "顧客検索",
-      "status": "EXISTS_IN_25",
+      "status": "PROPOSED_DIFF_FROM_25",
       "purpose": "既定ビュー。検索ボックス/フィルターペインの土台。名前(正規化)順。",
-      "fields": ["CustomerId", "Title", "CustomerType", "CustomerStatus", "SalesRep", "Area", "LastContactOn"],
-      "filters": [{"field": "DedupState", "op": "Eq", "value": "通常"}],
-      "orderBy": [{"field": "NameNormalized", "ascending": true}],
+      "fields": [
+        "CustomerId",
+        "Title",
+        "CustomerType",
+        "CustomerStatus",
+        "SalesRep",
+        "Area",
+        "LastContactOn"
+      ],
+      "filters": [
+        {
+          "field": "DedupState",
+          "op": "Eq",
+          "value": "通常"
+        }
+      ],
+      "orderBy": [
+        {
+          "field": "NameNormalized",
+          "ascending": true
+        }
+      ],
       "rowLimit": 100,
-      "note": "提案: #25の定義にDedupState=通常のフィルターを足す。DedupStateが空の行は除外されるので、DedupStateに既定値『通常』を設定すること(要#25側確認)。Neq 統合済は非インデックス判定になり得るため使わない。"
+      "note": "PR #25 の v1 決定は『フィルターなし』。DedupState=通常 フィルターは本書の提案で #25 との差分。lists.json の DedupState には default キーが無いため、既定値『通常』を運用するには #25 側に default の追加が必要(要#25確認)。空の行は Eq 通常 で消える。Neq 統合済 は非インデックス扱いになり得るため使わない。"
     },
     {
       "name": "商談中",
       "status": "PROPOSED",
       "purpose": "営業の日常ビュー。",
-      "fields": ["CustomerId", "Title", "CustomerStatus", "SalesRep", "Area", "LastContactOn"],
-      "filters": [
-        {"field": "CustomerStatus", "op": "Eq", "value": "商談中"},
-        {"field": "DedupState", "op": "Eq", "value": "通常"}
+      "fields": [
+        "CustomerId",
+        "Title",
+        "CustomerStatus",
+        "SalesRep",
+        "Area",
+        "LastContactOn"
       ],
-      "orderBy": [{"field": "LastContactOn", "ascending": false}],
+      "filters": [
+        {
+          "field": "CustomerStatus",
+          "op": "Eq",
+          "value": "商談中"
+        },
+        {
+          "field": "DedupState",
+          "op": "Eq",
+          "value": "通常"
+        }
+      ],
+      "orderBy": [
+        {
+          "field": "LastContactOn",
+          "ascending": false
+        }
+      ],
       "rowLimit": 100
     },
     {
       "name": "ステータス別",
       "status": "EXISTS_IN_25",
       "purpose": "ステータスでグループ化して件数を見る。",
-      "fields": ["CustomerId", "Title", "CustomerStatus", "SalesRep"],
+      "fields": [
+        "CustomerId",
+        "Title",
+        "CustomerStatus",
+        "SalesRep"
+      ],
       "filters": [],
       "groupBy": "CustomerStatus",
-      "orderBy": [{"field": "CustomerId", "ascending": true}],
+      "orderBy": [
+        {
+          "field": "CustomerId",
+          "ascending": true
+        }
+      ],
       "rowLimit": 100,
       "note": "グループ化は表示のみ。グループ数/展開時の件数上限の挙動は要検証。"
     },
@@ -39,19 +88,54 @@
       "name": "担当営業別",
       "status": "PROPOSED",
       "purpose": "担当営業(テキスト列)でグループ化。SalesRepは人列ではないため[Me]フィルターは使えない。",
-      "fields": ["CustomerId", "Title", "SalesRep", "CustomerStatus", "LastContactOn"],
-      "filters": [{"field": "DedupState", "op": "Eq", "value": "通常"}],
+      "fields": [
+        "CustomerId",
+        "Title",
+        "SalesRep",
+        "CustomerStatus",
+        "LastContactOn"
+      ],
+      "filters": [
+        {
+          "field": "DedupState",
+          "op": "Eq",
+          "value": "通常"
+        }
+      ],
       "groupBy": "SalesRep",
-      "orderBy": [{"field": "CustomerId", "ascending": true}],
+      "orderBy": [
+        {
+          "field": "CustomerId",
+          "ascending": true
+        }
+      ],
       "rowLimit": 100
     },
     {
       "name": "重複候補(管理)",
       "status": "PROPOSED",
       "purpose": "名寄せ確認用。所有者向けの運用ビュー(権限ではない)。",
-      "fields": ["CustomerId", "Title", "NameNormalized", "DedupState", "MergedIntoId", "Area"],
-      "filters": [{"field": "DedupState", "op": "Eq", "value": "重複候補"}],
-      "orderBy": [{"field": "NameNormalized", "ascending": true}],
+      "fields": [
+        "CustomerId",
+        "Title",
+        "NameNormalized",
+        "DedupState",
+        "MergedIntoId",
+        "Area"
+      ],
+      "filters": [
+        {
+          "field": "DedupState",
+          "op": "Eq",
+          "value": "重複候補"
+        }
+      ],
+      "orderBy": [
+        {
+          "field": "NameNormalized",
+          "ascending": true
+        }
+      ],
       "rowLimit": 100
     }
   ]

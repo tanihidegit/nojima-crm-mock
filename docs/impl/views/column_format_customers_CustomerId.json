@@ -1,11 +1,17 @@
 {
   "$schema": "https://developer.microsoft.com/json-schemas/sp/v2/column-formatting.schema.json",
-  "$comment": "CustomersV1 の CustomerId 列に適用する列書式(提案・未テスト・要検証)。顧客IDの横に工事履歴/物件リンクを出す。リンク先リストURLは Lists/<internalName> と仮定(要検証)。@currentWeb と文字列連結の可否は要検証。",
-  "list": "CustomersV1",
   "elmType": "div",
-  "style": {"display": "flex", "flex-wrap": "nowrap", "align-items": "center", "gap": "8px"},
+  "style": {
+    "display": "flex",
+    "flex-wrap": "nowrap",
+    "align-items": "center",
+    "gap": "8px"
+  },
   "children": [
-    {"elmType": "span", "txtContent": "[$CustomerId]"},
+    {
+      "elmType": "span",
+      "txtContent": "[$CustomerId]"
+    },
     {
       "elmType": "a",
       "txtContent": "工事履歴",
