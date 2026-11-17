@@ -59,7 +59,7 @@ test_ownership_rows (test_check_plan_refs.UnitTests.test_ownership_rows) ... ok
 test_skip_when_branches_missing (test_check_plan_refs.UnitTests.test_skip_when_branches_missing) ... ok
 
 ----------------------------------------------------------------------
-Ran 16 tests in 1.024s
+Ran 16 tests in 1.178s
 
 OK
 ```
@@ -69,6 +69,31 @@ OK
 $ git merge-tree --write-tree origin/<A> origin/<B>   （上記9ブランチの全36組）
 git merge-tree --write-tree pairs: 36 conflicting: 0
 ```
+
+## 4b. `gen_seed.py --count` の下限の実測（PR #25 のコードをスクラッチ領域で実行）
+```
+generate(100): IndexError
+generate(200): IndexError
+generate(250): IndexError
+generate(251): IndexError
+generate(252): IndexError
+generate(253): IndexError
+generate(254): IndexError
+generate(255): IndexError
+generate(256): IndexError
+generate(257): IndexError
+generate(258): ok customers=266 properties=430 work_history=357
+generate(259): ok customers=267 properties=445 work_history=347
+generate(260): ok customers=268 properties=448 work_history=344
+generate(261): ok customers=269 properties=458 work_history=349
+generate(262): ok customers=270 properties=466 work_history=350
+generate(263): ok customers=271 properties=466 work_history=350
+generate(264): ok customers=272 properties=465 work_history=346
+generate(265): ok customers=273 properties=444 work_history=318
+generate(266): ok customers=274 properties=445 work_history=318
+generate(267): ok customers=275 properties=463 work_history=332
+```
+結論: 257 以下は `IndexError`、258 以上は生成可。文書の推奨値は余裕をみた 265。
 
 ## 5. 注意
 - この証跡は文書の**参照整合**を検証したもので、SharePoint の挙動や E2E の期待結果は検証していない（それらは `E2E_SANDBOX_TEST_PLAN.md` で 要検証 としている）。

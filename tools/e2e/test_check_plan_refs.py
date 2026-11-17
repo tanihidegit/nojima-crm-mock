@@ -65,10 +65,23 @@ class UnitTests(unittest.TestCase):
             self.assertFalse(cpr.has_local_abs_path(p.read_text(encoding="utf-8")), d)
 
     def test_docs_mark_unverified_behavior(self):
+        import re
         text = cpr.read_doc("docs/impl/E2E_SANDBOX_TEST_PLAN.md")
         self.assertGreaterEqual(text.count("要検証"), 40)
-        for gate in ["G%d" % i for i in range(1, 11)]:
-            self.assertIn(gate, text)
+        # e2e gates are defined as table rows "| EGn |" (n = 1..12), exactly once each
+        for i in range(1, 13):
+            rows = re.findall(r"^\| EG%d \|" % i, text, re.M)
+            self.assertEqual(len(rows), 1, "EG%d" % i)
+        # ENV_PLAN gates (G1..G9) appear only in the mapping table, as bare 'G<n>'
+        mapped = set(re.findall(r"^\| G(\d+) \|", text, re.M))
+        self.assertEqual(mapped, {str(i) for i in range(1, 10)})
+        # no bare 'G10'/'G11'/'G12' (would be a mix-up with EG10..EG12)
+        self.assertIsNone(re.search(r"(?<![A-Za-z])G1[0-9]", text))
+        # every expected-result table must carry a 要検証 marker somewhere in section 5-10
+        for sec in ("## 5.", "## 6.", "## 7.", "## 8.", "## 9.", "## 10."):
+            i = text.index(sec)
+            j = text.find("\n## ", i + 3)
+            self.assertIn("要検証", text[i:j], sec)
 
 
 @unittest.skipUnless(AVAILABLE, SKIP_MSG)
@@ -109,6 +122,18 @@ class IntegrationTests(unittest.TestCase):
         files = cpr.tree_files("origin/" + cpr.PR_BRANCH[25]) | cpr.tree_files("origin/" + cpr.PR_BRANCH[24])
         loaders = [f for f in files if "load" in Path(f).name.lower() or "import" in Path(f).name.lower()]
         self.assertEqual(loaders, [])
+        # content check: no SharePoint item/write commands in the seed tool or in
+        # the provisioning code (provisioning only adds lists/fields/indexes/views)
+        banned = ["Add-PnPListItem", "New-PnPListItem", "Set-PnPListItem", "Invoke-PnPSPRestMethod",
+                  "Invoke-PnPBatch", "New-PnPBatch", "Add-PnPDataRowsToSPList", "Import-PnPListItem",
+                  "Invoke-MgGraphRequest", "Invoke-RestMethod", "/_api/web/lists", "/items"]
+        for f in sorted(files):
+            if not f.endswith((".py", ".ps1")) or Path(f).name.startswith("test_"):
+                continue
+            ref = "origin/" + (cpr.PR_BRANCH[25] if f in cpr.tree_files("origin/" + cpr.PR_BRANCH[25]) else cpr.PR_BRANCH[24])
+            body = cpr.git("show", ref + ":" + f)[1]
+            for b in banned:
+                self.assertNotIn(b, body, "%s contains %s" % (f, b))
 
     def test_full_run_ok(self):
         lines = []

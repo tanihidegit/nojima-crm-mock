@@ -118,7 +118,7 @@ main (b249d03: 全PRの分岐元)
 |---|---|---|---|---|---|
 | A0 | 11/17 デモ完了の確認 | 担当者/PO | PO | PR #23 `ENV_PLAN.md` §9（G1） | BLOCKED（未取得）。これが取れるまで A2 以降は不可 |
 | A1 | Q1〜Q9 の管理センター確認（読み取り） | PO が依頼 | 管理者 | PR #23 `FEASIBILITY_READONLY.md` §2 | BLOCKED until: 管理者が結果を Issue #22 に記録 |
-| A2 | サンドボックスサイト作成 | PO（URL・種類・所有者）＋サイト作成権限のある管理者 | 管理者 | PR #23 `ENV_PLAN.md` §2, §9, §10 | BLOCKED until: A1(Q6) 確認、ENV_PLAN §9 の承認、URL衝突確認 |
+| A2 | サンドボックスサイト作成 | PO（URL・種類・所有者）＋サイト作成権限のある管理者 | 管理者 | PR #23 `ENV_PLAN.md` §2, §9, §10 | BLOCKED until: **A0（11/17デモ完了確認）**、A1(Q6) 確認、ENV_PLAN §9 の承認、URL衝突確認 |
 | A3 | 外部共有・ゲスト招待 | PO | 管理者 | PR #23 `ENV_PLAN.md` §1, §3 | **実施しない**（サイト単位でオフ。許可されない前提）。変更する場合は別承認 |
 | A4 | PnP.PowerShell の導入（開発者端末。現状は未導入 F5） | PO | 開発者 | PR #23 `ENV_PLAN.md` §5-8、PR #24 `PROVISIONING_RUNBOOK.md` | BLOCKED until: A2 完了、PO承認 |
 | A5 | （PnP.PowerShell 経路を選ぶ場合のみ）Entra アプリ登録と、PnP.PowerShell 用の**委任権限の管理者同意**（`-ClientId`） | PO ＋ 同意できる管理者（誰が同意するかは未確認） | 管理者 | PR #24 `PROVISIONING_RUNBOOK.md` Prerequisites、PR #23 `ENV_PLAN.md` §11 | BLOCKED until: 同意者の確定、A4。`ENV_PLAN.md` §11 は同意不要の見込みの手動UI作成を第一候補とする（その場合 A4/A5/A9 は不要になり、プロビジョニングは手作業。ツール経路の検証は別途）。方式の選択はPO |
@@ -143,7 +143,7 @@ main (b249d03: 全PRの分岐元)
 1. PO: A2, A6, A7, A9, A11（方式）、A14（期限）、A4（導入）。
 2. 管理者: A1, A2, A5, A7, A14。
 3. 開発者: A4, A6, A9, A10。
-A8（ライセンス/Power Apps）、A12（List別権限）、A17 は S1 では不要または別承認。
+ライセンス確認の記録（EG12。S1 開始の前提）は必要だが、A8（ライセンス割当・変更/Power Apps）、A12（List別権限）、A17 は S1 では不要または別承認。
 
 ## 7. 未確認事項（本書では推測で確定しない）
 - A5 で誰が管理者同意を付与できるか（Entra のロール）。

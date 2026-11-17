@@ -24,7 +24,7 @@
 | D2 | **シードを SharePoint に投入するツールはどの PR にも無い。** `tools/seed/gen_seed.py` は CSV を出力するだけ、`tools/provision` は List/列/インデックス/ビューの追加のみ | §4 の投入方法が未確定 | §4 に方法と限界を明記。ローダー新設は別PR・別承認（本書では発明しない） |
 | D3 | 設計(`DATA_MODEL_DECISIONS.md` §5)は「名寄せ状態の既定値は適用時に `通常` を設定」とするが、`lists.json` に既定値キーは無く、`Invoke-Provision.ps1` も既定値を設定しない（PR #25/#24 の内容から確認） | 手入力で登録した顧客の `DedupState` が空になる可能性 | §7 の登録テストで空/`通常` のどちらかを観測し記録（要検証） |
 | D4 | Lookup 列の「親削除の制限（Restrict delete）／連鎖削除」は `lists.json` にも executor にも無い | 子を持つ顧客の削除時にSharePointが何をするかは既定動作次第 | §8 で実測。v1 の運用方針は「顧客は削除しない」（`DATA_MODEL_DECISIONS.md` §5「統合・削除はしない」） |
-| D5 | `gen_seed.py --count` は 265 未満で IndexError（重複候補の生成が `customers[k*37+5]` を参照するため。本書作成時に PR #25 のコードで実行して確認） | ENV_PLAN §4 の「100件ステップ」を `--count 100` では作れない | §4 の件数ステップを 12(同梱サンプル) → 273(`--count 265`) → 1008(`--count 1000`) に読み替える |
+| D5 | `gen_seed.py --count` は 257 以下で IndexError（258〜264 は生成可、推奨は 265。重複候補の生成が `customers[k*37+5]` を参照するため。本書作成時に PR #25 のコードで実行して確認） | ENV_PLAN §4 の「100件ステップ」を `--count 100` では作れない | §4 の件数ステップを 12(同梱サンプル) → 273(`--count 265`) → 1008(`--count 1000`) に読み替える |
 | D6 | `gen_seed.py` は既定で `provisioning/sample/` も上書きする | 実行すると同梱サンプルが差し替わる | 実行時は必ず `--out` と `--sample` を**スクラッチ領域**に向ける（§4） |
 | D7 | `Invoke-Provision.ps1` のインデックス設定は「同一実行で作成した列のみ」（runbook Known limits）。再実行ではインデックス・一意制約が補正されない | 一部失敗後の再実行で索引が欠ける | 失敗時はサンドボックスを作り直す（§11）。再実行後に List 設定で索引を目視確認（§3） |
 | D8 | ENV_PLAN の権限は 所有者/メンバー(編集)/閲覧者 の3群。#25 §6 の業務ロール（営業/事務/工事/経営）別の List 権限は別Issue・別承認で未提供 | List 別・ロール別の権限テストは実施不能 | §9 で「サイト単位3群」を試験し、List別権限は **BLOCKED（追加承認待ち）** と明記 |
@@ -43,6 +43,7 @@
 | EG8 | シード投入方法の承認（§4。ローダーが必要なら別PR・別承認） | Issue #22 のコメント | PO | 本書 §4 |
 | EG9 | 撤去期限と削除承認者の決定 | Issue #22 のコメント | PO | ENV_PLAN §7, §9 |
 | EG10 | デモサイトの基準値の記録（読み取りのみ。件数 5/6/4/4/5 と権限グループ構成）。PO承認時のみ | 作業前の画面記録 | PO承認の上で管理者 | ENV_PLAN §6 |
+| EG12 | ライセンス確認（ENV_PLAN §9 G4）: SKU・割当を管理者が確認し結果を記録。**S1（標準Lists）の実施自体には Power Apps のライセンスは不要**だが、ライセンスの割当・変更・Power Apps トライアル登録は PO 承認必須で、承認なしには行わない（S2 に進む場合のみ必要） | Issue #22 のコメント（Q1〜Q4 の結果） | 管理者＋PO | `docs/impl/ENV_PLAN.md` §9, §12、`docs/impl/FEASIBILITY_READONLY.md` §2 |
 | EG11 | 11/17 デモ完了の確認（ENV_PLAN §9 の最終承認ゲート G1）。サンドボックス作成の最終承認（同 G2）も含む | Issue #22 のコメント | PO | `docs/impl/ENV_PLAN.md` §0, §9（PR #23 の最新版: 現状 **BLOCKED**） |
 
 本書のゲート名は `EG` で表す。PR #23 の `ENV_PLAN.md` §9 には別に「最終承認ゲート G1〜G9」があり（現状すべて **未取得/BLOCKED**）、対応は次のとおり。
@@ -52,7 +53,7 @@
 | G1 | 11/17 デモ完了確認 | EG11 |
 | G2 | サイト作成の最終承認 | EG1, EG3, EG11 |
 | G3 | 管理者同意（PnP等） | EG5 |
-| G4 | ライセンス確認 | EG2（S1 では Power Apps 不要） |
+| G4 | ライセンス確認 | EG12（S1 では Power Apps 不要。確認の記録は S1 開始の前提） |
 | G5 | 作業アカウントの決定 | EG6 |
 | G6 | 所有者・メンバー・閲覧者の承認 | EG1, EG6 |
 | G7 | 外部共有オフの確認（テナント・サイト両方） | EG2, EG3 |
@@ -96,7 +97,7 @@
    - 期待: 許可。デモサイトURL・テナントルートURL・許可リスト外URLでは `REFUSED`（承認参照があっても拒否: 確認済 `test_approval_never_overrides_site_guard`）。
 3. ドライラン: `pwsh tools/provision/Invoke-Provision.ps1 -PlanPath <plan> -TargetSiteUrl <承認済みURL>`（`-Execute` なし）
    - 期待: 接続せず、各ステップの予定が出力される。変更なし。**PowerShell側のガードは構文確認のみで実行されていない**（runbook Known limits）ため、このドライランが最初の実行検証になる。結果を記録（要検証）。
-   - ここで **意図的な拒否テスト**を行う: デモサイトURL(`.../sites/nojima-crm-mock`)、テナントルート、`-Execute` のみで `-ApprovalRef` なし、の3ケースがいずれもエラー終了すること（接続しないドライラン段階で確認）。
+   - ここで **意図的な拒否テスト**を行う。**3ケースとも `-ClientId` なしで実行する**（接続しないための安全策）。ケース1: デモサイトURL(`.../sites/nojima-crm-mock`)を `-Execute` なしで指定、ケース2: テナントルートURLを `-Execute` なしで指定、ケース3: 承認済みURLに `-Execute` を付け `-ApprovalRef` なし（`-ClientId` なし）。いずれもエラー終了し、接続しないこと。**先に Python の `--check-site`（手順2）で同じURLを試し**、拒否を確認してからPowerShellで試す。ケース3でガード（承認参照）と `-ClientId` 必須チェックのどちらが先に働くかは未検証（要検証。どちらでも接続前に停止すること）。
 
 ### 3.2 実行
 `pwsh tools/provision/Invoke-Provision.ps1 -PlanPath <plan> -TargetSiteUrl <承認済みURL> -ClientId <app id> -Execute -ApprovalRef 'PO-APPROVED:#22-issuecomment-<id>'`
@@ -294,7 +295,7 @@ X-03 の結果が「孤児化する」場合の対応案（本書では実施し
 
 | ID | 検証 | 期待結果（要約） | 要検証 | 実測 | 判定 | 証跡 | 実施者/日時 |
 |---|---|---|---|---|---|---|---|
-| E2E-00 | ゲート EG1〜EG11 | すべて充足 | - | | | Issue #22 参照 | |
+| E2E-00 | ゲート EG1〜EG12 | すべて充足 | - | | | Issue #22 参照 | |
 | E2E-01 | 計画生成・ドライラン・拒否ケース | create_list 3/add_field 30/set_index 20/create_view 5。デモ・ルート・承認なしは拒否 | 一部 | | | | |
 | E2E-02 | プロビジョニング実行 | 3 List・列・索引・一意・ビュー5本が仕様どおり | 要検証 | | | 変更ログ、画面 | |
 | E2E-03 | 冪等再実行 | すべて `skipped-exists`、重複なし | 要検証 | | | 変更ログ | |
