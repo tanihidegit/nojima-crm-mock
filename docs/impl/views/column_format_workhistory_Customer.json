@@ -1,0 +1,11 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/sp/v2/column-formatting.schema.json",
+  "$comment": "WorkHistory の Customer(Lookup)列に適用する列書式(提案・未テスト・要検証)。表示値から顧客の表示フォームへリンクする。lookupId/lookupValue プロパティの可否は要検証。",
+  "list": "WorkHistory",
+  "elmType": "a",
+  "txtContent": "[$Customer.lookupValue]",
+  "attributes": {
+    "target": "_self",
+    "href": "=@currentWeb + '/Lists/CustomersV1/DispForm.aspx?ID=' + [$Customer.lookupId]"
+  }
+}

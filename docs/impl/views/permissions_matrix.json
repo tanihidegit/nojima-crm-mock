@@ -1,0 +1,16 @@
+{
+  "$comment": "権限境界の提案(未適用・要検証)。level は SharePoint の権限レベル名。Contribute-NoDelete は Contribute を複製して『アイテムの削除』を外したカスタム権限レベル案(要検証: 作成可否)。列単位の権限は存在しないため sensitiveColumns は権限ではなくリスク一覧。",
+  "roles": ["Owners", "Members", "Visitors"],
+  "lists": [
+    {"list": "CustomersV1", "inherit": true, "Owners": "Full Control", "Members": "Contribute-NoDelete", "Visitors": "Read"},
+    {"list": "Properties", "inherit": true, "Owners": "Full Control", "Members": "Contribute-NoDelete", "Visitors": "Read"},
+    {"list": "WorkHistory", "inherit": true, "Owners": "Full Control", "Members": "Contribute-NoDelete", "Visitors": "Read",
+     "note": "Amount(売上計上額)を営業等に見せない要件が確定した場合は、金額を別List化して固有権限にする(v2案)。v1は継承のまま。"}
+  ],
+  "sensitiveColumns": [
+    {"list": "WorkHistory", "field": "Amount", "risk": "金額。列単位権限なし。ビューで隠してもAPI/URL/エクスポート/検索で取得可能。"},
+    {"list": "WorkHistory", "field": "AssignedTo", "risk": "実績担当者。従業員名。"},
+    {"list": "CustomersV1", "field": "Area", "risk": "所在地。個人顧客では個人情報。"},
+    {"list": "CustomersV1", "field": "Title", "risk": "顧客名。個人顧客では個人情報(Titleは常時存在し隠せない)。"}
+  ]
+}

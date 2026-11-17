@@ -1,0 +1,40 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/sp/v2/column-formatting.schema.json",
+  "$comment": "CustomersV1 のフォーム書式(提案・未テスト・要検証)。ヘッダーに顧客名と関連リンク、本体は列セクション(fieldsは列の内部名)。フォーム書式の可用性、新規/編集/表示のどれに効くかは要検証。関連リストを同一フォームに埋め込む手段は標準には無く、リンクのみ。",
+  "list": "CustomersV1",
+  "headerJSONFormatter": {
+    "elmType": "div",
+    "style": {"display": "flex", "flex-direction": "column", "padding": "8px 0"},
+    "children": [
+      {"elmType": "div", "style": {"font-size": "20px", "font-weight": "600"}, "txtContent": "[$Title]"},
+      {"elmType": "div", "txtContent": "='顧客ID: ' + [$CustomerId] + ' / ' + [$CustomerStatus] + ' / 担当: ' + [$SalesRep]"},
+      {
+        "elmType": "div",
+        "style": {"display": "flex", "gap": "16px", "padding-top": "6px"},
+        "children": [
+          {
+            "elmType": "a",
+            "txtContent": "工事履歴を見る",
+            "attributes": {"target": "_blank", "href": "=@currentWeb + '/Lists/WorkHistory/AllItems.aspx?FilterField1=CustomerCode&FilterValue1=' + [$CustomerId]"}
+          },
+          {
+            "elmType": "a",
+            "txtContent": "物件を見る",
+            "attributes": {"target": "_blank", "href": "=@currentWeb + '/Lists/Properties/AllItems.aspx?FilterField1=CustomerCode&FilterValue1=' + [$CustomerId]"}
+          }
+        ]
+      }
+    ]
+  },
+  "bodyJSONFormatter": {
+    "sections": [
+      {"displayname": "基本情報", "fields": ["CustomerId", "Title", "CustomerType", "CustomerStatus"]},
+      {"displayname": "営業", "fields": ["SalesRep", "Area", "LastContactOn", "RegisteredOn"]},
+      {"displayname": "名寄せ(管理)", "fields": ["NameNormalized", "DedupState", "MergedIntoId"]}
+    ]
+  },
+  "footerJSONFormatter": {
+    "elmType": "div",
+    "txtContent": "架空データによる検証用フォーム"
+  }
+}
