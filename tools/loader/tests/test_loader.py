@@ -38,6 +38,12 @@ class Workspace(unittest.TestCase):
         self.schema = self.sample / "lists.json"
         self.allow = self.tmp / "allow.txt"
         self.allow.write_text(SITE + "\n", encoding="utf-8")
+        # test seams: execute() reads the committed allowlist/schema/sample from these module globals
+        seams = (site_guard.ALLOWLIST_PATH, loader.DEFAULT_SCHEMA, loader.DEFAULT_SAMPLE)
+        site_guard.ALLOWLIST_PATH, loader.DEFAULT_SCHEMA, loader.DEFAULT_SAMPLE = self.allow, self.schema, self.sample
+        self.addCleanup(lambda: (setattr(site_guard, "ALLOWLIST_PATH", seams[0]),
+                                 setattr(loader, "DEFAULT_SCHEMA", seams[1]),
+                                 setattr(loader, "DEFAULT_SAMPLE", seams[2])))
 
     def rewrite(self, name, old, new, count=1):
         p = self.sample / name
@@ -250,33 +256,33 @@ class SiteGuardTests(Workspace):
 
 
 class ExecuteTests(Workspace):
-    def setUp(self):
-        super().setUp()
-        self.rows, _ = self.loaded()
-        self.site = loader.authorize_site(SITE, self.allow)
+    """execute(client, site_url, approval_ref): trust is re-derived from raw inputs on every call."""
 
-    def test_creates_in_dependency_order_with_resolved_parents(self):
+    def run_exec(self, client, site=SITE, approval=APPROVAL):
+        return loader.execute(client, site, approval)
+
+    def test_creates_in_dependency_order(self):
         c = FakeClient()
-        summary = loader.execute(self.rows, c, self.site, APPROVAL)
+        summary = self.run_exec(c)
         creates = [x[1] for x in c.calls if x[0] == "create"]
         self.assertEqual(["CustomersV1"] * 2 + ["Properties"] * 2 + ["WorkHistory"] * 2, creates)
         self.assertEqual([2, 2, 2], [summary[n]["created"] for n in ("CustomersV1", "Properties", "WorkHistory")])
 
     def test_rerun_is_idempotent(self):
         c = FakeClient()
-        loader.execute(self.rows, c, self.site, APPROVAL)
+        self.run_exec(c)
         before = c.writes()
-        second = loader.execute(self.rows, c, self.site, APPROVAL)
+        second = self.run_exec(c)
         self.assertEqual(before, c.writes())
         self.assertEqual(6, sum(v["skippedIdentical"] for v in second.values()))
-        self.assertEqual(0, sum(v["created"] for v in second.values()))
         self.assertEqual(6, len(c.items))
 
     def test_partial_existing_state_creates_only_missing(self):
         c = FakeClient()
-        first = self.rows["CustomersV1"][0]
+        rows, _ = self.loaded()
+        first = rows["CustomersV1"][0]
         c.items[("CustomersV1", first["key"])] = first["hash"]
-        summary = loader.execute(self.rows, c, self.site, APPROVAL)
+        summary = self.run_exec(c)
         self.assertEqual(1, summary["CustomersV1"]["created"])
         self.assertEqual(1, summary["CustomersV1"]["skippedIdentical"])
 
@@ -284,221 +290,218 @@ class ExecuteTests(Workspace):
         c = FakeClient()
         c.items[("Properties", "B0001")] = "different-hash"
         with self.assertRaises(loader.LoaderError) as ctx:
-            loader.execute(self.rows, c, self.site, APPROVAL)
+            self.run_exec(c)
         self.assertEqual([("CONFLICT", "Properties", "B0001")], ctx.exception.findings)
         self.assertEqual(0, c.writes())
 
     def test_changed_seed_after_load_is_a_conflict_not_an_update(self):
         c = FakeClient()
-        loader.execute(self.rows, c, self.site, APPROVAL)
+        self.run_exec(c)
         self.rewrite("customers.csv", "法人", "個人")
-        rows2, _ = self.loaded()
         writes = c.writes()
         with self.assertRaises(loader.LoaderError):
-            loader.execute(rows2, c, self.site, APPROVAL)
+            self.run_exec(c)
         self.assertEqual(writes, c.writes())
 
     def test_failure_stops_later_lists(self):
         c = FakeClient(fail_on=("Properties", "B0001"))
         with self.assertRaises(loader.LoaderError) as ctx:
-            loader.execute(self.rows, c, self.site, APPROVAL)
+            self.run_exec(c)
         self.assertEqual([("WRITE_FAILED", "Properties", "B0001")], ctx.exception.findings)
         self.assertFalse(any(k[0] == "WorkHistory" for k in c.items))
-        self.assertEqual(2, len([k for k in c.items if k[0] == "CustomersV1"]))
+        self.assertEqual("disconnect", c.calls[-1][0])
 
-    def test_missing_or_bad_approval_refused_without_calls(self):
-        for ref in (None, "", "approved", "PO-APPROVED:"):
+    def test_bad_approval_refused_without_calls(self):
+        for ref in (None, "", "approved", "PO-APPROVED:", 5):
             with self.subTest(ref=ref):
                 c = FakeClient()
                 with self.assertRaises(loader.LoaderError):
-                    loader.execute(self.rows, c, self.site, ref)
+                    self.run_exec(c, approval=ref)
                 self.assertEqual([], c.calls)
 
-    def test_non_client_and_empty_plan_fail_closed(self):
+    def test_non_client_refused(self):
         with self.assertRaises(loader.LoaderError):
-            loader.execute(self.rows, object(), self.site, APPROVAL)
-        for empty in ({}, {"CustomersV1": [], "Properties": [], "WorkHistory": []}, None):
+            loader.execute(object(), SITE, APPROVAL)
+
+    def test_invalid_input_files_fail_closed_with_zero_calls(self):
+        for mutate in (lambda: self.rewrite("customers.csv", "C1002,", "C1001,"),          # duplicate ID
+                       lambda: self.rewrite("properties.csv", ",C1001,C1001,", ",C9999,C9999,"),  # orphan
+                       lambda: self.rewrite("work_history.csv", "完成引渡済", "不明な状態"),         # bad Choice
+                       lambda: (self.sample / "properties.csv").unlink(),
+                       lambda: self.schema.unlink()):
+            self.setUp()
+            mutate()
             c = FakeClient()
-            with self.assertRaises(loader.LoaderError):
-                loader.execute(empty, c, self.site, APPROVAL)
-            self.assertEqual([], c.calls)
+            with self.subTest():
+                with self.assertRaises(loader.LoaderError):
+                    self.run_exec(c)
+                self.assertEqual([], c.calls)
 
-    def test_client_errors_do_not_leak_values(self):
-        class Boom(FakeClient):
-            def get_row_hash(self, list_name, key):
-                raise ClientError("secret-value-xyz")
-        with self.assertRaises(loader.LoaderError) as ctx:
-            loader.execute(self.rows, Boom(), self.site, APPROVAL)
-        self.assertNotIn("secret-value-xyz", str(ctx.exception) + repr(ctx.exception.findings))
+    def test_signature_has_no_caller_supplied_trust(self):
+        import inspect
+        self.assertEqual(["client", "site_url", "approval_ref"], list(inspect.signature(loader.execute).parameters))
+        for extra in ({"patterns": [SITE]}, {"allowlist": [SITE]}, {"rows": {}}, {"site": SITE}):
+            with self.subTest(extra=list(extra)), self.assertRaises(TypeError):
+                loader.execute(FakeClient(), SITE, APPROVAL, **extra)
 
+    def test_client_exception_text_never_leaks(self):
+        secret = "RAW-SECRET-TEXT"
 
-class StaticSafetyTests(unittest.TestCase):
-    def test_no_network_or_process_code_in_loader_package(self):
-        banned = ("import socket", "urllib.request", "http.client", "requests", "Connect-PnP",
-                  "subprocess", "import ssl", "smtplib", "ftplib", "os.system", "Invoke-")
-        for path in LOADER_DIR.glob("*.py"):
-            text = path.read_text(encoding="utf-8")
-            for word in banned:
-                with self.subTest(file=path.name, word=word):
-                    self.assertNotIn(word, text)
-
-    def test_client_interface_is_abstract(self):
-        with self.assertRaises(TypeError):
-            Client()
-
-
-@unittest.skipUnless((ROOT / "provisioning" / "sample" / "customers.csv").is_file()
-                     and (ROOT / "provisioning" / "schema" / "lists.json").is_file(),
-                     "repo sample/schema not present (PR #25 not merged in this tree)")
-class RepoSampleTests(unittest.TestCase):
-    def test_real_sample_validates_and_loads_into_fake(self):
-        rows, manifest = loader.validate()  # also runs tools/dq/validate_seed.py when present
-        self.assertEqual({"CustomersV1": 13, "Properties": 20, "WorkHistory": 20}, manifest["rowCounts"])
-        import tempfile
-        with tempfile.TemporaryDirectory() as d:
-            allow = Path(d) / "allow.txt"
-            allow.write_text(SITE + "\n", encoding="utf-8")
-            site = loader.authorize_site(SITE, allow)
-            c = FakeClient()
-            loader.execute(rows, c, site, APPROVAL)
-            self.assertEqual(53, c.writes())
-            self.assertEqual(0, sum(v["created"] for v in loader.execute(rows, c, site, APPROVAL).values()))
-
-
-@unittest.skipUnless((ROOT / "tools" / "provision" / "provision.py").is_file(), "provision.py absent")
-class GuardParityTests(unittest.TestCase):
-    def test_wrapper_matches_provisioning_guard(self):
-        allow = site_guard.parse_allowlist(SITE + "\n")
-        for url in (SITE, SITE + "/", SITE.upper().replace("HTTPS", "https"),
-                    "https://nojimak.sharepoint.com/sites/nojima-crm-mock",
-                    "https://nojimak.sharepoint.com/", "http://x/sites/y"):
-            with self.subTest(url=url):
+        def hostile(method):
+            class Hostile(FakeClient):
+                pass
+            setattr(Hostile, method, lambda self, *a, **k: (_ for _ in ()).throw(ClientError(secret)))
+            return Hostile()
+        for method in ("connect", "connected_site_url", "disconnect", "get_row_hash", "create_item"):
+            with self.subTest(method=method):
+                c = hostile(method)
                 try:
-                    got = site_guard.check_site(url, allow)
-                except site_guard.GuardError:
-                    got = None
-                self.assertEqual(got is not None, url.lower().rstrip("/") == SITE)
+                    self.run_exec(c)
+                    self.assertEqual("disconnect", method, "only a failing disconnect after success is swallowed")
+                except loader.LoaderError as e:
+                    import traceback
+                    text = "".join(traceback.format_exception(type(e), e, e.__traceback__)) + repr(e.findings)
+                    self.assertNotIn(secret, text)
+                    self.assertNotIn(secret, str(e))
+                    self.assertIsNone(e.__cause__)
+                    self.assertTrue(e.__suppress_context__ or e.__context__ is None)
+        # non-ClientError exceptions from a client are contained the same way
+        class Weird(FakeClient):
+            def disconnect(self):
+                raise RuntimeError(secret)
+        with self.assertRaises(loader.LoaderError) as ctx:
+            self.run_exec(Weird(connected_url="https://other.sharepoint.com/sites/x"))
+        self.assertNotIn(secret, str(ctx.exception) + repr(ctx.exception.findings))
 
 
-class VerifiedSiteTests(Workspace):
-    """execute() accepts only a site capability minted by the guard."""
+class SiteForgeryTests(Workspace):
+    """Lane B's forgery attempts. None of them can make execute() write: it ignores every object the
+    caller built and re-checks a plain string against the committed allowlist itself."""
 
-    def setUp(self):
-        super().setUp()
-        self.rows, _ = self.loaded()
+    UNLISTED = "https://other.sharepoint.com/sites/attacker-sandbox"
 
-    def test_capability_cannot_be_constructed_directly(self):
-        with self.assertRaises(site_guard.GuardError):
-            site_guard.VerifiedSite(SITE, [SITE])
-
-    def test_unlisted_site_cannot_be_minted(self):
-        for url in (SITE + "x", "https://nojimak.sharepoint.com/sites/nojima-crm-mock", "https://nojimak.sharepoint.com/"):
-            with self.subTest(url=url), self.assertRaises(site_guard.GuardError):
-                site_guard.verify_site(url, self.allow)
-
-    def test_capability_is_immutable(self):
-        site = loader.authorize_site(SITE, self.allow)
-        with self.assertRaises(AttributeError):
-            site.canonical = "https://evil.example/sites/x"
-
-    def test_execute_refuses_non_capabilities_with_zero_calls(self):
-        forged = object.__new__(site_guard.VerifiedSite)  # no canonical/patterns set
-        for bad in (SITE, None, {"canonical": SITE}, forged):
-            with self.subTest(bad=type(bad).__name__):
-                c = FakeClient()
-                with self.assertRaises(loader.LoaderError) as ctx:
-                    loader.execute(self.rows, c, bad, APPROVAL)
-                self.assertEqual([("APPROVAL_OR_SITE_REFUSED", "-", "-")], ctx.exception.findings)
-                self.assertEqual([], c.calls)
-
-    def test_capability_that_no_longer_verifies_is_refused(self):
-        # token-minted capability whose canonical is not on its own allowlist (tampered/forged)
-        site = site_guard.VerifiedSite("https://nojimak.sharepoint.com/sites/other-sandbox", [SITE],
-                                       _token=site_guard._TOKEN)
-        c = FakeClient()
-        with self.assertRaises(loader.LoaderError):
-            loader.execute(self.rows, c, site, APPROVAL)
-        self.assertEqual([], c.calls)
-
-
-class RowRevalidationTests(Workspace):
-    """execute() re-validates rows itself; a tampered plan makes ZERO client calls."""
-
-    def setUp(self):
-        super().setUp()
-        self.rows, _ = self.loaded()
-        self.site = loader.authorize_site(SITE, self.allow)
-
-    def tampered(self, fn):
-        import copy
-        rows = loader.ValidatedRows(copy.deepcopy(dict(self.rows)), _token=loader._ROWS_TOKEN)
-        fn(rows)
-        return rows
-
-    def refused(self, fn, code):
-        rows = self.tampered(fn)
+    def attempt(self, site):
         c = FakeClient()
         with self.assertRaises(loader.LoaderError) as ctx:
-            loader.execute(rows, c, self.site, APPROVAL)
-        self.assertIn(code, {f[0] for f in ctx.exception.findings}, ctx.exception.findings)
-        self.assertEqual([], c.calls, "a tampered plan must not reach the client")
+            loader.execute(c, site, APPROVAL)
+        self.assertEqual("SITE_REFUSED", ctx.exception.findings[0][0])
+        self.assertEqual([], c.calls)
+        self.assertEqual(0, c.writes())
 
-    def test_plain_dict_and_forged_validated_rows(self):
+    def test_unlisted_and_demo_urls_refused(self):
+        for url in (self.UNLISTED, "https://nojimak.sharepoint.com/sites/nojima-crm-mock", SITE + "x",
+                    "https://nojimak.sharepoint.com/", ""):
+            with self.subTest(url=url):
+                self.attempt(url)
+
+    def test_forged_capability_objects_are_refused(self):
+        class Forged:
+            canonical = self.UNLISTED
+            patterns = (self.UNLISTED,)
+
+            def __str__(self):
+                return self.UNLISTED
+        forged_new = object.__new__(Forged)
+        for obj in (Forged(), forged_new, {"canonical": self.UNLISTED}, (self.UNLISTED,), None, b"x", 5):
+            with self.subTest(obj=type(obj).__name__):
+                self.attempt(obj)
+
+    def test_object_setattr_and_copy_and_pickle_of_forged_objects_are_refused(self):
+        import copy
+        import pickle
+
+        class Cap:
+            __slots__ = ("canonical", "patterns")
+        cap = object.__new__(Cap)
+        object.__setattr__(cap, "canonical", self.UNLISTED)
+        object.__setattr__(cap, "patterns", (self.UNLISTED,))
+        for variant in (cap, copy.copy(cap), copy.deepcopy(cap)):
+            self.attempt(variant)
+        self.attempt(pickle.loads(pickle.dumps(self.UNLISTED)) + "")  # a real str round-trips as a str
+        with self.assertRaises(Exception):
+            pickle.dumps(cap)  # slots without __getstate__: not even picklable by default protocol 0/1
+
+    def test_str_subclass_with_spoofed_behaviour_is_refused(self):
+        class Spoof(str):
+            def lower(self):
+                return SITE
+
+            def startswith(self, *a, **k):
+                return True
+
+            def strip(self, *a, **k):
+                return SITE
+        self.attempt(Spoof(self.UNLISTED))
+
+    def test_pattern_injection_is_impossible(self):
+        c = FakeClient()
+        with self.assertRaises(TypeError):
+            loader.execute(c, self.UNLISTED, APPROVAL, patterns=[self.UNLISTED])
+        # an allowlist line smuggled through the site string cannot extend the allowlist
+        self.attempt(SITE + "\n" + self.UNLISTED)
+        self.attempt(self.UNLISTED + "\nhttps://nojimak.sharepoint.com/sites/nojima-crm-sandbox")
+
+    def test_allowlist_is_read_fresh_each_call_toctou(self):
+        c = FakeClient()
+        loader.execute(c, SITE, APPROVAL)
+        self.allow.write_text("https://nojimak.sharepoint.com/sites/other-sandbox\n", encoding="utf-8")
+        c2 = FakeClient()
+        with self.assertRaises(loader.LoaderError):
+            loader.execute(c2, SITE, APPROVAL)
+        self.assertEqual([], c2.calls)
+
+    def test_committed_allowlist_is_the_default_and_matches_nothing_real(self):
+        committed = Path(site_guard.__file__).resolve().parents[1] / "provision" / "allowed_sites.txt"
+        site_guard.ALLOWLIST_PATH = committed  # production default (placeholder tenant)
         c = FakeClient()
         with self.assertRaises(loader.LoaderError):
-            loader.execute(dict(self.rows), c, self.site, APPROVAL)
-        with self.assertRaises(loader.LoaderError):
-            loader.ValidatedRows(dict(self.rows))
+            loader.execute(c, SITE, APPROVAL)
         self.assertEqual([], c.calls)
 
-    def test_tampered_rows_are_refused(self):
-        r = lambda rows: rows["CustomersV1"][0]
-        self.refused(lambda rows: r(rows).__setitem__("hash", "0" * 64), "HASH_MISMATCH")
-        self.refused(lambda rows: r(rows)["fields"].__setitem__("Area", "別の値"), "HASH_MISMATCH")
-        self.refused(lambda rows: r(rows).__setitem__("key", "B0001"), "ID_INVALID")
-        self.refused(lambda rows: r(rows).__setitem__("key", "forged"), "ID_INVALID")
-        self.refused(lambda rows: r(rows).__setitem__("extra", 1), "ROW_SHAPE")
-        self.refused(lambda rows: r(rows).pop("hash"), "ROW_SHAPE")
-        self.refused(lambda rows: rows["CustomersV1"].append(dict(r(rows))), "DUPLICATE_ID")
-        self.refused(lambda rows: r(rows)["fields"].__setitem__("Title", ["x"]), "FIELDS_INVALID")
-        self.refused(lambda rows: r(rows)["fields"].pop("Title"), "FIELDS_INVALID")
-        self.refused(lambda rows: r(rows)["fields"].__setitem__("Flag", True), "FIELDS_INVALID")
-        self.refused(lambda rows: rows["CustomersV1"].__setitem__(0, "not-a-row"), "ROW_SHAPE")
 
-    def test_tampered_lookups_are_refused(self):
-        p = lambda rows: rows["Properties"][0]
-        self.refused(lambda rows: p(rows)["lookups"].__setitem__("Customer", ("CustomersV1", "C9999")), "ORPHAN_REFERENCE")
-        self.refused(lambda rows: p(rows)["lookups"].__setitem__("Customer", ("Properties", "B0001")), "LOOKUP_INVALID")
-        self.refused(lambda rows: p(rows)["lookups"].__setitem__("Evil", ("CustomersV1", "C1001")), "LOOKUP_INVALID")
-        self.refused(lambda rows: p(rows)["lookups"].__setitem__("Customer", "C1001"), "LOOKUP_INVALID")
-        self.refused(lambda rows: p(rows)["fields"].__setitem__("CustomerCode", "C1002"), "CODE_MIRROR_MISMATCH")
+class DataForgeryTests(Workspace):
+    """There is no rows parameter; data is rebuilt from the committed schema + CSVs inside execute()."""
 
-    def test_work_property_must_belong_to_work_customer(self):
-        def move(rows):
-            w = rows["WorkHistory"][0]
-            w["lookups"]["Customer"] = ("CustomersV1", "C1002")
-            w["fields"]["CustomerCode"] = "C1002"
-            w["hash"] = loader.row_hash(w["fields"], w["lookups"])
-        self.refused(move, "PROPERTY_CUSTOMER_MISMATCH")
+    def test_schema_unknown_field_or_choice_cannot_reach_the_client(self):
+        # a CSV column the schema does not know -> header mismatch, nothing is sent
+        self.rewrite("customers.csv", "CustomerType", "CustomerType,Injected", 1)
+        c = FakeClient()
+        with self.assertRaises(loader.LoaderError):
+            loader.execute(c, SITE, APPROVAL)
+        self.assertEqual([], c.calls)
 
-    def test_structure_limits(self):
-        self.refused(lambda rows: rows.pop("Properties"), "ROWS_INVALID")
-        self.refused(lambda rows: rows.__setitem__("Extra", []), "ROWS_INVALID")
-        self.refused(lambda rows: rows.__setitem__("WorkHistory", "x"), "ROWS_INVALID")
-        old = loader.MAX_ROWS_PER_LIST
-        loader.MAX_ROWS_PER_LIST = 1
-        self.addCleanup(setattr, loader, "MAX_ROWS_PER_LIST", old)
-        self.refused(lambda rows: None, "ROWS_INVALID")
+    def test_payload_contains_only_schema_fields(self):
+        seen = []
+
+        class Spy(FakeClient):
+            def create_item(self, list_name, key, fields, lookups, row_hash):
+                seen.append((list_name, set(fields)))
+                super().create_item(list_name, key, fields, lookups, row_hash)
+        loader.execute(Spy(), SITE, APPROVAL)
+        schema = json.loads(self.schema.read_text(encoding="utf-8"))
+        allowed = {l["internalName"]: {f["internalName"] for f in l["fields"] if f["type"] != "Lookup"} | {"Title"}
+                   for l in schema["lists"]}
+        for name, fields in seen:
+            self.assertLessEqual(fields, allowed[name])
+
+    def test_files_changed_during_the_run_do_not_change_what_is_written(self):
+        class Mutating(FakeClient):
+            def get_row_hash(self, list_name, key):
+                p = Path(workspace.sample) / "customers.csv"
+                p.write_text(p.read_text(encoding="utf-8").replace("法人", "個人"), encoding="utf-8")
+                return super().get_row_hash(list_name, key)
+        workspace = self
+        c = Mutating()
+        loader.execute(c, SITE, APPROVAL)
+        rows, _ = loader.validate(self.schema, self.sample, use_dq=False)  # now reflects the mutated file
+        self.assertNotEqual(rows["CustomersV1"][0]["hash"], c.items[("CustomersV1", "C1001")])
+
+    def test_stale_loader_objects_have_no_authority(self):
+        for name in ("VerifiedSite", "ValidatedRows", "check_rows", "recheck", "verify_site"):
+            self.assertFalse(hasattr(loader, name) or hasattr(site_guard, name), name)
 
 
 class PostConnectVerificationTests(Workspace):
-    """Any client must be verified AFTER connecting and BEFORE its first read/write (PR #42 idea)."""
-
-    def setUp(self):
-        super().setUp()
-        self.rows, _ = self.loaded()
-        self.site = loader.authorize_site(SITE, self.allow)
-
     def test_redirected_or_wrong_site_is_refused_before_any_read_or_write(self):
         for url in ("https://nojimak.sharepoint.com/sites/nojima-crm-mock",
                     "https://other.sharepoint.com/sites/nojima-crm-sandbox",
@@ -506,49 +509,51 @@ class PostConnectVerificationTests(Workspace):
             with self.subTest(url=url):
                 c = FakeClient(connected_url=url)
                 with self.assertRaises(loader.LoaderError) as ctx:
-                    loader.execute(self.rows, c, self.site, APPROVAL)
+                    loader.execute(c, SITE, APPROVAL)
                 self.assertEqual([("CONNECTED_SITE_MISMATCH", "-", "-")], ctx.exception.findings)
                 self.assertEqual(0, c.reads_or_writes())
-                self.assertEqual([], list(c.items))
                 self.assertFalse(c.connected)
                 self.assertIn(("disconnect", "-", "-"), c.calls)
 
-    def test_non_string_or_failing_verification_is_refused(self):
+    def test_non_string_or_str_subclass_or_failing_verification_is_refused(self):
         class NoneUrl(FakeClient):
             def connected_site_url(self):
                 return None
 
+        class Spoof(str):
+            def lower(self):
+                return SITE
+
+        class SubclassUrl(FakeClient):
+            def connected_site_url(self):
+                return Spoof("https://evil.example/sites/x")
+
         class Raises(FakeClient):
             def connected_site_url(self):
                 raise ClientError("cannot read")
-        for cls in (NoneUrl, Raises):
+        for cls in (NoneUrl, SubclassUrl, Raises):
             with self.subTest(cls=cls.__name__):
                 c = cls()
                 with self.assertRaises(loader.LoaderError):
-                    loader.execute(self.rows, c, self.site, APPROVAL)
+                    loader.execute(c, SITE, APPROVAL)
                 self.assertEqual(0, c.reads_or_writes())
                 self.assertFalse(c.connected)
 
-    def test_equivalent_spellings_of_the_verified_site_pass(self):
+    def test_equivalent_spellings_of_the_site_pass(self):
         for url in (SITE, SITE + "/", SITE.upper().replace("HTTPS", "https")):
             with self.subTest(url=url):
                 c = FakeClient(connected_url=url)
-                loader.execute(self.rows, c, self.site, APPROVAL)
+                loader.execute(c, SITE, APPROVAL)
                 self.assertEqual(6, c.writes())
 
     def test_call_order_and_disconnect_always(self):
         c = FakeClient()
-        loader.execute(self.rows, c, self.site, APPROVAL)
+        loader.execute(c, SITE, APPROVAL)
         verbs = [v for v, _, _ in c.calls]
         self.assertEqual(["connect", "verify"], verbs[:2])
         self.assertEqual("disconnect", verbs[-1])
         self.assertLess(verbs.index("verify"), verbs.index("get"))
         self.assertLess(max(i for i, v in enumerate(verbs) if v == "get"), verbs.index("create"))
-        failing = FakeClient(fail_on=("Properties", "B0001"))
-        with self.assertRaises(loader.LoaderError):
-            loader.execute(self.rows, failing, self.site, APPROVAL)
-        self.assertEqual("disconnect", failing.calls[-1][0])
-        self.assertFalse(failing.connected)
 
     def test_connect_failure_fails_closed(self):
         class NoConnect(FakeClient):
@@ -556,11 +561,21 @@ class PostConnectVerificationTests(Workspace):
                 raise ClientError("no")
         c = NoConnect()
         with self.assertRaises(loader.LoaderError) as ctx:
-            loader.execute(self.rows, c, self.site, APPROVAL)
+            loader.execute(c, SITE, APPROVAL)
         self.assertEqual([("CONNECT_FAILED", "-", "-")], ctx.exception.findings)
         self.assertEqual(0, c.reads_or_writes())
 
-    def test_client_must_implement_the_verification_hooks(self):
+    def test_connect_receives_only_the_freshly_normalized_allowlisted_url(self):
+        seen = []
+
+        class Spy(FakeClient):
+            def connect(self, canonical_site):
+                seen.append(canonical_site)
+                super().connect(canonical_site)
+        loader.execute(Spy(), SITE.upper().replace("HTTPS", "https") + "/", APPROVAL)
+        self.assertEqual([SITE], seen)
+
+    def test_client_must_implement_the_hooks(self):
         class Incomplete(Client):
             def get_row_hash(self, list_name, key):
                 return None
@@ -579,8 +594,7 @@ class PostConnectVerificationTests(Workspace):
 
 
 class MutationResistanceTests(Workspace):
-    """Delete a guard line from a COPY of loader.py: the unmutated code must refuse where the mutant
-    allows. Proves the tests above are not vacuous and that each gate is load-bearing."""
+    """Delete a guard from a COPY of loader.py: the real code must refuse where the mutant allows."""
 
     def mutant(self, old, new=""):
         import importlib.util
@@ -591,68 +605,82 @@ class MutationResistanceTests(Workspace):
         spec = importlib.util.spec_from_file_location("loader_mut_%d" % abs(hash(old)), path)
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
+        mod.DEFAULT_SCHEMA, mod.DEFAULT_SAMPLE = self.schema, self.sample
         return mod
 
     def test_gate_order_in_source(self):
         src = (LOADER_DIR / "loader.py").read_text(encoding="utf-8")
         body = src[src.index("def execute("):src.index("def _load(")]
-        marks = ["site_guard.check_approval(approval_ref)", "site_guard.recheck(site)", "check_rows(rows)",
-                 "client.connect(site.canonical)", "_verify_connected_site(client, site)", "return _load(rows, client)"]
+        marks = ["site_guard.check_approval", "site_guard.check_site(site_url", "validate(DEFAULT_SCHEMA, DEFAULT_SAMPLE)",
+                 "_attempt(client.connect, canonical)", "_attempt(client.connected_site_url)", "return _load(rows, client)"]
         pos = [body.index(m) for m in marks]
         self.assertEqual(sorted(pos), pos)
 
     def test_removing_post_connect_verification_lets_a_redirect_write(self):
-        mut = self.mutant("        _verify_connected_site(client, site)\n")
-        rows, _ = mut.validate(self.schema, self.sample, use_dq=False)
-        site = loader.authorize_site(SITE, self.allow)
-        redirected = "https://other.sharepoint.com/sites/nojima-crm-sandbox"
-        bad = FakeClient(connected_url=redirected)
-        mut.execute(rows, bad, site, APPROVAL)
-        self.assertEqual(6, bad.writes(), "mutant should have written (that is what the real gate prevents)")
-        good = FakeClient(connected_url=redirected)
-        real_rows, _ = self.loaded()
+        mut = self.mutant("        if not same:\n", "        if False:\n")
+        bad = FakeClient(connected_url="https://other.sharepoint.com/sites/nojima-crm-sandbox")
+        mut.execute(bad, SITE, APPROVAL)
+        self.assertEqual(6, bad.writes(), "mutant writes after a redirect; the real code must not")
+        good = FakeClient(connected_url="https://other.sharepoint.com/sites/nojima-crm-sandbox")
         with self.assertRaises(loader.LoaderError):
-            loader.execute(real_rows, good, site, APPROVAL)
+            loader.execute(good, SITE, APPROVAL)
         self.assertEqual(0, good.writes())
 
-    def test_removing_site_recheck_accepts_a_forged_capability(self):
-        mut = self.mutant("        site_guard.recheck(site)\n")
-        rows, _ = mut.validate(self.schema, self.sample, use_dq=False)
-        forged = site_guard.VerifiedSite("https://nojimak.sharepoint.com/sites/other-sandbox", [SITE],
-                                         _token=site_guard._TOKEN)
-        c = FakeClient(connected_url="https://nojimak.sharepoint.com/sites/other-sandbox")
-        with self.assertRaises(Exception):
-            mut.execute(rows, c, forged, APPROVAL)  # post-connect check still stops it (defence in depth)...
-        self.assertEqual(0, c.writes())
-        # ...but without the recheck the capability reaches connect(); the real code never connects:
-        real, _ = self.loaded()
-        c2 = FakeClient()
-        with self.assertRaises(loader.LoaderError):
-            loader.execute(real, c2, forged, APPROVAL)
-        self.assertEqual([], c2.calls)
-        self.assertTrue(any(v == "connect" for v, _, _ in c.calls))
-
-    def test_removing_row_revalidation_lets_tampered_rows_through(self):
-        mut = self.mutant("    check_rows(rows)\n\n    try:\n        client.connect", "\n    try:\n        client.connect")
-        rows, _ = mut.validate(self.schema, self.sample, use_dq=False)
-        rows["Properties"][0]["lookups"]["Customer"] = ("CustomersV1", "C9999")  # orphan, stale hash
-        site = loader.authorize_site(SITE, self.allow)
-        c = FakeClient()
+    def test_removing_the_site_guard_lets_an_unlisted_site_connect(self):
+        mut = self.mutant("site_guard.check_site(site_url, site_guard.load_allowlist(site_guard.ALLOWLIST_PATH))",
+                          "site_url")
+        unlisted = "https://other.sharepoint.com/sites/attacker-sandbox"
+        c = FakeClient(connected_url=unlisted)
+        # (the post-connect check also compares against the allowlist, so the mutant is stopped there,
+        # but it already CONNECTED to the unlisted site: that is what the first gate prevents)
         try:
-            mut.execute(rows, c, site, APPROVAL)
+            mut.execute(c, unlisted, APPROVAL)
         except Exception:
             pass
-        self.assertGreater(c.reads_or_writes(), 0, "mutant reaches the client with a tampered plan")
-        real, _ = self.loaded()
-        real["Properties"][0]["lookups"]["Customer"] = ("CustomersV1", "C9999")
-        c2 = FakeClient()
+        self.assertIn(("connect", "-", "-"), c.calls)
+        real = FakeClient(connected_url=unlisted)
         with self.assertRaises(loader.LoaderError):
-            loader.execute(real, c2, site, APPROVAL)
-        self.assertEqual([], c2.calls)
+            loader.execute(real, unlisted, APPROVAL)
+        self.assertEqual([], real.calls)
+
+    def test_removing_full_revalidation_lets_invalid_data_through(self):
+        self.rewrite("work_history.csv", "完成引渡済", "不明な状態")
+        mut = self.mutant("    rows, _manifest = validate(DEFAULT_SCHEMA, DEFAULT_SAMPLE)  # full re-derivation; raises LoaderError",
+                          "    rows = {n: [] for n, _, _ in DATASETS}\n    rows['CustomersV1'].append({'key': 'C1001', 'fields': {'Title': 'x'}, 'lookups': {}, 'hash': 'h'})")
+        c = FakeClient()
+        mut.execute(c, SITE, APPROVAL)
+        self.assertGreater(c.writes(), 0, "mutant skips validation; the real code must refuse invalid data")
+        real = FakeClient()
+        with self.assertRaises(loader.LoaderError):
+            loader.execute(real, SITE, APPROVAL)
+        self.assertEqual([], real.calls)
+
+    def test_removing_the_approval_check_lets_a_missing_ref_through(self):
+        mut = self.mutant("    ok, _ = _attempt(site_guard.check_approval, approval_ref)\n    if not ok:\n        raise LoaderError(\"approval refused\", [(\"APPROVAL_REFUSED\", \"-\", \"-\")])\n")
+        c = FakeClient()
+        mut.execute(c, SITE, None)
+        self.assertEqual(6, c.writes())
+        real = FakeClient()
+        with self.assertRaises(loader.LoaderError):
+            loader.execute(real, SITE, None)
+        self.assertEqual([], real.calls)
+
+    def test_removing_exception_sanitizing_leaks_disconnect_text(self):
+        secret = "RAW-SECRET-DISCONNECT"
+
+        class Hostile(FakeClient):
+            def disconnect(self):
+                raise ClientError(secret)
+        mut = self.mutant("    finally:\n        _attempt(client.disconnect)\n", "    finally:\n        client.disconnect()\n")
+        with self.assertRaises(ClientError) as ctx:
+            mut.execute(Hostile(connected_url="https://other.sharepoint.com/sites/x"), SITE, APPROVAL)
+        self.assertIn(secret, str(ctx.exception), "mutant leaks the raw client text")
+        with self.assertRaises(loader.LoaderError) as real:
+            loader.execute(Hostile(connected_url="https://other.sharepoint.com/sites/x"), SITE, APPROVAL)
+        self.assertNotIn(secret, str(real.exception))
 
     def test_removing_the_cli_site_check_is_detected(self):
-        mut = self.mutant("        site = authorize_site(args.site, args.allowlist)\n",
-                          "        site = type('S', (), {'canonical': args.site})()\n")
+        mut = self.mutant("        site = authorize_site(args.site, args.allowlist)\n", "        site = args.site\n")
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             rc = mut.main(["--site", "https://nojimak.sharepoint.com/sites/nojima-crm-mock", "--allowlist", str(self.allow),
@@ -663,6 +691,56 @@ class MutationResistanceTests(Workspace):
             rc2 = loader.main(["--site", "https://nojimak.sharepoint.com/sites/nojima-crm-mock", "--allowlist", str(self.allow),
                                "--schema", str(self.schema), "--sample-dir", str(self.sample)])
         self.assertEqual(1, rc2)
+
+
+@unittest.skipUnless((ROOT / "provisioning" / "sample" / "customers.csv").is_file()
+                     and (ROOT / "provisioning" / "schema" / "lists.json").is_file(),
+                     "repo sample/schema not present (PR #25 not merged in this tree)")
+class RepoSampleTests(unittest.TestCase):
+    def test_real_sample_validates_and_loads_into_fake(self):
+        rows, manifest = loader.validate()  # also runs tools/dq/validate_seed.py when present
+        self.assertEqual({"CustomersV1": 13, "Properties": 20, "WorkHistory": 20}, manifest["rowCounts"])
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        allow = Path(d) / "allow.txt"
+        allow.write_text(SITE + "\n", encoding="utf-8")
+        old = site_guard.ALLOWLIST_PATH
+        site_guard.ALLOWLIST_PATH = allow
+        self.addCleanup(setattr, site_guard, "ALLOWLIST_PATH", old)
+        c = FakeClient()
+        loader.execute(c, SITE, APPROVAL)  # committed schema + sample, DQ gate included
+        self.assertEqual(53, c.writes())
+        self.assertEqual(0, sum(v["created"] for v in loader.execute(c, SITE, APPROVAL).values()))
+
+
+class StaticSafetyTests(unittest.TestCase):
+    def test_no_network_or_process_code_in_loader_package(self):
+        banned = ("import socket", "urllib.request", "http.client", "requests", "Connect-PnP",
+                  "subprocess", "import ssl", "smtplib", "ftplib", "os.system", "Invoke-")
+        for path in LOADER_DIR.glob("*.py"):
+            text = path.read_text(encoding="utf-8")
+            for word in banned:
+                with self.subTest(file=path.name, word=word):
+                    self.assertNotIn(word, text)
+
+    def test_client_interface_is_abstract(self):
+        with self.assertRaises(TypeError):
+            Client()
+
+
+@unittest.skipUnless((ROOT / "tools" / "provision" / "provision.py").is_file(), "provision.py absent")
+class GuardParityTests(unittest.TestCase):
+    def test_wrapper_matches_provisioning_guard(self):
+        allow = site_guard.parse_allowlist(SITE + "\n")
+        for url in (SITE, SITE + "/", SITE.upper().replace("HTTPS", "https"),
+                    "https://nojimak.sharepoint.com/sites/nojima-crm-mock",
+                    "https://nojimak.sharepoint.com/", "http://x/sites/y"):
+            with self.subTest(url=url):
+                try:
+                    got = site_guard.check_site(url, allow)
+                except site_guard.GuardError:
+                    got = None
+                self.assertEqual(got is not None, url.lower().rstrip("/") == SITE)
 
 
 class ImportPolicyTests(unittest.TestCase):
