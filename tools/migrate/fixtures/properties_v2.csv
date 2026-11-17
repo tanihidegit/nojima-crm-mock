@@ -1,0 +1,3 @@
+PropertyId,PropertyName,CustomerId,City,BuildingType,BuiltYear
+B9001,Synthetic Property A,C9001,TestCity,HOUSE,2001
+B9002,Synthetic Property B,C9002,TestCity,HOUSE,2002
