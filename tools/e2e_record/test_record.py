@@ -767,6 +767,171 @@ class TestE2ERecord(unittest.TestCase):
         report = record.validate_results_data(data)
         self.assertNotIn("E009", [e.code for e in report.errors])
 
+    # =========================================================================
+    # 15. リグレッションテスト: 辞書キーに対するシークレットスキャンおよび未知キー拒絶 (Issue #22 / PR #33)
+    # =========================================================================
+    def _assert_cli_rejects_and_redacts(
+        self,
+        data: dict,
+        forbidden_key_text: str,
+        expected_code: str,
+        expected_field_snippet: str = "key[<redacted>]",
+    ) -> None:
+        """CLI validateおよびsummaryが終了コード1で拒絶し、キー文字列を出力しないことを検証する."""
+        report = record.validate_results_data(data)
+        self.assertFalse(report.is_valid)
+        self.assertIn(expected_code, [e.code for e in report.errors])
+
+        with tempfile.NamedTemporaryFile(
+            "w", suffix=".json", delete=False, encoding="utf-8"
+        ) as f:
+            json.dump(data, f)
+            temp_path = f.name
+
+        try:
+            # 1. validate サブコマンド
+            with patch("sys.stdout", new_callable=io.StringIO) as mock_val_out, patch(
+                "sys.stderr", new_callable=io.StringIO
+            ) as mock_val_err:
+                val_exit = record.main(["validate", temp_path])
+                self.assertEqual(val_exit, 1)
+                val_combined = mock_val_out.getvalue() + mock_val_err.getvalue()
+                self.assertNotIn(
+                    forbidden_key_text,
+                    val_combined,
+                    f"Forbidden key text must not appear in validate output: {forbidden_key_text}",
+                )
+                self.assertIn(expected_field_snippet, val_combined)
+
+            # 2. summary サブコマンド (never COMPLETE, must be INVALID with exit 1)
+            with patch("sys.stdout", new_callable=io.StringIO) as mock_sum_out, patch(
+                "sys.stderr", new_callable=io.StringIO
+            ) as mock_sum_err:
+                sum_exit = record.main(["summary", temp_path])
+                self.assertEqual(sum_exit, 1)
+                sum_out = mock_sum_out.getvalue()
+                sum_err = mock_sum_err.getvalue()
+                sum_combined = sum_out + sum_err
+                self.assertIn("INVALID", sum_out)
+                self.assertNotIn("COMPLETE", sum_out)
+                self.assertNotIn(
+                    forbidden_key_text,
+                    sum_combined,
+                    f"Forbidden key text must not appear in summary output: {forbidden_key_text}",
+                )
+                self.assertIn(expected_field_snippet, sum_combined)
+        finally:
+            Path(temp_path).unlink(missing_ok=True)
+
+    def test_regression_key_secret_scan_jwt_top_level(self) -> None:
+        """トップレベルキーに偽JWTが設定された場合、キー文字列をエコーせずE008で拒絶すること."""
+        fake_jwt = "eyJhbGciOiJIUzI1NiJ9.eyJkdW1teSI6dHJ1ZX0.ZHVtbXk"
+        data = copy.deepcopy(self.valid_executed_data)
+        data[fake_jwt] = "dummy_val"
+        self._assert_cli_rejects_and_redacts(data, fake_jwt, "E008", "key[<redacted>]")
+
+    def test_regression_key_secret_scan_bearer_top_level(self) -> None:
+        """トップレベルキーに偽Bearerトークンが設定された場合、キー文字列をエコーせずE008で拒絶すること."""
+        fake_bearer = "Bearer DUMMYTOKENDUMMYTOKEN1234567890"
+        data = copy.deepcopy(self.valid_executed_data)
+        data[fake_bearer] = "dummy_val"
+        self._assert_cli_rejects_and_redacts(data, fake_bearer, "E008", "key[<redacted>]")
+
+    def test_regression_key_secret_scan_item_secret(self) -> None:
+        """アイテム内のキーにシークレットが設定された場合、キー文字列をエコーせずE008で拒絶すること."""
+        fake_bearer = "Bearer DUMMYTOKENDUMMYTOKEN1234567890"
+        data = copy.deepcopy(self.valid_executed_data)
+        data["items"][0][fake_bearer] = "dummy_val"
+        self._assert_cli_rejects_and_redacts(data, fake_bearer, "E008", "items[0].key[<redacted>]")
+
+    def test_regression_key_secret_scan_nested_dict_note(self) -> None:
+        """note等のネスト辞書内のキーにシークレットが設定された場合、キー文字列をエコーせずE008で拒絶すること."""
+        fake_secret_word = "client_secret"
+        data = copy.deepcopy(self.valid_executed_data)
+        data["items"][0]["note"] = {fake_secret_word: "dummy_val"}
+        self._assert_cli_rejects_and_redacts(data, fake_secret_word, "E008", "items[0].note.key[<redacted>]")
+
+    def test_regression_key_secret_scan_zero_width_split(self) -> None:
+        """ゼロ幅文字で分割されたシークレットキーを正規化後に検知し、キー文字列をエコーせずE008で拒絶すること."""
+        fake_zw_bearer = "Bearer\u200b DUMMYTOKENDUMMYTOKEN1234567890"
+        data_bearer = copy.deepcopy(self.valid_executed_data)
+        data_bearer["items"][0][fake_zw_bearer] = "dummy_val"
+        self._assert_cli_rejects_and_redacts(data_bearer, fake_zw_bearer, "E008", "items[0].key[<redacted>]")
+
+        fake_zw_secret = "client\u200b_secret"
+        data_secret = copy.deepcopy(self.valid_executed_data)
+        data_secret["items"][0][fake_zw_secret] = "dummy_val"
+        self._assert_cli_rejects_and_redacts(data_secret, fake_zw_secret, "E008", "items[0].key[<redacted>]")
+
+    def test_regression_key_secret_scan_fullwidth(self) -> None:
+        """全角シークレットキーをNFKC正規化後に検知し、キー文字列をエコーせずE008で拒絶すること."""
+        fake_fullwidth_bearer = "Ｂｅａｒｅｒ　ＤＵＭＭＹＴＯＫＥＮＤＵＭＭＹＴＯＫＥＮ１２３４５６７８９０"
+        data_bearer = copy.deepcopy(self.valid_executed_data)
+        data_bearer[fake_fullwidth_bearer] = "dummy_val"
+        self._assert_cli_rejects_and_redacts(data_bearer, fake_fullwidth_bearer, "E008", "key[<redacted>]")
+
+        fake_fullwidth_secret = "ｃｌｉｅｎｔ＿ｓｅｃｒｅｔ"
+        data_secret = copy.deepcopy(self.valid_executed_data)
+        data_secret[fake_fullwidth_secret] = "dummy_val"
+        self._assert_cli_rejects_and_redacts(data_secret, fake_fullwidth_secret, "E008", "key[<redacted>]")
+
+    def test_regression_unknown_keys_top_level_and_item_e011(self) -> None:
+        """トップレベルおよびアイテムの未許可キーを検知し、E011を出力し、キー名を出力せず件数を表示すること."""
+        # 1. トップレベルの未知キー
+        dummy_unknown_top = "dummy_unknown_top_field"
+        data_top = copy.deepcopy(self.valid_executed_data)
+        data_top[dummy_unknown_top] = "extra_val"
+        report_top = record.validate_results_data(data_top)
+        self.assertIn("E011", [e.code for e in report_top.errors])
+        self.assertNotIn("E008", [e.code for e in report_top.errors])
+        # メッセージに件数(1)が含まれること
+        e011_issue = [e for e in report_top.errors if e.code == "E011"][0]
+        self.assertIn("件数: 1", e011_issue.message)
+        self.assertEqual(e011_issue.field, "key[<redacted>]")
+        self._assert_cli_rejects_and_redacts(data_top, dummy_unknown_top, "E011", "key[<redacted>]")
+
+        # 2. アイテムレベルの未知キー
+        dummy_unknown_item = "dummy_unknown_item_field"
+        data_item = copy.deepcopy(self.valid_executed_data)
+        data_item["items"][0][dummy_unknown_item] = "extra_val"
+        report_item = record.validate_results_data(data_item)
+        self.assertIn("E011", [e.code for e in report_item.errors])
+        self.assertNotIn("E008", [e.code for e in report_item.errors])
+        e011_item_issue = [e for e in report_item.errors if e.code == "E011"][0]
+        self.assertIn("件数: 1", e011_item_issue.message)
+        self.assertEqual(e011_item_issue.field, "items[0].key[<redacted>]")
+        self._assert_cli_rejects_and_redacts(data_item, dummy_unknown_item, "E011", "items[0].key[<redacted>]")
+
+    def test_regression_valid_executed_complete_and_blank_incomplete(self) -> None:
+        """許可キーのみの24-PASS executedファイルはCOMPLETE(0)、ブランクテンプレートはINCOMPLETE(2)となること."""
+        # executed 24-PASS 正常系 -> COMPLETE (exit code 0)
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
+            json.dump(self.valid_executed_data, f)
+            valid_path = f.name
+        try:
+            with patch("sys.stdout", new_callable=io.StringIO) as mock_out:
+                val_code = record.main(["validate", valid_path])
+                self.assertEqual(val_code, 0)
+                sum_code = record.main(["summary", valid_path])
+                self.assertEqual(sum_code, 0)
+                self.assertIn("COMPLETE", mock_out.getvalue())
+        finally:
+            Path(valid_path).unlink(missing_ok=True)
+
+        # blank template -> INCOMPLETE (exit code 2)
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
+            json.dump(self.blank_data, f)
+            blank_path = f.name
+        try:
+            with patch("sys.stdout", new_callable=io.StringIO) as mock_out:
+                val_code = record.main(["validate", blank_path])
+                self.assertEqual(val_code, 0)
+                sum_code = record.main(["summary", blank_path])
+                self.assertEqual(sum_code, 2)
+                self.assertIn("INCOMPLETE", mock_out.getvalue())
+        finally:
+            Path(blank_path).unlink(missing_ok=True)
+
 
 if __name__ == "__main__":
     unittest.main()

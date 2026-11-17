@@ -32,6 +32,24 @@ ALLOWED_EMAIL_DOMAINS = {
     "example.invalid",
     "example.test",
 }
+# 許可されるキー定義 (E011)
+ALLOWED_TOP_LEVEL_KEYS = {
+    "schema_version",
+    "issue",
+    "site_url",
+    "data_origin",
+    "execution",
+    "po_approval_ref",
+    "items",
+}
+ALLOWED_ITEM_KEYS = {
+    "id",
+    "status",
+    "observed_at",
+    "executor_label",
+    "evidence_ref",
+    "note",
+}
 # ASCII数字のみで構成されたPO承認リファレンスパターン (末尾改行や他文字を許容しない)
 PO_APPROVAL_REGEX = re.compile(r"^PO-APPROVED:#22-issuecomment-[0-9]+$", re.ASCII)
 
@@ -97,16 +115,29 @@ def generate_blank_results() -> Dict[str, Any]:
     }
 
 
-def _collect_all_strings(obj: Any) -> List[Tuple[str, str]]:
-    """データ構造内のすべての文字列値とそのパスを抽出する."""
-    results: List[Tuple[str, str]] = []
+def _collect_all_strings(obj: Any) -> List[Tuple[str, str, bool]]:
+    """データ構造内のすべての文字列（キーおよび値）とそのパスを再帰的に抽出する.
+
+    戻り値: (path, text, is_key) のタプルのリスト
+    """
+    results: List[Tuple[str, str, bool]] = []
 
     def _walk(val: Any, path: str) -> None:
         if isinstance(val, str):
-            results.append((path, val))
+            results.append((path, val, False))
         elif isinstance(val, dict):
             for k, v in val.items():
-                _walk(v, f"{path}.{k}" if path else str(k))
+                k_str = str(k)
+                key_path = f"{path}.key[<redacted>]" if path else "key[<redacted>]"
+                results.append((key_path, k_str, True))
+                # 子要素トラバース時の安全なパス構築
+                safe_k = (
+                    k_str
+                    if (k_str in ALLOWED_TOP_LEVEL_KEYS or k_str in ALLOWED_ITEM_KEYS)
+                    else "key[<redacted>]"
+                )
+                child_path = f"{path}.{safe_k}" if path else safe_k
+                _walk(v, child_path)
         elif isinstance(val, list):
             for i, v in enumerate(val):
                 _walk(v, f"{path}[{i}]")
@@ -381,6 +412,17 @@ def validate_results_data(data: Any) -> ValidationReport:
         )
         return ValidationReport(errors=errors, warnings=warnings)
 
+    # 0. 未許可キーの検証 (E011) - トップレベル
+    unknown_top_keys = [k for k in data.keys() if k not in ALLOWED_TOP_LEVEL_KEYS]
+    if unknown_top_keys:
+        errors.append(
+            ValidationIssue(
+                code="E011",
+                message=f"未許可のトップレベルキーが検出されました (件数: {len(unknown_top_keys)})。",
+                field="key[<redacted>]",
+            )
+        )
+
     # 1. スキーマ基本項目検証 (E001)
     schema_version = data.get("schema_version")
     if schema_version != EXPECTED_SCHEMA_VERSION:
@@ -486,6 +528,18 @@ def validate_results_data(data: Any) -> ValidationReport:
                     )
                 )
                 continue
+
+            # 未許可キーの検証 (E011) - アイテムレベル
+            unknown_item_keys = [k for k in item.keys() if k not in ALLOWED_ITEM_KEYS]
+            if unknown_item_keys:
+                errors.append(
+                    ValidationIssue(
+                        code="E011",
+                        message=f"アイテムに未許可のキーが検出されました (件数: {len(unknown_item_keys)})。",
+                        field=f"items[{idx}].key[<redacted>]",
+                    )
+                )
+
             item_id = item.get("id")
             if not isinstance(item_id, str):
                 errors.append(
@@ -643,7 +697,7 @@ def validate_results_data(data: Any) -> ValidationReport:
 
     # 6. 全文字列を対象としたシークレットおよびPIIスキャン (E008, E009, W001)
     all_strings = _collect_all_strings(data)
-    for path, val in all_strings:
+    for path, val, is_key in all_strings:
         scan_val = _normalize_for_scan(val)
         scan_val_lower = scan_val.lower()
 
@@ -677,13 +731,22 @@ def validate_results_data(data: Any) -> ValidationReport:
             secret_reason = "40文字以上のBase64文字列"
 
         if secret_matched:
-            errors.append(
-                ValidationIssue(
-                    code="E008",
-                    message=f"秘密情報パターンが検出されました ({secret_reason})。",
-                    field=path,
+            if is_key:
+                errors.append(
+                    ValidationIssue(
+                        code="E008",
+                        message="秘密情報パターンが検出されました (キー名)。",
+                        field=path,
+                    )
                 )
-            )
+            else:
+                errors.append(
+                    ValidationIssue(
+                        code="E008",
+                        message=f"秘密情報パターンが検出されました ({secret_reason})。",
+                        field=path,
+                    )
+                )
 
         # PIIスキャン: メールアドレス (E009)
         for email_match in RE_EMAIL.finditer(scan_val):
@@ -694,27 +757,48 @@ def validate_results_data(data: Any) -> ValidationReport:
                 for allowed in ALLOWED_EMAIL_DOMAINS
             )
             if not domain_allowed:
-                errors.append(
-                    ValidationIssue(
-                        code="E009",
-                        message=(
-                            f"許可ドメイン外のメールアドレスが検出されました: '{email_match.group(0)}' "
-                            f"(許可: {sorted(ALLOWED_EMAIL_DOMAINS)})。"
-                        ),
-                        field=path,
+                if is_key:
+                    errors.append(
+                        ValidationIssue(
+                            code="E009",
+                            message=(
+                                "許可ドメイン外のメールアドレスが検出されました (<redacted>) "
+                                f"(許可: {sorted(ALLOWED_EMAIL_DOMAINS)})。"
+                            ),
+                            field=path,
+                        )
                     )
-                )
+                else:
+                    errors.append(
+                        ValidationIssue(
+                            code="E009",
+                            message=(
+                                f"許可ドメイン外のメールアドレスが検出されました: '{email_match.group(0)}' "
+                                f"(許可: {sorted(ALLOWED_EMAIL_DOMAINS)})。"
+                            ),
+                            field=path,
+                        )
+                    )
 
         # PIIスキャン: 電話番号 (W001 - 警告のみ)
         phone_match = RE_JA_PHONE.search(scan_val)
         if phone_match:
-            warnings.append(
-                ValidationIssue(
-                    code="W001",
-                    message=f"日本の電話番号類似パターンが検出されました: '{phone_match.group(0)}'。",
-                    field=path,
+            if is_key:
+                warnings.append(
+                    ValidationIssue(
+                        code="W001",
+                        message="日本の電話番号類似パターンが検出されました (<redacted>)。",
+                        field=path,
+                    )
                 )
-            )
+            else:
+                warnings.append(
+                    ValidationIssue(
+                        code="W001",
+                        message=f"日本の電話番号類似パターンが検出されました: '{phone_match.group(0)}'。",
+                        field=path,
+                    )
+                )
 
     return ValidationReport(errors=errors, warnings=warnings)
 

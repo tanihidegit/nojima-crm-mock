@@ -7,7 +7,8 @@
 - **Python 標準ライブラリのみ使用**: `python -I` で実行可能
 - **完全オフライン動作**: 外部ネットワーク、M365、SharePoint、Git リモート等への通信は一切行いません
 - **誠実性・改ざん防止**: 未実行 (`not_executed`) 状態での PASS/FAIL 記録を拒絶
-- **情報漏洩防止**: シークレットスキャンおよび PII スキャンを標準搭載
+- **情報漏洩防止**: シークレットスキャンおよび PII スキャンを標準搭載（辞書の値だけでなくキー名も再帰的に走査。なお、本スキャンはベストエフォートのヒューリスティックであり、包括的な DLP [Data Loss Prevention] を提供するものではありません）
+- **厳格なスキーマ検証**: 定義外の未知キー混入を検知・拒絶（E011）
 
 ---
 
@@ -71,6 +72,12 @@ python -I tools/e2e_record/record.py summary results.json
 }
 ```
 
+### 許容キー仕様 (E011 制限)
+スキーマの厳格性を担保するため、以下のキーのみが許可されます。これら以外の未知キーが含まれる場合は `E011` エラーとなり、安全のためキーテキストはエコーされず `key[<redacted>]` および件数が表示されます。
+
+- **トップレベル許容キー (7種)**: `schema_version`, `issue`, `site_url`, `data_origin`, `execution`, `po_approval_ref`, `items`
+- **アイテム許容キー (6種)**: `id`, `status`, `observed_at`, `executor_label`, `evidence_ref`, `note`（未実行時のオプションキー省略は引き続き許容）
+
 ### ステータス一覧
 - `NOT_RUN`: 未実行（初期状態）
 - `BLOCKED`: 前提条件未充足等により中断
@@ -90,7 +97,8 @@ python -I tools/e2e_record/record.py summary results.json
 | `E005` | ERROR | `executed` モード時の PO 承認参照欠落、型不正、または正規表現完全一致失敗 (`^PO-APPROVED:#22-issuecomment-[0-9]+$` / ASCII数字のみ / 末尾改行拒絶) |
 | `E006` | ERROR | `executed` モード時の必須フィールド欠落 (`observed_at`, `executor_label`, `evidence_ref`)、型不正、または日付書式不正 |
 | `E007` | ERROR | サイト URL 違反（`https://nojimak.sharepoint.com/sites/nojima-crm-sandbox` への完全一致必須。空白・改行・末尾スラッシュ・大文字ホスト・スキーム・デモサイト・テナントルート・スペルミス `noijma`・クエリ/フラグメント/userinfo 混入をすべて拒絶） |
-| `E008` | ERROR | シークレットパターンの検知 (Bearer, JWT/eyJ, client_secret, password=, sig=, Cookie:, 40文字以上Hex/Base64。NFKC正規化およびゼロ幅等のCf文字除去後に検出) |
-| `E009` | ERROR | 個人情報 (PII) 違反: 許可外ドメインのメールアドレス検知（許可: `example.com`, `example.org`, `example.net`, `example.invalid`, `example.test`。全角@等もNFKC正規化後に検出） |
+| `E008` | ERROR | シークレットパターンの検知 (Bearer, JWT/eyJ, client_secret, password=, sig=, Cookie:, 40文字以上Hex/Base64。辞書キー名および値を再帰走査し、NFKC正規化およびゼロ幅等のCf文字除去後に検出。キー名がフラグされた場合はキーテキストをエコーせず `key[<redacted>]` と報告) |
+| `E009` | ERROR | 個人情報 (PII) 違反: 許可外ドメインのメールアドレス検知（許可: `example.com`, `example.org`, `example.net`, `example.invalid`, `example.test`。全角@等もNFKC正規化後に検出。キー名の場合はエコーせずマスク） |
 | `E010` | ERROR | エビデンス参照不正（相対ラベル・相対ファイル名 [スキームなし、先頭スラッシュ・バックスラッシュなし、ドライブレターなし、`..` パスセグメントなし、制御文字なし]、または `https://github.com/tanihidegit/nojima-crm-mock/` URL のみ許可。`file:`, `javascript:`, `data:` 等のスキームや userinfo は拒絶） |
-| `W001` | WARN  | 個人情報 (PII) 警告: 日本の電話番号類似パターン検知（警告のみ、終了コードは 0） |
+| `E011` | ERROR | 未許可キーの検知（トップレベル許容キー: `schema_version`, `issue`, `site_url`, `data_origin`, `execution`, `po_approval_ref`, `items`、アイテム許容キー: `id`, `status`, `observed_at`, `executor_label`, `evidence_ref`, `note` 以外のキーを拒絶。未知キー名はエコーせず `key[<redacted>]` および件数を報告） |
+| `W001` | WARN  | 個人情報 (PII) 警告: 日本の電話番号類似パターン検知（警告のみ、終了コードは 0。キー名の場合はエコーせずマスク） |
