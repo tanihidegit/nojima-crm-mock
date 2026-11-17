@@ -55,6 +55,19 @@ PR #31 のプランナー（`tools/provision/provision.py`）を以下の双方�
    - Lookup 列に `default` が指定された場合は即時例外で拒否（`Plan value rejected: default not allowed on Lookup`）。
    - 選択肢に存在しない値が `default` に指定された場合は即時例外で拒否（`Plan value rejected (Choice default not in choices)`）。
 
+### 2.3 テスト依存関係とフェイルクローズド（Fail-Closed）挙動
+本リポジトリおよび他 PR 間の依存ファイルを検証するテスト（`tools/readiness/test_sandbox_readiness.py`）では、ポータビリティと安全性を確保するため以下の仕様で実装されている：
+
+- **参照する依存ファイルと Git Refs**:
+  1. `provisioning/schema/lists.json`（PR #30、ref: `origin/impl/seed-v2-20261117`）
+  2. `tools/provision/provision.py`（PR #31、ref: `origin/tanihidegit/provision-default-v1`）
+- **前提条件**:
+  - テスト実行前に `git fetch origin` を実行し、上記 ref を取得していること。
+- **可搬性とフェイルクローズド設計**:
+  - 特定 PC に依存するローカル絶対パス（ドライブレター付きパスやユーザ固有ホームディレクトリ）を完全に排除。
+  - リポジトリルート配下のワーキングツリーにファイルが存在する場合はそれを優先利用し、存在しない場合は `git -C <root> show <REF>:<PATH>` により取得。
+  - 依存ファイルが取得できない場合（ファイル未取得、git 実行失敗、タイムアウト、空出力など）、テストをスキップしたり無検証でパス（サイレントパス）させることなく、必ずテストが明示的に FAIL する（フェイルクローズド挙動）。
+
 ---
 
 ## 3. PR #29 Restrict 削除制限の設計境界の維持
@@ -77,7 +90,7 @@ PR #31 のプランナー（`tools/provision/provision.py`）を以下の双方�
 | `tools/specs/test_views_spec.py` | PR #26 | 148参照 (9ファイル) | **PASS** | 0.08s |
 | `tools/e2e/test_check_plan_refs.py` | PR #27 | 16件 | **PASS** | 1.86s |
 | `tools/integrity/test_referential_integrity.py` | PR #29 | 17件 | **PASS** | 0.20s |
-| `tools/readiness/test_sandbox_readiness.py` | 本PR | 7件 | **PASS** | <0.10s |
+| `tools/readiness/test_sandbox_readiness.py` | 本PR | 14件 | **PASS** | <0.20s |
 
 ---
 
