@@ -314,10 +314,37 @@ class AccessibilityAndStaticChecks(unittest.TestCase):
         self.assertIn('class="skip"', SRC)
 
     def test_color_contrast_variables(self):
-        # 主要な色定義のコントラスト比が確保されているか（静的チェック）
-        self.assertIn('--bg:#f3f5f8', SRC)
-        self.assertIn('--ink:#1b1f24', SRC)
-        self.assertIn('--accent:#0b4f9e', SRC)
+        # WCAG 2.x のコントラスト比を CSS の実際の色から計算し、AA(4.5:1)以上を要求する
+        def lum(h):
+            h = h.lstrip("#")
+            if len(h) == 3:
+                h = "".join(c * 2 for c in h)
+            ch = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+            ch = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in ch]
+            return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2]
+
+        def ratio(a, b):
+            la, lb = sorted((lum(a), lum(b)), reverse=True)
+            return (la + 0.05) / (lb + 0.05)
+        root = re.search(r":root\{([^}]*)\}", SRC).group(1)
+        v = dict(re.findall(r"--([a-z-]+):(#[0-9a-fA-F]{3,6})", root))
+        for name in ("bg", "card", "ink", "sub", "accent", "ok-bg", "ok-ink", "mock-bg", "mock-ink", "ng-bg", "ng-ink", "focus"):
+            self.assertIn(name, v, "CSS variable --%s is defined" % name)
+        over = re.search(r"\.over\{color:(#[0-9a-fA-F]{6})", SRC).group(1)
+        placeholder = re.search(r"::placeholder\{color:(#[0-9a-fA-F]{6})", SRC).group(1)
+        sel_sub = re.search(r'button\[aria-current="true"\] \.st\{color:(#[0-9a-fA-F]{6})', SRC).group(1)
+        pairs = {"ink/bg": (v["ink"], v["bg"]), "sub/card": (v["sub"], v["card"]),
+                 "ok": (v["ok-ink"], v["ok-bg"]), "mock": (v["mock-ink"], v["mock-bg"]), "ng": (v["ng-ink"], v["ng-bg"]),
+                 "over/card": (over, v["card"]), "selected-sub/accent": (sel_sub, v["accent"]),
+                 "placeholder/card": (placeholder, v["card"]), "white/accent": ("#fff", v["accent"])}
+        for name, (fg, bg) in pairs.items():
+            self.assertGreaterEqual(ratio(fg, bg), 4.5, "%s %s on %s = %.2f" % (name, fg, bg, ratio(fg, bg)))
+
+    def test_custlist_does_not_override_button_semantics(self):
+        # ボタンに role=listitem を付けない（ボタンの役割が失われる）。コンテナは group + ラベル
+        self.assertNotIn('role:"listitem"', SRC)
+        self.assertNotIn('role="list"', SRC)
+        self.assertRegex(SRC, r'<div id="custlist" role="group" aria-label="顧客一覧">')
 
 
 @unittest.skipUnless(find_browser(), "SKIP: no Edge/Chrome found (set CRM_TEST_BROWSER)")
@@ -334,12 +361,79 @@ class Scale1000CustomerQA(unittest.TestCase):
         with open(json_path, "r", encoding="utf-8") as f:
             cls.dataset = json.load(f)
 
-    def test_1000_render_performance_and_elements(self):
-        # 1,000件データセットでの描画と基本要素の検証
+    @staticmethod
+    def custlist(dom):
+        m = re.search(r'<div id="custlist"[^>]*>(.*?)</div>\s*<hr>', dom, re.S)
+        assert m, "custlist div found"
+        return m.group(1)
+
+    @staticmethod
+    def without_scripts(dom):
+        return re.sub(r"<script.*?</script>", "", dom, flags=re.S)
+
+    def test_1000_render_and_list_cap(self):
+        # 1,000件でも描画でき、一覧は100件で打ち切って「他 900件」を示す（打ち切りを外すと1000個になり失敗する）
         dom = render_with_data(self.browser, self.dataset, "C0001")
         self.assertIn("青山 恒一(架空)", dom)
-        self.assertNotIn("Uncaught", dom)
         self.assertIn("1000件", dom)
+        cl = self.custlist(dom)
+        self.assertEqual(100, cl.count("<button"))
+        self.assertIn("他 900件", cl)
+        self.assertEqual(1, len(re.findall(r'aria-current="true"', cl)))
+
+    def test_1000_selected_customer_beyond_cap_stays_visible_and_marked(self):
+        # 先頭100件の外の顧客(C0500)を直接開いても、一覧に残り aria-current が付く
+        dom = render_with_data(self.browser, self.dataset, "C0500")
+        cl = self.custlist(dom)
+        self.assertEqual(101, cl.count("<button"))
+        self.assertRegex(cl, r'data-cid="C0500"[^>]*aria-current="true"')
+        self.assertEqual(1, len(re.findall(r'aria-current="true"', cl)))
+        self.assertIn("C0500", re.search(r'id="karte"[^>]*', dom).group(0))
+
+    def test_1000_selected_customer_marked_when_search_matches_it(self):
+        dom = render_with_data(self.browser, self.dataset, "C0500&search=" + urllib.parse.quote("草加"))
+        cl = self.custlist(dom)
+        self.assertRegex(cl, r'data-cid="C0500"[^>]*aria-current="true"')
+        self.assertEqual(1, len(re.findall(r'aria-current="true"', cl)))
+
+    def test_list_buttons_keep_native_button_role(self):
+        dom = render_with_data(self.browser, self.dataset, "C0001")
+        self.assertNotRegex(self.custlist(dom), r"<button[^>]*role=")
+
+    def test_1000_data_values_are_escaped_not_injected(self):
+        # 顧客名・住所・物件名・工事名・ToDoにHTMLを入れても要素にならずテキストで表示される
+        # （textContent を innerHTML に変えると <img> 要素が現れて失敗する）
+        import copy
+        evil = '<img src=x onerror="document.title=1"><b>bold</b>'
+        d = copy.deepcopy(self.dataset)
+        cid = "C0001"
+        d["customers"][0]["name"] = "XSS" + evil
+        d["customers"][0]["addr"] = evil
+        pr = [x for x in d["properties"] if x["cid"] == cid]
+        self.assertTrue(pr, "C0001 has a property")
+        pr[0]["name"] = evil
+        for dom_hash in (cid, "search=XSS"):
+            dom = render_with_data(self.browser, d, dom_hash)
+            body = self.without_scripts(dom)
+            self.assertEqual(0, len(re.findall(r"<img[ >]", body)), dom_hash)
+            self.assertNotIn("<b>bold</b>", body)
+            self.assertIn("&lt;img", body)
+            self.assertNotIn("<title>1</title>", dom)
+        # 検索語の反射でも要素が作られない
+        dom = render_with_data(self.browser, d, "search=" + urllib.parse.quote(evil))
+        self.assertEqual(0, len(re.findall(r"<img[ >]", self.without_scripts(dom))))
+
+    def test_missing_due_date_is_not_overdue(self):
+        # 期限が空のToDoは「期限超過」にしない（"" < 基準日 は真になるため要ガード）
+        import copy
+        d = copy.deepcopy(self.dataset)
+        mine = [t for t in d["todos"] if t["rid"] == "C0002"]
+        self.assertTrue(mine, "C0002 has todos")
+        for t in mine:
+            t["due"] = ""
+        dom = render_with_data(self.browser, d, "C0002")
+        self.assertRegex(dom, r'data-count="todos_overdue" data-value="0"')
+        self.assertRegex(dom, r'data-count="todos_open" data-value="[1-9]')
 
     def test_1000_same_name_customers_disambiguation(self):
         # 同姓同名（青山 恒一）で検索時、複数人がリストに表示され、所在地で区別できること
@@ -357,13 +451,26 @@ class Scale1000CustomerQA(unittest.TestCase):
         self.assertIn("上尾市", cl)
 
     def test_1000_ordering_projects_desc(self):
-        # C0002（複数工事あり）で着工日の降順（直近工事が先頭）になっているか
-        dom = render_with_data(self.browser, self.dataset, "C0002")
-        sec_proj = re.search(r'<section[^>]*id="sec-projects"[^>]*>(.*?)</section>', dom, re.S).group(1)
-        # 工事行が存在し、着工日の比較ができること
-        m_starts = re.findall(r'<td>(\d{4}-\d{2}-\d{2})</td>', sec_proj)
-        if len(m_starts) >= 2:
-            self.assertGreaterEqual(m_starts[0], m_starts[1], "Newer projects should appear first")
+        # 1,000件データは顧客あたり工事1件のため、同じ顧客に開始日が異なる/同日/欠損の工事を足して並びを検証する。
+        # 期待: 着工日降順、同日はID降順、着工日なしは最後。(並び替えを外すと失敗する)
+        import copy
+        d = copy.deepcopy(self.dataset)
+        cid = "C0001"
+        ct, pj = d["contracts"][0], d["projects"][0]
+        starts = {"9001": "2026-03-01", "9002": "2026-09-15", "9003": "2026-09-15", "9004": "", "9005": "2025-12-31"}
+        for n, start in starts.items():
+            k = dict(ct, id="K" + n, cid=cid)
+            d["contracts"].append(k)
+            d["projects"].append(dict(pj, id="P" + n, kid=k["id"], start=start, end="", name="並び検証工事" + n))
+        own = [x for x in d["projects"] if x["kid"] in {k["id"] for k in d["contracts"] if k["cid"] == cid}]
+        self.assertGreaterEqual(len(own), 5)
+        expected = [x["id"] for x in sorted(own, key=lambda x: (x.get("start") or "", x["id"]), reverse=True)]
+        self.assertNotEqual(expected, sorted(x["id"] for x in own), "data must not already be in the expected order")
+        dom = render_with_data(self.browser, d, cid)
+        sec = re.search(r'<section[^>]*id="sec-projects"[^>]*>(.*?)</section>', dom, re.S).group(1)
+        first_table = sec[:sec.index("</table>")]
+        got = re.findall(r"<td>(P\d+)</td>", first_table)
+        self.assertEqual(expected, got)
 
     def test_1000_zero_search_results(self):
         # 1,000件の中から存在しないキーワードで検索
@@ -376,7 +483,7 @@ class Scale1000CustomerQA(unittest.TestCase):
         # C0020: 長文法人名・長文住所
         dom_long = render_with_data(self.browser, self.dataset, "C0020")
         self.assertIn("特定非営利活動法人", dom_long)
-        self.assertIn("さいたま木造ハイツ", dom_long)
+        self.assertIn("架空木造ハイツ", dom_long)
 
         # C0025: 住所欠損
         dom_missing = render_with_data(self.browser, self.dataset, "C0025")

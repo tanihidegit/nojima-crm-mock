@@ -77,7 +77,7 @@ h3.sub{font-size:13px;margin:8px 0 2px}
 <span id="search-hint">Escでクリア</span>
 </div>
 </div>
-<div id="custlist" role="list"></div>
+<div id="custlist" role="group" aria-label="顧客一覧"></div>
 <hr><div class="legend" aria-label="凡例"><span class="badge b-impl">実装済み</span><span class="badge b-mock">モック</span><span class="badge b-none">未実装</span></div>
 <p class="note">実装済み＝現行の5つのList（顧客/商談/契約/工事/ToDo）に列がある。モック＝この画面内の派生表示のみ。未実装＝Listまたは列が現状ない（#15の設計案）。</p></nav>
 <main id="karte" tabindex="-1"></main>
@@ -192,6 +192,7 @@ function badge(kind){var m={impl:["実装済み","b-impl"],mock:["モック","b-
  return el("span",{"class":"badge "+m[1],"data-label":kind,text:m[0]});}
 
 var currentFilter="";
+var currentCid="";
 var MAX_LIST_DISPLAY=100;
 function renderCustomerList(filterText,selectedCid){
  var query=normalizeQuery(filterText);
@@ -211,9 +212,12 @@ function renderCustomerList(filterText,selectedCid){
   return;
  }
  var displaySlice=matched.slice(0,MAX_LIST_DISPLAY);
+ var pinned=null;
+ if(selectedCid&&displaySlice.every(function(c){return c.id!==selectedCid;})){pinned=matched.filter(function(c){return c.id===selectedCid;})[0]||null;}
+ if(pinned)displaySlice.push(pinned);
  displaySlice.forEach(function(c){
   var subText=c.id+" / "+c.status+(c.addr?" / "+c.addr:"");
-  var b=el("button",{type:"button","data-cid":c.id,"aria-current":c.id===selectedCid?"true":"false",role:"listitem"},
+  var b=el("button",{type:"button","data-cid":c.id,"aria-current":c.id===selectedCid?"true":"false"},
    [c.name,el("span",{"class":"st",text:subText})]);
   b.addEventListener("click",function(){render(c.id);});
   lst.appendChild(b);
@@ -243,11 +247,11 @@ function derive(cid){
  var vset={};assigns.forEach(function(a){vset[a.vid]=1;});
  var openAfter=afters.filter(function(a){return a.state!=="完了";});
  var pendInsp=insps.filter(function(i){return i.state!=="実施済";});
- var overInsp=pendInsp.filter(function(i){return i.plan<D.asof;});
+ var overInsp=pendInsp.filter(function(i){return !!i.plan&&i.plan<D.asof;});
  var openTodo=todos.filter(function(t){return t.state!=="完了";});
- var overTodo=openTodo.filter(function(t){return t.due<D.asof;});
- var contractTotal=0;contracts.forEach(function(k){contractTotal+=k.base+k.chg;});
- var revTotal=0;projects.forEach(function(p){if(p.state==="完成引渡済")revTotal+=p.rev;});
+ var overTodo=openTodo.filter(function(t){return !!t.due&&t.due<D.asof;});
+ var contractTotal=0;contracts.forEach(function(k){contractTotal+=(Number(k.base)||0)+(Number(k.chg)||0);});
+ var revTotal=0;projects.forEach(function(p){if(p.state==="完成引渡済")revTotal+=Number(p.rev)||0;});
  return {props:props,deals:deals,contracts:contracts,projects:projects,smalls:smalls,afters:afters,assigns:assigns,insps:insps,todos:todos,
   counts:{properties:props.length,projects:projects.length,projects_active:projects.filter(function(p){return p.state==="施工中";}).length,
   smallworks:smalls.length,subs:Object.keys(vset).length,afters_open:openAfter.length,insp_pending:pendInsp.length,insp_overdue:overInsp.length,
@@ -270,7 +274,7 @@ function pname(pid){var p=one(D.projects,pid);return p?p.name:pid;}
 function bname(bid){var b=one(D.properties,bid);return b?b.name:"—";}
 
 function render(cid){
- var c=one(D.customers,cid)||D.customers[0];cid=c.id;
+ var c=one(D.customers,cid)||D.customers[0];cid=c.id;currentCid=cid;
  var d=derive(cid),n=d.counts;
  try{history.replaceState(null,"","#"+cid);}catch(e){}
  renderCustomerList(currentFilter,cid);
@@ -323,10 +327,10 @@ function render(cid){
 
  var g3=el("div");
  g3.appendChild(section("inspections","点検","none","専用Listは現状なし。現行は「アフター点検」ToDo行で代用（data/todos.csv）。期限超過は基準日との比較（モック）。",
-  table(["ID","工事","種別","予定日","実施日","状況/結果"],d.insps.map(function(i){var over=i.state!=="実施済"&&i.plan<D.asof;
+  table(["ID","工事","種別","予定日","実施日","状況/結果"],d.insps.map(function(i){var over=i.state!=="実施済"&&!!i.plan&&i.plan<D.asof;
    return [i.id,pname(i.pid),i.kind||"—",{t:i.plan||"—",cls:over?"over":""},i.done||"—",(i.state||"—")+(over?"（期限超過）":"")+(i.result?" / "+i.result:"")];}))));
  g3.appendChild(section("todos","ToDo","impl","ToDo List。関連種別は現行 顧客/商談/工事のみ。点検・アフター・小口工事を関連種別にするのは未実装（#15 §4.11の案）。",
-  table(["ToDo","関連","担当","期限","状況","優先"],d.todos.map(function(t){var over=t.state!=="完了"&&t.due<D.asof;
+  table(["ToDo","関連","担当","期限","状況","優先"],d.todos.map(function(t){var over=t.state!=="完了"&&!!t.due&&t.due<D.asof;
    return [t.title||"—",t.rk+" "+t.rid+(["顧客","商談","工事"].indexOf(t.rk)<0?"（未実装の種別）":""),t.who||"—",{t:t.due||"—",cls:over?"over":""},(t.state||"—")+(over?"（超過）":""),t.pri||"—"];}))));
  m.appendChild(g3);
 
@@ -338,7 +342,7 @@ function render(cid){
  d.afters.forEach(function(a){ev.push([a.recv,"アフター","受付: "+a.what]);});
  d.insps.forEach(function(i){ev.push([i.done||i.plan,"点検",(i.done?"実施: ":"予定: ")+pname(i.pid)+" "+i.kind]);});
  d.todos.forEach(function(t){ev.push([t.due,"ToDo","期限: "+t.title]);});
- ev.sort(function(a,b){return a[0]<b[0]?1:a[0]>b[0]?-1:0;});
+ ev.sort(function(a,b){var x=a[0]||"",y=b[0]||"";return x<y?1:x>y?-1:0;});
  var ul=el("ul",{"class":"tl","data-count":"timeline","data-value":String(ev.length),tabindex:"0","aria-label":"タイムライン（スクロール可）"});
  ev.forEach(function(e){ul.appendChild(el("li",{"data-future":e[0]>D.asof?"1":"0"},[el("span",{"class":"d",text:e[0]}),el("span",{"class":"k",text:e[1]}),e[2]]));});
  m.appendChild(section("timeline","タイムライン（新しい順・未来日含む）","mock","各Listの日付を1本に並べた派生表示。標準SharePointに同等の1画面表示はなく、Power Apps等が必要（IMPLEMENTATION_OPTIONS参照）。",ul));
@@ -374,17 +378,13 @@ render(targetCid);
 if(searchInput){
  searchInput.addEventListener("input",function(e){
   currentFilter=e.target.value;
-  var activeBtn=document.querySelector('#custlist button[aria-current="true"]');
-  var activeCid=activeBtn?activeBtn.getAttribute("data-cid"):(D.customers[0]&&D.customers[0].id);
-  renderCustomerList(currentFilter,activeCid);
+  renderCustomerList(currentFilter,currentCid);
  });
  searchInput.addEventListener("keydown",function(e){
   if(e.key==="Escape"){
    searchInput.value="";
    currentFilter="";
-   var activeBtn=document.querySelector('#custlist button[aria-current="true"]');
-   var activeCid=activeBtn?activeBtn.getAttribute("data-cid"):(D.customers[0]&&D.customers[0].id);
-   renderCustomerList("",activeCid);
+   renderCustomerList("",currentCid);
    searchInput.blur();
   }else if(e.key==="Enter"){
    var firstBtn=document.querySelector('#custlist button');
