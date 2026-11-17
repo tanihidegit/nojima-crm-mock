@@ -285,6 +285,324 @@ class ExecutorStaticChecks(unittest.TestCase):
         self.assertIsNone(re.search(r"[A-Za-z]:\\\\?Users", self.src))
         self.assertNotIn("ClientSecret", self.src)
 
+    def test_choice_default_executor_handlers_present(self):
+        for needle in ("Get-ChoiceFieldXml", "<Default>{0}</Default>", "Add-PnPFieldFromXml",
+                       "default only valid for Choice", "default not allowed on Lookup",
+                       "Choice default not in choices"):
+            self.assertIn(needle, self.src)
+        # RelationshipDeleteBehavior stays out of this PR (preserves PR #29 Restrict design)
+        self.assertNotIn("RelationshipDeleteBehavior", self.src)
+        self.assertNotIn("Cascade", self.src)
+
+
+class ChoiceDefaultTests(unittest.TestCase):
+    def test_fixture_carries_choice_default(self):
+        plan = p.build_plan(schema())
+        stage_field = next(s["field"] for s in plan["steps"]
+                           if s.get("action") == "add_field" and s.get("list") == "Deals"
+                           and s["field"]["internalName"] == "Stage")
+        self.assertEqual(stage_field["default"], "Lead")
+
+    def test_customers_v1_dedup_state_default(self):
+        # specifically CustomersV1.DedupState default 通常
+        s = {
+            "schemaVersion": 1,
+            "lists": [
+                {
+                    "name": "顧客V1(検証用)",
+                    "internalName": "CustomersV1",
+                    "template": "genericList",
+                    "fields": [
+                        {
+                            "internalName": "CustomerId",
+                            "displayName": "顧客ID",
+                            "type": "Text",
+                            "required": True,
+                            "indexed": True,
+                            "unique": True,
+                        },
+                        {
+                            "internalName": "DedupState",
+                            "displayName": "名寄せ状態",
+                            "type": "Choice",
+                            "required": False,
+                            "choices": ["通常", "重複候補", "統合済"],
+                            "default": "通常",
+                        },
+                    ],
+                    "views": [],
+                }
+            ],
+        }
+        plan = p.build_plan(s)
+        step = next(x for x in plan["steps"]
+                    if x.get("action") == "add_field"
+                    and x.get("list") == "CustomersV1"
+                    and x["field"]["internalName"] == "DedupState")
+        self.assertEqual(step["field"]["default"], "通常")
+        self.assertEqual(step["field"]["choices"], ["通常", "重複候補", "統合済"])
+
+    def test_pr30_lists_json_dedup_state_default_if_available(self):
+        import subprocess
+        try:
+            raw = subprocess.check_output(
+                ["git", "show", "origin/impl/seed-v2-20261117:provisioning/schema/lists.json"],
+                stderr=subprocess.DEVNULL
+            ).decode("utf-8")
+        except (subprocess.CalledProcessError, OSError):
+            self.skipTest("origin/impl/seed-v2-20261117 not available")
+        s = json.loads(raw)
+        plan = p.build_plan(s)
+        dedup_step = next(
+            x for x in plan["steps"]
+            if x.get("action") == "add_field"
+            and x.get("list") == "CustomersV1"
+            and x["field"]["internalName"] == "DedupState"
+        )
+        self.assertEqual(dedup_step["field"]["default"], "通常")
+
+    def test_invalid_defaults_rejected(self):
+        base = schema()
+        # 1. default not in choices
+        bad1 = copy.deepcopy(base)
+        bad1["lists"][0]["fields"][1]["default"] = "InvalidOption"
+        with self.assertRaises(p.SchemaError):
+            p.build_plan(bad1)
+
+        # 2. default on Text field
+        bad2 = copy.deepcopy(base)
+        bad2["lists"][1]["fields"][0]["default"] = "DefaultCode"
+        with self.assertRaises(p.SchemaError):
+            p.build_plan(bad2)
+
+        # 3. default on Lookup field
+        bad3 = copy.deepcopy(base)
+        bad3["lists"][0]["fields"][0]["default"] = "DefaultLookup"
+        with self.assertRaises(p.SchemaError):
+            p.build_plan(bad3)
+
+        # 4. default on Currency/Number field
+        bad4 = copy.deepcopy(base)
+        bad4["lists"][0]["fields"][2]["default"] = "1000"
+        with self.assertRaises(p.SchemaError):
+            p.build_plan(bad4)
+
+        # 5. non-string default on Choice
+        for bad_val in (123, True, [], {}, ""):
+            bad5 = copy.deepcopy(base)
+            bad5["lists"][0]["fields"][1]["default"] = bad_val
+            with self.subTest(bad_val=bad_val):
+                with self.assertRaises(p.SchemaError):
+                    p.build_plan(bad5)
+
+    def test_default_does_not_weaken_pr29_restrict_design(self):
+        # PR #29 Restrict design specifies relationship-delete behavior stays out
+        # of v1 schema/provisioning and is deferred to schema v2.
+        # Choice default must NOT introduce or alter lookup or relationship behavior.
+        plan = p.build_plan(schema())
+        lookups = [s for s in plan["steps"]
+                   if s.get("action") == "add_field" and s["field"]["type"] == "Lookup"]
+        self.assertTrue(lookups)
+        for s in lookups:
+            self.assertNotIn("default", s["field"])
+            self.assertNotIn("relationshipDeleteBehavior", s["field"])
+            self.assertNotIn("RelationshipDeleteBehavior", s["field"])
+            self.assertNotIn("cascade", str(s).lower())
+
+
+class ExecutorPowerShellExecutionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import shutil
+        cls.ps_cmd = shutil.which("pwsh") or shutil.which("powershell")
+        if not cls.ps_cmd:
+            raise unittest.SkipTest("Neither pwsh nor powershell found")
+
+    def _run_ps(self, args):
+        import subprocess
+        cmd = [self.ps_cmd, "-NoProfile", "-ExecutionPolicy", "Bypass"] + args
+        return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              text=True, encoding="utf-8")
+
+    def test_xml_command_construction_for_choice_default(self):
+        ps_script = os.path.join(HERE, "Invoke-Provision.ps1")
+        code = (
+            f"$f = [pscustomobject]@{{ internalName='DedupState'; displayName='名寄せ状態'; "
+            f"type='Choice'; required=$false; choices=@('通常', '重複候補', '統合済'); default='通常' }}; "
+            f"& '{ps_script}' -TestChoiceXml -TestField $f"
+        )
+        res = self._run_ps(["-Command", code])
+        self.assertEqual(res.returncode, 0, res.stderr)
+        out = res.stdout.strip()
+        self.assertIn('<Field Type="Choice"', out)
+        self.assertIn('DisplayName="名寄せ状態"', out)
+        self.assertIn('Name="DedupState"', out)
+        self.assertIn('<Default>通常</Default>', out)
+        self.assertIn('<CHOICE>通常</CHOICE>', out)
+        self.assertIn('<CHOICE>重複候補</CHOICE>', out)
+        self.assertIn('<CHOICE>統合済</CHOICE>', out)
+
+    def test_xml_command_construction_escapes_special_characters(self):
+        ps_script = os.path.join(HERE, "Invoke-Provision.ps1")
+        code = (
+            f"$f = [pscustomobject]@{{ internalName='EscField'; displayName='A & B < C >'; "
+            f"type='Choice'; required=$true; choices=@('A & B', 'X < Y'); default='A & B' }}; "
+            f"& '{ps_script}' -TestChoiceXml -TestField $f"
+        )
+        res = self._run_ps(["-Command", code])
+        self.assertEqual(res.returncode, 0, res.stderr)
+        out = res.stdout.strip()
+        self.assertIn('DisplayName="A &amp; B &lt; C &gt;"', out)
+        self.assertIn('<Default>A &amp; B</Default>', out)
+        self.assertIn('<CHOICE>A &amp; B</CHOICE>', out)
+        self.assertIn('<CHOICE>X &lt; Y</CHOICE>', out)
+
+    def test_dry_run_includes_default_and_makes_no_connection(self):
+        import tempfile
+        ps_script = os.path.join(HERE, "Invoke-Provision.ps1")
+        with tempfile.TemporaryDirectory() as d:
+            allow_fp = os.path.join(d, "allow.txt")
+            with open(allow_fp, "w", encoding="utf-8") as f:
+                f.write("https://contoso.sharepoint.com/sites/nojima-crm-sandbox\n")
+            plan_fp = os.path.join(d, "plan.json")
+            with open(plan_fp, "w", encoding="utf-8") as f:
+                json.dump(p.build_plan(schema()), f, ensure_ascii=False)
+            res = self._run_ps([
+                "-File", ps_script,
+                "-PlanPath", plan_fp,
+                "-TargetSiteUrl", "https://contoso.sharepoint.com/sites/nojima-crm-sandbox",
+                "-AllowlistPath", allow_fp,
+            ])
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertIn("DRY-RUN", res.stdout)
+            self.assertIn("Deals.Stage (default=Lead)", res.stdout)
+
+    def test_execute_gates_enforced_before_any_connection(self):
+        import tempfile
+        ps_script = os.path.join(HERE, "Invoke-Provision.ps1")
+        with tempfile.TemporaryDirectory() as d:
+            allow_fp = os.path.join(d, "allow.txt")
+            with open(allow_fp, "w", encoding="utf-8") as f:
+                f.write("https://contoso.sharepoint.com/sites/nojima-crm-sandbox\n")
+            plan_fp = os.path.join(d, "plan.json")
+            with open(plan_fp, "w", encoding="utf-8") as f:
+                json.dump(p.build_plan(schema()), f, ensure_ascii=False)
+
+            # 1. -Execute without approval
+            res1 = self._run_ps([
+                "-File", ps_script,
+                "-PlanPath", plan_fp,
+                "-TargetSiteUrl", "https://contoso.sharepoint.com/sites/nojima-crm-sandbox",
+                "-AllowlistPath", allow_fp,
+                "-Execute",
+            ])
+            self.assertNotEqual(res1.returncode, 0)
+            self.assertIn("requires -ApprovalRef", res1.stderr)
+
+            # 2. -Execute without ClientId
+            res2 = self._run_ps([
+                "-File", ps_script,
+                "-PlanPath", plan_fp,
+                "-TargetSiteUrl", "https://contoso.sharepoint.com/sites/nojima-crm-sandbox",
+                "-AllowlistPath", allow_fp,
+                "-Execute",
+                "-ApprovalRef", "PO-APPROVED:#22-issuecomment-123",
+            ])
+            self.assertNotEqual(res2.returncode, 0)
+            self.assertIn("-ClientId", res2.stderr)
+
+            # 3. Demo site hard denied
+            res3 = self._run_ps([
+                "-File", ps_script,
+                "-PlanPath", plan_fp,
+                "-TargetSiteUrl", "https://nojimak.sharepoint.com/sites/nojima-crm-mock",
+                "-AllowlistPath", allow_fp,
+            ])
+            self.assertNotEqual(res3.returncode, 0)
+            self.assertIn("demo/production site is hard-denied", res3.stderr)
+
+            # 4. Tenant root hard denied
+            res4 = self._run_ps([
+                "-File", ps_script,
+                "-PlanPath", plan_fp,
+                "-TargetSiteUrl", "https://nojimak.sharepoint.com/",
+                "-AllowlistPath", allow_fp,
+            ])
+            self.assertNotEqual(res4.returncode, 0)
+            self.assertIn("tenant root is hard-denied", res4.stderr)
+
+    def test_executor_rejects_invalid_default_in_plan(self):
+        import tempfile
+        ps_script = os.path.join(HERE, "Invoke-Provision.ps1")
+        with tempfile.TemporaryDirectory() as d:
+            allow_fp = os.path.join(d, "allow.txt")
+            with open(allow_fp, "w", encoding="utf-8") as f:
+                f.write("https://contoso.sharepoint.com/sites/nojima-crm-sandbox\n")
+
+            bad_plan = {
+                "planVersion": 1,
+                "destructive": False,
+                "steps": [
+                    {
+                        "seq": 1,
+                        "action": "add_field",
+                        "list": "CustomersV1",
+                        "field": {
+                            "internalName": "DedupState",
+                            "displayName": "Dedup",
+                            "type": "Choice",
+                            "required": False,
+                            "choices": ["通常", "重複候補"],
+                            "default": "NotAnOption",
+                        },
+                    }
+                ],
+            }
+            bad_plan_fp = os.path.join(d, "bad_plan.json")
+            with open(bad_plan_fp, "w", encoding="utf-8") as f:
+                json.dump(bad_plan, f)
+            res = self._run_ps([
+                "-File", ps_script,
+                "-PlanPath", bad_plan_fp,
+                "-TargetSiteUrl", "https://contoso.sharepoint.com/sites/nojima-crm-sandbox",
+                "-AllowlistPath", allow_fp,
+            ])
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn("Choice default not in choices", res.stderr)
+
+            # default on Lookup rejected by executor
+            bad_lookup_plan = {
+                "planVersion": 1,
+                "destructive": False,
+                "steps": [
+                    {
+                        "seq": 1,
+                        "action": "add_field",
+                        "list": "Properties",
+                        "field": {
+                            "internalName": "Customer",
+                            "displayName": "Customer",
+                            "type": "Lookup",
+                            "required": True,
+                            "lookupList": "CustomersV1",
+                            "lookupField": "Title",
+                            "default": "SomeDefault",
+                        },
+                    }
+                ],
+            }
+            bad_lookup_fp = os.path.join(d, "bad_lookup.json")
+            with open(bad_lookup_fp, "w", encoding="utf-8") as f:
+                json.dump(bad_lookup_plan, f)
+            res_lookup = self._run_ps([
+                "-File", ps_script,
+                "-PlanPath", bad_lookup_fp,
+                "-TargetSiteUrl", "https://contoso.sharepoint.com/sites/nojima-crm-sandbox",
+                "-AllowlistPath", allow_fp,
+            ])
+            self.assertNotEqual(res_lookup.returncode, 0)
+            self.assertIn("default not allowed on Lookup", res_lookup.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

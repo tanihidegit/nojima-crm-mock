@@ -1,18 +1,29 @@
 # Provisioning test evidence (Issue #22)
 
-No CI. Tests run locally (Python 3.13, PowerShell 7.7.0). The executor was NOT run; only parsed.
+No CI. Tests run locally (Python 3.13, Windows PowerShell 5.1 / PowerShell 7). No tenant connection was made; no network calls; no write to M365.
 
 ## Command
 
     python -m unittest tools/provision/test_provision.py -v
 
-## Output (updated after review fixes: 28 tests)
+## Output (updated with Choice default support & PowerShell offline execution: 39 tests)
 
 ```
 test_approval_never_overrides_site_guard (tools.provision.test_provision.Approval.test_approval_never_overrides_site_guard) ... ok
 test_default_is_dry_run (tools.provision.test_provision.Approval.test_default_is_dry_run) ... ok
 test_missing_or_bad_approval_rejected (tools.provision.test_provision.Approval.test_missing_or_bad_approval_rejected) ... ok
 test_valid_approval_accepted (tools.provision.test_provision.Approval.test_valid_approval_accepted) ... ok
+test_customers_v1_dedup_state_default (tools.provision.test_provision.ChoiceDefaultTests.test_customers_v1_dedup_state_default) ... ok
+test_default_does_not_weaken_pr29_restrict_design (tools.provision.test_provision.ChoiceDefaultTests.test_default_does_not_weaken_pr29_restrict_design) ... ok
+test_fixture_carries_choice_default (tools.provision.test_provision.ChoiceDefaultTests.test_fixture_carries_choice_default) ... ok
+test_invalid_defaults_rejected (tools.provision.test_provision.ChoiceDefaultTests.test_invalid_defaults_rejected) ... ok
+test_pr30_lists_json_dedup_state_default_if_available (tools.provision.test_provision.ChoiceDefaultTests.test_pr30_lists_json_dedup_state_default_if_available) ... ok
+test_dry_run_includes_default_and_makes_no_connection (tools.provision.test_provision.ExecutorPowerShellExecutionTests.test_dry_run_includes_default_and_makes_no_connection) ... ok
+test_execute_gates_enforced_before_any_connection (tools.provision.test_provision.ExecutorPowerShellExecutionTests.test_execute_gates_enforced_before_any_connection) ... ok
+test_executor_rejects_invalid_default_in_plan (tools.provision.test_provision.ExecutorPowerShellExecutionTests.test_executor_rejects_invalid_default_in_plan) ... ok
+test_xml_command_construction_escapes_special_characters (tools.provision.test_provision.ExecutorPowerShellExecutionTests.test_xml_command_construction_escapes_special_characters) ... ok
+test_xml_command_construction_for_choice_default (tools.provision.test_provision.ExecutorPowerShellExecutionTests.test_xml_command_construction_for_choice_default) ... ok
+test_choice_default_executor_handlers_present (tools.provision.test_provision.ExecutorStaticChecks.test_choice_default_executor_handlers_present) ... ok
 test_executor_validates_plan_values_and_is_exact_match (tools.provision.test_provision.ExecutorStaticChecks.test_executor_validates_plan_values_and_is_exact_match) ... ok
 test_guards_present (tools.provision.test_provision.ExecutorStaticChecks.test_guards_present) ... ok
 test_no_destructive_cmdlets (tools.provision.test_provision.ExecutorStaticChecks.test_no_destructive_cmdlets) ... ok
@@ -43,10 +54,117 @@ test_tenant_root_denied (tools.provision.test_provision.SiteGuard.test_tenant_ro
 test_wildcards_never_match_sibling_sites (tools.provision.test_provision.SiteGuard.test_wildcards_never_match_sibling_sites) ... ok
 
 ----------------------------------------------------------------------
-Ran 28 tests in 0.022s
+Ran 39 tests in 4.438s
 
 OK
 ```
+
+## Choice default XML command construction evidence
+
+Generated via `Invoke-Provision.ps1 -TestChoiceXml -TestField ...`:
+
+```xml
+<Field Type="Choice" DisplayName="名寄せ状態" Name="DedupState" StaticName="DedupState" Format="Dropdown" Required="FALSE"><Default>通常</Default><CHOICES><CHOICE>通常</CHOICE><CHOICE>重複候補</CHOICE><CHOICE>統合済</CHOICE></CHOICES></Field>
+```
+
+With XML entity escaping (`&`, `<`, `>`):
+
+```xml
+<Field Type="Choice" DisplayName="A &amp; B &lt; C &gt;" Name="EscField" StaticName="EscField" Format="Dropdown" Required="TRUE"><Default>A &amp; B</Default><CHOICES><CHOICE>A &amp; B</CHOICE><CHOICE>X &lt; Y</CHOICE></CHOICES></Field>
+```
+
+## Sample plan with DedupState default (PR #30 lists.json schema)
+
+```json
+{
+  "action": "add_field",
+  "list": "CustomersV1",
+  "field": {
+    "internalName": "DedupState",
+    "displayName": "名寄せ状態",
+    "type": "Choice",
+    "required": false,
+    "choices": [
+      "通常",
+      "重複候補",
+      "統合済"
+    ],
+    "default": "通常"
+  },
+  "seq": 12,
+  "onExists": "skip"
+}
+```
+
+## Dry-run output (58 steps, DedupState default carried, no network connection)
+
+```text
+DRY-RUN (no connection, no changes). Target accepted by guard: https://contoso.sharepoint.com/sites/nojima-crm-sandbox
+  [1] create_list CustomersV1
+  [2] create_list Properties
+  [3] create_list WorkHistory
+  [4] add_field CustomersV1.CustomerId
+  [5] add_field CustomersV1.CustomerType
+  [6] add_field CustomersV1.CustomerStatus
+  [7] add_field CustomersV1.SalesRep
+  [8] add_field CustomersV1.Area
+  [9] add_field CustomersV1.RegisteredOn
+  [10] add_field CustomersV1.LastContactOn
+  [11] add_field CustomersV1.NameNormalized
+  [12] add_field CustomersV1.DedupState (default=通常)
+  [13] add_field CustomersV1.MergedIntoId
+  [14] add_field Properties.PropertyId
+  [15] add_field Properties.CustomerCode
+  [16] add_field Properties.City
+  [17] add_field Properties.BuildingType
+  [18] add_field Properties.BuiltYear
+  [19] add_field WorkHistory.WorkId
+  [20] add_field WorkHistory.CustomerCode
+  [21] add_field WorkHistory.PropertyCode
+  [22] add_field WorkHistory.ContractCode
+  [23] add_field WorkHistory.WorkClass
+  [24] add_field WorkHistory.WorkType
+  [25] add_field WorkHistory.StartDate
+  [26] add_field WorkHistory.CompletedOn
+  [27] add_field WorkHistory.WorkStatus
+  [28] add_field WorkHistory.Amount
+  [29] add_field WorkHistory.AssignedTo
+  [30] add_field WorkHistory.Source
+  [31] add_field Properties.Customer
+  [32] add_field WorkHistory.Customer
+  [33] add_field WorkHistory.Property
+  [34] set_index CustomersV1.CustomerId
+  [35] set_index CustomersV1.CustomerStatus
+  [36] set_index CustomersV1.SalesRep
+  [37] set_index CustomersV1.Area
+  [38] set_index CustomersV1.NameNormalized
+  [39] set_index CustomersV1.DedupState
+  [40] set_index Properties.PropertyId
+  [41] set_index Properties.Customer
+  [42] set_index Properties.CustomerCode
+  [43] set_index Properties.City
+  [44] set_index WorkHistory.WorkId
+  [45] set_index WorkHistory.Customer
+  [46] set_index WorkHistory.CustomerCode
+  [47] set_index WorkHistory.Property
+  [48] set_index WorkHistory.PropertyCode
+  [49] set_index WorkHistory.ContractCode
+  [50] set_index WorkHistory.WorkClass
+  [51] set_index WorkHistory.WorkType
+  [52] set_index WorkHistory.CompletedOn
+  [53] set_index WorkHistory.WorkStatus
+  [54] create_view CustomersV1/顧客検索
+  [55] create_view CustomersV1/ステータス別
+  [56] create_view Properties/顧客別物件
+  [57] create_view WorkHistory/顧客別工事履歴
+  [58] create_view WorkHistory/進行中の工事
+```
+
+## V1-V24 Live-Validation Readiness (V14)
+
+- **V14 (DedupState=通常 filter and default handling)**: The planner now represents `DedupState` default `通常`, and the executor constructs the corresponding standard SharePoint XML schema with `<Default>通常</Default>`. When executed against a future sandbox, new customer items will have `DedupState=通常` by default.
+- **V1-V24 Live Validation Status**: All actual live tenant executions remain BLOCKED pending PO approval of the sandbox site and consent. All test data used is fictional and synthetic only.
+
 
 ## PowerShell syntax check (parse only, no execution)
 

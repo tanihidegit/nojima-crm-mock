@@ -19,6 +19,19 @@ Status: tooling only. It has NOT been executed against any tenant or site.
 
 Plan order: create lists (lookup target lists first) -> add plain fields -> add Lookup fields -> indexes -> views.
 
+Choice fields carry their validated `default` (specifically `CustomersV1.DedupState` default `通常`) into the plan; the executor applies it via standard XML schema (`<Default>...</Default>`) with `Add-PnPFieldFromXml` upon creation. Lookup fields strictly reject `default`.
+
+## Scope and PR #29 Restrict design boundary
+
+This change is strictly confined to carrying and applying valid Choice field defaults in the planner and executor.
+1. PR #29 Restrict design: relationship-delete behavior (preventing parent deletion when children exist) stays OUT of this PR and remains documented for a separate future schema v2 Draft PR. Neither the planner nor the executor configures `RelationshipDeleteBehavior`, and `Cascade` is never emitted.
+2. Lookup fields reject `default` in both planner schema validation and executor plan validation.
+
+## SharePoint live-validation readiness (V1-V24)
+
+- **V14 Readiness**: `DedupState=通常` filter and default handling (referenced in `docs/impl/STANDARD_SP_SPEC.md` V14 and PR #30 schema) is now fully supported by the guarded planner and executor. Provisioning `CustomersV1` in the sandbox will configure `通常` as the field default, eliminating schema-executor drift and enabling V14 live validation in the sandbox.
+- **V1-V24 Status**: All tenant live-validation checks (V1〜V24), Entra admin consent, sandbox creation, and synthetic seed loading remain BLOCKED until formal PO approval. No tenant was connected to during this implementation.
+
 ## Prerequisites (before any real run)
 
 - PO approves a dedicated sandbox site and records it on Issue #22 (a comment gives the `PO-APPROVED:` reference).
