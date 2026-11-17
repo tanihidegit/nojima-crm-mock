@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>野島建設CRM ホーム v2（ローカルUIモック）</title>
+<style>
+:root{
+  --navy:#0f2a47; --navy-2:#1d4575; --ink:#1b2733; --muted:#4f5d6b; --line:#d3dbe4;
+  --bg:#f3f6f9; --card:#ffffff; --accent:#8f4a08; --accent-soft:#fdf0e0; --link:#0f5a9c;
+  --danger:#a4262c; --danger-soft:#fdeaea; --warn:#6b5200; --warn-soft:#fff4cc;
+  --st-impl:#14543a; --st-impl-bg:#dff1e7;
+  --st-mock:#153f73; --st-mock-bg:#e1ebf7;
+  --st-todo:#424d59; --st-todo-bg:#e9edf1;
+  --sp-std:#14543a; --sp-std-bg:#dff1e7;
+  --sp-ext:#6b5200; --sp-ext-bg:#fff0b8;
+  --sp-cust:#5a1f7a; --sp-cust-bg:#f0e4f7;
+  --sp-ver:#7a2e0e; --sp-ver-bg:#fde6dc;
+  --focus:#c25a00;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:"Segoe UI","Yu Gothic UI","Meiryo",sans-serif;color:var(--ink);background:var(--bg);font-size:14px;line-height:1.45}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.skip{position:absolute;left:-999px;top:0;background:#fff;color:var(--navy);padding:8px 12px;z-index:10}
+.skip:focus{left:8px;top:8px}
+header{background:var(--navy);color:#fff;display:flex;align-items:center;gap:16px;padding:0 20px;height:44px;flex-wrap:nowrap}
+header .brand{font-weight:600;font-size:15px;letter-spacing:.02em;white-space:nowrap}
+header .meta{margin-left:auto;font-size:12px;display:flex;gap:16px;align-items:center;white-space:nowrap}
+header label{display:flex;gap:6px;align-items:center;cursor:pointer}
+header input{width:16px;height:16px}
+.wrap{max-width:1360px;margin:0 auto;padding:12px 20px 24px}
+.banner{font-size:12px;color:var(--warn);background:var(--warn-soft);border:1px solid #e6cf7a;padding:4px 10px;border-radius:4px;margin-bottom:10px}
+.legend{display:flex;gap:6px 12px;flex-wrap:wrap;align-items:center;font-size:12px;color:var(--muted)}
+/* state badges */
+.st{display:inline-block;font-size:11px;font-weight:600;line-height:1.5;padding:0 8px;border-radius:10px;border:1px solid transparent;white-space:nowrap;vertical-align:middle}
+.st-impl{color:var(--st-impl);background:var(--st-impl-bg);border-color:#9fd2b8}
+.st-mock{color:var(--st-mock);background:var(--st-mock-bg);border-color:#a5bfe0}
+.st-todo{color:var(--st-todo);background:var(--st-todo-bg);border:1px dashed #7a8794}
+/* hero */
+.hero{background:var(--navy);color:#fff;border-radius:10px;padding:14px 18px 14px;margin-bottom:12px;position:relative}
+.hero h1{margin:0 0 8px;font-size:18px;font-weight:600;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.hero form{display:flex;gap:8px}
+.hero input[type=search]{flex:1;height:48px;border-radius:6px;border:2px solid transparent;font:inherit;font-size:17px;padding:0 14px;color:var(--ink);background:#fff;min-width:0}
+.hero input[type=search]::placeholder{color:#58646f}
+.hero button.go{height:48px;padding:0 22px;border:0;border-radius:6px;background:#fff;color:var(--navy);font:inherit;font-weight:700;cursor:pointer}
+.hero button.go:hover{background:var(--accent-soft)}
+.hero :focus-visible{outline-color:#ffd9a8}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
+.chips .lab{font-size:12px;color:#d6e2f0}
+.chip{font:inherit;font-size:13px;border:1px solid #9db6d2;background:transparent;color:#fff;border-radius:16px;padding:3px 12px;cursor:pointer}
+.chip:hover{background:rgba(255,255,255,.14)}
+.chip[aria-pressed=true]{background:#fff;color:var(--navy);border-color:#fff;font-weight:700}
+.chip[aria-disabled=true]{cursor:not-allowed;border-style:dashed;color:#d6e2f0;opacity:1}
+.chip[aria-disabled=true]:hover{background:transparent}
+.chip.cta{margin-left:auto;background:var(--accent-soft);color:var(--accent);border-color:var(--accent-soft);font-weight:700}
+.chip .st{margin-left:4px}
+.recent{margin-top:12px}
+.recent h2{font-size:12px;font-weight:600;margin:0 0 6px;color:#d6e2f0;display:flex;gap:8px;align-items:center}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.card{background:#fff;color:var(--ink);border-radius:6px;padding:7px 12px;text-align:left;border:0;font:inherit;cursor:pointer;display:flex;flex-direction:column;gap:1px}
+.card:hover{background:#eaf1f9}
+.card b{font-size:14px;color:var(--navy)}
+.card span{font-size:12px;color:var(--muted)}
+.res{background:#fff;color:var(--ink);border-radius:6px;padding:8px 12px;margin-top:10px}
+.res table{width:100%;border-collapse:collapse;font-size:13px}
+.res th,.res td{text-align:left;padding:4px 8px;border-bottom:1px solid var(--line)}
+.res th{font-size:12px;color:var(--muted);font-weight:600}
+.res h3{margin:0 0 4px;font-size:13px}
+.res button.clear{float:right;font:inherit;font-size:12px;border:1px solid var(--line);background:#fff;color:var(--navy);border-radius:4px;cursor:pointer}
+/* kpi */
+.kpi{position:relative;display:grid;grid-template-columns:repeat(7,1fr);gap:8px;margin-bottom:12px}
+.k{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 10px;min-height:62px}
+.k .l{font-size:12px;color:var(--muted)}
+.k .v{font-size:20px;font-weight:700;color:var(--navy);line-height:1.2}
+.k .v.na{font-size:14px;color:var(--st-todo);font-weight:600;padding-top:3px}
+.k.warn .v{color:var(--danger)}
+.k small{display:block;font-size:11px;color:var(--muted)}
+/* main grid */
+.cols{display:grid;grid-template-columns:3fr 2fr;gap:12px;margin-bottom:12px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 14px;position:relative}
+.panel>h2{font-size:14px;margin:0 0 6px;color:var(--navy);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.panel>h2 .r{margin-left:auto;font-size:12px;font-weight:400;color:var(--muted)}
+.panel select{font:inherit;font-size:12px;color:var(--ink);border:1px solid #8793a0;border-radius:4px;padding:1px 4px;background:#fff}
+.grp{margin:4px 0 2px;font-size:12px;font-weight:700}
+.grp.over{color:var(--danger)} .grp.soon{color:var(--accent)} .grp.later{color:var(--muted)}
+ul.todo{list-style:none;margin:0;padding:0}
+ul.todo li{display:grid;grid-template-columns:1fr auto auto;gap:10px;padding:3px 0;border-bottom:1px solid #edf1f5;font-size:13px;align-items:center}
+ul.todo .due{font-variant-numeric:tabular-nums;color:var(--muted)}
+ul.todo .over .due{color:var(--danger);font-weight:700}
+ul.todo .pri{font-size:11px;border:1px solid var(--line);border-radius:3px;padding:0 5px;color:var(--muted)}
+ul.todo .pri.h{color:var(--danger);border-color:var(--danger)}
+.empty{font-size:13px;color:var(--muted);padding:6px 0}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+a.tile{display:block;border:1px solid var(--line);border-radius:8px;padding:8px 12px;text-decoration:none;color:var(--ink);background:#fff;position:relative}
+a.tile:hover{border-color:var(--link);background:#f1f6fb}
+a.tile b{display:block;font-size:15px;color:var(--navy)}
+a.tile .n{font-size:12px;color:var(--muted)}
+a.tile .st{position:absolute;top:8px;right:8px}
+.excel{margin-top:8px;display:block}
+.row3{display:grid;grid-template-columns:3fr 2fr;gap:12px}
+.ph{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.ph div{border:1px dashed #7a8794;border-radius:8px;padding:8px 10px;background:#f7f9fb;color:var(--st-todo);font-size:13px}
+.ph b{display:block;color:var(--ink)}
+.ph .st{margin-top:3px}
+.note{font-size:12px;color:var(--muted);margin:4px 0 0}
+footer{font-size:12px;color:var(--muted);margin-top:12px}
+#status{min-height:18px}
+/* SharePoint overlay */
+.sp{display:none;position:absolute;top:-10px;right:10px;font-size:11px;font-weight:700;padding:1px 8px;border-radius:10px;border:1px solid currentColor;z-index:2;max-width:92%;white-space:normal;line-height:1.35;text-align:left}
+body.sp-on .sp{display:block}
+body.sp-on .kpi{margin-top:26px}
+.kpi>.sp{top:-20px}
+body.sp-on .panel>h2{margin-top:6px}
+body.sp-on .cols,body.sp-on .row3{margin-top:20px}
+.sp-std{color:var(--sp-std);background:var(--sp-std-bg)}
+.sp-ext{color:var(--sp-ext);background:var(--sp-ext-bg)}
+.sp-cust{color:var(--sp-cust);background:var(--sp-cust-bg)}
+.sp-ver{color:var(--sp-ver);background:var(--sp-ver-bg)}
+.hero .sp{top:-10px}
+.splegend{display:none;margin-bottom:10px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:12px}
+body.sp-on .splegend{display:block}
+.splegend span.sp{display:inline-block;position:static;margin-right:4px}
+.splegend ul{margin:4px 0 0;padding-left:18px}
+@media (max-width:1100px){
+  .kpi{grid-template-columns:repeat(4,1fr)}
+}
+@media (max-width:900px){
+  .cols,.row3{grid-template-columns:1fr}
+  .cards,.ph{grid-template-columns:1fr}
+  .kpi{grid-template-columns:repeat(2,1fr)}
+  header .meta .who{display:none}
+  .chip.cta{margin-left:0}
+}
+@media (max-height:800px) and (min-width:1100px){
+  .wrap{padding-top:8px}
+  .banner{margin-bottom:6px}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">本文へ移動</a>
+<header>
+  <div class="brand">野島建設 CRM ／ ホーム v2</div>
+  <div class="meta">
+    <span class="who">佐藤一郎（架空）</span>
+    <span>デモ基準日 <b id="today"></b></span>
+    <label><input type="checkbox" id="sp"> SharePoint再現性を表示</label>
+  </div>
+</header>
+<div class="wrap" id="main" tabindex="-1">
+  <div class="banner" role="note">ローカルUIモック（SharePointではありません）。データは全て架空（data/*.csv）。外部通信なし。ボタン・リンクは画面遷移しません。</div>
+
+  <div class="splegend" id="splegend" aria-live="polite">
+    <b>SharePoint再現性（HOME_UX_SPEC準拠・オフライン検討のみ）</b>:
+    <span class="sp sp-std">標準</span>現状のListと標準Webパーツで可
+    <span class="sp sp-ext">要拡張</span>List/列/ビューの追加が前提
+    <span class="sp sp-cust">カスタム</span>SPFx/Power Apps等が必要
+    <span class="sp sp-ver">要検証</span>実機確認が必要（未確認）
+  </div>
+
+  <section class="hero" aria-labelledby="h-hero" data-sp="cust" data-note="自由入力検索はPower Apps等（第2段階）。標準の検索ボックスWebパーツ可否は要検証">
+    <h1 id="h-hero">顧客を探す <span class="st st-mock">モック</span></h1>
+    <form role="search" id="sf" autocomplete="off">
+      <input type="search" id="q" aria-label="顧客検索（名前・担当・所在地・ID）" placeholder="顧客名・担当営業・所在地・IDで検索">
+      <button class="go" type="submit">検索</button>
+    </form>
+    <div class="chips" id="chips" role="group" aria-label="絞り込み">
+      <span class="lab">絞り込み</span>
+      <button type="button" class="chip" data-f="個人" aria-pressed="false">個人</button>
+      <button type="button" class="chip" data-f="法人" aria-pressed="false">法人</button>
+      <button type="button" class="chip" data-f="商談中" aria-pressed="false">商談中</button>
+      <button type="button" class="chip" aria-disabled="true" title="顧客区分列の追加が前提">OB <span class="st st-todo">未実装</span></button>
+      <button type="button" class="chip" aria-disabled="true" title="顧客区分列の追加が前提">見込み <span class="st st-todo">未実装</span></button>
+      <button type="button" class="chip cta" data-link="新規顧客登録（SharePointのList新規フォーム）">＋ 新規顧客登録 <span class="st st-impl">実装済み</span></button>
+    </div>
+    <div class="recent" id="recent-box">
+      <h2>最近登録した顧客（登録日の新しい順） <span class="st st-mock">モック</span></h2>
+      <div class="cards" id="recent"></div>
+    </div>
+    <div id="result" aria-live="polite"></div>
+  </section>
+
+  <section class="kpi" id="kpi" aria-label="経営KPI" data-sp="verify" data-note="件数の動的カードは標準Webパーツ不可（SPFx/Power Apps）。Excel値はキャッシュ表示のみ・要検証">
+    <div class="k"><div class="l">顧客数</div><div class="v" id="k-c"></div><small>CSV件数 <span class="st st-mock">モック</span></small></div>
+    <div class="k"><div class="l">商談中</div><div class="v" id="k-d"></div><small>フェーズ=見積 <span class="st st-mock">モック</span></small></div>
+    <div class="k"><div class="l">施工中の工事</div><div class="v" id="k-p"></div><small>工事状況=施工中 <span class="st st-mock">モック</span></small></div>
+    <div class="k warn" id="k-o-box"><div class="l">期限超過ToDo</div><div class="v" id="k-o"></div><small>未完了・期限&lt;基準日 <span class="st st-mock">モック</span></small></div>
+    <div class="k"><div class="l">受注額</div><div class="v na">未接続</div><small>Excel未接続 <span class="st st-todo">未実装</span></small></div>
+    <div class="k"><div class="l">売上</div><div class="v na">未接続</div><small>Excel未接続 <span class="st st-todo">未実装</span></small></div>
+    <div class="k"><div class="l">粗利</div><div class="v na">未接続</div><small>Excel未接続 <span class="st st-todo">未実装</span></small></div>
+  </section>
+
+  <div class="cols">
+    <section class="panel" aria-labelledby="h-focus" data-sp="verify" data-note="期限超過/近日の分類は標準の1ビューでは不可。期限昇順ビューは標準、列名は要検証">
+      <h2 id="h-focus">今日の注目 <span class="st st-impl">ToDo List 実装済み</span> <span class="st st-mock">表示はモック</span>
+        <span class="r"><label for="who">担当</label> <select id="who"></select></span></h2>
+      <div id="focus"></div>
+    </section>
+    <section class="panel" aria-labelledby="h-biz" data-sp="std" data-note="クイックリンク（グリッド）で構成可能。「商談中」ビューの有無は要検証">
+      <h2 id="h-biz">業務メニュー <span class="st st-impl">実装済み</span></h2>
+      <div class="tiles" id="tiles"></div>
+      <a class="tile excel" href="#" data-link="売上ダッシュボード v2（Excel）"><b>売上ダッシュボード v2（Excel）</b><span class="n">詳細の売上・粗利はExcelで確認</span><span class="st st-impl">実装済み</span></a>
+    </section>
+  </div>
+
+  <div class="row3">
+    <section class="panel" aria-labelledby="h-insp" data-sp="ext" data-note="点検予定Listが未存在。List新設後に標準リストWebパーツで表示可（要検証）">
+      <h2 id="h-insp">点検予定 <span class="st st-todo">未実装</span></h2>
+      <p class="note" style="margin:0 0 4px">点検予定List（今月の点検・日付順）は未作成です。参考として、ToDoの件名に「点検」「検査」を含む未完了分を暫定表示します。</p>
+      <div id="insp"></div>
+    </section>
+    <section class="panel" aria-labelledby="h-future" data-sp="ext" data-note="対応するListが存在しない。作成は別Issue。List完成まで本番は非表示（specゾーンC）">
+      <h2 id="h-future">アフター・小口・協力業者 <span class="st st-todo">未実装</span></h2>
+      <div class="ph">
+        <div><b>アフター対応</b>List未作成<br><span class="st st-todo">未実装</span></div>
+        <div><b>小口工事・メンテ履歴</b>List未作成<br><span class="st st-todo">未実装</span></div>
+        <div><b>協力業者</b>List未作成<br><span class="st st-todo">未実装</span></div>
+      </div>
+    </section>
+  </div>
+  <footer><div id="status" role="status" aria-live="polite"></div>
+    状態表示: <span class="st st-impl">実装済み</span> 既存のSharePoint List等で存在 ／ <span class="st st-mock">モック</span> このローカルモックのみ ／ <span class="st st-todo">未実装</span> 未作成・未接続</footer>
+</div>
+<script src="data.js"></script>
+<script>
+(function(){
+"use strict";
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function parseCSV(t){const rows=[];let r=[],f="",q=false;
+  for(let i=0;i<t.length;i++){const c=t[i];
+    if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+    else if(c==='"')q=true; else if(c===','){r.push(f);f=""}
+    else if(c==="\n"){r.push(f);rows.push(r);r=[];f=""} else f+=c}
+  if(f!==""||r.length){r.push(f);rows.push(r)}
+  const h=rows.shift();return rows.filter(x=>x.length>1).map(x=>Object.fromEntries(h.map((k,i)=>[k,x[i]||""])));}
+const D={};for(const k in window.CRM_CSV)D[k]=parseCSV(window.CRM_CSV[k]);
+const P=new URLSearchParams(location.search);
+const today=/^\d{4}-\d{2}-\d{2}$/.test(P.get("today")||"")?P.get("today"):"2026-11-17";
+$("#today").textContent=today;
+const dayDiff=(a,b)=>Math.round((Date.parse(a)-Date.parse(b))/864e5);
+
+/* derived status per customer */
+const dealsOf=id=>D.deals.filter(d=>d["顧客ID"]===id);
+function status(c){const out=[];
+  const ds=dealsOf(c["顧客ID"]);
+  if(ds.some(d=>d["フェーズ"]==="見積"))out.push("商談中");
+  const ks=D.contracts.filter(k=>k["顧客ID"]===c["顧客ID"]).map(k=>k["契約ID"]);
+  const ps=D.projects.filter(p=>ks.includes(p["契約ID"]));
+  if(ps.some(p=>p["工事状況"]==="施工中"))out.push("施工中");
+  else if(ps.length)out.push("工事完了");
+  return out;}
+/* KPI */
+const openTodos=D.todos.filter(t=>t["状況"]!=="完了");
+const overdue=openTodos.filter(t=>t["期限"]<today);
+$("#k-c").textContent=D.customers.length;
+$("#k-d").textContent=D.deals.filter(d=>d["フェーズ"]==="見積").length;
+$("#k-p").textContent=D.projects.filter(p=>p["工事状況"]==="施工中").length;
+$("#k-o").textContent=overdue.length;
+/* recent customers */
+const byRecent=[...D.customers].sort((a,b)=>b["登録日"].localeCompare(a["登録日"]));
+function cardHTML(c){const s=status(c);
+  return `<button type="button" class="card" data-id="${esc(c["顧客ID"])}"><b>${esc(c["顧客名"])}</b><span>${esc(c["顧客区分"])} ／ ${esc(c["所在地"])} ／ ${esc(c["担当営業"])}${s.length?" ／ "+esc(s.join("・")):""}</span></button>`;}
+$("#recent").innerHTML=byRecent.slice(0,3).map(cardHTML).join("");
+/* search */
+let filt="",kw="";
+function matches(c){
+  if(filt==="商談中"){if(!status(c).includes("商談中"))return false}
+  else if(filt&&c["顧客区分"]!==filt)return false;
+  return !kw||Object.values(c).join(" ").includes(kw);}
+function render(){
+  const on=!!(filt||kw);
+  $("#recent-box").style.display=on?"none":"";
+  document.querySelectorAll(".chip[data-f]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.f===filt)));
+  if(!on){$("#result").innerHTML="";return}
+  const r=D.customers.filter(matches);
+  $("#result").innerHTML=`<div class="res"><button type="button" class="clear" id="clr">解除</button><h3>検索結果 ${r.length} 件${filt?"（絞り込み: "+esc(filt)+"）":""}</h3>`+
+   (r.length?`<table><thead><tr><th>ID</th><th>顧客名</th><th>区分</th><th>担当営業</th><th>所在地</th><th>状況</th></tr></thead><tbody>${r.map(c=>`<tr><td>${esc(c["顧客ID"])}</td><td>${esc(c["顧客名"])}</td><td>${esc(c["顧客区分"])}</td><td>${esc(c["担当営業"])}</td><td>${esc(c["所在地"])}</td><td>${esc(status(c).join("・")||"-")}</td></tr>`).join("")}</tbody></table>`:`<div class="empty">該当する顧客はありません。</div>`)+`</div>`;
+  $("#clr").addEventListener("click",()=>{filt="";kw="";$("#q").value="";render();$("#q").focus()});}
+$("#sf").addEventListener("submit",e=>{e.preventDefault();kw=$("#q").value.trim();render()});
+$("#q").addEventListener("input",e=>{kw=e.target.value.trim();render()});
+document.querySelectorAll(".chip[data-f]").forEach(b=>b.addEventListener("click",()=>{filt=filt===b.dataset.f?"":b.dataset.f;render()}));
+$("#recent").addEventListener("click",e=>{const b=e.target.closest(".card");if(!b)return;kw=b.dataset.id;$("#q").value=kw;render()});
+document.querySelectorAll(".chip[aria-disabled=true]").forEach(b=>b.addEventListener("click",e=>{e.preventDefault();$("#status").textContent="未実装: 顧客区分列が追加されるまで利用できません。"}));
+/* focus */
+const who=$("#who");
+who.innerHTML=`<option value="">全員</option>`+[...new Set(D.todos.map(t=>t["担当者"]))].sort().map(n=>`<option>${esc(n)}</option>`).join("");
+function li(t,cls){return `<li class="${cls}"><span>${esc(t["ToDo"])} <small>(${esc(t["担当者"])}・${esc(t["状況"])})</small></span><span class="due">${esc(t["期限"])}</span><span class="pri ${t["優先度"]==="高"?"h":""}">優先度 ${esc(t["優先度"])}</span></li>`}
+function renderFocus(){
+  const w=who.value,L=openTodos.filter(t=>!w||t["担当者"]===w).sort((a,b)=>a["期限"].localeCompare(b["期限"]));
+  const ov=L.filter(t=>t["期限"]<today),so=L.filter(t=>t["期限"]>=today&&dayDiff(t["期限"],today)<=7),la=L.filter(t=>dayDiff(t["期限"],today)>7);
+  const g=(c,title,a)=>a.length?`<div class="grp ${c}">${title}（${a.length}）</div><ul class="todo">${a.map(t=>li(t,c==="over"?"over":"")).join("")}</ul>`:"";
+  $("#focus").innerHTML=(g("over","期限超過",ov)+g("soon","7日以内",so)+g("later","それ以降",la))||`<div class="empty">未完了のToDoはありません。</div>`;
+}
+who.addEventListener("change",renderFocus);renderFocus();
+/* tiles */
+const tiles=[["顧客","customers","顧客一覧"],["商談","deals","商談中ビュー"],["契約","contracts","契約一覧"],["工事","projects","工事一覧"]];
+$("#tiles").innerHTML=tiles.map(t=>`<a class="tile" href="#" data-link="${t[2]}（SharePoint List）"><b>${t[0]}</b><span class="n">${D[t[1]].length}件（モック値）</span><span class="st st-impl">実装済み</span></a>`).join("");
+document.addEventListener("click",e=>{const a=e.target.closest("[data-link]");if(a){e.preventDefault();$("#status").textContent="モックのため遷移しません。本番ではリンク先: "+a.dataset.link}});
+/* inspection interim */
+const insp=openTodos.filter(t=>/点検|検査/.test(t["ToDo"])).sort((a,b)=>a["期限"].localeCompare(b["期限"]));
+$("#insp").innerHTML=insp.length?`<ul class="todo">${insp.map(t=>li(t,t["期限"]<today?"over":"")).join("")}</ul>`:`<div class="empty">該当なし</div>`;
+/* SharePoint overlay */
+const LV={std:["標準","sp-std"],ext:["要拡張","sp-ext"],cust:["カスタム","sp-cust"],verify:["要検証","sp-ver"]};
+document.querySelectorAll("[data-sp]").forEach(el=>{const l=LV[el.dataset.sp];
+  const s=document.createElement("span");s.className="sp "+l[1];s.textContent="SP: "+l[0]+(el.dataset.note?" - "+el.dataset.note:"");s.title=el.dataset.note||"";s.setAttribute("data-sp-badge",el.dataset.sp);el.appendChild(s);});
+$("#sp").addEventListener("change",e=>document.body.classList.toggle("sp-on",e.target.checked));
+if(P.get("sp")==="1"){$("#sp").checked=true;document.body.classList.add("sp-on")}
+if(P.get("chip")){filt=P.get("chip")}
+if(P.get("q")){kw=P.get("q");$("#q").value=kw}
+render();
+})();
+</script>
+</body>
+</html>

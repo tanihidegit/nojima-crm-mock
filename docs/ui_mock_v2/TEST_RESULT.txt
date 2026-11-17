@@ -1,0 +1,31 @@
+PASS KPI: 受注額/売上/粗利 are 未接続 (3 cells)
+PASS KPI: no yen figures anywhere
+PASS KPI: counts equal CSV-derived values
+PASS data.js is in sync with data/*.csv
+PASS derived: extra CSV rows change KPI counts (6 customers, 2 overdue)
+PASS derived: new customer is searchable
+PASS no hard-coded customer names in index.html
+PASS focus: 期限超過 group first, contains overdue ToDo
+PASS focus: completed ToDo excluded
+PASS search 川越 -> 1 result
+PASS search miss -> 0 result + message
+PASS chip 法人 filters (2 results)
+PASS recent customers: newest registration first
+PASS three states present (実装済み/モック/未実装)
+PASS placeholders labelled 未実装 (>=9 occurrences)
+PASS disabled chips use aria-disabled (OB/見込み)
+PASS overlay off by default, on with ?sp=1
+PASS overlay legend has 標準/要拡張/カスタム/要検証
+PASS overlay badges on >=6 blocks, all four levels used
+PASS overlay: free-text search is カスタム, KPI is 要検証 (no overclaim)
+PASS no external URLs / network deps in source
+PASS no absolute local paths in source
+PASS no external resource tags in DOM
+PASS a11y: lang, skip link, search role, aria-live, focus-visible
+PASS a11y: filter chips are <button>
+PASS AA >= 4.5:1 for 19 text colour pairs 
+PASS AA: white on navy (header/hero)
+PASS AA: placeholder #58646f on white
+PASS AA: hero label #d6e2f0 on navy
+PASS AA: focus outline >=3:1 (white bg; light variant on navy)
+RESULT: ALL PASS (browser: msedge.exe)
