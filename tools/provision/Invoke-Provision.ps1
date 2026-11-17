@@ -35,7 +35,7 @@ param(
     [switch]$Execute,
     [string]$ApprovalRef,
     [string]$ClientId,
-    [string]$ChangeLogPath = (Join-Path (Get-Location) ("provision-changelog-{0}.jsonl" -f (Get-Date -Format 'yyyyMMdd-HHmmss')))
+    [string]$ChangeLogPath = (Join-Path (Join-Path $PSScriptRoot 'out') ("provision-changelog-{0}.jsonl" -f (Get-Date -Format 'yyyyMMdd-HHmmss')))
 )
 
 Set-StrictMode -Version Latest
@@ -82,14 +82,57 @@ function ConvertTo-CanonicalSiteUrl {
     return [pscustomobject]@{ Host = $hostName; Segments = $segs; Canonical = ('https://' + $hostName + $(if ($segs.Count) { '/' + ($segs -join '/') } else { '/' })) }
 }
 
+function Read-StrictUtf8 {
+    param([string]$Path)
+    $enc = New-Object System.Text.UTF8Encoding($false, $true)   # throw on invalid bytes
+    try { $t = $enc.GetString([System.IO.File]::ReadAllBytes($Path)) }
+    catch { throw 'GUARD: file is not valid UTF-8' }
+    return $t.TrimStart([char]0xFEFF)
+}
+
+$script:NameRx = '^[A-Za-z][A-Za-z0-9_]{0,31}$'
+function Assert-PlanValues {
+    param($Steps)
+    $types = @('Text', 'Note', 'Choice', 'DateTime', 'Number', 'Currency', 'Lookup', 'Boolean', 'User')
+    $builtin = @('Title', 'ID', 'Created', 'Modified', 'Author', 'Editor', 'LinkTitle')
+    foreach ($s in $Steps) {
+        if ($s.PSObject.Properties['list'] -and $s.list -cnotmatch $script:NameRx) { throw "Plan value rejected (list name): $($s.list)" }
+        if ($s.PSObject.Properties['title'] -and ([string]$s.title -match '[\x00-\x1f]' -or [string]$s.title.Length -gt 255 -or [string]::IsNullOrWhiteSpace($s.title))) { throw 'Plan value rejected (list title)' }
+        if ($s.PSObject.Properties['field']) {
+            $f = $s.field
+            if ($s.action -eq 'set_index') {
+                if ([string]$f -cnotmatch $script:NameRx) { throw "Plan value rejected (index field): $f" }
+            }
+            else {
+                if ([string]$f.internalName -cnotmatch $script:NameRx) { throw "Plan value rejected (field name): $($f.internalName)" }
+                if ($types -cnotcontains [string]$f.type) { throw "Plan value rejected (type): $($f.type)" }
+                if ([string]$f.displayName -match '[\x00-\x1f]' -or [string]::IsNullOrWhiteSpace($f.displayName)) { throw 'Plan value rejected (displayName)' }
+                if ($f.type -eq 'Lookup') {
+                    if ([string]$f.lookupList -cnotmatch $script:NameRx) { throw "Plan value rejected (lookupList): $($f.lookupList)" }
+                    if ([string]$f.lookupField -cnotmatch $script:NameRx) { throw "Plan value rejected (lookupField): $($f.lookupField)" }
+                }
+            }
+        }
+        if ($s.action -eq 'create_view') {
+            if ([string]$s.name -match '[\x00-\x1f]' -or [string]::IsNullOrWhiteSpace($s.name)) { throw 'Plan value rejected (view name)' }
+            foreach ($vf in @($s.fields)) {
+                if (([string]$vf -cnotmatch $script:NameRx) -and ($builtin -cnotcontains [string]$vf)) { throw "Plan value rejected (view field): $vf" }
+            }
+            if ([int]$s.rowLimit -lt 1 -or [int]$s.rowLimit -gt 5000) { throw 'Plan value rejected (rowLimit)' }
+        }
+    }
+}
+
 function Get-AllowlistPatterns {
     param([string]$Path)
     if (-not (Test-Path -LiteralPath $Path)) { throw "GUARD: allowlist not found" }
     $pats = @()
-    foreach ($raw in (Get-Content -LiteralPath $Path -Encoding UTF8)) {
+    foreach ($raw in ((Read-StrictUtf8 -Path $Path) -split "`r?`n")) {
         $line = $raw.Trim()
         if ($line -eq '' -or $line.StartsWith('#')) { continue }
-        if ($line -notmatch '^https://([^/*]+)/sites/([^/]*)$' -or ($Matches[2] -replace '\*', '').Length -lt 3) {
+        if ($line -notmatch '^https://([^/*]+)/sites/([^/*]+)$') { throw "GUARD: invalid allowlist pattern: $line" }
+        $name = $Matches[2].ToLowerInvariant()
+        if ($name -notmatch '^[a-z0-9][a-z0-9-]{2,63}$' -or -not $name.Contains('sandbox') -or $name.Contains('mock')) {
             throw "GUARD: invalid allowlist pattern: $line"
         }
         $pats += $line
@@ -99,8 +142,7 @@ function Get-AllowlistPatterns {
 
 function Test-PatternMatch {
     param([string]$Pattern, [string]$Canonical)
-    $rx = '^' + (($Pattern.ToLowerInvariant().Split('*') | ForEach-Object { [regex]::Escape($_) }) -join '[^/]*') + '$'
-    return [regex]::IsMatch($Canonical, $rx)
+    return ($Pattern.ToLowerInvariant().TrimEnd('/') -ceq $Canonical)
 }
 
 function Assert-SiteAllowed {
@@ -141,12 +183,13 @@ function Get-PnPType {
 $canonicalSite = Assert-SiteAllowed -Url $TargetSiteUrl -Patterns (Get-AllowlistPatterns -Path $AllowlistPath)
 if ($Execute) { Assert-ApprovalRef -Ref $ApprovalRef }
 
-$plan = Get-Content -LiteralPath $PlanPath -Raw -Encoding UTF8 | ConvertFrom-Json
+$plan = (Read-StrictUtf8 -Path $PlanPath) | ConvertFrom-Json
 if ($plan.planVersion -ne 1) { throw 'Unsupported planVersion' }
 if ($plan.destructive -ne $false) { throw 'Plan is flagged destructive; refusing' }
 foreach ($s in $plan.steps) {
     if ($script:AllowedActions -notcontains $s.action) { throw "Refusing unknown plan action: $($s.action)" }
 }
+Assert-PlanValues -Steps $plan.steps
 
 if (-not $Execute) {
     Write-Host "DRY-RUN (no connection, no changes). Target accepted by guard: $canonicalSite"
@@ -163,21 +206,36 @@ Connect-PnPOnline -Url $canonicalSite -ClientId $ClientId -Interactive
 Write-ChangeLog -Action 'connect' -Target $canonicalSite -Result 'ok'
 
 $created = @{}
+$listTitle = @{}   # internalName -> display title (the list is addressed by title after creation)
+foreach ($s in $plan.steps) { if ($s.action -eq 'create_list') { $listTitle[[string]$s.list] = [string]$s.title } }
+function Resolve-ListRef { param([string]$Internal) if ($listTitle.ContainsKey($Internal)) { return $listTitle[$Internal] } else { return $Internal } }
+function Find-ExistingList {
+    param([string]$Internal, [string]$Title)
+    foreach ($id in @($Title, ("Lists/{0}" -f $Internal), $Internal)) {
+        $l = Get-PnPList -Identity $id -ErrorAction SilentlyContinue
+        if ($l) { return $l }
+    }
+    return $null
+}
+$outDir = Split-Path -Parent $ChangeLogPath
+if ($outDir -and -not (Test-Path -LiteralPath $outDir)) { New-Item -ItemType Directory -Path $outDir | Out-Null }
 foreach ($s in $plan.steps) {
     switch ($s.action) {
         'create_list' {
-            if (Get-PnPList -Identity $s.list -ErrorAction SilentlyContinue) { Write-ChangeLog 'create_list' $s.list 'skipped-exists'; break }
+            if (Find-ExistingList -Internal $s.list -Title $s.title) { Write-ChangeLog 'create_list' $s.list 'skipped-exists'; break }
             New-PnPList -Title $s.title -Url ("Lists/{0}" -f $s.list) -Template GenericList -OnQuickLaunch:$false | Out-Null
             Write-ChangeLog 'create_list' $s.list 'created'
         }
         'add_field' {
             $f = $s.field
             $target = "$($s.list).$($f.internalName)"
-            if (Get-PnPField -List $s.list -Identity $f.internalName -ErrorAction SilentlyContinue) { Write-ChangeLog 'add_field' $target 'skipped-exists'; break }
+            if (Get-PnPField -List (Resolve-ListRef $s.list) -Identity $f.internalName -ErrorAction SilentlyContinue) { Write-ChangeLog 'add_field' $target 'skipped-exists'; break }
             if ($f.type -eq 'Lookup') {
-                $listId = (Get-PnPList -Identity $f.lookupList).Id
+                $listId = (Get-PnPList -Identity (Resolve-ListRef $f.lookupList)).Id
+                $ok = [regex]::IsMatch([string]$listId, '^[0-9a-fA-F-]{36}$')
+                if (-not $ok) { throw 'Lookup target list id is not a GUID' }
                 $xml = '<Field Type="Lookup" DisplayName="{0}" Name="{1}" StaticName="{1}" List="{{{2}}}" ShowField="{3}" Required="{4}" />' -f [System.Security.SecurityElement]::Escape($f.displayName), $f.internalName, $listId, $f.lookupField, ([string]$f.required).ToUpperInvariant()
-                Add-PnPFieldFromXml -List $s.list -FieldXml $xml | Out-Null
+                Add-PnPFieldFromXml -List (Resolve-ListRef $s.list) -FieldXml $xml | Out-Null
             }
             else {
                 $args2 = @{ List = $s.list; DisplayName = $f.displayName; InternalName = $f.internalName; Type = (Get-PnPType $f.type); Required = [bool]$f.required; AddToDefaultView = $true }
@@ -192,13 +250,13 @@ foreach ($s in $plan.steps) {
             if (-not $created.ContainsKey($target)) { Write-ChangeLog 'set_index' $target 'skipped-preexisting-field'; break }
             $values = @{ Indexed = $true }
             if ($s.unique) { $values['EnforceUniqueValues'] = $true }
-            Set-PnPField -List $s.list -Identity $s.field -Values $values | Out-Null
+            Set-PnPField -List (Resolve-ListRef $s.list) -Identity $s.field -Values $values | Out-Null
             Write-ChangeLog 'set_index' $target 'applied' ("unique=$($s.unique)")
         }
         'create_view' {
             $target = "$($s.list)/$($s.name)"
-            if (Get-PnPView -List $s.list -Identity $s.name -ErrorAction SilentlyContinue) { Write-ChangeLog 'create_view' $target 'skipped-exists'; break }
-            Add-PnPView -List $s.list -Title $s.name -Fields @($s.fields) -Query $s.query -RowLimit ([int]$s.rowLimit) | Out-Null
+            if (Get-PnPView -List (Resolve-ListRef $s.list) -Identity $s.name -ErrorAction SilentlyContinue) { Write-ChangeLog 'create_view' $target 'skipped-exists'; break }
+            Add-PnPView -List (Resolve-ListRef $s.list) -Title $s.name -Fields @($s.fields) -Query $s.query -RowLimit ([int]$s.rowLimit) | Out-Null
             Write-ChangeLog 'create_view' $target 'created'
         }
     }

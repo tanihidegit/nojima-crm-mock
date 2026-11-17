@@ -6,13 +6,14 @@ No CI. Tests run locally (Python 3.13, PowerShell 7.7.0). The executor was NOT r
 
     python -m unittest tools/provision/test_provision.py -v
 
-## Output
+## Output (updated after review fixes: 28 tests)
 
 ```
 test_approval_never_overrides_site_guard (tools.provision.test_provision.Approval.test_approval_never_overrides_site_guard) ... ok
 test_default_is_dry_run (tools.provision.test_provision.Approval.test_default_is_dry_run) ... ok
 test_missing_or_bad_approval_rejected (tools.provision.test_provision.Approval.test_missing_or_bad_approval_rejected) ... ok
 test_valid_approval_accepted (tools.provision.test_provision.Approval.test_valid_approval_accepted) ... ok
+test_executor_validates_plan_values_and_is_exact_match (tools.provision.test_provision.ExecutorStaticChecks.test_executor_validates_plan_values_and_is_exact_match) ... ok
 test_guards_present (tools.provision.test_provision.ExecutorStaticChecks.test_guards_present) ... ok
 test_no_destructive_cmdlets (tools.provision.test_provision.ExecutorStaticChecks.test_no_destructive_cmdlets) ... ok
 test_no_embedded_secrets_or_local_paths (tools.provision.test_provision.ExecutorStaticChecks.test_no_embedded_secrets_or_local_paths) ... ok
@@ -33,13 +34,16 @@ test_non_dict_schema (tools.provision.test_provision.SchemaValidation.test_non_d
 test_bad_allowlist_patterns_rejected (tools.provision.test_provision.SiteGuard.test_bad_allowlist_patterns_rejected) ... ok
 test_committed_allowlist_is_placeholder_only (tools.provision.test_provision.SiteGuard.test_committed_allowlist_is_placeholder_only) ... ok
 test_demo_denied_variants (tools.provision.test_provision.SiteGuard.test_demo_denied_variants) ... ok
+test_invalid_utf8_rejected (tools.provision.test_provision.SiteGuard.test_invalid_utf8_rejected) ... REFUSED: 'utf-8' codec can't decode byte 0xff in position 27: invalid start byte
+ok
 test_non_allowlisted_denied (tools.provision.test_provision.SiteGuard.test_non_allowlisted_denied) ... ok
 test_non_https_and_malformed_denied (tools.provision.test_provision.SiteGuard.test_non_https_and_malformed_denied) ... ok
 test_sandbox_allowed (tools.provision.test_provision.SiteGuard.test_sandbox_allowed) ... ok
 test_tenant_root_denied (tools.provision.test_provision.SiteGuard.test_tenant_root_denied) ... ok
+test_wildcards_never_match_sibling_sites (tools.provision.test_provision.SiteGuard.test_wildcards_never_match_sibling_sites) ... ok
 
 ----------------------------------------------------------------------
-Ran 25 tests in 0.011s
+Ran 28 tests in 0.022s
 
 OK
 ```

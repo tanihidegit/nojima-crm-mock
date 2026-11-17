@@ -17,7 +17,7 @@ import provision as p  # noqa: E402
 FIXTURE = os.path.join(HERE, "tests", "fixtures", "lists_fixture.json")
 ALLOWED_FILE = os.path.join(HERE, "allowed_sites.txt")
 SANDBOX = "https://contoso.sharepoint.com/sites/nojima-crm-sandbox"
-ALLOW = ["https://contoso.sharepoint.com/sites/nojima-crm-sandbox*"]
+ALLOW = ["https://contoso.sharepoint.com/sites/nojima-crm-sandbox"]
 DEMO = "https://nojimak.sharepoint.com/sites/nojima-crm-mock"
 
 
@@ -31,7 +31,6 @@ class SiteGuard(unittest.TestCase):
         self.assertEqual(p.check_site(SANDBOX, ALLOW), SANDBOX)
         self.assertEqual(p.check_site(SANDBOX + "/", ALLOW), SANDBOX)
         self.assertEqual(p.check_site(SANDBOX.upper().replace("HTTPS", "https"), ALLOW), SANDBOX)
-        self.assertEqual(p.check_site(SANDBOX + "2", ALLOW), SANDBOX + "2")
 
     def test_demo_denied_variants(self):
         variants = [
@@ -49,8 +48,7 @@ class SiteGuard(unittest.TestCase):
             "https://other.sharepoint.com/sites/nojima-crm-mock",
         ]
         # even a hostile allowlist must not let these through
-        hostile = ["https://nojimak.sharepoint.com/sites/nojima-crm*",
-                   "https://other.sharepoint.com/sites/nojima-crm*"]
+        hostile = ["https://nojimak.sharepoint.com/sites/nojima-crm-sandbox"]
         for v in variants:
             for allow in (ALLOW, hostile):
                 with self.subTest(url=v, allow=allow):
@@ -69,7 +67,9 @@ class SiteGuard(unittest.TestCase):
         for v in ("https://contoso.sharepoint.com/sites/other",
                   "https://evil.example.com/sites/nojima-crm-sandbox",
                   "https://contoso.sharepoint.com/sites/nojima-crm-sandbox/sub",
-                  "https://contoso.sharepoint.com/sites/x-nojima-crm-sandbox"):
+                  "https://contoso.sharepoint.com/sites/x-nojima-crm-sandbox",
+                  "https://contoso.sharepoint.com/sites/nojima-crm-sandbox-evil",
+                  "https://contoso.sharepoint.com/sites/nojima-crm-sandbox2"):
             with self.subTest(url=v):
                 with self.assertRaises(p.GuardError):
                     p.check_site(v, ALLOW)
@@ -99,10 +99,33 @@ class SiteGuard(unittest.TestCase):
 
     def test_bad_allowlist_patterns_rejected(self):
         for bad in ("*", "https://*/sites/abc", "http://a.b.com/sites/abc*",
-                    "https://a.b.com/", "https://a.b.com/sites/*", "https://a.b.com/sites/a/b"):
+                    "https://a.b.com/", "https://a.b.com/sites/*", "https://a.b.com/sites/a/b",
+                    "https://a.b.com/sites/*mock*", "https://a.b.com/sites/nojima-crm-sandbox*",
+                    "https://a.b.com/sites/nojima-crm-*", "https://a.b.com/sites/nojima-crm-mock",
+                    "https://a.b.com/sites/mock-sandbox", "https://a.b.com/sites/team"):
             with self.subTest(p=bad):
                 with self.assertRaises(p.GuardError):
                     p.parse_allowlist(bad)
+
+
+    def test_wildcards_never_match_sibling_sites(self):
+        with self.assertRaises(p.GuardError):
+            p.parse_allowlist("https://contoso.sharepoint.com/sites/nojima-crm-sandbox*")
+        ok = p.parse_allowlist("# c\nhttps://contoso.sharepoint.com/sites/nojima-crm-sandbox\n")
+        self.assertEqual(len(ok), 1)
+
+    def test_invalid_utf8_rejected(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            fp = os.path.join(d, "a.txt")
+            with open(fp, "wb") as f:
+                f.write(b"https://a.b.com/sites/x-sandbox\n\xff\xfe\x80\n")
+            with self.assertRaises(p.GuardError):
+                p.load_allowlist(fp)
+            sp = os.path.join(d, "s.json")
+            with open(sp, "wb") as f:
+                f.write(b'{"schemaVersion": 1, "x": "\xff"}')
+            self.assertEqual(p.main(["--schema", sp]), 2)
 
 
 class Approval(unittest.TestCase):
@@ -251,6 +274,11 @@ class ExecutorStaticChecks(unittest.TestCase):
         for needle in ("nojima-crm-mock", "allowed_sites.txt", "PO-APPROVED", "-Execute",
                        "Connect-PnPOnline"):
             self.assertIn(needle, self.src)
+
+    def test_executor_validates_plan_values_and_is_exact_match(self):
+        for needle in ("Assert-PlanValues", "Read-StrictUtf8", "Resolve-ListRef", "-ceq $Canonical"):
+            self.assertIn(needle, self.src)
+        self.assertNotIn("[regex]::Escape", self.src)  # no wildcard matching
 
     def test_no_embedded_secrets_or_local_paths(self):
         import re

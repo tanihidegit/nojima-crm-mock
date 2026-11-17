@@ -93,26 +93,39 @@ def check_site(url, allowlist_patterns):
 
 
 def _pattern_matches(pat, canonical):
-    rx = "^" + "[^/]*".join(re.escape(p) for p in pat.lower().split("*")) + "$"
-    return bool(re.match(rx, canonical))
+    # exact match only (case-insensitive); wildcards are rejected by the parser
+    return pat.lower().rstrip("/") == canonical
+
+
+SITE_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{2,63}$")
 
 
 def parse_allowlist(text):
+    """Each line must be an exact https://<host>/sites/<name> URL.
+
+    No wildcards. The site name must contain 'sandbox' and must not contain
+    'mock' (the demo site name), so broad patterns cannot be expressed.
+    """
     pats = []
     for raw in text.splitlines():
-        line = raw.strip()
+        line = raw.strip().lstrip("﻿")
         if not line or line.startswith("#"):
             continue
-        m = re.match(r"^https://([^/*]+)/sites/([^/]*)$", line)
-        if not m or len(m.group(2).replace("*", "")) < 3:
+        m = re.match(r"^https://([^/*]+)/sites/([^/*]+)$", line)
+        name = m.group(2).lower() if m else ""
+        if (not m or not SITE_NAME_RE.match(name) or "sandbox" not in name
+                or "mock" in name):
             raise GuardError("invalid allowlist pattern: %r" % line)
         pats.append(line)
     return pats
 
 
 def load_allowlist(path):
-    with open(path, encoding="utf-8") as f:
-        return parse_allowlist(f.read())
+    try:
+        with open(path, encoding="utf-8") as f:  # strict: invalid UTF-8 rejected
+            return parse_allowlist(f.read())
+    except UnicodeDecodeError:
+        raise GuardError("allowlist is not valid UTF-8")
 
 
 def check_approval(ref):
