@@ -1,0 +1,12 @@
+PASS customer count rendered (5)
+PASS todo rows rendered (4, completed item excluded)
+PASS sales KPI not fabricated (未接続 x2)
+PASS no real-looking sales figures (万円/円/￥)
+PASS all data marked fictional (架空)
+PASS no external URLs / network deps
+PASS status chips disabled until column exists
+PASS not-implemented tiles flagged (未実装 x3 + 点検)
+PASS search '川越' -> 1 result
+PASS search miss -> 0 result
+PASS SharePoint overlay tags present
+RESULT: ALL PASS
