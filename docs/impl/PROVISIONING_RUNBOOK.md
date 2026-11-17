@@ -30,7 +30,7 @@ Plan order: create lists (lookup target lists first) -> add plain fields -> add 
 
 1. Plan and validate (no network):
    `python tools/provision/provision.py --schema provision/schema/lists.json --out tools/provision/out/plan.out.json`
-2. Edit `allowed_sites.txt` in a reviewed commit: replace `<tenant>` with the tenant name. Entries are exact site URLs (wildcards are rejected; the name must contain `sandbox` and not `mock`). Do not add the demo site (it would be denied anyway).
+2. Only after PO final approval, edit `allowed_sites.txt` (never before). The exact URL is `https://<tenant>.sharepoint.com/sites/nojima-crm-sandbox`; watch the spelling (`nojima`, not `noijma` - a misspelling is refused as not in the allowlist, and a wrongly spelled entry would silently target nothing or a different site). Edit `allowed_sites.txt` in a reviewed commit: replace `<tenant>` with the tenant name. Entries are exact site URLs (wildcards are rejected; the name must contain `sandbox` and not `mock`). Do not add the demo site (it would be denied anyway).
 3. Dry run (default, no connection):
    `pwsh tools/provision/Invoke-Provision.ps1 -PlanPath tools/provision/out/plan.out.json -TargetSiteUrl <sandbox url>`
 4. Optional gate check in Python: `provision.py --schema ... --check-site <url> --allowlist tools/provision/allowed_sites.txt`.

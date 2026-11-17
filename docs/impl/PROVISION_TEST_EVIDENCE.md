@@ -68,3 +68,61 @@ Result: 0 parse errors for tools/provision/Invoke-Provision.ps1.
 9 set_index Deals
 10 create_view Deals
 ```
+
+## Final dry-run (2026-11-17)
+
+Dry-run only. No tenant connection, no PowerShell execution. Schema was
+`provisioning/schema/lists.json` taken with `git show` from
+`origin/impl/data-decisions-20261117` into a temporary file outside the repo.
+The allowlist was a temporary one-line file containing
+`https://nojimak.sharepoint.com/sites/nojima-crm-sandbox` (the committed
+`allowed_sites.txt` still holds only the placeholder). Temporary paths are
+shown as `<tmp>`.
+
+Plan summary (from the generated plan JSON):
+
+```
+steps 58 {'create_list': 3, 'add_field': 30, 'set_index': 20, 'create_view': 5}
+lists ['CustomersV1', 'Properties', 'WorkHistory']
+add_field 30 (lookup: 3 )
+destructive False dryRun True
+```
+
+Command output:
+
+```
+$ provision.py --schema <lists.json from origin/impl/data-decisions-20261117> --out plan.json
+rc=0
+re-plan identical (idempotent): yes
+
+$ provision.py --schema <tmp>/lists_final.json --allowlist <tmp>/allow_tmp.txt --out <tmp>/plan_final.json.x --check-site https://nojimak.sharepoint.com/sites/nojima-crm-sandbox
+GATE: dry-run:https://nojimak.sharepoint.com/sites/nojima-crm-sandbox
+rc=0
+
+$ provision.py --schema <tmp>/lists_final.json --allowlist <tmp>/allow_tmp.txt --out <tmp>/plan_final.json.x --check-site https://nojimak.sharepoint.com/sites/noijma-crm-sandbox
+REFUSED: site is not in the allowlist
+rc=2
+
+$ provision.py --schema <tmp>/lists_final.json --allowlist <tmp>/allow_tmp.txt --out <tmp>/plan_final.json.x --check-site HTTPS://NOJIMAK.SHAREPOINT.COM/SITES/NOJIMA-CRM-MOCK/
+REFUSED: demo/production site is hard-denied
+rc=2
+
+$ provision.py --schema <tmp>/lists_final.json --allowlist <tmp>/allow_tmp.txt --out <tmp>/plan_final.json.x --check-site https://nojimak.sharepoint.com/sites/nojima-crm-mock
+REFUSED: demo/production site is hard-denied
+rc=2
+
+$ provision.py --schema <tmp>/lists_final.json --allowlist <tmp>/allow_tmp.txt --out <tmp>/plan_final.json.x --check-site https://nojimak.sharepoint.com/
+REFUSED: tenant root is hard-denied
+rc=2
+
+$ provision.py --schema <tmp>/lists_final.json --allowlist <tmp>/allow_tmp.txt --out <tmp>/plan_final.json.x --check-site https://nojimak.sharepoint.com/sites/nojima-crm-sandbox --execute
+REFUSED: approval ref must look like 'PO-APPROVED:<issue/comment ref>'
+rc=2
+
+$ provision.py --schema <tmp>/lists_final.json --allowlist <tmp>/allow_tmp.txt --out <tmp>/plan_final.json.x --check-site https://nojimak.sharepoint.com/sites/nojima-crm-sandbox --execute --approval-ref PO-APPROVED:
+REFUSED: approval ref must look like 'PO-APPROVED:<issue/comment ref>'
+rc=2
+```
+
+Unit tests after the run: `Ran 28 tests ... OK`.
+
