@@ -1,0 +1,3 @@
+# allowed_sites.txt excerpt (fixture)
+# PLACEHOLDER ONLY; no wildcards; exact match
+https://<tenant>.sharepoint.com/sites/<sandbox>

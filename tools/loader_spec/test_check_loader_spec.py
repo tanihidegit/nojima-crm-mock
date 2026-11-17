@@ -31,14 +31,28 @@ class LoaderSpecTests(unittest.TestCase):
         self.assertTrue(any("access token" in x for x in checker.validate_text(broken)))
 
     def test_current_source_contract_is_valid(self):
-        sources = {(ref, path): checker.read_source(ref, path) for ref, path in checker.SOURCES}
+        sources = {path: checker.read_source(path, checker.FIXTURES) for path in checker.SOURCES}
         self.assertEqual([], checker.validate_source_contracts(sources))
 
     def test_stale_view_contract_is_rejected(self):
-        sources = {(ref, path): checker.read_source(ref, path) for ref, path in checker.SOURCES}
-        key = ("origin/impl/views-spec-20261117", "docs/impl/STANDARD_SP_SPEC.md")
+        sources = {path: checker.read_source(path, checker.FIXTURES) for path in checker.SOURCES}
+        key = "docs/impl/STANDARD_SP_SPEC.md"
         sources[key] = sources[key].replace("| V24 |", "| V25 |", 1)
         self.assertTrue(any("V1-V24" in x for x in checker.validate_source_contracts(sources)))
+
+    def test_missing_gate_contract_is_rejected(self):
+        sources = {path: checker.read_source(path, checker.FIXTURES) for path in checker.SOURCES}
+        key = "docs/impl/E2E_SANDBOX_TEST_PLAN.md"
+        sources[key] = sources[key].replace("EG12", "EGxx")
+        self.assertTrue(any("EG12" in x for x in checker.validate_source_contracts(sources)))
+
+    def test_real_upstream_files_when_present(self):
+        # In an integrated tree the real upstream files exist and must satisfy the same contract.
+        present = [p for p in checker.SOURCES if checker.source_exists(p)]
+        if len(present) != len(checker.SOURCES):
+            self.skipTest("upstream PRs not merged in this tree: %d/%d present" % (len(present), len(checker.SOURCES)))
+        sources = {path: checker.read_source(path) for path in checker.SOURCES}
+        self.assertEqual([], checker.validate_source_contracts(sources))
 
 
 if __name__ == "__main__":

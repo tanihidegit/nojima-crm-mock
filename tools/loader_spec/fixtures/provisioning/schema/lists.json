@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "lists": [
+    {
+      "internalName": "CustomersV1",
+      "fields": [
+        {
+          "internalName": "CustomerId"
+        },
+        {
+          "internalName": "DedupState"
+        }
+      ]
+    },
+    {
+      "internalName": "Properties",
+      "fields": [
+        {
+          "internalName": "PropertyId"
+        },
+        {
+          "internalName": "Customer"
+        },
+        {
+          "internalName": "CustomerCode"
+        }
+      ]
+    },
+    {
+      "internalName": "WorkHistory",
+      "fields": [
+        {
+          "internalName": "WorkId"
+        },
+        {
+          "internalName": "Customer"
+        },
+        {
+          "internalName": "CustomerCode"
+        },
+        {
+          "internalName": "Property"
+        },
+        {
+          "internalName": "PropertyCode"
+        }
+      ]
+    }
+  ]
+}
