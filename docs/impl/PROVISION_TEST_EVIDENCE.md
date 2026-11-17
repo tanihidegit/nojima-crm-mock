@@ -6,7 +6,7 @@ No CI. Tests run locally (Python 3.13, Windows PowerShell 5.1 / PowerShell 7). N
 
     python -m unittest tools/provision/test_provision.py -v
 
-## Output (updated with Choice default support & PowerShell offline execution: 39 tests)
+## Output (updated with fail-closed PR 30 schema dependency: 49 tests)
 
 ```
 test_approval_never_overrides_site_guard (tools.provision.test_provision.Approval.test_approval_never_overrides_site_guard) ... ok
@@ -17,7 +17,7 @@ test_customers_v1_dedup_state_default (tools.provision.test_provision.ChoiceDefa
 test_default_does_not_weaken_pr29_restrict_design (tools.provision.test_provision.ChoiceDefaultTests.test_default_does_not_weaken_pr29_restrict_design) ... ok
 test_fixture_carries_choice_default (tools.provision.test_provision.ChoiceDefaultTests.test_fixture_carries_choice_default) ... ok
 test_invalid_defaults_rejected (tools.provision.test_provision.ChoiceDefaultTests.test_invalid_defaults_rejected) ... ok
-test_pr30_lists_json_dedup_state_default_if_available (tools.provision.test_provision.ChoiceDefaultTests.test_pr30_lists_json_dedup_state_default_if_available) ... ok
+test_pr30_lists_json_dedup_state_default_required_dependency (tools.provision.test_provision.ChoiceDefaultTests.test_pr30_lists_json_dedup_state_default_required_dependency) ... ok
 test_dry_run_includes_default_and_makes_no_connection (tools.provision.test_provision.ExecutorPowerShellExecutionTests.test_dry_run_includes_default_and_makes_no_connection) ... ok
 test_execute_gates_enforced_before_any_connection (tools.provision.test_provision.ExecutorPowerShellExecutionTests.test_execute_gates_enforced_before_any_connection) ... ok
 test_executor_rejects_invalid_default_in_plan (tools.provision.test_provision.ExecutorPowerShellExecutionTests.test_executor_rejects_invalid_default_in_plan) ... ok
@@ -28,6 +28,16 @@ test_executor_validates_plan_values_and_is_exact_match (tools.provision.test_pro
 test_guards_present (tools.provision.test_provision.ExecutorStaticChecks.test_guards_present) ... ok
 test_no_destructive_cmdlets (tools.provision.test_provision.ExecutorStaticChecks.test_no_destructive_cmdlets) ... ok
 test_no_embedded_secrets_or_local_paths (tools.provision.test_provision.ExecutorStaticChecks.test_no_embedded_secrets_or_local_paths) ... ok
+test_git_failure_raises_dependency_missing (tools.provision.test_provision.LoadPR30SchemaTests.test_git_failure_raises_dependency_missing) ... ok
+test_git_oserror_raises_dependency_missing (tools.provision.test_provision.LoadPR30SchemaTests.test_git_oserror_raises_dependency_missing) ... ok
+test_git_timeout_raises_dependency_missing (tools.provision.test_provision.LoadPR30SchemaTests.test_git_timeout_raises_dependency_missing) ... ok
+test_invalid_json_raises_dependency_missing (tools.provision.test_provision.LoadPR30SchemaTests.test_invalid_json_raises_dependency_missing) ... ok
+test_missing_ref_raises_dependency_missing (tools.provision.test_provision.LoadPR30SchemaTests.test_missing_ref_raises_dependency_missing) ... ok
+test_no_skiptest_call_mentioning_seed_v2_ref (tools.provision.test_provision.LoadPR30SchemaTests.test_no_skiptest_call_mentioning_seed_v2_ref) ... ok
+test_non_dict_json_raises_dependency_missing (tools.provision.test_provision.LoadPR30SchemaTests.test_non_dict_json_raises_dependency_missing) ... ok
+test_old_test_name_does_not_exist (tools.provision.test_provision.LoadPR30SchemaTests.test_old_test_name_does_not_exist) ... ok
+test_valid_schema_from_file_branch (tools.provision.test_provision.LoadPR30SchemaTests.test_valid_schema_from_file_branch) ... ok
+test_valid_schema_from_git_branch (tools.provision.test_provision.LoadPR30SchemaTests.test_valid_schema_from_git_branch) ... ok
 test_cli_refuses_demo_site (tools.provision.test_provision.Planner.test_cli_refuses_demo_site) ... REFUSED: demo/production site is hard-denied
 ok
 test_dry_run_makes_no_network_calls (tools.provision.test_provision.Planner.test_dry_run_makes_no_network_calls) ... REFUSED: site is not in the allowlist
@@ -54,10 +64,16 @@ test_tenant_root_denied (tools.provision.test_provision.SiteGuard.test_tenant_ro
 test_wildcards_never_match_sibling_sites (tools.provision.test_provision.SiteGuard.test_wildcards_never_match_sibling_sites) ... ok
 
 ----------------------------------------------------------------------
-Ran 39 tests in 4.438s
+Ran 49 tests in 3.243s
 
 OK
 ```
+
+## Dependencies and fail-closed behaviour
+
+- PR 31 is stacked on PR 24.
+- The real-schema integration test (`test_pr30_lists_json_dedup_state_default_required_dependency`) requires PR 30 head `impl/seed-v2-20261117` (head `d93cfba` at time of check) available via `git fetch origin` or as a working-tree file at `provisioning/schema/lists.json`.
+- A missing dependency FAILS the test and never skips (`fail-closed`). There is no environment-variable opt-out and no silent skip path.
 
 ## Choice default XML command construction evidence
 

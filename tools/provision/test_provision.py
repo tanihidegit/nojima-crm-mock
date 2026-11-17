@@ -5,12 +5,16 @@ import copy
 import json
 import os
 import socket
+import subprocess
 import sys
+import tempfile
 import unittest
 import urllib.request
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# リポジトリルートはカレントディレクトリ(cwd)からではなく、常に本ファイルパス(__file__)の2階層上から算出する
+REPO_ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 import provision as p  # noqa: E402
 
@@ -19,6 +23,65 @@ ALLOWED_FILE = os.path.join(HERE, "allowed_sites.txt")
 SANDBOX = "https://contoso.sharepoint.com/sites/nojima-crm-sandbox"
 ALLOW = ["https://contoso.sharepoint.com/sites/nojima-crm-sandbox"]
 DEMO = "https://nojimak.sharepoint.com/sites/nojima-crm-mock"
+PR30_REF = "origin/impl/seed-v2-20261117:provisioning/schema/lists.json"
+
+
+class DependencyMissing(Exception):
+    """PR 30 スキーマ依存関係が見つからないか無効な場合の例外"""
+
+
+def load_pr30_schema(root, run_git=subprocess.check_output):
+    """PR 30 の lists.json スキーマを取得するヘルパー関数。
+
+    解決順序:
+    (a) root 配下の provisioning/schema/lists.json が存在すれば読み込む
+    (b) git -C root show origin/impl/seed-v2-20261117:provisioning/schema/lists.json を実行 (timeout 30, stderr キャプチャ)
+
+    いずれからも有効な JSON オブジェクト (dict) が得られない場合は DependencyMissing を発生させる。
+    エラーメッセージには PR 30, ref 名, および git fetch origin の実行指示を含める。
+    """
+    ref = PR30_REF
+    file_path = os.path.join(root, "provisioning", "schema", "lists.json")
+    raw = None
+
+    if os.path.isfile(file_path):
+        try:
+            with open(file_path, "r", encoding="utf-8") as f:
+                raw = f.read()
+        except OSError as e:
+            raise DependencyMissing(
+                f"PR 30 スキーマ依存ファイル ({ref}) の読み込みに失敗しました: {e}. "
+                "git fetch origin を実行してください。"
+            ) from e
+    else:
+        try:
+            out = run_git(
+                ["git", "-C", root, "show", ref],
+                stderr=subprocess.PIPE,
+                timeout=30,
+            )
+            raw = out.decode("utf-8") if isinstance(out, bytes) else out
+        except (subprocess.CalledProcessError, OSError, subprocess.TimeoutExpired) as e:
+            raise DependencyMissing(
+                f"PR 30 スキーマ依存関係 ({ref}) を取得できませんでした: {e}. "
+                "git fetch origin を実行してください。"
+            ) from e
+
+    try:
+        data = json.loads(raw)
+    except (json.JSONDecodeError, TypeError, ValueError) as e:
+        raise DependencyMissing(
+            f"PR 30 スキーマ ({ref}) が有効なJSON形式ではありません: {e}. "
+            "git fetch origin を実行してください。"
+        ) from e
+
+    if not isinstance(data, dict):
+        raise DependencyMissing(
+            f"PR 30 スキーマ ({ref}) がJSONオブジェクト(dict)ではありません。 "
+            "git fetch origin を実行してください。"
+        )
+
+    return data
 
 
 def schema():
@@ -342,24 +405,24 @@ class ChoiceDefaultTests(unittest.TestCase):
         self.assertEqual(step["field"]["default"], "通常")
         self.assertEqual(step["field"]["choices"], ["通常", "重複候補", "統合済"])
 
-    def test_pr30_lists_json_dedup_state_default_if_available(self):
-        import subprocess
+    def test_pr30_lists_json_dedup_state_default_required_dependency(self):
         try:
-            raw = subprocess.check_output(
-                ["git", "show", "origin/impl/seed-v2-20261117:provisioning/schema/lists.json"],
-                stderr=subprocess.DEVNULL
-            ).decode("utf-8")
-        except (subprocess.CalledProcessError, OSError):
-            self.skipTest("origin/impl/seed-v2-20261117 not available")
-        s = json.loads(raw)
+            s = load_pr30_schema(REPO_ROOT)
+        except DependencyMissing as e:
+            self.fail(str(e))
         plan = p.build_plan(s)
         dedup_step = next(
-            x for x in plan["steps"]
-            if x.get("action") == "add_field"
-            and x.get("list") == "CustomersV1"
-            and x["field"]["internalName"] == "DedupState"
+            (x for x in plan["steps"]
+             if x.get("action") == "add_field"
+             and x.get("list") == "CustomersV1"
+             and x.get("field", {}).get("internalName") == "DedupState"),
+            None,
         )
-        self.assertEqual(dedup_step["field"]["default"], "通常")
+        self.assertIsNotNone(
+            dedup_step,
+            "CustomersV1 に DedupState フィールドを追加するステップが計画に含まれていません"
+        )
+        self.assertEqual(dedup_step["field"].get("default"), "通常")
 
     def test_invalid_defaults_rejected(self):
         base = schema()
@@ -602,6 +665,161 @@ class ExecutorPowerShellExecutionTests(unittest.TestCase):
             ])
             self.assertNotEqual(res_lookup.returncode, 0)
             self.assertIn("default not allowed on Lookup", res_lookup.stderr)
+
+
+class LoadPR30SchemaTests(unittest.TestCase):
+    """load_pr30_schema ヘルパー関数の単体テスト"""
+
+    def test_git_failure_raises_dependency_missing(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            def fake_run_git(cmd, **kwargs):
+                raise subprocess.CalledProcessError(1, cmd, output=b"", stderr=b"fatal: command failed")
+
+            with self.assertRaises(DependencyMissing) as ctx:
+                load_pr30_schema(tmpdir, run_git=fake_run_git)
+            msg = str(ctx.exception)
+            self.assertIn("PR 30", msg)
+            self.assertIn("origin/impl/seed-v2-20261117:provisioning/schema/lists.json", msg)
+            self.assertIn("git fetch origin", msg)
+
+    def test_git_oserror_raises_dependency_missing(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            def fake_run_git(cmd, **kwargs):
+                raise OSError("git not found")
+
+            with self.assertRaises(DependencyMissing) as ctx:
+                load_pr30_schema(tmpdir, run_git=fake_run_git)
+            msg = str(ctx.exception)
+            self.assertIn("PR 30", msg)
+            self.assertIn("origin/impl/seed-v2-20261117:provisioning/schema/lists.json", msg)
+            self.assertIn("git fetch origin", msg)
+
+    def test_git_timeout_raises_dependency_missing(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            def fake_run_git(cmd, **kwargs):
+                raise subprocess.TimeoutExpired(cmd, 30)
+
+            with self.assertRaises(DependencyMissing) as ctx:
+                load_pr30_schema(tmpdir, run_git=fake_run_git)
+            msg = str(ctx.exception)
+            self.assertIn("PR 30", msg)
+            self.assertIn("origin/impl/seed-v2-20261117:provisioning/schema/lists.json", msg)
+            self.assertIn("git fetch origin", msg)
+
+    def test_missing_ref_raises_dependency_missing(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            def fake_run_git(cmd, **kwargs):
+                raise subprocess.CalledProcessError(
+                    128, cmd, output=b"",
+                    stderr=b"fatal: path 'provisioning/schema/lists.json' does not exist in 'origin/impl/seed-v2-20261117'"
+                )
+
+            with self.assertRaises(DependencyMissing) as ctx:
+                load_pr30_schema(tmpdir, run_git=fake_run_git)
+            msg = str(ctx.exception)
+            self.assertIn("PR 30", msg)
+            self.assertIn("origin/impl/seed-v2-20261117:provisioning/schema/lists.json", msg)
+            self.assertIn("git fetch origin", msg)
+
+    def test_invalid_json_raises_dependency_missing(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            def fake_run_git(cmd, **kwargs):
+                return b"{ invalid json content"
+
+            with self.assertRaises(DependencyMissing) as ctx:
+                load_pr30_schema(tmpdir, run_git=fake_run_git)
+            msg = str(ctx.exception)
+            self.assertIn("PR 30", msg)
+            self.assertIn("origin/impl/seed-v2-20261117:provisioning/schema/lists.json", msg)
+            self.assertIn("git fetch origin", msg)
+
+    def test_non_dict_json_raises_dependency_missing(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            for non_dict_data in (b'["not", "a", "dict"]', b'"just string"', b'12345', b'true'):
+                with self.subTest(data=non_dict_data):
+                    def fake_run_git(cmd, **kwargs):
+                        return non_dict_data
+
+                    with self.assertRaises(DependencyMissing) as ctx:
+                        load_pr30_schema(tmpdir, run_git=fake_run_git)
+                    msg = str(ctx.exception)
+                    self.assertIn("PR 30", msg)
+                    self.assertIn("origin/impl/seed-v2-20261117:provisioning/schema/lists.json", msg)
+                    self.assertIn("git fetch origin", msg)
+
+    def test_valid_schema_from_file_branch(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            schema_dir = os.path.join(tmpdir, "provisioning", "schema")
+            os.makedirs(schema_dir)
+            schema_file = os.path.join(schema_dir, "lists.json")
+            expected_data = {"schemaVersion": 1, "lists": [{"name": "CustomersV1"}]}
+            with open(schema_file, "w", encoding="utf-8") as f:
+                json.dump(expected_data, f)
+
+            fake_run_git = mock.Mock(side_effect=AssertionError("gitは呼び出されてはなりません"))
+            result = load_pr30_schema(tmpdir, run_git=fake_run_git)
+            self.assertEqual(result, expected_data)
+            fake_run_git.assert_not_called()
+
+    def test_valid_schema_from_git_branch(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            expected_data = {"schemaVersion": 1, "lists": [{"name": "CustomersV1"}]}
+            recorded_calls = []
+
+            def fake_run_git(cmd, **kwargs):
+                recorded_calls.append((cmd, kwargs))
+                return json.dumps(expected_data).encode("utf-8")
+
+            result = load_pr30_schema(tmpdir, run_git=fake_run_git)
+            self.assertEqual(result, expected_data)
+            self.assertEqual(len(recorded_calls), 1)
+            cmd, kwargs = recorded_calls[0]
+            self.assertEqual(cmd, [
+                "git", "-C", tmpdir, "show",
+                "origin/impl/seed-v2-20261117:provisioning/schema/lists.json"
+            ])
+            self.assertEqual(kwargs.get("timeout"), 30)
+            self.assertEqual(kwargs.get("stderr"), subprocess.PIPE)
+
+    def test_old_test_name_does_not_exist(self):
+        old_method_name = "_".join(["test", "pr30", "lists", "json", "dedup", "state", "default", "if", "available"])
+        self.assertFalse(
+            hasattr(ChoiceDefaultTests, old_method_name),
+            f"{old_method_name} は存在してはなりません (リネームされている必要があります)"
+        )
+
+    def test_no_skiptest_call_mentioning_seed_v2_ref(self):
+        with open(__file__, "r", encoding="utf-8") as f:
+            src = f.read()
+
+        skip_token = "".join(["skip", "Test"])
+        ref_token = "".join(["origin/", "impl/", "seed-v2"])
+
+        import ast
+        tree = ast.parse(src)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                func = node.func
+                is_skiptest = (
+                    (isinstance(func, ast.Attribute) and func.attr == skip_token) or
+                    (isinstance(func, ast.Name) and func.id == skip_token)
+                )
+                if is_skiptest:
+                    for arg in node.args:
+                        if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                            self.assertNotIn(
+                                ref_token,
+                                arg.value,
+                                f"skipTest に {ref_token} を含む引数が渡されています"
+                            )
+
+        for idx, line in enumerate(src.splitlines(), start=1):
+            if "skip_token" in line or "ref_token" in line or "test_no_skiptest" in line:
+                continue
+            self.assertFalse(
+                skip_token in line and ref_token in line,
+                f"Line {idx} に {skip_token} と {ref_token} の両方が含まれています: {line.strip()}"
+            )
 
 
 if __name__ == "__main__":
