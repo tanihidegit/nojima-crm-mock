@@ -4,92 +4,165 @@ Stdlib only, cross-platform. No network, no secrets, no SharePoint/M365 access.
 
 Integrated-tree mode: exit 0 only if every suite exists, passes, and nothing was skipped
 unexpectedly. A missing suite is a failure (the PR that provides it has not landed yet) unless
---allow-missing is given. A skipped test is never a silent pass:
-  * a suite not marked allow_skip that skips anything FAILS;
+--allow-missing is given.
+
+Nonzero executed tests required:
+  * unittest suites must report 'Ran N tests' with N >= min_tests (> 0); zero tests or missing
+    unittest output is treated as a FAIL (prevents empty/neutered test PRs).
+  * script_check suites must exit 0 and produce their declared required assertion string in output.
+  * a suite not marked allow_skip that skips anything FAILS.
   * an allow_skip suite (the headless-browser karte test) is reported as SKIP in the summary with
     its skipped count and a WARNING line; exit stays 0 unless --strict-skips (then exit 3).
 """
 import argparse
+from dataclasses import dataclass
 import os
+from pathlib import Path
 import re
 import subprocess
 import sys
-from pathlib import Path
+from typing import Optional, Tuple
 
 ROOT = Path(__file__).resolve().parents[2]
 
-SUITES = [  # (name, path[, allow_skip])
-    ("provision", "tools/provision/test_provision.py"),
-    ("seed", "tools/seed/test_seed.py"),
-    ("integrity", "tools/integrity/test_referential_integrity.py"),
-    ("views", "tools/specs/test_views_spec.py"),
-    ("e2e", "tools/e2e/test_check_plan_refs.py"),
-    ("loader", "tools/loader_spec/test_check_loader_spec.py"),
-    ("readiness", "tools/readiness/test_sandbox_readiness.py"),
-    ("e2e_record", "tools/e2e_record/test_record.py"),
-    ("dq", "tools/dq/test_validate_seed.py"),
-    ("loader_impl", "tools/loader/tests/test_loader.py"),
-    ("views_gen", "tools/views_gen/tests/test_views_gen.py"),
-    ("migrate", "tools/migrate/test_excel_v2_to_seed.py"),
-    # needs a headless Edge/Chrome for part of its tests; may skip those (reported, never silent)
-    ("karte", "mock/customer_karte/test_karte.py", True),
+
+@dataclass(frozen=True)
+class Suite:
+    name: str
+    path: str
+    kind: str = "unittest"            # "unittest" or "script_check"
+    min_tests: int = 1                # required minimum executed tests for unittest
+    allow_skip: bool = False          # only True for karte (browser/env dependent)
+    script_assertion: str = ""        # required substring for script_check suites
+
+
+SUITES = [
+    Suite(name="provision",   path="tools/provision/test_provision.py",             kind="unittest", min_tests=1),
+    Suite(name="seed",        path="tools/seed/test_seed.py",                      kind="unittest", min_tests=1),
+    Suite(name="integrity",   path="tools/integrity/test_referential_integrity.py", kind="unittest", min_tests=1),
+    Suite(name="views",       path="tools/specs/test_views_spec.py",               kind="script_check", script_assertion="RESULT: PASS"),
+    Suite(name="e2e",         path="tools/e2e/test_check_plan_refs.py",            kind="unittest", min_tests=1),
+    Suite(name="loader",      path="tools/loader_spec/test_check_loader_spec.py",  kind="unittest", min_tests=1),
+    Suite(name="readiness",   path="tools/readiness/test_sandbox_readiness.py",     kind="unittest", min_tests=1),
+    Suite(name="e2e_record",  path="tools/e2e_record/test_record.py",              kind="unittest", min_tests=1),
+    Suite(name="dq",          path="tools/dq/test_validate_seed.py",               kind="unittest", min_tests=1),
+    Suite(name="loader_impl", path="tools/loader/tests/test_loader.py",             kind="unittest", min_tests=1),
+    Suite(name="views_gen",   path="tools/views_gen/tests/test_views_gen.py",       kind="unittest", min_tests=1),
+    Suite(name="migrate",     path="tools/migrate/test_excel_v2_to_seed.py",        kind="unittest", min_tests=1),
+    Suite(name="karte",       path="mock/customer_karte/test_karte.py",            kind="unittest", min_tests=1, allow_skip=True),
+    Suite(name="ci_self",     path="tools/ci/test_run_all_tests.py",               kind="unittest", min_tests=1),
 ]
 
 
-def run_suite(path):
+def parse_suite_output(out: str) -> Tuple[Optional[int], int]:
+    """unittest のテスト実行数と skip 数を抽出する。"""
+    m = re.search(r"^Ran (\d+) tests?", out, re.M)
+    test_count = int(m.group(1)) if m else None
+    sk = re.search(r"^(?:OK|FAILED) \(.*?skipped=(\d+)", out, re.M)
+    skipped = int(sk.group(1)) if sk else len(re.findall(r"^SKIP\b", out, re.M))
+    return test_count, skipped
+
+
+def evaluate_suite(
+    suite: Suite,
+    exists: bool,
+    rc: Optional[int],
+    out: str,
+    allow_missing: bool = False,
+) -> Tuple[str, str, bool, bool]:
+    """
+    スイートの実行結果を判定する。
+    戻り値: (status, detail, is_failure, is_skip)
+    status: 'PASS', 'FAIL', 'SKIP'
+    """
+    if not exists:
+        if allow_missing:
+            return "SKIP", "missing", False, True
+        return "FAIL", "missing (dependent PR not merged?)", True, False
+
+    if rc is None:
+        return "FAIL", "timeout", True, False
+
+    test_count, skipped = parse_suite_output(out)
+
+    if suite.kind == "script_check":
+        detail = "script check"
+        if rc != 0:
+            return "FAIL", f"{detail}, exit={rc}", True, False
+        if suite.script_assertion and suite.script_assertion not in out:
+            return "FAIL", f"{detail}, missing assertion: {suite.script_assertion!r}", True, False
+        return "PASS", detail, False, False
+
+    # unittest スイートの判定
+    if rc != 0:
+        detail = f"{test_count} tests" if test_count is not None else "no test count"
+        return "FAIL", f"{detail}, exit={rc}", True, False
+
+    if test_count is None:
+        return "FAIL", "no unittest count reported (empty or neutered suite?)", True, False
+
+    if test_count < suite.min_tests:
+        return "FAIL", f"{test_count} tests ran (below declared minimum {suite.min_tests})", True, False
+
+    detail = f"{test_count} tests"
+    if skipped and not suite.allow_skip:
+        return "FAIL", f"{detail}, {skipped} UNEXPECTED skipped", True, False
+    elif skipped:
+        return "SKIP", f"{detail}, {skipped} skipped (browser/env unavailable)", False, True
+    else:
+        return "PASS", detail, False, False
+
+
+def run_suite(path: str) -> Tuple[int, str]:
+    """指定パスのテストスイートを独立プロセスで実行する。"""
     env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
     proc = subprocess.run(
         [sys.executable, "-I", str(ROOT / path)],
         cwd=ROOT, env=env, capture_output=True, text=True,
         encoding="utf-8", errors="replace", timeout=600,
     )
-    out = proc.stdout + proc.stderr
-    m = re.search(r"^Ran (\d+) tests?", out, re.M)
-    sk = re.search(r"^(?:OK|FAILED) \(.*?skipped=(\d+)", out, re.M)
-    skipped = int(sk.group(1)) if sk else len(re.findall(r"^SKIP\b", out, re.M))
-    return proc.returncode, (int(m.group(1)) if m else None), skipped, out
+    return proc.returncode, proc.stdout + proc.stderr
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--allow-missing", action="store_true",
                     help="report suites whose file is absent as SKIP (partial checkouts)")
     ap.add_argument("--strict-skips", action="store_true",
                     help="exit 3 if any allow_skip suite skipped tests")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
 
     failed, skipped_suites, rows = 0, 0, []
-    for entry in SUITES:
-        name, path = entry[0], entry[1]
-        allow_skip = len(entry) > 2 and entry[2]
-        if not (ROOT / path).is_file():
-            if args.allow_missing:
-                skipped_suites += 1
-                rows.append((name, "SKIP", "missing"))
-            else:
+    for suite in SUITES:
+        target_path = ROOT / suite.path
+        if not target_path.is_file():
+            res, detail, is_fail, is_sk = evaluate_suite(suite, exists=False, rc=None, out="", allow_missing=args.allow_missing)
+            if is_fail:
                 failed += 1
-                rows.append((name, "FAIL", "missing (dependent PR not merged?)"))
+            if is_sk:
+                skipped_suites += 1
+            rows.append((suite.name, res, detail))
             continue
+
         try:
-            rc, n, skipped, out = run_suite(path)
+            rc, out = run_suite(suite.path)
         except subprocess.TimeoutExpired:
+            res, detail, is_fail, is_sk = evaluate_suite(suite, exists=True, rc=None, out="", allow_missing=args.allow_missing)
             failed += 1
-            rows.append((name, "FAIL", "timeout"))
+            rows.append((suite.name, res, detail))
             continue
-        detail = f"{n} tests" if n is not None else "script check"
-        if rc != 0:
+
+        res, detail, is_fail, is_sk = evaluate_suite(suite, exists=True, rc=rc, out=out, allow_missing=args.allow_missing)
+        if is_fail:
             failed += 1
-            rows.append((name, "FAIL", f"{detail}, exit={rc}"))
-            print(f"--- {name}: last output lines ---")
+            rows.append((suite.name, res, detail))
+            print(f"--- {suite.name}: last output lines ---")
             print("\n".join(out.strip().splitlines()[-15:]))
-        elif skipped and not allow_skip:
-            failed += 1
-            rows.append((name, "FAIL", f"{detail}, {skipped} UNEXPECTED skipped"))
-        elif skipped:
+        elif is_sk:
             skipped_suites += 1
-            rows.append((name, "SKIP", f"{detail}, {skipped} skipped (browser/env unavailable)"))
+            rows.append((suite.name, res, detail))
         else:
-            rows.append((name, "PASS", detail))
+            rows.append((suite.name, res, detail))
 
     print("suite        result  detail")
     for name, res, detail in rows:
