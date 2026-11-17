@@ -20,6 +20,7 @@ nav.list h2{font-size:13px;margin:2px 4px 6px;color:var(--sub)}
 .search-input::placeholder{color:#596573}
 .search-input:focus-visible{outline:3px solid var(--focus);outline-offset:1px}
 .search-meta{font-size:11px;color:var(--sub);margin:3px 2px 0;display:flex;justify-content:space-between}
+#custlist{max-height:calc(100vh - 210px);overflow-y:auto;padding-right:2px}
 nav.list button{display:block;width:100%;text-align:left;border:1px solid transparent;background:none;padding:6px 8px;border-radius:4px;cursor:pointer;color:var(--ink);overflow-wrap:anywhere;word-break:break-word}
 nav.list button:hover{background:#eaf0f8}
 nav.list button[aria-current="true"]{background:var(--accent);color:#fff}
@@ -179,7 +180,7 @@ h3.sub{font-size:13px;margin:8px 0 2px}
 <script>
 (function(){
 "use strict";
-var D=JSON.parse(document.getElementById("karte-data").textContent);
+var D=window.__KARTE_DATA__||JSON.parse(document.getElementById("karte-data").textContent);
 function by(a,k,v){return a.filter(function(x){return x[k]===v;});}
 function one(a,id){for(var i=0;i<a.length;i++){if(a[i].id===id)return a[i];}return null;}
 function yen(n){if(n===null||n===undefined||n===""||isNaN(n))return "—";if(Number(n)===0)return "¥0";return (n<0?"-":"")+"¥"+Math.abs(n).toLocaleString("ja-JP");}
@@ -191,6 +192,7 @@ function badge(kind){var m={impl:["実装済み","b-impl"],mock:["モック","b-
  return el("span",{"class":"badge "+m[1],"data-label":kind,text:m[0]});}
 
 var currentFilter="";
+var MAX_LIST_DISPLAY=100;
 function renderCustomerList(filterText,selectedCid){
  var query=normalizeQuery(filterText);
  var lst=document.getElementById("custlist");
@@ -208,12 +210,17 @@ function renderCustomerList(filterText,selectedCid){
   lst.appendChild(el("p",{"class":"empty",id:"search-empty",text:"一致する顧客はいません（0件）"}));
   return;
  }
- matched.forEach(function(c){
+ var displaySlice=matched.slice(0,MAX_LIST_DISPLAY);
+ displaySlice.forEach(function(c){
+  var subText=c.id+" / "+c.status+(c.addr?" / "+c.addr:"");
   var b=el("button",{type:"button","data-cid":c.id,"aria-current":c.id===selectedCid?"true":"false",role:"listitem"},
-   [c.name,el("span",{"class":"st",text:c.id+" / "+c.status})]);
+   [c.name,el("span",{"class":"st",text:subText})]);
   b.addEventListener("click",function(){render(c.id);});
   lst.appendChild(b);
  });
+ if(matched.length>MAX_LIST_DISPLAY){
+  lst.appendChild(el("p",{"class":"note",style:"text-align:center;padding:4px 0",text:"他 "+(matched.length-MAX_LIST_DISPLAY)+"件... 検索語で絞り込んでください"}));
+ }
 }
 
 /* Derive everything for one customer. Relations: project -> contract -> customer (projects carry no customer id today). */

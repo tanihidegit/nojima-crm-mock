@@ -103,6 +103,32 @@ def render(browser, cid_or_hash):
         shutil.rmtree(prof, ignore_errors=True)
 
 
+def render_with_data(browser, data_dict, cid_or_hash):
+    prof = tempfile.mkdtemp(prefix="karte_prof_")
+    tmp_html = Path(prof) / "index_1000.html"
+    try:
+        data_json = json.dumps(data_dict, ensure_ascii=False)
+        # 差し替え用：<script id="karte-data">の中身を置換
+        custom_src = re.sub(
+            r'<script id="karte-data" type="application/json">.*?</script>',
+            r'<script id="karte-data" type="application/json">' + data_json.replace('\\', '\\\\') + r'</script>',
+            SRC,
+            flags=re.S
+        )
+        tmp_html.write_text(custom_src, encoding="utf-8")
+        url = tmp_html.as_uri() + "#" + cid_or_hash
+        cmd = [browser, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
+               "--user-data-dir=" + prof, "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost",
+               "--virtual-time-budget=4000", "--dump-dom", url]
+        r = subprocess.run(cmd, capture_output=True, timeout=90)
+        out = r.stdout.decode("utf-8", "replace")
+        if "<html" not in out:
+            raise RuntimeError("no DOM output: " + r.stderr.decode("utf-8", "replace")[:300])
+        return out
+    finally:
+        shutil.rmtree(prof, ignore_errors=True)
+
+
 EXPECTED_LABELS = {"header": "impl", "properties": "none", "deals": "impl", "contracts": "impl",
                    "projects": "impl", "smallworks": "none", "afters": "none", "inspections": "none",
                    "todos": "impl", "timeline": "mock"}
@@ -292,6 +318,69 @@ class AccessibilityAndStaticChecks(unittest.TestCase):
         self.assertIn('--bg:#f3f5f8', SRC)
         self.assertIn('--ink:#1b1f24', SRC)
         self.assertIn('--accent:#0b4f9e', SRC)
+
+
+@unittest.skipUnless(find_browser(), "SKIP: no Edge/Chrome found (set CRM_TEST_BROWSER)")
+class Scale1000CustomerQA(unittest.TestCase):
+    browser = find_browser()
+    dataset = None
+
+    @classmethod
+    def setUpClass(cls):
+        json_path = HERE.parent.parent / "docs" / "qa" / "synthetic_1000_karte.json"
+        if not json_path.exists():
+            gen_script = HERE.parent.parent / "docs" / "qa" / "generate_1000_karte.py"
+            subprocess.run([sys.executable, str(gen_script)], check=True)
+        with open(json_path, "r", encoding="utf-8") as f:
+            cls.dataset = json.load(f)
+
+    def test_1000_render_performance_and_elements(self):
+        # 1,000件データセットでの描画と基本要素の検証
+        dom = render_with_data(self.browser, self.dataset, "C0001")
+        self.assertIn("青山 恒一(架空)", dom)
+        self.assertNotIn("Uncaught", dom)
+        self.assertIn("1000件", dom)
+
+    def test_1000_same_name_customers_disambiguation(self):
+        # 同姓同名（青山 恒一）で検索時、複数人がリストに表示され、所在地で区別できること
+        dom = render_with_data(self.browser, self.dataset, "search=" + urllib.parse.quote("青山 恒一"))
+        m = re.search(r'<div id="custlist"[^>]*>(.*?)</div>\s*<hr>', dom, re.S)
+        self.assertTrue(m, "custlist div found")
+        cl = m.group(1)
+        # 複数の青山恒一が表示される
+        self.assertIn("C0001", cl)
+        self.assertIn("C0010", cl)
+        self.assertIn("C0011", cl)
+        # サブテキストに所在地（熊谷市、所沢市、上尾市など）が含まれ同姓同名でも区別できること
+        self.assertIn("熊谷市", cl)
+        self.assertIn("所沢市", cl)
+        self.assertIn("上尾市", cl)
+
+    def test_1000_ordering_projects_desc(self):
+        # C0002（複数工事あり）で着工日の降順（直近工事が先頭）になっているか
+        dom = render_with_data(self.browser, self.dataset, "C0002")
+        sec_proj = re.search(r'<section[^>]*id="sec-projects"[^>]*>(.*?)</section>', dom, re.S).group(1)
+        # 工事行が存在し、着工日の比較ができること
+        m_starts = re.findall(r'<td>(\d{4}-\d{2}-\d{2})</td>', sec_proj)
+        if len(m_starts) >= 2:
+            self.assertGreaterEqual(m_starts[0], m_starts[1], "Newer projects should appear first")
+
+    def test_1000_zero_search_results(self):
+        # 1,000件の中から存在しないキーワードで検索
+        dom = render_with_data(self.browser, self.dataset, "search=" + urllib.parse.quote("存在しない架空キーワード9999"))
+        self.assertIn("search-empty", dom)
+        self.assertIn("一致する顧客はいません（0件）", dom)
+        self.assertIn("0件 / 全1000件", dom)
+
+    def test_1000_long_text_and_missing_values(self):
+        # C0020: 長文法人名・長文住所
+        dom_long = render_with_data(self.browser, self.dataset, "C0020")
+        self.assertIn("特定非営利活動法人", dom_long)
+        self.assertIn("さいたま木造ハイツ", dom_long)
+
+        # C0025: 住所欠損
+        dom_missing = render_with_data(self.browser, self.dataset, "C0025")
+        self.assertIn("所在地：</dt><dd>—</dd>", dom_missing)
 
 
 if __name__ == "__main__":

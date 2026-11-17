@@ -82,6 +82,15 @@
   - 検索件数表示に `aria-live="polite"` を付与。
   - 顧客リストの各ボタンに `aria-current="true/false"`、タイムラインスクロール領域に `tabindex="0"` と `aria-label` を付与。
 
+### (7) 1,000顧客スケール検証・同姓同名識別・パフォーマンス最適化
+- **検出された課題 (Scale Defect)**:
+  - 1,000件規模になると同姓同名（例: 「青山 恒一(架空)」が住所やID違いで複数存在）が発生し、顧客リストボタンの表示（ID / ステータス）だけではどの顧客か判別できないリスクを検知。
+  - 初期表示時・検索時に1,000個のボタンが一括DOM生成され、リスト描画負荷が生じる。
+- **修正内容 (Fix)**:
+  - リストボタンのサブテキストに**所在地（市区町村）**を追加（`c.id + " / " + c.status + (c.addr ? " / " + c.addr : "")`）。同姓同名でも「C0001 / 商談中 / 熊谷市」「C0010 / 商談中 / 所沢市」と一目で識別可能に改善。
+  - 顧客リストのDOM生成数を最大100件（`MAX_LIST_DISPLAY = 100`）に制限し、100件を超える場合は「他 ○○件... 検索語で絞り込んでください」と案内。
+  - リスト表示領域（`#custlist`）に `max-height: calc(100vh - 210px); overflow-y: auto;` を付与し、独立スクロールを実現。
+
 ---
 
 ## 3. テスト実行結果
@@ -107,16 +116,21 @@ test_relations (__main__.DataIntegrity.test_relations) ... ok
 test_revenue_matches_spec (__main__.DataIntegrity.test_revenue_matches_spec) ... ok
 test_status_consistency (__main__.DataIntegrity.test_status_consistency) ... ok
 test_unique_ids (__main__.DataIntegrity.test_unique_ids) ... ok
+test_1000_long_text_and_missing_values (__main__.Scale1000CustomerQA.test_1000_long_text_and_missing_values) ... ok
+test_1000_ordering_projects_desc (__main__.Scale1000CustomerQA.test_1000_ordering_projects_desc) ... ok
+test_1000_render_performance_and_elements (__main__.Scale1000CustomerQA.test_1000_render_performance_and_elements) ... ok
+test_1000_same_name_customers_disambiguation (__main__.Scale1000CustomerQA.test_1000_same_name_customers_disambiguation) ... ok
+test_1000_zero_search_results (__main__.Scale1000CustomerQA.test_1000_zero_search_results) ... ok
 test_no_external_refs (__main__.StaticNoNetwork.test_no_external_refs) ... ok
 test_no_local_paths (__main__.StaticNoNetwork.test_no_local_paths) ... ok
 
 ----------------------------------------------------------------------
-Ran 16 tests in 20.070s
+Ran 21 tests in 22.202s
 
 OK (browser: Microsoft Edge)
 ```
 
-- 全16件のテストが正常終了（回帰・新規項目ともにパス）。
+- 全21件のテストが正常終了（既存16テスト + 1000件スケールテスト5件すべて合格）。
 - 外部通信なし・ローカルパス非依存を静的テストで保証。
 
 ---
@@ -135,6 +149,12 @@ OK (browser: Microsoft Edge)
 | `search_empty_1366x768.png` | 1366x768 | 0件検索「存在しない架空顧客999」（空メッセージ表示） |
 | `karte_C006_empty_project_1366x768.png` | 1366x768 | C006（小林商店）工事0件空状態＋小口施工業者履歴 |
 | `karte_C007_empty_all_1366x768.png` | 1366x768 | C007（田村 絵里）工事0件・履歴0件・売上¥0表示 |
+| `scale_1000_karte_C0001_1366x768.png` | 1366x768 | 1,000件規模でのC0001カルテ表示 |
+| `scale_1000_same_name_1366x768.png` | 1366x768 | 1,000件規模での同姓同名「青山 恒一」検索（所在地による識別） |
+| `scale_1000_long_text_1366x768.png` | 1366x768 | 1,000件規模でのC0020長文法人名・住所表示（崩れなし） |
+| `scale_1000_zero_results_1366x768.png` | 1366x768 | 1,000件規模での0件検索結果表示 |
+
+※個人情報・実顧客データは一切含まれず、すべて合成データ（架空データ）です。
 
 ※個人情報・実顧客データは一切含まれず、すべて `index.html` 埋め込みの合成データ（架空データ）です。
 
