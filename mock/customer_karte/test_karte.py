@@ -5,7 +5,7 @@ Browser: env CRM_TEST_BROWSER, else common Edge/Chrome paths. Skips (exit 0, cle
 marked SKIP) if no browser is found; data/static checks still run.
 Run: python mock/customer_karte/test_karte.py
 """
-import json, os, re, shutil, subprocess, sys, tempfile, unittest
+import json, os, re, shutil, subprocess, sys, tempfile, unittest, urllib.parse
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -87,10 +87,10 @@ class DomParser(HTMLParser):
             self.sections[a["data-section"]] = a.get("data-label")
 
 
-def render(browser, cid):
+def render(browser, cid_or_hash):
     prof = tempfile.mkdtemp(prefix="karte_prof_")
     try:
-        url = HTML.as_uri() + "#" + cid
+        url = HTML.as_uri() + "#" + cid_or_hash
         cmd = [browser, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
                "--user-data-dir=" + prof, "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost",
                "--virtual-time-budget=4000", "--dump-dom", url]
@@ -203,6 +203,95 @@ class BrowserDerived(unittest.TestCase):
     def test_network_blocked_still_renders(self):
         dom = render(self.browser, "C002")
         self.assertIn("ローカルモック", dom)
+
+    def test_search_partial_match(self):
+        # 顧客名での部分一致
+        dom = render(self.browser, "search=" + urllib.parse.quote("みどり"))
+        m = re.search(r'<div id="custlist"[^>]*>(.*?)</div>\s*<hr>', dom, re.S)
+        self.assertTrue(m, "custlist div found")
+        cl = m.group(1)
+        self.assertIn("みどり不動産", cl)
+        self.assertNotIn("青山 恒一", cl)
+        self.assertIn("1件 / 全7件", dom)
+
+        # 所在地での部分一致
+        dom_kawagoe = render(self.browser, "search=" + urllib.parse.quote("川越"))
+        cl_kawagoe = re.search(r'<div id="custlist"[^>]*>(.*?)</div>\s*<hr>', dom_kawagoe, re.S).group(1)
+        self.assertIn("みどり不動産", cl_kawagoe)
+        self.assertIn("田村 絵里", cl_kawagoe)
+        self.assertNotIn("青山 恒一", cl_kawagoe)
+        self.assertIn("2件 / 全7件", dom_kawagoe)
+
+    def test_search_zenkaku_hankaku_and_case(self):
+        # 全角英数（Ｃ００１）
+        dom1 = render(self.browser, "search=" + urllib.parse.quote("Ｃ００１"))
+        cl1 = re.search(r'<div id="custlist"[^>]*>(.*?)</div>\s*<hr>', dom1, re.S).group(1)
+        self.assertIn("青山 恒一", cl1)
+        self.assertNotIn("みどり不動産", cl1)
+
+        # 小文字（c001）
+        dom2 = render(self.browser, "search=" + urllib.parse.quote("c001"))
+        cl2 = re.search(r'<div id="custlist"[^>]*>(.*?)</div>\s*<hr>', dom2, re.S).group(1)
+        self.assertIn("青山 恒一", cl2)
+
+        # 全角スペース混在（"青山　恒一"）
+        dom3 = render(self.browser, "search=" + urllib.parse.quote("青山　恒一"))
+        cl3 = re.search(r'<div id="custlist"[^>]*>(.*?)</div>\s*<hr>', dom3, re.S).group(1)
+        self.assertIn("青山 恒一", cl3)
+
+    def test_search_zero_results(self):
+        # 存在しないキーワードでの検索
+        dom = render(self.browser, "search=" + urllib.parse.quote("存在しない架空テスト顧客999"))
+        self.assertIn("search-empty", dom)
+        self.assertIn("一致する顧客はいません（0件）", dom)
+        self.assertIn("0件 / 全7件", dom)
+
+    def test_project_history_sort_order(self):
+        # C002は複数工事（P002: 2026-03-20, P005: 2026-10-01）
+        # 着工日の降順（新しい工事が先頭）になっているか検証
+        dom = render(self.browser, "C002")
+        m_sec = re.search(r'<section[^>]*id="sec-projects"[^>]*>(.*?)</section>', dom, re.S)
+        self.assertTrue(m_sec, "projects section found")
+        sec_html = m_sec.group(1)
+        idx_p005 = sec_html.find("みどりビルB棟 屋上防水")
+        idx_p002 = sec_html.find("みどりビル 外壁改修")
+        self.assertNotEqual(idx_p005, -1, "P005 found")
+        self.assertNotEqual(idx_p002, -1, "P002 found")
+        self.assertLess(idx_p005, idx_p002, "Newer project (P005, 2026-10) should precede older project (P002, 2026-03)")
+
+    def test_project_history_empty_state(self):
+        # C006: 工事0件だが小口工事の業者履歴あり
+        dom_c006 = render(self.browser, "C006")
+        sec_c006 = re.search(r'<section[^>]*id="sec-projects"[^>]*>(.*?)</section>', dom_c006, re.S).group(1)
+        self.assertIn("該当なし（0件）", sec_c006)
+        self.assertIn("小口 S002", sec_c006)
+
+        # C007: 工事0件かつ業者履歴0件
+        dom_c007 = render(self.browser, "C007")
+        sec_c007 = re.search(r'<section[^>]*id="sec-projects"[^>]*>(.*?)</section>', dom_c007, re.S).group(1)
+        self.assertEqual(sec_c007.count("該当なし（0件）"), 2)
+
+    def test_zero_amount_kpi_display(self):
+        # 売上計上0円の場合に「—」ではなく「¥0」と表示されているか
+        dom = render(self.browser, "C007")
+        self.assertIn("data-count=\"revenue_total\" data-value=\"0\">¥0</b>", dom)
+        self.assertIn("data-count=\"contract_total\" data-value=\"0\">¥0</b>", dom)
+
+
+class AccessibilityAndStaticChecks(unittest.TestCase):
+    def test_accessibility_attributes(self):
+        # 検索入力のラベルとaria属性
+        self.assertRegex(SRC, r'<label\s+for="cust-search"[^>]*>', "label for cust-search exists")
+        self.assertIn('aria-label="顧客検索', SRC)
+        self.assertIn('aria-live="polite"', SRC)
+        self.assertIn(':focus-visible', SRC)
+        self.assertIn('class="skip"', SRC)
+
+    def test_color_contrast_variables(self):
+        # 主要な色定義のコントラスト比が確保されているか（静的チェック）
+        self.assertIn('--bg:#f3f5f8', SRC)
+        self.assertIn('--ink:#1b1f24', SRC)
+        self.assertIn('--accent:#0b4f9e', SRC)
 
 
 if __name__ == "__main__":
