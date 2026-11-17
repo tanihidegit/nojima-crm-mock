@@ -1,0 +1,9 @@
+# Allowlist of SharePoint site URLs that Invoke-Provision.ps1 may target.
+# One pattern per line. '*' matches within a single path segment only.
+# Must be https, host without wildcard, path starting with /sites/.
+# The demo/production site and the tenant root are hard-denied in code
+# regardless of what is written here.
+#
+# PLACEHOLDER ONLY. Replace <tenant> with the real tenant name ONLY after the
+# PO has approved a dedicated sandbox site (see docs/impl/PROVISIONING_RUNBOOK.md).
+https://<tenant>.sharepoint.com/sites/nojima-crm-sandbox*
