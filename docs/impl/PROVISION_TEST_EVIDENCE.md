@@ -6,7 +6,9 @@ No CI. Tests run locally (Python 3.13, Windows PowerShell 5.1 / PowerShell 7). N
 
     python -m unittest tools/provision/test_provision.py -v
 
-## Output (updated with fail-closed PR 30 schema dependency: 49 tests)
+## Output (updated with fail-closed PR 30 schema dependency & CP932 decoding robustness: 53 tests)
+
+PowerShell output decoding is robust against non-UTF-8 console code pages (strict UTF-8 fallback to Windows ANSI / CP932).
 
 ```
 test_approval_never_overrides_site_guard (tools.provision.test_provision.Approval.test_approval_never_overrides_site_guard) ... ok
@@ -18,6 +20,10 @@ test_default_does_not_weaken_pr29_restrict_design (tools.provision.test_provisio
 test_fixture_carries_choice_default (tools.provision.test_provision.ChoiceDefaultTests.test_fixture_carries_choice_default) ... ok
 test_invalid_defaults_rejected (tools.provision.test_provision.ChoiceDefaultTests.test_invalid_defaults_rejected) ... ok
 test_pr30_lists_json_dedup_state_default_required_dependency (tools.provision.test_provision.ChoiceDefaultTests.test_pr30_lists_json_dedup_state_default_required_dependency) ... ok
+test_cp932_encoded_japanese_text (tools.provision.test_provision.DecodePsOutputTests.test_cp932_encoded_japanese_text) ... ok
+test_invalid_bytes_in_both_encodings_do_not_raise_and_reported_with_repr (tools.provision.test_provision.DecodePsOutputTests.test_invalid_bytes_in_both_encodings_do_not_raise_and_reported_with_repr) ... ok
+test_pure_ascii (tools.provision.test_provision.DecodePsOutputTests.test_pure_ascii) ... ok
+test_utf8_japanese_text (tools.provision.test_provision.DecodePsOutputTests.test_utf8_japanese_text) ... ok
 test_dry_run_includes_default_and_makes_no_connection (tools.provision.test_provision.ExecutorPowerShellExecutionTests.test_dry_run_includes_default_and_makes_no_connection) ... ok
 test_execute_gates_enforced_before_any_connection (tools.provision.test_provision.ExecutorPowerShellExecutionTests.test_execute_gates_enforced_before_any_connection) ... ok
 test_executor_rejects_invalid_default_in_plan (tools.provision.test_provision.ExecutorPowerShellExecutionTests.test_executor_rejects_invalid_default_in_plan) ... ok
@@ -64,7 +70,7 @@ test_tenant_root_denied (tools.provision.test_provision.SiteGuard.test_tenant_ro
 test_wildcards_never_match_sibling_sites (tools.provision.test_provision.SiteGuard.test_wildcards_never_match_sibling_sites) ... ok
 
 ----------------------------------------------------------------------
-Ran 49 tests in 3.243s
+Ran 53 tests in 3.516s
 
 OK
 ```

@@ -3,6 +3,7 @@
 """
 import copy
 import json
+import locale
 import os
 import socket
 import subprocess
@@ -473,6 +474,77 @@ class ChoiceDefaultTests(unittest.TestCase):
             self.assertNotIn("cascade", str(s).lower())
 
 
+def decode_ps_output(data):
+    """PowerShell プロセスからのバイト出力を適切にデコードする。
+
+    厳格な UTF-8 デコードを最優先で試行し、失敗した場合は Windows ANSI コードページ
+    (locale.getpreferredencoding(False)、Windows の mbcs コーデック、および CP932)
+    での厳格なデコードを試みる。
+    どちらでもデコードできない無効なバイト列の場合は、例外を発生させずに
+    errors='replace' でデコードした文字列に未デコードのバイト列の repr を含めて返し、
+    テストのアサーションで明示的に失敗するようにする。
+    """
+    if data is None:
+        return ""
+    if isinstance(data, str):
+        return data
+
+    # 1. 厳格な UTF-8 を最優先で試行
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        pass
+
+    # 2. Windows ANSI コードページ (locale.getpreferredencoding(False) および Windows の mbcs / cp932) で厳格にデコード
+    encodings = []
+    preferred = locale.getpreferredencoding(False)
+    if preferred and preferred.lower() not in ("utf-8", "utf8"):
+        encodings.append(preferred)
+    if sys.platform == "win32":
+        if "mbcs" not in encodings:
+            encodings.append("mbcs")
+    if "cp932" not in encodings:
+        encodings.append("cp932")
+
+    for enc in encodings:
+        try:
+            return data.decode(enc)
+        except (UnicodeDecodeError, LookupError):
+            pass
+
+    # 3. フォールバック: errors='replace' でデコードし、生バイト列の repr を含める
+    replaced = data.decode("utf-8", errors="replace")
+    return f"{replaced} (raw bytes: {data!r})"
+
+
+class DecodePsOutputTests(unittest.TestCase):
+    """decode_ps_output ヘルパー関数の単体テスト"""
+
+    def test_pure_ascii(self):
+        # 純粋な ASCII 文字列が正しくデコードされることを検証
+        data = b"Hello, World! 12345\nStatus: OK"
+        self.assertEqual(decode_ps_output(data), "Hello, World! 12345\nStatus: OK")
+
+    def test_utf8_japanese_text(self):
+        # UTF-8 でエンコードされた日本語テキストが正しくデコードされることを検証
+        text = "名寄せ状態: 統合済"
+        data = text.encode("utf-8")
+        self.assertEqual(decode_ps_output(data), text)
+
+    def test_cp932_encoded_japanese_text(self):
+        # CP932 でエンコードされた日本語テキストが任意の PC で正しくデコードされることを検証
+        text = "名寄せ状態: 重複候補"
+        data = text.encode("cp932")
+        self.assertEqual(decode_ps_output(data), text)
+
+    def test_invalid_bytes_in_both_encodings_do_not_raise_and_reported_with_repr(self):
+        # UTF-8 / CP932 いずれでも無効なバイト列が例外を発生させず、バイト列の repr が含まれることを検証
+        invalid_bytes = b"\x81 \xf5\xff\x81"
+        out = decode_ps_output(invalid_bytes)
+        self.assertIsInstance(out, str)
+        self.assertIn(repr(invalid_bytes), out)
+
+
 class ExecutorPowerShellExecutionTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -484,8 +556,13 @@ class ExecutorPowerShellExecutionTests(unittest.TestCase):
     def _run_ps(self, args):
         import subprocess
         cmd = [self.ps_cmd, "-NoProfile", "-ExecutionPolicy", "Bypass"] + args
-        return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                              text=True, encoding="utf-8")
+        res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        return subprocess.CompletedProcess(
+            args=cmd,
+            returncode=res.returncode,
+            stdout=decode_ps_output(res.stdout),
+            stderr=decode_ps_output(res.stderr),
+        )
 
     def test_xml_command_construction_for_choice_default(self):
         ps_script = os.path.join(HERE, "Invoke-Provision.ps1")
