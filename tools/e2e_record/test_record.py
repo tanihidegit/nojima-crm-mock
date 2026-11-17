@@ -288,11 +288,11 @@ class TestE2ERecord(unittest.TestCase):
         report = record.validate_results_data(data)
         self.assertIn("E007", [e.code for e in report.errors])
 
-        # ホスト名の大文字小文字や末尾スラッシュの正規化が許容されることを確認
+        # 大文字ホストや末尾スラッシュは厳格に拒絶される (exact match)
         data = copy.deepcopy(self.valid_executed_data)
         data["site_url"] = "https://NOJIMAK.sharepoint.com/sites/nojima-crm-sandbox/"
         report = record.validate_results_data(data)
-        self.assertEqual(len(report.errors), 0)
+        self.assertIn("E007", [e.code for e in report.errors])
 
     # =========================================================================
     # 9. シークレットスキャン (E008)
@@ -449,12 +449,12 @@ class TestE2ERecord(unittest.TestCase):
         self.assertFalse(is_complete)
         self.assertIn("INCOMPLETE (0 PASS / 24)", summary_md)
 
-        # 改ざん: not_executed なのに PASS が設定されていても、PASSと主張しない
+        # 改ざん: not_executed なのに PASS が設定されている場合はバリデーションエラー(E004)となり INVALID
         forged_data = copy.deepcopy(self.blank_data)
         forged_data["items"][0]["status"] = "PASS"
         summary_md, is_complete = record.build_summary(forged_data)
         self.assertFalse(is_complete)
-        self.assertIn("INCOMPLETE (0 PASS / 24)", summary_md)
+        self.assertIn("INVALID", summary_md)
         self.assertIn("| PASS | 0 |", summary_md)
 
     # =========================================================================
@@ -476,10 +476,10 @@ class TestE2ERecord(unittest.TestCase):
                 exit_code = record.main(["validate", str(tmp_path)])
             self.assertEqual(exit_code, 0)
 
-            # 3. summary (ブランクファイル)
+            # 3. summary (ブランクファイル -> 未達成のため exit code 2: INCOMPLETE)
             with patch("sys.stdout", new_callable=io.StringIO) as mock_stdout:
                 exit_code = record.main(["summary", str(tmp_path)])
-                self.assertEqual(exit_code, 0)
+                self.assertEqual(exit_code, 2)
                 output = mock_stdout.getvalue()
                 self.assertIn("INCOMPLETE (0 PASS / 24)", output)
 
@@ -492,6 +492,280 @@ class TestE2ERecord(unittest.TestCase):
             with patch("sys.stderr", new_callable=io.StringIO):
                 exit_code = record.main(["validate", str(tmp_path)])
             self.assertEqual(exit_code, 1)
+
+            # 5. summary (不正ファイルで exit code 1: INVALID)
+            with patch("sys.stderr", new_callable=io.StringIO), patch(
+                "sys.stdout", new_callable=io.StringIO
+            ) as mock_stdout:
+                exit_code = record.main(["summary", str(tmp_path)])
+                self.assertEqual(exit_code, 1)
+                self.assertIn("INVALID", mock_stdout.getvalue())
+
+    # =========================================================================
+    # 14. リグレッションテスト: 独立レビュー指摘事項 (1)〜(6)
+    # =========================================================================
+    def test_regression_24_copies_of_v1_and_summary_exit_codes(self) -> None:
+        """(1) 重複ID (24個のV1) の場合、INVALIDと判定され終了コード1となること."""
+        data_24_v1 = copy.deepcopy(self.valid_executed_data)
+        data_24_v1["items"] = [
+            copy.deepcopy(self.valid_executed_data["items"][0]) for _ in range(24)
+        ]
+        # すべてV1
+        for item in data_24_v1["items"]:
+            item["id"] = "V1"
+
+        # バリデーションで E002 エラー
+        report = record.validate_results_data(data_24_v1)
+        self.assertFalse(report.is_valid)
+        self.assertIn("E002", [e.code for e in report.errors])
+
+        # build_summary で is_complete は False、Result は INVALID
+        summary_md, is_complete = record.build_summary(data_24_v1)
+        self.assertFalse(is_complete)
+        self.assertIn("INVALID", summary_md)
+
+        # CLI summary で exit code 1 かつ INVALID 出力
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
+            json.dump(data_24_v1, f)
+            temp_name = f.name
+        try:
+            with patch("sys.stderr", new_callable=io.StringIO), patch(
+                "sys.stdout", new_callable=io.StringIO
+            ) as mock_stdout:
+                code = record.main(["summary", temp_name])
+                self.assertEqual(code, 1)
+                self.assertIn("INVALID", mock_stdout.getvalue())
+        finally:
+            Path(temp_name).unlink(missing_ok=True)
+
+        # 正常な executed データは exit code 0 (COMPLETE)
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
+            json.dump(self.valid_executed_data, f)
+            temp_name = f.name
+        try:
+            with patch("sys.stdout", new_callable=io.StringIO) as mock_stdout:
+                code = record.main(["summary", temp_name])
+                self.assertEqual(code, 0)
+                self.assertIn("COMPLETE", mock_stdout.getvalue())
+        finally:
+            Path(temp_name).unlink(missing_ok=True)
+
+    def test_regression_type_fuzzing_no_traceback(self) -> None:
+        """(2) status, id およびその他フィールドの型不正(list, dict, int, null等)でTracebackが発生しないこと."""
+        # 1. status as list
+        data = copy.deepcopy(self.valid_executed_data)
+        data["items"][0]["status"] = ["PASS"]
+        report = record.validate_results_data(data)
+        self.assertIn("E003", [e.code for e in report.errors])
+        # build_summary でも Traceback なし
+        summary_md, is_complete = record.build_summary(data)
+        self.assertFalse(is_complete)
+
+        # 2. status as dict, int, None
+        for bad_status in [{"status": "PASS"}, 123, None, 45.6]:
+            d = copy.deepcopy(self.valid_executed_data)
+            d["items"][0]["status"] = bad_status
+            rep = record.validate_results_data(d)
+            self.assertIn("E003", [e.code for e in rep.errors])
+
+        # 3. id as list, dict, int, None
+        for bad_id in [["V1"], {"id": "V1"}, 1, None]:
+            d = copy.deepcopy(self.valid_executed_data)
+            d["items"][0]["id"] = bad_id
+            rep = record.validate_results_data(d)
+            self.assertIn("E002", [e.code for e in rep.errors])
+            # build_summary でも壊れない
+            record.build_summary(d)
+
+        # 4. execution as list, dict, int
+        for bad_exec in [["executed"], {"exec": "executed"}, 999]:
+            d = copy.deepcopy(self.valid_executed_data)
+            d["execution"] = bad_exec
+            rep = record.validate_results_data(d)
+            self.assertIn("E001", [e.code for e in rep.errors])
+
+        # 5. site_url as list, dict, int
+        for bad_url in [["https://..."], {"url": 1}, 123]:
+            d = copy.deepcopy(self.valid_executed_data)
+            d["site_url"] = bad_url
+            rep = record.validate_results_data(d)
+            self.assertIn("E007", [e.code for e in rep.errors])
+
+        # 6. po_approval_ref as list, dict, int
+        for bad_ref in [["PO-..."], {"ref": "PO"}, 123]:
+            d = copy.deepcopy(self.valid_executed_data)
+            d["po_approval_ref"] = bad_ref
+            rep = record.validate_results_data(d)
+            self.assertIn("E005", [e.code for e in rep.errors])
+
+        # 7. evidence_ref as list, dict, int
+        for bad_evid in [["evidence.png"], {"file": "v1.png"}, 999]:
+            d = copy.deepcopy(self.valid_executed_data)
+            d["items"][0]["evidence_ref"] = bad_evid
+            rep = record.validate_results_data(d)
+            self.assertIn("E010", [e.code for e in rep.errors])
+
+        # 8. items as int, dict, None
+        for bad_items in [123, {"V1": "PASS"}, None, "string"]:
+            d = copy.deepcopy(self.valid_executed_data)
+            d["items"] = bad_items
+            rep = record.validate_results_data(d)
+            self.assertIn("E002", [e.code for e in rep.errors])
+            record.build_summary(d)
+
+        # 9. root as list, int, None, str
+        for bad_root in [[], 123, None, "string"]:
+            rep = record.validate_results_data(bad_root)
+            self.assertIn("E001", [e.code for e in rep.errors])
+            record.build_summary(bad_root)
+
+    def test_regression_site_url_exact_match(self) -> None:
+        """(3) site_url は完全一致のみ許容し、空白・改行・末尾スラッシュ・大文字等を拒絶すること."""
+        expected = "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox"
+
+        invalid_variations = [
+            # trailing newline
+            f"{expected}\n",
+            # leading newline
+            f"\n{expected}",
+            # trailing whitespace
+            f"{expected} ",
+            # leading whitespace
+            f" {expected}",
+            # trailing slash
+            f"{expected}/",
+            # double trailing slash
+            f"{expected}//",
+            # uppercase host
+            "https://NOJIMAK.sharepoint.com/sites/nojima-crm-sandbox",
+            # uppercase scheme
+            "HTTPS://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
+            # mixed case path
+            "https://nojimak.sharepoint.com/sites/Nojima-CRM-Sandbox",
+        ]
+
+        for url in invalid_variations:
+            data = copy.deepcopy(self.valid_executed_data)
+            data["site_url"] = url
+            report = record.validate_results_data(data)
+            self.assertIn(
+                "E007",
+                [e.code for e in report.errors],
+                f"Variation should be rejected by exact match check: {repr(url)}",
+            )
+
+        # 完全一致は合格
+        data = copy.deepcopy(self.valid_executed_data)
+        data["site_url"] = expected
+        report = record.validate_results_data(data)
+        self.assertEqual(len([e for e in report.errors if e.code == "E007"]), 0)
+
+    def test_regression_po_approval_ref_fullmatch(self) -> None:
+        """(4) po_approval_ref はfullmatchにより末尾改行を拒絶し、ASCII数字のみ許可すること."""
+        # 末尾改行
+        data = copy.deepcopy(self.valid_executed_data)
+        data["po_approval_ref"] = "PO-APPROVED:#22-issuecomment-12345678\n"
+        report = record.validate_results_data(data)
+        self.assertIn("E005", [e.code for e in report.errors])
+
+        # 先頭改行
+        data["po_approval_ref"] = "\nPO-APPROVED:#22-issuecomment-12345678"
+        report = record.validate_results_data(data)
+        self.assertIn("E005", [e.code for e in report.errors])
+
+        # 全角数字
+        data["po_approval_ref"] = "PO-APPROVED:#22-issuecomment-１２３４５６７８"
+        report = record.validate_results_data(data)
+        self.assertIn("E005", [e.code for e in report.errors])
+
+        # ASCII数字のみの正常値
+        data["po_approval_ref"] = "PO-APPROVED:#22-issuecomment-12345678"
+        report = record.validate_results_data(data)
+        self.assertNotIn("E005", [e.code for e in report.errors])
+
+    def test_regression_evidence_ref_security(self) -> None:
+        """(5) evidence_ref は相対ラベル/ファイル名または公式リポURLのみ許容し、file://や..を拒絶すること."""
+        rejected_refs = [
+            "file:///etc/passwd",
+            "../../etc/shadow",
+            "../evidence.png",
+            r"..\evidence.png",
+            "dir/../../etc/passwd",
+            "javascript:alert(1)",
+            "data:text/plain;base64,SGVsbG8=",
+            "https://user:pass@github.com/tanihidegit/nojima-crm-mock/",
+            "https://github.com:8443/tanihidegit/nojima-crm-mock/",
+            "https://github.com/other/repo",
+            "/absolute/unix/path.png",
+            r"\absolute\windows\path.png",
+            r"C:\windows\path.png",
+            "evidence/\x00v1.png",
+            "evidence/\x1fv1.png",
+        ]
+
+        for bad_ref in rejected_refs:
+            data = copy.deepcopy(self.valid_executed_data)
+            data["items"][0]["evidence_ref"] = bad_ref
+            report = record.validate_results_data(data)
+            self.assertIn(
+                "E010",
+                [e.code for e in report.errors],
+                f"Bad evidence_ref should trigger E010: {repr(bad_ref)}",
+            )
+
+        # 許可される相対ラベル・相対ファイル名・公式リポジトリURL
+        accepted_refs = [
+            "evidence/v1.png",
+            "docs/report.md",
+            "v1_screenshot.png",
+            "#22-issuecomment-12345678",
+            "https://github.com/tanihidegit/nojima-crm-mock/issues/22",
+            "https://github.com/tanihidegit/nojima-crm-mock/pull/1",
+        ]
+        for good_ref in accepted_refs:
+            data = copy.deepcopy(self.valid_executed_data)
+            data["items"][0]["evidence_ref"] = good_ref
+            report = record.validate_results_data(data)
+            self.assertNotIn(
+                "E010",
+                [e.code for e in report.errors],
+                f"Valid evidence_ref should be accepted: {good_ref}",
+            )
+
+    def test_regression_unicode_normalization_and_cf_strip(self) -> None:
+        """(6) NFKC正規化とCf文字除去により、ゼロ幅混入シークレットや全角@メールを検知すること."""
+        # 1. client + zero-width-space (\u200b) + _secret
+        data = copy.deepcopy(self.valid_executed_data)
+        data["items"][0]["note"] = "Exposing client\u200b_secret here"
+        report = record.validate_results_data(data)
+        self.assertIn(
+            "E008",
+            [e.code for e in report.errors],
+            "client\\u200b_secret should be detected as E008",
+        )
+
+        # 他のCfカテゴリ文字 (BOM \ufeff, ZWNJ \u200c, ZWJ \u200d)
+        for cf_char in ["\ufeff", "\u200c", "\u200d"]:
+            d = copy.deepcopy(self.valid_executed_data)
+            d["items"][0]["note"] = f"Token is client{cf_char}_secret"
+            rep = record.validate_results_data(d)
+            self.assertIn("E008", [e.code for e in rep.errors])
+
+        # 2. fullwidth @ email (tanaka＠nojima.co.jp)
+        data = copy.deepcopy(self.valid_executed_data)
+        data["items"][0]["note"] = "Notification sent to tanaka\uff20nojima.co.jp"
+        report = record.validate_results_data(data)
+        self.assertIn(
+            "E009",
+            [e.code for e in report.errors],
+            "Fullwidth @ in disallowed domain email should trigger E009",
+        )
+
+        # 許可ドメインで fullwidth @ の場合は正規化されて許可されること
+        data = copy.deepcopy(self.valid_executed_data)
+        data["items"][0]["note"] = "Notification sent to test\uff20example.com"
+        report = record.validate_results_data(data)
+        self.assertNotIn("E009", [e.code for e in report.errors])
 
 
 if __name__ == "__main__":

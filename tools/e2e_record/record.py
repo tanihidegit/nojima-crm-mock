@@ -10,6 +10,7 @@ import argparse
 import json
 import re
 import sys
+import unicodedata
 import urllib.parse
 from dataclasses import dataclass
 from datetime import datetime
@@ -31,7 +32,8 @@ ALLOWED_EMAIL_DOMAINS = {
     "example.invalid",
     "example.test",
 }
-PO_APPROVAL_REGEX = re.compile(r"^PO-APPROVED:#22-issuecomment-[0-9]+$")
+# ASCII数字のみで構成されたPO承認リファレンスパターン (末尾改行や他文字を許容しない)
+PO_APPROVAL_REGEX = re.compile(r"^PO-APPROVED:#22-issuecomment-[0-9]+$", re.ASCII)
 
 # シークレットスキャン用パターン
 RE_BEARER = re.compile(r"(?i)\bbearer\s+[A-Za-z0-9_\-\.]+")
@@ -104,7 +106,7 @@ def _collect_all_strings(obj: Any) -> List[Tuple[str, str]]:
             results.append((path, val))
         elif isinstance(val, dict):
             for k, v in val.items():
-                _walk(v, f"{path}.{k}" if path else k)
+                _walk(v, f"{path}.{k}" if path else str(k))
         elif isinstance(val, list):
             for i, v in enumerate(val):
                 _walk(v, f"{path}[{i}]")
@@ -113,8 +115,14 @@ def _collect_all_strings(obj: Any) -> List[Tuple[str, str]]:
     return results
 
 
+def _normalize_for_scan(text: str) -> str:
+    """スキャン用に文字列をNFKC正規化し、Cfカテゴリ(ゼロ幅文字・フォーマット文字)を除去する."""
+    normalized = unicodedata.normalize("NFKC", text)
+    return "".join(ch for ch in normalized if unicodedata.category(ch) != "Cf")
+
+
 def _validate_site_url(site_url: Any, execution: str) -> List[ValidationIssue]:
-    """site_urlの厳格な検証を行う."""
+    """site_urlの厳格な検証を行う (完全一致、正規化・トリム禁止)."""
     issues: List[ValidationIssue] = []
 
     if site_url is None or site_url == "":
@@ -141,10 +149,9 @@ def _validate_site_url(site_url: Any, execution: str) -> List[ValidationIssue]:
         )
         return issues
 
-    url_str = site_url.strip()
-    url_lower = url_str.lower()
+    # 特定のハード拒絶キーワードおよびパターンのチェック
+    url_lower = site_url.lower()
 
-    # 明示的な拒絶キーワードチェック
     if "noijma" in url_lower:
         issues.append(
             ValidationIssue(
@@ -165,85 +172,12 @@ def _validate_site_url(site_url: Any, execution: str) -> List[ValidationIssue]:
         )
         return issues
 
-    try:
-        parsed = urllib.parse.urlsplit(url_str)
-    except Exception as exc:
-        issues.append(
-            ValidationIssue(
-                code="E007",
-                message=f"site_urlのURL構文が無効です: {exc}",
-                field="site_url",
-            )
-        )
-        return issues
-
-    if parsed.username or parsed.password:
-        issues.append(
-            ValidationIssue(
-                code="E007",
-                message="site_urlにユーザー情報を含めることは禁止されています。",
-                field="site_url",
-            )
-        )
-        return issues
-
-    if parsed.query:
-        issues.append(
-            ValidationIssue(
-                code="E007",
-                message="site_urlにクエリパラメータを含めることは禁止されています。",
-                field="site_url",
-            )
-        )
-        return issues
-
-    if parsed.fragment:
-        issues.append(
-            ValidationIssue(
-                code="E007",
-                message="site_urlにフラグメントを含めることは禁止されています。",
-                field="site_url",
-            )
-        )
-        return issues
-
-    if parsed.scheme.lower() != "https":
-        issues.append(
-            ValidationIssue(
-                code="E007",
-                message="site_urlのスキームは'https'でなければなりません。",
-                field="site_url",
-            )
-        )
-        return issues
-
-    if parsed.port is not None:
-        issues.append(
-            ValidationIssue(
-                code="E007",
-                message="site_urlにカスタムポート番号を指定することは禁止されています。",
-                field="site_url",
-            )
-        )
-        return issues
-
-    # ホスト名検証（大文字小文字無視）
-    hostname = (parsed.hostname or "").lower()
-    if hostname != "nojimak.sharepoint.com":
-        issues.append(
-            ValidationIssue(
-                code="E007",
-                message=(
-                    f"site_urlのホストは'nojimak.sharepoint.com'でなければなりません (実際: '{hostname}')。"
-                ),
-                field="site_url",
-            )
-        )
-        return issues
-
-    # パス検証（末尾スラッシュは許容・正規化）
-    norm_path = parsed.path.rstrip("/")
-    if norm_path == "" or norm_path == "/":
+    # テナントルートURL判定 (末尾スラッシュ有無にかかわらずテナントルートのみの場合)
+    stripped_for_root = site_url.rstrip("/")
+    if stripped_for_root in (
+        "https://nojimak.sharepoint.com",
+        "http://nojimak.sharepoint.com",
+    ):
         issues.append(
             ValidationIssue(
                 code="E007",
@@ -253,12 +187,28 @@ def _validate_site_url(site_url: Any, execution: str) -> List[ValidationIssue]:
         )
         return issues
 
-    if norm_path != "/sites/nojima-crm-sandbox":
+    try:
+        parsed = urllib.parse.urlsplit(site_url)
+        if parsed.username or parsed.password:
+            issues.append(
+                ValidationIssue(
+                    code="E007",
+                    message="site_urlにユーザー情報を含めることは禁止されています。",
+                    field="site_url",
+                )
+            )
+            return issues
+    except Exception:
+        pass
+
+    # 完全一致検証: トリム、正規化、末尾スラッシュ、大文字ホスト・スキーム、改行等を一切許容しない
+    if site_url != SANDBOX_SITE_URL:
         issues.append(
             ValidationIssue(
                 code="E007",
                 message=(
-                    f"site_urlのパスは'/sites/nojima-crm-sandbox'でなければなりません (実際: '{norm_path}')。"
+                    f"site_urlは'{SANDBOX_SITE_URL}'と完全一致しなければなりません "
+                    f"(空白・改行・末尾スラッシュ・大文字等は拒絶されます, 実際: {repr(site_url)})。"
                 ),
                 field="site_url",
             )
@@ -269,7 +219,12 @@ def _validate_site_url(site_url: Any, execution: str) -> List[ValidationIssue]:
 
 
 def _validate_evidence_ref(ref: Any, field_path: str) -> List[ValidationIssue]:
-    """evidence_refのローカル絶対パス禁止・許可URL制限を検証する."""
+    """evidence_refの検証を行う.
+
+    相対ラベル・相対ファイル名 (スキームなし、先頭スラッシュ・バックスラッシュなし、
+    ドライブレターなし、'..' パスセグメントなし、制御文字なし)、
+    または https://github.com/tanihidegit/nojima-crm-mock/ 配下のURLのみ許容します。
+    """
     issues: List[ValidationIssue] = []
     if ref is None or ref == "":
         return issues
@@ -284,72 +239,125 @@ def _validate_evidence_ref(ref: Any, field_path: str) -> List[ValidationIssue]:
         )
         return issues
 
-    val = ref.strip()
-
-    # ローカル絶対パス（Windowsドライブレター、/Users/、/home/、UNC等）の検出
-    if re.match(r"^[a-zA-Z]:[\\/]", val):
+    # 制御文字 (ASCII 0x00-0x1F, 0x7F) の拒絶
+    if any(ord(c) < 32 or ord(c) == 127 for c in ref):
         issues.append(
             ValidationIssue(
                 code="E010",
-                message=f"evidence_refにローカル絶対パス(ドライブレター)は使用できません: '{val}'",
+                message=f"evidence_refに制御文字を含めることは禁止されています: {repr(ref)}",
                 field=field_path,
             )
         )
         return issues
 
-    if val.startswith(("\\\\", "//")):
+    # ドライブレターの拒絶 (例: C:, D:)
+    if re.match(r"^[a-zA-Z]:", ref):
         issues.append(
             ValidationIssue(
                 code="E010",
-                message=f"evidence_refにネットワーク共有パス(UNC)は使用できません: '{val}'",
+                message=f"evidence_refにローカル絶対パス(ドライブレター)は使用できません: '{ref}'",
                 field=field_path,
             )
         )
         return issues
 
-    if val.startswith("/Users/") or "/Users/" in val:
+    # 先頭スラッシュまたはバックスラッシュの拒絶
+    if ref.startswith(("/", "\\")):
         issues.append(
             ValidationIssue(
                 code="E010",
-                message=f"evidence_refにローカル絶対パス(/Users/)は使用できません: '{val}'",
+                message=f"evidence_refに先頭スラッシュまたはバックスラッシュは使用できません: '{ref}'",
                 field=field_path,
             )
         )
         return issues
 
-    if val.startswith(("/home/", "/root/", "/var/", "/etc/", "/tmp/")):
+    # 親ディレクトリ '..' パスセグメントの拒絶
+    path_segments = re.split(r"[\\/]", ref)
+    if ".." in path_segments:
         issues.append(
             ValidationIssue(
                 code="E010",
-                message=f"evidence_refにローカル絶対パスは使用できません: '{val}'",
+                message=f"evidence_refに親ディレクトリ参照('..')は使用できません: '{ref}'",
                 field=field_path,
             )
         )
         return issues
 
-    # URL形式の場合の検証
-    if val.startswith(("http://", "https://")):
-        try:
-            parsed = urllib.parse.urlsplit(val)
-        except Exception:
+    # URL構文解析による検証
+    try:
+        parsed = urllib.parse.urlsplit(ref)
+    except Exception as exc:
+        issues.append(
+            ValidationIssue(
+                code="E010",
+                message=f"evidence_refの構文解析に失敗しました: {exc}",
+                field=field_path,
+            )
+        )
+        return issues
+
+    if parsed.scheme:
+        # スキームがある場合は https のみ許可 (file:, javascript:, data:, http: 等はすべて拒絶)
+        if parsed.scheme.lower() != "https":
             issues.append(
                 ValidationIssue(
                     code="E010",
-                    message=f"evidence_refのURL形式が無効です: '{val}'",
+                    message=(
+                        f"evidence_refのURLスキームは'https'のみ許可されます (実際: '{parsed.scheme}'): '{ref}'"
+                    ),
                     field=field_path,
                 )
             )
             return issues
 
+        # ユーザー情報の禁止
+        if parsed.username or parsed.password:
+            issues.append(
+                ValidationIssue(
+                    code="E010",
+                    message=f"evidence_refのURLにユーザー情報を含めることは禁止されています: '{ref}'",
+                    field=field_path,
+                )
+            )
+            return issues
+
+        # ポート指定の禁止
+        if parsed.port is not None:
+            issues.append(
+                ValidationIssue(
+                    code="E010",
+                    message=f"evidence_refのURLにポート番号を指定することは禁止されています: '{ref}'",
+                    field=field_path,
+                )
+            )
+            return issues
+
+        # ホスト名とパスの検証
         host = (parsed.hostname or "").lower()
         path = parsed.path
-        if host != "github.com" or not path.startswith("/tanihidegit/nojima-crm-mock"):
+        if host != "github.com":
             issues.append(
                 ValidationIssue(
                     code="E010",
                     message=(
-                        "evidence_refにgithub.com/tanihidegit/nojima-crm-mock以外の外部URLは使用できません: "
-                        f"'{val}'"
+                        "evidence_refのURLホストは'github.com'でなければなりません: "
+                        f"'{ref}'"
+                    ),
+                    field=field_path,
+                )
+            )
+            return issues
+
+        if path != "/tanihidegit/nojima-crm-mock" and not path.startswith(
+            "/tanihidegit/nojima-crm-mock/"
+        ):
+            issues.append(
+                ValidationIssue(
+                    code="E010",
+                    message=(
+                        "evidence_refのURLは'https://github.com/tanihidegit/nojima-crm-mock/'配下でなければなりません: "
+                        f"'{ref}'"
                     ),
                     field=field_path,
                 )
@@ -405,7 +413,7 @@ def validate_results_data(data: Any) -> ValidationReport:
         )
 
     execution = data.get("execution")
-    if execution not in VALID_EXECUTIONS:
+    if not isinstance(execution, str) or execution not in VALID_EXECUTIONS:
         errors.append(
             ValidationIssue(
                 code="E001",
@@ -415,7 +423,9 @@ def validate_results_data(data: Any) -> ValidationReport:
         )
 
     # 2. site_url の検証 (E007)
-    site_url_issues = _validate_site_url(data.get("site_url"), str(execution))
+    site_url_issues = _validate_site_url(
+        data.get("site_url"), str(execution) if isinstance(execution, str) else ""
+    )
     errors.extend(site_url_issues)
 
     # 3. executed モード時の po_approval_ref 検証 (E005)
@@ -425,21 +435,29 @@ def validate_results_data(data: Any) -> ValidationReport:
             errors.append(
                 ValidationIssue(
                     code="E005",
-                    message="executionが'executed'の場合、po_approval_refは必須です。",
+                    message="executionが'executed'の場合、po_approval_refは必須の文字列型です。",
                     field="po_approval_ref",
                 )
             )
-        elif not PO_APPROVAL_REGEX.match(po_approval_ref):
+        elif not PO_APPROVAL_REGEX.fullmatch(po_approval_ref):
             errors.append(
                 ValidationIssue(
                     code="E005",
                     message=(
-                        "po_approval_refが正規表現 '^PO-APPROVED:#22-issuecomment-[0-9]+$' に一致しません "
+                        "po_approval_refが正規表現 '^PO-APPROVED:#22-issuecomment-[0-9]+$' (ASCII数字) に完全一致しません "
                         f"(実際: '{po_approval_ref}')。"
                     ),
                     field="po_approval_ref",
                 )
             )
+    elif po_approval_ref is not None and not isinstance(po_approval_ref, str):
+        errors.append(
+            ValidationIssue(
+                code="E005",
+                message="po_approval_refは文字列型でなければなりません。",
+                field="po_approval_ref",
+            )
+        )
 
     # 4. items リスト構造および ID の網羅性検証 (E002)
     items = data.get("items")
@@ -473,7 +491,7 @@ def validate_results_data(data: Any) -> ValidationReport:
                 errors.append(
                     ValidationIssue(
                         code="E002",
-                        message=f"items[{idx}]のidは文字列でなければなりません。",
+                        message=f"items[{idx}]のidは文字列でなければなりません (実際: {type(item_id).__name__})。",
                         field=f"items[{idx}].id",
                     )
                 )
@@ -506,8 +524,23 @@ def validate_results_data(data: Any) -> ValidationReport:
         if not isinstance(item, dict):
             continue
         field_prefix = f"items[{idx}]"
-        item_id = item.get("id", f"item_{idx}")
+        raw_id = item.get("id")
+        item_id_label = raw_id if isinstance(raw_id, str) else f"items[{idx}]"
         status = item.get("status")
+
+        # status 型チェック (E003)
+        if not isinstance(status, str):
+            errors.append(
+                ValidationIssue(
+                    code="E003",
+                    message=(
+                        f"アイテム {item_id_label} のstatusは文字列でなければなりません "
+                        f"(実際: {type(status).__name__})。"
+                    ),
+                    field=f"{field_prefix}.status",
+                )
+            )
+            continue
 
         # ステータス許容値 (E003)
         if status not in VALID_STATUSES:
@@ -515,7 +548,7 @@ def validate_results_data(data: Any) -> ValidationReport:
                 ValidationIssue(
                     code="E003",
                     message=(
-                        f"アイテム {item_id} のstatusは{sorted(VALID_STATUSES)}のいずれかでなければなりません "
+                        f"アイテム {item_id_label} のstatusは{sorted(VALID_STATUSES)}のいずれかでなければなりません "
                         f"(実際: '{status}')。"
                     ),
                     field=f"{field_prefix}.status",
@@ -529,7 +562,7 @@ def validate_results_data(data: Any) -> ValidationReport:
                 ValidationIssue(
                     code="E004",
                     message=(
-                        f"改ざん防止違反: executionが'not_executed'の時、アイテム {item_id} に "
+                        f"改ざん防止違反: executionが'not_executed'の時、アイテム {item_id_label} に "
                         f"status '{status}' を設定することはできません。"
                     ),
                     field=f"{field_prefix}.status",
@@ -543,27 +576,50 @@ def validate_results_data(data: Any) -> ValidationReport:
             evidence_ref = item.get("evidence_ref")
 
             missing_fields: List[str] = []
-            if not observed_at:
+            if observed_at is None or observed_at == "":
                 missing_fields.append("observed_at")
+            elif not isinstance(observed_at, str):
+                errors.append(
+                    ValidationIssue(
+                        code="E006",
+                        message=(
+                            f"アイテム {item_id_label} のobserved_atは文字列型(ISO 8601形式)でなければなりません "
+                            f"(実際: {type(observed_at).__name__})。"
+                        ),
+                        field=f"{field_prefix}.observed_at",
+                    )
+                )
             else:
                 # ISO日付フォーマットの確認
                 try:
-                    datetime.fromisoformat(str(observed_at).replace("Z", "+00:00"))
-                except ValueError:
+                    datetime.fromisoformat(observed_at.replace("Z", "+00:00"))
+                except (ValueError, TypeError):
                     errors.append(
                         ValidationIssue(
                             code="E006",
                             message=(
-                                f"アイテム {item_id} のobserved_atはISO 8601形式でなければなりません "
+                                f"アイテム {item_id_label} のobserved_atはISO 8601形式でなければなりません "
                                 f"(実際: '{observed_at}')。"
                             ),
                             field=f"{field_prefix}.observed_at",
                         )
                     )
 
-            if not executor_label:
+            if executor_label is None or executor_label == "":
                 missing_fields.append("executor_label")
-            if not evidence_ref:
+            elif not isinstance(executor_label, str):
+                errors.append(
+                    ValidationIssue(
+                        code="E006",
+                        message=(
+                            f"アイテム {item_id_label} のexecutor_labelは文字列型でなければなりません "
+                            f"(実際: {type(executor_label).__name__})。"
+                        ),
+                        field=f"{field_prefix}.executor_label",
+                    )
+                )
+
+            if evidence_ref is None or evidence_ref == "":
                 missing_fields.append("evidence_ref")
 
             if missing_fields:
@@ -571,7 +627,7 @@ def validate_results_data(data: Any) -> ValidationReport:
                     ValidationIssue(
                         code="E006",
                         message=(
-                            f"executedモードでstatusが'{status}'のアイテム {item_id} には "
+                            f"executedモードでstatusが'{status}'のアイテム {item_id_label} には "
                             f"{', '.join(missing_fields)} が必須です。"
                         ),
                         field=field_prefix,
@@ -588,34 +644,35 @@ def validate_results_data(data: Any) -> ValidationReport:
     # 6. 全文字列を対象としたシークレットおよびPIIスキャン (E008, E009, W001)
     all_strings = _collect_all_strings(data)
     for path, val in all_strings:
-        val_lower = val.lower()
+        scan_val = _normalize_for_scan(val)
+        scan_val_lower = scan_val.lower()
 
         # シークレットスキャン (E008)
         secret_matched = False
         secret_reason = ""
 
-        if RE_BEARER.search(val):
+        if RE_BEARER.search(scan_val):
             secret_matched = True
             secret_reason = "Bearerトークン"
-        elif RE_JWT.search(val):
+        elif RE_JWT.search(scan_val):
             secret_matched = True
             secret_reason = "JWT形式(eyJ)トークン"
-        elif "client_secret" in val_lower:
+        elif "client_secret" in scan_val_lower:
             secret_matched = True
             secret_reason = "client_secretキーワード"
-        elif "password=" in val_lower:
+        elif "password=" in scan_val_lower:
             secret_matched = True
             secret_reason = "password=パターン"
-        elif "sig=" in val_lower:
+        elif "sig=" in scan_val_lower:
             secret_matched = True
             secret_reason = "SASトークン(sig=)パラメータ"
-        elif "cookie:" in val_lower:
+        elif "cookie:" in scan_val_lower:
             secret_matched = True
             secret_reason = "Cookieヘッダー形式"
-        elif RE_HEX_40.search(val):
+        elif RE_HEX_40.search(scan_val):
             secret_matched = True
             secret_reason = "40文字以上のHEXバイナリ文字列"
-        elif RE_BASE64_40.search(val):
+        elif RE_BASE64_40.search(scan_val):
             secret_matched = True
             secret_reason = "40文字以上のBase64文字列"
 
@@ -629,7 +686,7 @@ def validate_results_data(data: Any) -> ValidationReport:
             )
 
         # PIIスキャン: メールアドレス (E009)
-        for email_match in RE_EMAIL.finditer(val):
+        for email_match in RE_EMAIL.finditer(scan_val):
             domain = email_match.group(1).lower()
             # 許可ドメインまたはそのサブドメインかチェック
             domain_allowed = any(
@@ -649,7 +706,7 @@ def validate_results_data(data: Any) -> ValidationReport:
                 )
 
         # PIIスキャン: 電話番号 (W001 - 警告のみ)
-        phone_match = RE_JA_PHONE.search(val)
+        phone_match = RE_JA_PHONE.search(scan_val)
         if phone_match:
             warnings.append(
                 ValidationIssue(
@@ -680,28 +737,54 @@ def validate_file(file_path: Path) -> ValidationReport:
     return validate_results_data(data)
 
 
-def build_summary(data: Dict[str, Any]) -> Tuple[str, bool]:
-    """結果データのMarkdown要約と判定(COMPLETE/INCOMPLETE)を生成する."""
+def build_summary(
+    data: Dict[str, Any], report: Optional[ValidationReport] = None
+) -> Tuple[str, bool]:
+    """結果データのMarkdown要約と判定(COMPLETE/INCOMPLETE/INVALID)を生成する."""
+    if report is None:
+        report = validate_results_data(data)
+
+    if not isinstance(data, dict):
+        return "# E2E Real-Machine Verification Summary (V1-V24)\n\n## Result\n\nINVALID", False
+
     execution = data.get("execution", "not_executed")
     items = data.get("items", [])
 
     counts = {"PASS": 0, "FAIL": 0, "BLOCKED": 0, "NOT_RUN": 0}
     other_count = 0
 
+    seen_ids: List[str] = []
+    duplicate_ids: List[str] = []
+
     if isinstance(items, list):
         for item in items:
             if isinstance(item, dict):
+                v_id = item.get("id")
+                if isinstance(v_id, str):
+                    if v_id in seen_ids:
+                        duplicate_ids.append(v_id)
+                    seen_ids.append(v_id)
                 st = item.get("status")
                 if execution == "not_executed" and st in ("PASS", "FAIL"):
                     # not_executed時のPASS/FAILは改ざんとみなしカウントしない
                     other_count += 1
-                elif st in counts:
+                elif isinstance(st, str) and st in counts:
                     counts[st] += 1
                 else:
                     other_count += 1
 
     total_pass = counts["PASS"]
-    is_complete = (execution == "executed") and (total_pass == 24)
+    # COMPLETE 条件:
+    # 1. report.is_valid (バリデーションエラーが0件)
+    # 2. execution == "executed"
+    # 3. V1..V24 それぞれ正確に1回ずつ存在し、すべてPASS
+    is_complete = (
+        report.is_valid
+        and (execution == "executed")
+        and (total_pass == 24)
+        and (len(duplicate_ids) == 0)
+        and (sorted(seen_ids) == sorted(EXPECTED_ITEM_IDS))
+    )
 
     lines: List[str] = []
     lines.append("# E2E Real-Machine Verification Summary (V1-V24)")
@@ -744,7 +827,9 @@ def build_summary(data: Dict[str, Any]) -> Tuple[str, bool]:
     lines.append("")
     lines.append("## Result")
     lines.append("")
-    if is_complete:
+    if not report.is_valid:
+        lines.append("INVALID")
+    elif is_complete:
         lines.append("COMPLETE")
     else:
         lines.append(f"INCOMPLETE ({total_pass} PASS / 24)")
@@ -828,6 +913,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         target_path = Path(args.file)
         if not target_path.exists():
             print(f"Error: ファイルが見つかりません: {target_path}", file=sys.stderr)
+            print("INVALID")
             return 1
 
         try:
@@ -835,11 +921,19 @@ def main(argv: Optional[List[str]] = None) -> int:
                 data = json.load(f)
         except Exception as exc:
             print(f"Error: JSON読み込み失敗: {exc}", file=sys.stderr)
+            print("INVALID")
             return 1
 
-        md_output, is_complete = build_summary(data)
+        report = validate_results_data(data)
+        if not report.is_valid:
+            for err in report.errors:
+                print(f"ERROR: {err}", file=sys.stderr)
+            print("INVALID")
+            return 1
+
+        md_output, is_complete = build_summary(data, report=report)
         print(md_output)
-        return 0 if is_complete else 0
+        return 0 if is_complete else 2
 
 
 if __name__ == "__main__":

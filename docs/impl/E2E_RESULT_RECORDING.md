@@ -33,8 +33,14 @@ python -I tools/e2e_record/record.py validate results.json
 ```
 
 ### 3. 要約レポート出力 (`summary`)
-ステータス別集計および各項目の検証状況を Markdown 形式の表で出力します。
-全24項目が `executed` モードで PASS の場合のみ `COMPLETE`、それ以外は `INCOMPLETE (n PASS / 24)` と判定します。
+最初に完全なバリデーションを実行し、検証エラーが0件かつ `executed` モードで全24項目 (`V1`〜`V24`) がそれぞれ正確に1回ずつ存在してすべて `PASS` の場合のみ `COMPLETE`（終了コード `0`）と判定します。
+バリデーションエラーがなく未達成の場合は `INCOMPLETE (n PASS / 24)`（終了コード `2`）を出力します。
+重複 ID（例: 24個のV1）、シークレット混入、デモサイトURL、型不正など、いかなるバリデーションエラーが存在する場合も `INVALID` を出力し、終了コード `1` を返します。
+
+- 終了コード:
+  - `0`: COMPLETE (検証エラー0件、かつ全24項目が `executed` モードで PASS)
+  - `2`: INCOMPLETE (検証エラー0件、未完了状態)
+  - `1`: INVALID (バリデーションエラーあり、またはファイル読込失敗)
 
 ```bash
 python -I tools/e2e_record/record.py summary results.json
@@ -77,14 +83,14 @@ python -I tools/e2e_record/record.py summary results.json
 
 | コード | 種別 | 内容 |
 |---|---|---|
-| `E001` | ERROR | 基本メタデータの不正 (`schema_version != 1`, `issue != 22`, `data_origin != 'synthetic'`, 無効な `execution`) |
-| `E002` | ERROR | 検証項目 ID の不整合（`V1`〜`V24` の欠落、重複、未知の ID） |
-| `E003` | ERROR | 許容外のステータス値 |
+| `E001` | ERROR | 基本メタデータの不正 (`schema_version != 1`, `issue != 22`, `data_origin != 'synthetic'`, 無効または文字列型以外の `execution`) |
+| `E002` | ERROR | 検証項目 ID の不整合（`V1`〜`V24` の欠落、重複、未知の ID、オブジェクト/文字列型以外の要素） |
+| `E003` | ERROR | 許容外のステータス値、または文字列型以外のステータス |
 | `E004` | ERROR | 誠実性ルール (HONESTY) 違反 (`not_executed` 時に `PASS` または `FAIL` を指定) |
-| `E005` | ERROR | `executed` モード時の PO 承認参照欠落または正規表現不一致 (`^PO-APPROVED:#22-issuecomment-[0-9]+$`) |
-| `E006` | ERROR | `executed` モード時の必須フィールド欠落 (`observed_at`, `executor_label`, `evidence_ref`) または日付書式不正 |
-| `E007` | ERROR | サイト URL 違反（デモサイト、テナントルート、スペルミス `noijma`、クエリ/フラグメント/userinfo 混入、サンドボックス URL 以外） |
-| `E008` | ERROR | シークレットパターンの検知 (Bearer, JWT/eyJ, client_secret, password=, sig=, Cookie:, 40文字以上Hex/Base64) |
-| `E009` | ERROR | 個人情報 (PII) 違反: 許可外ドメインのメールアドレス検知（許可: `example.com`, `example.org`, `example.net`, `example.invalid`, `example.test`） |
-| `E010` | ERROR | エビデンス参照不正（ローカル絶対パス `C:\`, `/Users/`、または `github.com/tanihidegit/nojima-crm-mock` 以外の外部 URL） |
+| `E005` | ERROR | `executed` モード時の PO 承認参照欠落、型不正、または正規表現完全一致失敗 (`^PO-APPROVED:#22-issuecomment-[0-9]+$` / ASCII数字のみ / 末尾改行拒絶) |
+| `E006` | ERROR | `executed` モード時の必須フィールド欠落 (`observed_at`, `executor_label`, `evidence_ref`)、型不正、または日付書式不正 |
+| `E007` | ERROR | サイト URL 違反（`https://nojimak.sharepoint.com/sites/nojima-crm-sandbox` への完全一致必須。空白・改行・末尾スラッシュ・大文字ホスト・スキーム・デモサイト・テナントルート・スペルミス `noijma`・クエリ/フラグメント/userinfo 混入をすべて拒絶） |
+| `E008` | ERROR | シークレットパターンの検知 (Bearer, JWT/eyJ, client_secret, password=, sig=, Cookie:, 40文字以上Hex/Base64。NFKC正規化およびゼロ幅等のCf文字除去後に検出) |
+| `E009` | ERROR | 個人情報 (PII) 違反: 許可外ドメインのメールアドレス検知（許可: `example.com`, `example.org`, `example.net`, `example.invalid`, `example.test`。全角@等もNFKC正規化後に検出） |
+| `E010` | ERROR | エビデンス参照不正（相対ラベル・相対ファイル名 [スキームなし、先頭スラッシュ・バックスラッシュなし、ドライブレターなし、`..` パスセグメントなし、制御文字なし]、または `https://github.com/tanihidegit/nojima-crm-mock/` URL のみ許可。`file:`, `javascript:`, `data:` 等のスキームや userinfo は拒絶） |
 | `W001` | WARN  | 個人情報 (PII) 警告: 日本の電話番号類似パターン検知（警告のみ、終了コードは 0） |
