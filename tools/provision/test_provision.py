@@ -351,8 +351,8 @@ class ExecutorStaticChecks(unittest.TestCase):
 
     def test_choice_default_executor_handlers_present(self):
         for needle in ("Get-ChoiceFieldXml", "<Default>{0}</Default>", "Add-PnPFieldFromXml",
-                       "default only valid for Choice", "default not allowed on Lookup",
-                       "Choice default not in choices"):
+                       "PLAN_DEFAULT_ONLY_VALID_FOR_CHOICE", "PLAN_DEFAULT_NOT_ALLOWED_ON_LOOKUP",
+                       "PLAN_CHOICE_DEFAULT_NOT_IN_CHOICES"):
             self.assertIn(needle, self.src)
         # RelationshipDeleteBehavior stays out of this PR (preserves PR #29 Restrict design)
         self.assertNotIn("RelationshipDeleteBehavior", self.src)
@@ -635,7 +635,7 @@ class ExecutorPowerShellExecutionTests(unittest.TestCase):
                 ])
                 self.assertNotEqual(res.returncode, 0)
                 self.assertTrue(
-                    "redirect response is refused" in res.stderr
+                    "redirect response requires checked Location" in res.stderr
                     or "final site URL does not match" in res.stderr,
                     res.stderr,
                 )
@@ -659,6 +659,33 @@ class ExecutorPowerShellExecutionTests(unittest.TestCase):
         self.assertIn("[REDACTED]", res.stdout)
         self.assertNotIn(approval, res.stdout)
         self.assertNotIn(default, res.stdout)
+
+    def test_execute_path_keeps_probe_before_connect_and_verifies_connected_web(self):
+        """Mutation guard: deleting the probe call or moving it after connect fails."""
+        with open(os.path.join(HERE, "Invoke-Provision.ps1"), encoding="utf-8") as f:
+            source = f.read()
+        probe = source.index("Assert-NoRedirectBeforeConnect -CanonicalSite $canonicalSite")
+        connect = source.index("Connect-PnPOnline -Url $canonicalSite")
+        verify = source.index("Assert-ConnectedWebMatchesTarget -CanonicalSite $canonicalSite")
+        self.assertLess(probe, connect)
+        self.assertLess(connect, verify)
+        self.assertIn("Get-PnPWeb -Includes Url", source)
+        self.assertIn("Disconnect-PnPOnline -ErrorAction SilentlyContinue", source)
+
+    def test_write_changelog_uses_redacted_record(self):
+        """Mutation guard: restoring raw detail/approval fields leaks these sentinels."""
+        ps_script = os.path.join(HERE, "Invoke-Provision.ps1")
+        approval = "PO-APPROVED:token-like-123"
+        detail = "secret@example.test"
+        res = self._run_ps([
+            "-File", ps_script, "-TestRedaction",
+            "-TestApprovalRef", approval, "-TestDetail", detail,
+        ])
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn('"approvalRef":"[REDACTED]"', res.stdout)
+        self.assertIn('"detail":"[REDACTED]"', res.stdout)
+        self.assertNotIn(approval, res.stdout)
+        self.assertNotIn(detail, res.stdout)
 
     def test_malformed_or_empty_plan_is_refused_before_dry_run(self):
         ps_script = os.path.join(HERE, "Invoke-Provision.ps1")
@@ -774,7 +801,8 @@ class ExecutorPowerShellExecutionTests(unittest.TestCase):
                 "-AllowlistPath", allow_fp,
             ])
             self.assertNotEqual(res.returncode, 0)
-            self.assertIn("Choice default not in choices", res.stderr)
+            self.assertIn("PLAN_CHOICE_DEFAULT_NOT_IN_CHOICES", res.stderr)
+            self.assertNotIn("NotAnOption", res.stderr)
 
             # default on Lookup rejected by executor
             bad_lookup_plan = {
@@ -807,7 +835,8 @@ class ExecutorPowerShellExecutionTests(unittest.TestCase):
                 "-AllowlistPath", allow_fp,
             ])
             self.assertNotEqual(res_lookup.returncode, 0)
-            self.assertIn("default not allowed on Lookup", res_lookup.stderr)
+            self.assertIn("PLAN_DEFAULT_NOT_ALLOWED_ON_LOOKUP", res_lookup.stderr)
+            self.assertNotIn("SomeDefault", res_lookup.stderr)
 
 
 class LoadPR30SchemaTests(unittest.TestCase):

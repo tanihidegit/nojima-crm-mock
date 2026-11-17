@@ -6,12 +6,13 @@ No CI. Tests run locally (Python 3.13, Windows PowerShell 5.1 / PowerShell 7). N
 
     python -m unittest tools/provision/test_provision.py -v
 
-## Output (updated with redirect, plan-shape, and log-redaction guards: 56 tests)
+## Output (updated with post-connect URL verification and mutation guards: 58 tests)
 
 PowerShell output decoding is robust against non-UTF-8 console code pages (strict UTF-8 fallback to Windows ANSI / CP932).
 The executor tests use only local temporary files and dedicated no-network test
-parameter sets. They cover redirect refusal/final-URL mismatch, malformed or
-empty plan refusal before dry-run, and redaction of approval/default values.
+parameter sets. They cover redirect/final-URL verification, malformed or
+empty plan refusal before dry-run, redaction of approval/default values, and
+the wiring/order of the probe, connection, and post-connect web check.
 
 ```
 test_approval_never_overrides_site_guard (tools.provision.test_provision.Approval.test_approval_never_overrides_site_guard) ... ok
@@ -28,6 +29,8 @@ test_invalid_bytes_in_both_encodings_do_not_raise_and_reported_with_repr (tools.
 test_malformed_or_empty_plan_is_refused_before_dry_run (tools.provision.test_provision.ExecutorPowerShellExecutionTests.test_malformed_or_empty_plan_is_refused_before_dry_run) ... ok
 test_redaction_helper_never_emits_approval_or_default_value (tools.provision.test_provision.ExecutorPowerShellExecutionTests.test_redaction_helper_never_emits_approval_or_default_value) ... ok
 test_redirect_guard_rejects_demo_other_tenant_and_accepts_normalized_same_url (tools.provision.test_provision.ExecutorPowerShellExecutionTests.test_redirect_guard_rejects_demo_other_tenant_and_accepts_normalized_same_url) ... ok
+test_execute_path_keeps_probe_before_connect_and_verifies_connected_web (tools.provision.test_provision.ExecutorPowerShellExecutionTests.test_execute_path_keeps_probe_before_connect_and_verifies_connected_web) ... ok
+test_write_changelog_uses_redacted_record (tools.provision.test_provision.ExecutorPowerShellExecutionTests.test_write_changelog_uses_redacted_record) ... ok
 test_pure_ascii (tools.provision.test_provision.DecodePsOutputTests.test_pure_ascii) ... ok
 test_utf8_japanese_text (tools.provision.test_provision.DecodePsOutputTests.test_utf8_japanese_text) ... ok
 test_dry_run_includes_default_and_makes_no_connection (tools.provision.test_provision.ExecutorPowerShellExecutionTests.test_dry_run_includes_default_and_makes_no_connection) ... ok
@@ -76,7 +79,7 @@ test_tenant_root_denied (tools.provision.test_provision.SiteGuard.test_tenant_ro
 test_wildcards_never_match_sibling_sites (tools.provision.test_provision.SiteGuard.test_wildcards_never_match_sibling_sites) ... ok
 
 ----------------------------------------------------------------------
-Ran 56 tests in 7.005s
+Ran 58 tests in 6.972s
 
 OK
 ```

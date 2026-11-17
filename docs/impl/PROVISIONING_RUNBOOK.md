@@ -52,6 +52,14 @@ This change is strictly confined to carrying and applying valid Choice field def
 6. Re-run step 5 to confirm idempotency: every step should log `skipped-exists`.
 7. Attach the change log (written to `tools/provision/out/provision-changelog-*.jsonl`; the whole `out/` directory is git-ignored, as is the plan output) to Issue #22 after removing anything sensitive.
 
+During `-Execute`, the executor first probes the exact approved site without
+automatically following redirects, validates a redirect Location only when it
+normalizes to that same approved site, then validates `Get-PnPWeb.Url` after
+connection. Any missing, cross-tenant, demo, or path-mismatched URL causes a
+disconnect before the first provisioning mutation. This deliberately fails
+closed: a SharePoint redirect to a page URL rather than the site root must be
+resolved with the tenant owner before execution, not bypassed locally.
+
 ## Rollback
 
 The tool never deletes. To roll back, a site owner manually deletes the lists listed as `created` in the change log (sandbox site only), then empties them from the site Recycle Bin if required. Because the sandbox is disposable, deleting the whole sandbox site is also an option. Fields and views are removed together with their list. Objects reported `skipped-exists` were not created by the run and must not be removed.
@@ -62,4 +70,8 @@ The tool never deletes. To roll back, a site owner manually deletes the lists li
 - Plan values (names, types, lookup targets, view fields) are validated against an allowed-character set in PowerShell before anything is embedded in XML or URLs; invalid UTF-8 in the plan, schema or allowlist is rejected in both Python and PowerShell.
 - An existing field/list is never reconciled with the schema; drift is not reported beyond `skipped-exists`.
 - Indexes are applied only to fields created in the same run.
+- Connection-time redirect behavior and PnP authentication remain unverified
+  against a tenant. The executor accepts only the exact approved site root at
+  the pre-connect and post-connect guards; validate the tenant's normal
+  sandbox endpoint in an approved dry-run before a live execution.
 - PowerShell guard logic mirrors the Python guard but is only syntax-checked, not executed, in this change (要確認: run it once in dry-run mode on a developer machine).

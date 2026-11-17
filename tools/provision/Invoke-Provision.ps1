@@ -128,22 +128,22 @@ function Assert-PlanValues {
     $types = @('Text', 'Note', 'Choice', 'DateTime', 'Number', 'Currency', 'Lookup', 'Boolean', 'User')
     $builtin = @('Title', 'ID', 'Created', 'Modified', 'Author', 'Editor', 'LinkTitle')
     foreach ($s in $Steps) {
-        if ($s.PSObject.Properties['list'] -and $s.list -cnotmatch $script:NameRx) { throw "Plan value rejected (list name): $($s.list)" }
+        if ($s.PSObject.Properties['list'] -and $s.list -cnotmatch $script:NameRx) { throw 'PLAN_INVALID_LIST_NAME' }
         if ($s.PSObject.Properties['title'] -and ([string]$s.title -match '[\x00-\x1f]' -or ([string]$s.title).Length -gt 255 -or [string]::IsNullOrWhiteSpace($s.title))) { throw 'Plan value rejected (list title)' }
         if ($s.PSObject.Properties['field']) {
             $f = $s.field
             if ($s.action -eq 'set_index') {
-                if ([string]$f -cnotmatch $script:NameRx) { throw "Plan value rejected (index field): $f" }
+                if ([string]$f -cnotmatch $script:NameRx) { throw 'PLAN_INVALID_INDEX_FIELD' }
             }
             else {
-                if ([string]$f.internalName -cnotmatch $script:NameRx) { throw "Plan value rejected (field name): $($f.internalName)" }
-                if ($types -cnotcontains [string]$f.type) { throw "Plan value rejected (type): $($f.type)" }
+                if ([string]$f.internalName -cnotmatch $script:NameRx) { throw 'PLAN_INVALID_FIELD_NAME' }
+                if ($types -cnotcontains [string]$f.type) { throw 'PLAN_INVALID_FIELD_TYPE' }
                 if ([string]$f.displayName -match '[\x00-\x1f]' -or [string]::IsNullOrWhiteSpace($f.displayName)) { throw 'Plan value rejected (displayName)' }
                 if ($f.type -eq 'Lookup') {
-                    if ([string]$f.lookupList -cnotmatch $script:NameRx) { throw "Plan value rejected (lookupList): $($f.lookupList)" }
-                    if ([string]$f.lookupField -cnotmatch $script:NameRx) { throw "Plan value rejected (lookupField): $($f.lookupField)" }
+                    if ([string]$f.lookupList -cnotmatch $script:NameRx) { throw 'PLAN_INVALID_LOOKUP_LIST' }
+                    if ([string]$f.lookupField -cnotmatch $script:NameRx) { throw 'PLAN_INVALID_LOOKUP_FIELD' }
                     if ($f.PSObject.Properties['default'] -and $null -ne $f.default) {
-                        throw "Plan value rejected: default not allowed on Lookup ($($f.internalName))"
+                        throw 'PLAN_DEFAULT_NOT_ALLOWED_ON_LOOKUP'
                     }
                 }
                 elseif ($f.type -eq 'Choice') {
@@ -160,13 +160,13 @@ function Assert-PlanValues {
                             throw 'Plan value rejected (Choice default)'
                         }
                         if (@($f.choices) -cnotcontains $def) {
-                            throw "Plan value rejected (Choice default not in choices): $def"
+                            throw 'PLAN_CHOICE_DEFAULT_NOT_IN_CHOICES'
                         }
                     }
                 }
                 else {
                     if ($f.PSObject.Properties['default'] -and $null -ne $f.default) {
-                        throw "Plan value rejected: default only valid for Choice ($($f.internalName))"
+                        throw 'PLAN_DEFAULT_ONLY_VALID_FOR_CHOICE'
                     }
                 }
             }
@@ -174,7 +174,7 @@ function Assert-PlanValues {
         if ($s.action -eq 'create_view') {
             if ([string]$s.name -match '[\x00-\x1f]' -or [string]::IsNullOrWhiteSpace($s.name)) { throw 'Plan value rejected (view name)' }
             foreach ($vf in @($s.fields)) {
-                if (([string]$vf -cnotmatch $script:NameRx) -and ($builtin -cnotcontains [string]$vf)) { throw "Plan value rejected (view field): $vf" }
+                if (([string]$vf -cnotmatch $script:NameRx) -and ($builtin -cnotcontains [string]$vf)) { throw 'PLAN_INVALID_VIEW_FIELD' }
             }
             if ([int]$s.rowLimit -lt 1 -or [int]$s.rowLimit -gt 5000) { throw 'Plan value rejected (rowLimit)' }
         }
@@ -187,22 +187,22 @@ function Assert-PlanShape {
     foreach ($name in @('planVersion', 'destructive', 'steps')) {
         if (-not $Plan.PSObject.Properties[$name]) { throw "Plan is missing required property: $name" }
     }
-    if ($Plan.planVersion -ne 1) { throw 'Unsupported planVersion' }
-    if ($Plan.destructive -ne $false) { throw 'Plan is flagged destructive; refusing' }
+    if ($Plan.planVersion -isnot [int] -or $Plan.planVersion -ne 1) { throw 'PLAN_UNSUPPORTED_VERSION' }
+    if ($Plan.destructive -isnot [bool] -or $Plan.destructive -ne $false) { throw 'PLAN_DESTRUCTIVE_OR_INVALID' }
     if ($null -eq $Plan.steps -or -not ($Plan.steps -is [System.Collections.IEnumerable]) -or $Plan.steps -is [string]) {
         throw 'Plan steps must be a non-empty array'
     }
     $steps = @($Plan.steps)
-    if ($steps.Count -eq 0) { throw 'Plan steps must be a non-empty array' }
+    if ($steps.Count -eq 0 -or $steps.Count -gt 500) { throw 'Plan steps must contain 1..500 entries' }
     $expectedSeq = 1
     foreach ($s in $steps) {
         if ($null -eq $s -or -not ($s -is [psobject])) { throw 'Plan step must be an object' }
         foreach ($name in @('seq', 'action', 'list')) {
             if (-not $s.PSObject.Properties[$name]) { throw "Plan step is missing required property: $name" }
         }
-        if ($s.seq -ne $expectedSeq) { throw 'Plan steps must have contiguous sequence numbers' }
+        if ($s.seq -isnot [int] -or $s.seq -ne $expectedSeq) { throw 'Plan steps must have contiguous sequence numbers' }
         $expectedSeq++
-        if ($script:AllowedActions -notcontains $s.action) { throw "Refusing unknown plan action: $($s.action)" }
+        if ($script:AllowedActions -notcontains $s.action) { throw 'PLAN_UNKNOWN_ACTION' }
         switch ($s.action) {
             'create_list' { if (-not $s.PSObject.Properties['title']) { throw 'create_list requires title' } }
             'add_field' { if (-not $s.PSObject.Properties['field'] -or $null -eq $s.field -or -not ($s.field -is [psobject])) { throw 'add_field requires field object' } }
@@ -226,10 +226,10 @@ function Get-AllowlistPatterns {
     foreach ($raw in ((Read-StrictUtf8 -Path $Path) -split "`r?`n")) {
         $line = $raw.Trim()
         if ($line -eq '' -or $line.StartsWith('#')) { continue }
-        if ($line -notmatch '^https://([^/*]+)/sites/([^/*]+)$') { throw "GUARD: invalid allowlist pattern: $line" }
+        if ($line -notmatch '^https://([^/*]+)/sites/([^/*]+)$') { throw 'GUARD: invalid allowlist pattern' }
         $name = $Matches[2].ToLowerInvariant()
         if ($name -notmatch '^[a-z0-9][a-z0-9-]{2,63}$' -or -not $name.Contains('sandbox') -or $name.Contains('mock')) {
-            throw "GUARD: invalid allowlist pattern: $line"
+            throw 'GUARD: invalid allowlist pattern'
         }
         $pats += $line
     }
@@ -264,8 +264,7 @@ function Assert-ApprovalRef {
 }
 
 function Assert-EndpointMatchesTarget {
-    param([string]$TargetUrl, [string]$FinalUrl, [int]$StatusCode)
-    if ($StatusCode -ge 300 -and $StatusCode -lt 400) { throw 'GUARD: redirect response is refused' }
+    param([string]$TargetUrl, [string]$FinalUrl)
     $target = (ConvertTo-CanonicalSiteUrl -Url $TargetUrl).Canonical
     $final = (ConvertTo-CanonicalSiteUrl -Url $FinalUrl).Canonical
     if ($final -cne $target) { throw 'GUARD: final site URL does not match allowlisted target' }
@@ -286,7 +285,15 @@ function Assert-NoRedirectBeforeConnect {
             $response = $_.Exception.Response
         }
         $status = [int]$response.StatusCode
-        Assert-EndpointMatchesTarget -TargetUrl $CanonicalSite -FinalUrl $response.ResponseUri.AbsoluteUri -StatusCode $status
+        if ($status -ge 300 -and $status -lt 400) {
+            $location = $response.Headers['Location']
+            if ([string]::IsNullOrWhiteSpace($location)) { throw 'GUARD: redirect location is missing' }
+            try { $final = [System.Uri]::new([System.Uri]$CanonicalSite, $location).AbsoluteUri }
+            catch { throw 'GUARD: redirect location is invalid' }
+            Assert-EndpointMatchesTarget -TargetUrl $CanonicalSite -FinalUrl $final
+            return
+        }
+        Assert-EndpointMatchesTarget -TargetUrl $CanonicalSite -FinalUrl $response.ResponseUri.AbsoluteUri
         if ($status -notin @(200, 204, 401, 403)) { throw "GUARD: unexpected pre-connect status: $status" }
     }
     finally {
@@ -301,7 +308,7 @@ function New-RedactedChangeLogRecord {
         action = $Action
         target = $Target
         result = $Result
-        detail = if ([string]::IsNullOrEmpty($Detail)) { '' } else { '[REDACTED]' }
+        detail = if ([string]::IsNullOrEmpty($Detail)) { '' } elseif ($Detail -in @('default set', 'unique=True', 'unique=False')) { $Detail } else { '[REDACTED]' }
         approvalRef = if ([string]::IsNullOrEmpty($Ref)) { '' } else { '[REDACTED]' }
     }
 }
@@ -310,6 +317,18 @@ function Write-ChangeLog {
     param([string]$Action, [string]$Target, [string]$Result, [string]$Detail = '')
     $rec = New-RedactedChangeLogRecord -Action $Action -Target $Target -Result $Result -Detail $Detail
     ($rec | ConvertTo-Json -Compress) | Add-Content -LiteralPath $ChangeLogPath -Encoding UTF8
+}
+
+function Assert-ConnectedWebMatchesTarget {
+    param([string]$CanonicalSite)
+    try {
+        $web = Get-PnPWeb -Includes Url -ErrorAction Stop
+        Assert-EndpointMatchesTarget -TargetUrl $CanonicalSite -FinalUrl ([string]$web.Url)
+    }
+    catch {
+        Disconnect-PnPOnline -ErrorAction SilentlyContinue
+        throw 'GUARD: connected site verification failed; disconnected before mutation'
+    }
 }
 
 function Get-PnPType {
@@ -321,11 +340,21 @@ function Get-PnPType {
 
 # ------------------------------------------------------------------ main
 if ($PSCmdlet.ParameterSetName -eq 'RedirectGuardOnly') {
-    Assert-EndpointMatchesTarget -TargetUrl $TestTargetUrl -FinalUrl $TestFinalUrl -StatusCode $TestStatusCode
+    if ($TestStatusCode -ge 300 -and $TestStatusCode -lt 400) { throw 'GUARD: redirect response requires checked Location' }
+    Assert-EndpointMatchesTarget -TargetUrl $TestTargetUrl -FinalUrl $TestFinalUrl
     return (ConvertTo-CanonicalSiteUrl -Url $TestTargetUrl).Canonical
 }
 if ($PSCmdlet.ParameterSetName -eq 'RedactionOnly') {
-    return (New-RedactedChangeLogRecord -Action 'test' -Target 'https://contoso.sharepoint.com/sites/nojima-crm-sandbox' -Result 'ok' -Detail $TestDetail -Ref $TestApprovalRef | ConvertTo-Json -Compress)
+    $testLog = [System.IO.Path]::GetTempFileName()
+    try {
+        $script:ApprovalRef = $TestApprovalRef
+        $script:ChangeLogPath = $testLog
+        Write-ChangeLog -Action 'test' -Target 'https://contoso.sharepoint.com/sites/nojima-crm-sandbox' -Result 'ok' -Detail $TestDetail
+        return [System.IO.File]::ReadAllText($testLog)
+    }
+    finally {
+        if ([System.IO.File]::Exists($testLog)) { [System.IO.File]::Delete($testLog) }
+    }
 }
 $canonicalSite = Assert-SiteAllowed -Url $TargetSiteUrl -Patterns (Get-AllowlistPatterns -Path $AllowlistPath)
 if ($Execute) { Assert-ApprovalRef -Ref $ApprovalRef }
@@ -357,6 +386,7 @@ if ([string]::IsNullOrWhiteSpace($ClientId)) { throw '-ClientId (Entra app regis
 Assert-NoRedirectBeforeConnect -CanonicalSite $canonicalSite
 Import-Module PnP.PowerShell -ErrorAction Stop
 Connect-PnPOnline -Url $canonicalSite -ClientId $ClientId -Interactive
+Assert-ConnectedWebMatchesTarget -CanonicalSite $canonicalSite
 Write-ChangeLog -Action 'connect' -Target $canonicalSite -Result 'ok'
 
 $created = @{}
