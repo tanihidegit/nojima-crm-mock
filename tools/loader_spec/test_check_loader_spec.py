@@ -39,3 +39,7 @@ class LoaderSpecTests(unittest.TestCase):
         key = ("origin/impl/views-spec-20261117", "docs/impl/STANDARD_SP_SPEC.md")
         sources[key] = sources[key].replace("| V24 |", "| V25 |", 1)
         self.assertTrue(any("V1-V24" in x for x in checker.validate_source_contracts(sources)))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

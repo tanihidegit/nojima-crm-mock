@@ -6,7 +6,7 @@
 
 ```text
 python -I tools/loader_spec/check_loader_spec.py
-python -I -m unittest discover -s tools/loader_spec -p "test_*.py" -v
+python -I tools/loader_spec/test_check_loader_spec.py -v
 ```
 
 期待結果:
@@ -17,12 +17,12 @@ python -I -m unittest discover -s tools/loader_spec -p "test_*.py" -v
 
 実測結果は、commit SHA とともに PR コメントおよび Issue #22 に記録する。ここに URL 以外のサイト情報、seed 行、資格情報、実行ログを記録してはならない。
 
-## 実測結果（2026-11-17、PR 作成後の再検証）
+## 実測結果（2026-11-17、直接実行の再検証）
 
 ```text
 OK loader design controls=13 mappings=24 source_refs=6
-Ran 7 tests in 0.337s
+Ran 7 tests in 0.369s (verbose direct execution)
 OK
 ```
 
-`git diff --check` も成功した。これは文書・ローカル checker の検査結果だけであり、ローダー、M365、SharePoint には一切接続していない。
+`git diff --check` も成功した。直接実行は `if __name__ == "__main__"` の unittest main guard を通るため、テスト定義を import するだけではない。これは文書・ローカル checker の検査結果だけであり、ローダー、M365、SharePoint には一切接続していない。
