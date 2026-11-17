@@ -24,7 +24,7 @@
   1. [SharePoint 管理センター](https://admin.microsoft.com/sharepoint) に管理者アカウントでサインイン。
   2. 左ナビゲーションの **[サイト]** > **[アクティブなサイト]** をクリック。
   3. サイト一覧の検索ボックスで `nojima-crm-sandbox` を検索。
-  4. URL列が `https://nojimak.sharepoint.com/sites/nojima-crm-sandbox` であることを確認。
+  4. URL列が承認済みのサンドボックス URL と完全一致することを確認（候補: `https://nojimak.sharepoint.com/sites/nojima-crm-sandbox`。EG1/G2 の承認前は候補扱い）。
 - **判定・回答欄**:
   - [ ] **confirmed (確認済)** / [x] **unconfirmed (未確認)**
   - 確定サイトURL: `____________________`（候補は ENV_PLAN §0 の URL。EG1/G2 の承認とサイトの実在確認が済むまで**未確認**。記入は確認後）
