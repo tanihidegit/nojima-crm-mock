@@ -597,7 +597,7 @@ class ExecutorPowerShellExecutionTests(unittest.TestCase):
         self.assertIn('<CHOICE>A &amp; B</CHOICE>', out)
         self.assertIn('<CHOICE>X &lt; Y</CHOICE>', out)
 
-    def test_dry_run_includes_default_and_makes_no_connection(self):
+    def test_dry_run_redacts_default_and_makes_no_connection(self):
         import tempfile
         ps_script = os.path.join(HERE, "Invoke-Provision.ps1")
         with tempfile.TemporaryDirectory() as d:
@@ -615,7 +615,73 @@ class ExecutorPowerShellExecutionTests(unittest.TestCase):
             ])
             self.assertEqual(res.returncode, 0, res.stderr)
             self.assertIn("DRY-RUN", res.stdout)
-            self.assertIn("Deals.Stage (default=Lead)", res.stdout)
+            self.assertIn("Deals.Stage (default=[REDACTED])", res.stdout)
+            self.assertNotIn("default=Lead", res.stdout)
+
+    def test_redirect_guard_rejects_demo_other_tenant_and_accepts_normalized_same_url(self):
+        ps_script = os.path.join(HERE, "Invoke-Provision.ps1")
+        target = "https://contoso.sharepoint.com/sites/nojima-crm-sandbox"
+        for final_url, status in (
+            ("https://nojimak.sharepoint.com/sites/nojima-crm-mock", 302),
+            ("https://other.sharepoint.com/sites/nojima-crm-sandbox", 302),
+            ("https://contoso.sharepoint.com/sites/nojima-crm-sandbox", 302),
+            ("https://other.sharepoint.com/sites/nojima-crm-sandbox", 200),
+        ):
+            with self.subTest(final_url=final_url, status=status):
+                res = self._run_ps([
+                    "-File", ps_script, "-TestRedirectGuard",
+                    "-TestTargetUrl", target, "-TestFinalUrl", final_url,
+                    "-TestStatusCode", str(status),
+                ])
+                self.assertNotEqual(res.returncode, 0)
+                self.assertTrue(
+                    "redirect response is refused" in res.stderr
+                    or "final site URL does not match" in res.stderr,
+                    res.stderr,
+                )
+        ok = self._run_ps([
+            "-File", ps_script, "-TestRedirectGuard",
+            "-TestTargetUrl", target.upper().replace("HTTPS", "https") + "/",
+            "-TestFinalUrl", target, "-TestStatusCode", "403",
+        ])
+        self.assertEqual(ok.returncode, 0, ok.stderr)
+        self.assertEqual(ok.stdout.strip(), target)
+
+    def test_redaction_helper_never_emits_approval_or_default_value(self):
+        ps_script = os.path.join(HERE, "Invoke-Provision.ps1")
+        approval = "PO-APPROVED:token-like-123"
+        default = "secret@example.test"
+        res = self._run_ps([
+            "-File", ps_script, "-TestRedaction",
+            "-TestApprovalRef", approval, "-TestDetail", default,
+        ])
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("[REDACTED]", res.stdout)
+        self.assertNotIn(approval, res.stdout)
+        self.assertNotIn(default, res.stdout)
+
+    def test_malformed_or_empty_plan_is_refused_before_dry_run(self):
+        ps_script = os.path.join(HERE, "Invoke-Provision.ps1")
+        with tempfile.TemporaryDirectory() as d:
+            allow_fp = os.path.join(d, "allow.txt")
+            with open(allow_fp, "w", encoding="utf-8") as f:
+                f.write(SANDBOX + "\n")
+            for name, plan in {
+                "missing": {"planVersion": 1, "destructive": False},
+                "null": {"planVersion": 1, "destructive": False, "steps": None},
+                "empty": {"planVersion": 1, "destructive": False, "steps": []},
+                "noaction": {"planVersion": 1, "destructive": False, "steps": [{"seq": 1, "list": "Deals"}]},
+            }.items():
+                with self.subTest(name=name):
+                    plan_fp = os.path.join(d, name + ".json")
+                    with open(plan_fp, "w", encoding="utf-8") as f:
+                        json.dump(plan, f)
+                    res = self._run_ps([
+                        "-File", ps_script, "-PlanPath", plan_fp,
+                        "-TargetSiteUrl", SANDBOX, "-AllowlistPath", allow_fp,
+                    ])
+                    self.assertNotEqual(res.returncode, 0)
+                    self.assertNotIn("DRY-RUN", res.stdout)
 
     def test_execute_gates_enforced_before_any_connection(self):
         import tempfile

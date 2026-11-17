@@ -37,7 +37,14 @@ param(
     [Parameter(ParameterSetName = 'Plan')][string]$ClientId,
     [Parameter(ParameterSetName = 'Plan')][string]$ChangeLogPath,
     [Parameter(Mandatory = $true, ParameterSetName = 'XmlOnly')][switch]$TestChoiceXml,
-    [Parameter(Mandatory = $true, ParameterSetName = 'XmlOnly')][psobject]$TestField
+    [Parameter(Mandatory = $true, ParameterSetName = 'XmlOnly')][psobject]$TestField,
+    [Parameter(Mandatory = $true, ParameterSetName = 'RedirectGuardOnly')][switch]$TestRedirectGuard,
+    [Parameter(Mandatory = $true, ParameterSetName = 'RedirectGuardOnly')][string]$TestTargetUrl,
+    [Parameter(Mandatory = $true, ParameterSetName = 'RedirectGuardOnly')][string]$TestFinalUrl,
+    [Parameter(Mandatory = $true, ParameterSetName = 'RedirectGuardOnly')][int]$TestStatusCode,
+    [Parameter(Mandatory = $true, ParameterSetName = 'RedactionOnly')][switch]$TestRedaction,
+    [Parameter(Mandatory = $true, ParameterSetName = 'RedactionOnly')][string]$TestApprovalRef,
+    [Parameter(Mandatory = $true, ParameterSetName = 'RedactionOnly')][string]$TestDetail
 )
 
 Set-StrictMode -Version Latest
@@ -174,6 +181,44 @@ function Assert-PlanValues {
     }
 }
 
+function Assert-PlanShape {
+    param($Plan)
+    if ($null -eq $Plan -or -not ($Plan -is [psobject])) { throw 'Plan is not an object' }
+    foreach ($name in @('planVersion', 'destructive', 'steps')) {
+        if (-not $Plan.PSObject.Properties[$name]) { throw "Plan is missing required property: $name" }
+    }
+    if ($Plan.planVersion -ne 1) { throw 'Unsupported planVersion' }
+    if ($Plan.destructive -ne $false) { throw 'Plan is flagged destructive; refusing' }
+    if ($null -eq $Plan.steps -or -not ($Plan.steps -is [System.Collections.IEnumerable]) -or $Plan.steps -is [string]) {
+        throw 'Plan steps must be a non-empty array'
+    }
+    $steps = @($Plan.steps)
+    if ($steps.Count -eq 0) { throw 'Plan steps must be a non-empty array' }
+    $expectedSeq = 1
+    foreach ($s in $steps) {
+        if ($null -eq $s -or -not ($s -is [psobject])) { throw 'Plan step must be an object' }
+        foreach ($name in @('seq', 'action', 'list')) {
+            if (-not $s.PSObject.Properties[$name]) { throw "Plan step is missing required property: $name" }
+        }
+        if ($s.seq -ne $expectedSeq) { throw 'Plan steps must have contiguous sequence numbers' }
+        $expectedSeq++
+        if ($script:AllowedActions -notcontains $s.action) { throw "Refusing unknown plan action: $($s.action)" }
+        switch ($s.action) {
+            'create_list' { if (-not $s.PSObject.Properties['title']) { throw 'create_list requires title' } }
+            'add_field' { if (-not $s.PSObject.Properties['field'] -or $null -eq $s.field -or -not ($s.field -is [psobject])) { throw 'add_field requires field object' } }
+            'set_index' { if (-not $s.PSObject.Properties['field'] -or -not $s.PSObject.Properties['unique'] -or -not ($s.unique -is [bool])) { throw 'set_index requires field and boolean unique' } }
+            'create_view' {
+                foreach ($name in @('name', 'query', 'fields', 'rowLimit')) {
+                    if (-not $s.PSObject.Properties[$name]) { throw "create_view requires $name" }
+                }
+                if ($s.fields -is [string] -or -not ($s.fields -is [System.Collections.IEnumerable])) { throw 'create_view fields must be an array' }
+            }
+        }
+    }
+    Assert-PlanValues -Steps $steps
+    return $steps
+}
+
 function Get-AllowlistPatterns {
     param([string]$Path)
     if (-not (Test-Path -LiteralPath $Path)) { throw "GUARD: allowlist not found" }
@@ -218,9 +263,52 @@ function Assert-ApprovalRef {
     }
 }
 
+function Assert-EndpointMatchesTarget {
+    param([string]$TargetUrl, [string]$FinalUrl, [int]$StatusCode)
+    if ($StatusCode -ge 300 -and $StatusCode -lt 400) { throw 'GUARD: redirect response is refused' }
+    $target = (ConvertTo-CanonicalSiteUrl -Url $TargetUrl).Canonical
+    $final = (ConvertTo-CanonicalSiteUrl -Url $FinalUrl).Canonical
+    if ($final -cne $target) { throw 'GUARD: final site URL does not match allowlisted target' }
+}
+
+function Assert-NoRedirectBeforeConnect {
+    param([string]$CanonicalSite)
+    $request = [System.Net.HttpWebRequest]::Create($CanonicalSite)
+    $request.Method = 'HEAD'
+    $request.AllowAutoRedirect = $false
+    $request.Timeout = 15000
+    $request.ReadWriteTimeout = 15000
+    $response = $null
+    try {
+        try { $response = $request.GetResponse() }
+        catch [System.Net.WebException] {
+            if (-not $_.Exception.Response) { throw 'GUARD: site pre-connect probe failed' }
+            $response = $_.Exception.Response
+        }
+        $status = [int]$response.StatusCode
+        Assert-EndpointMatchesTarget -TargetUrl $CanonicalSite -FinalUrl $response.ResponseUri.AbsoluteUri -StatusCode $status
+        if ($status -notin @(200, 204, 401, 403)) { throw "GUARD: unexpected pre-connect status: $status" }
+    }
+    finally {
+        if ($response) { $response.Close() }
+    }
+}
+
+function New-RedactedChangeLogRecord {
+    param([string]$Action, [string]$Target, [string]$Result, [string]$Detail = '', [string]$Ref = $ApprovalRef)
+    [ordered]@{
+        ts = (Get-Date).ToUniversalTime().ToString('o')
+        action = $Action
+        target = $Target
+        result = $Result
+        detail = if ([string]::IsNullOrEmpty($Detail)) { '' } else { '[REDACTED]' }
+        approvalRef = if ([string]::IsNullOrEmpty($Ref)) { '' } else { '[REDACTED]' }
+    }
+}
+
 function Write-ChangeLog {
     param([string]$Action, [string]$Target, [string]$Result, [string]$Detail = '')
-    $rec = [ordered]@{ ts = (Get-Date).ToUniversalTime().ToString('o'); action = $Action; target = $Target; result = $Result; detail = $Detail; approvalRef = $ApprovalRef }
+    $rec = New-RedactedChangeLogRecord -Action $Action -Target $Target -Result $Result -Detail $Detail
     ($rec | ConvertTo-Json -Compress) | Add-Content -LiteralPath $ChangeLogPath -Encoding UTF8
 }
 
@@ -232,23 +320,25 @@ function Get-PnPType {
 }
 
 # ------------------------------------------------------------------ main
+if ($PSCmdlet.ParameterSetName -eq 'RedirectGuardOnly') {
+    Assert-EndpointMatchesTarget -TargetUrl $TestTargetUrl -FinalUrl $TestFinalUrl -StatusCode $TestStatusCode
+    return (ConvertTo-CanonicalSiteUrl -Url $TestTargetUrl).Canonical
+}
+if ($PSCmdlet.ParameterSetName -eq 'RedactionOnly') {
+    return (New-RedactedChangeLogRecord -Action 'test' -Target 'https://contoso.sharepoint.com/sites/nojima-crm-sandbox' -Result 'ok' -Detail $TestDetail -Ref $TestApprovalRef | ConvertTo-Json -Compress)
+}
 $canonicalSite = Assert-SiteAllowed -Url $TargetSiteUrl -Patterns (Get-AllowlistPatterns -Path $AllowlistPath)
 if ($Execute) { Assert-ApprovalRef -Ref $ApprovalRef }
 
 $plan = (Read-StrictUtf8 -Path $PlanPath) | ConvertFrom-Json
-if ($plan.planVersion -ne 1) { throw 'Unsupported planVersion' }
-if ($plan.destructive -ne $false) { throw 'Plan is flagged destructive; refusing' }
-foreach ($s in $plan.steps) {
-    if ($script:AllowedActions -notcontains $s.action) { throw "Refusing unknown plan action: $($s.action)" }
-}
-Assert-PlanValues -Steps $plan.steps
+$steps = Assert-PlanShape -Plan $plan
 
 if (-not $Execute) {
     Write-Host "DRY-RUN (no connection, no changes). Target accepted by guard: $canonicalSite"
-    foreach ($s in $plan.steps) {
+    foreach ($s in $steps) {
         $name = if ($s.action -eq 'add_field') {
             $def = if ($s.field.PSObject.Properties['default'] -and $null -ne $s.field.default -and [string]$s.field.default -ne '') {
-                " (default=$($s.field.default))"
+                ' (default=[REDACTED])'
             } else { "" }
             "$($s.list).$($s.field.internalName)$def"
         } elseif ($s.action -eq 'set_index') {
@@ -264,13 +354,14 @@ if (-not $Execute) {
 }
 
 if ([string]::IsNullOrWhiteSpace($ClientId)) { throw '-ClientId (Entra app registration for PnP.PowerShell) is required with -Execute' }
+Assert-NoRedirectBeforeConnect -CanonicalSite $canonicalSite
 Import-Module PnP.PowerShell -ErrorAction Stop
 Connect-PnPOnline -Url $canonicalSite -ClientId $ClientId -Interactive
 Write-ChangeLog -Action 'connect' -Target $canonicalSite -Result 'ok'
 
 $created = @{}
 $listTitle = @{}   # internalName -> display title (the list is addressed by title after creation)
-foreach ($s in $plan.steps) { if ($s.action -eq 'create_list') { $listTitle[[string]$s.list] = [string]$s.title } }
+foreach ($s in $steps) { if ($s.action -eq 'create_list') { $listTitle[[string]$s.list] = [string]$s.title } }
 function Resolve-ListRef { param([string]$Internal) if ($listTitle.ContainsKey($Internal)) { return $listTitle[$Internal] } else { return $Internal } }
 function Find-ExistingList {
     param([string]$Internal, [string]$Title)
@@ -282,7 +373,7 @@ function Find-ExistingList {
 }
 $outDir = Split-Path -Parent $ChangeLogPath
 if ($outDir -and -not (Test-Path -LiteralPath $outDir)) { New-Item -ItemType Directory -Path $outDir | Out-Null }
-foreach ($s in $plan.steps) {
+foreach ($s in $steps) {
     switch ($s.action) {
         'create_list' {
             if (Find-ExistingList -Internal $s.list -Title $s.title) { Write-ChangeLog 'create_list' $s.list 'skipped-exists'; break }
@@ -310,7 +401,7 @@ foreach ($s in $plan.steps) {
                 Add-PnPField @args2 | Out-Null
             }
             $created[$target] = $true
-            $detail = if ($f.PSObject.Properties['default'] -and $null -ne $f.default -and [string]$f.default -ne '') { "default=$($f.default)" } else { '' }
+            $detail = if ($f.PSObject.Properties['default'] -and $null -ne $f.default -and [string]$f.default -ne '') { 'default set' } else { '' }
             Write-ChangeLog 'add_field' $target 'created' $detail
         }
         'set_index' {
