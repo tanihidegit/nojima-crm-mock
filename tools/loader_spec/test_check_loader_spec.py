@@ -29,3 +29,13 @@ class LoaderSpecTests(unittest.TestCase):
     def test_missing_redaction_rule_is_rejected(self):
         broken = TEXT.replace("access token", "session-value", 1)
         self.assertTrue(any("access token" in x for x in checker.validate_text(broken)))
+
+    def test_current_source_contract_is_valid(self):
+        sources = {(ref, path): checker.read_source(ref, path) for ref, path in checker.SOURCES}
+        self.assertEqual([], checker.validate_source_contracts(sources))
+
+    def test_stale_view_contract_is_rejected(self):
+        sources = {(ref, path): checker.read_source(ref, path) for ref, path in checker.SOURCES}
+        key = ("origin/impl/views-spec-20261117", "docs/impl/STANDARD_SP_SPEC.md")
+        sources[key] = sources[key].replace("| V24 |", "| V25 |", 1)
+        self.assertTrue(any("V1-V24" in x for x in checker.validate_source_contracts(sources)))

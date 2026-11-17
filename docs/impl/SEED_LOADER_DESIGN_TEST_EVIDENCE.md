@@ -12,16 +12,16 @@ python -I -m unittest discover -s tools/loader_spec -p "test_*.py" -v
 期待結果:
 
 - checker は、実装禁止、dry-run、厳密な sandbox URL、demo/誤綴り拒否、idempotency、rollback、redaction、A0〜A18/EG1〜EG12、V1〜V24 を検査する。
-- checker は、参照する6つの GitHub Draft PR のファイルがローカル `origin/*` ref に存在することを `git cat-file -e` で確認するだけで、ネットワークやテナントに接続しない。
-- unittest は5件。現行文書を検証し、V 対応表、実装禁止マーカー、監査フィールド、秘匿化規約を意図的に壊した場合に検出できることを確認する。
+- checker は、参照する6つの GitHub Draft PR のファイルがローカル `origin/*` ref に存在することを `git cat-file -e` で確認し、URL/G1、allowlist の exact-match 規約、schema の自然キー/親参照列、V1〜V24、EG12/A0〜A18 の契約も読取検査する。履歴 SHA を固定せず、参照先が設計前提から変われば fail にする。ネットワークやテナントには接続しない。
+- unittest は7件。現行文書と参照契約を検証し、V 対応表、実装禁止マーカー、監査フィールド、秘匿化規約、参照先の V1〜V24 契約を意図的に壊した場合に検出できることを確認する。
 
 実測結果は、commit SHA とともに PR コメントおよび Issue #22 に記録する。ここに URL 以外のサイト情報、seed 行、資格情報、実行ログを記録してはならない。
 
-## 実測結果（2026-11-17、commit 前）
+## 実測結果（2026-11-17、PR 作成後の再検証）
 
 ```text
 OK loader design controls=13 mappings=24 source_refs=6
-Ran 5 tests in 0.001s
+Ran 7 tests in 0.337s
 OK
 ```
 
