@@ -1,0 +1,3 @@
+Title,WorkId,Customer,CustomerCode,Property,PropertyCode,ContractCode,WorkClass,WorkType,StartDate,CompletedOn,WorkStatus,Amount,AssignedTo,Source
+浴室改修(架空),W00001,C1001,C1001,B0001,B0001,,通常,水回り,2026-05-19,2026-07-19,完成引渡済,28060000,小川美咲,システム入力
+設備更新(架空),W00002,C1001,C1001,B0001,B0001,,通常,設備,2026-12-01,,計画,,小川美咲,システム入力
