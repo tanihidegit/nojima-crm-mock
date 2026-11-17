@@ -38,6 +38,7 @@ h1{font-size:18px;margin:0;font-weight:600}
 .zone>h2{font-size:12px;letter-spacing:.06em;color:var(--muted);margin:0 0 6px;font-weight:600;display:flex;gap:8px;align-items:center}
 .chips{display:flex;gap:8px;flex-wrap:wrap}
 .chip{border:1px solid var(--line);background:var(--card);border-radius:16px;padding:5px 14px;font-size:13px;color:var(--navy);text-decoration:none;cursor:pointer}
+.chip:focus-visible,a.tile:focus-visible,nav a:focus-visible,.search input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .chip:hover{border-color:var(--blue);background:var(--blue-soft)}
 .chip.off{color:#8a97a5;background:var(--gray-soft);cursor:not-allowed}
 .chip.cta{background:var(--navy);color:#fff;border-color:var(--navy)}
@@ -72,7 +73,7 @@ td{padding:5px 6px;border-bottom:1px solid #eef1f5}
 .kpi .k .n{font-size:10.5px;color:var(--muted)}
 .note{font-size:11.5px;color:var(--muted);margin-top:6px}
 .result{margin-top:8px;font-size:12.5px}
-.sp{display:none;position:absolute;left:8px;bottom:6px;font-size:9.5px;font-weight:700;padding:0 6px;border-radius:3px;color:#fff}
+.sp{display:none;position:absolute;right:8px;bottom:6px;font-size:9.5px;font-weight:700;padding:0 6px;border-radius:3px;color:#fff}
 body.sp-on .sp{display:inline-block}
 .sp.std{background:#2e7d5b}.sp.ext{background:#8a6a00}.sp.cus{background:#a4372f}
 .panel .sp,.kpi .sp,.note .sp,.chips .sp{position:static;margin-left:6px}
@@ -120,14 +121,14 @@ body.sp-on .legend{display:flex}
   <section class="zone" aria-label="顧客検索">
     <h2>顧客を探す</h2>
     <div class="chips">
-      <a class="chip" data-f="">顧客一覧（全件）</a>
-      <a class="chip" data-f="個人">個人</a>
-      <a class="chip" data-f="法人">法人</a>
-      <span class="chip off" title="顧客ステータス列の追加後に有効（Issue #13）">OB</span>
-      <span class="chip off" title="顧客ステータス列の追加後に有効">商談中</span>
-      <span class="chip off" title="顧客ステータス列の追加後に有効">見込み</span>
-      <span class="chip off" title="顧客ステータス列の追加後に有効">小口工事のみ</span>
-      <a class="chip cta">＋ 新規顧客登録</a>
+      <a class="chip" tabindex="0" role="button" data-f="">顧客一覧（全件）</a>
+      <a class="chip" tabindex="0" role="button" data-f="個人">個人</a>
+      <a class="chip" tabindex="0" role="button" data-f="法人">法人</a>
+      <span class="chip off" aria-disabled="true" title="顧客ステータス列の追加後に有効（Issue #13）">OB</span>
+      <span class="chip off" aria-disabled="true" title="顧客ステータス列の追加後に有効">商談中</span>
+      <span class="chip off" aria-disabled="true" title="顧客ステータス列の追加後に有効">見込み</span>
+      <span class="chip off" aria-disabled="true" title="顧客ステータス列の追加後に有効">小口工事のみ</span>
+      <a class="chip cta" tabindex="0" role="button">＋ 新規顧客登録</a>
       <span class="sp std" style="position:static;display:none">標準</span>
     </div>
     <div class="note">OB／商談中／見込み／小口工事のみ は「顧客ステータス」列が未作成のため無効表示です。上部の検索ボックスと「個人／法人」は動作します（モックデータ）。<span class="sp cus" style="position:static">検索ボックス=カスタム／区分リンク=要拡張／個人・法人リンク=標準</span></div>
@@ -155,7 +156,7 @@ body.sp-on .legend{display:flex}
 
   <section class="zone" aria-label="ToDoと点検">
     <div class="grid g2">
-      <div class="panel"><h3>自分のToDo（期限順）<span class="badge b-ok" style="position:static">既存List・架空5件</span><span class="sp std">標準</span></h3>
+      <div class="panel"><h3>自分のToDo（期限順）<span class="badge b-ok" style="position:static">既存List・架空（完了を除く4件）</span><span class="sp std">標準</span></h3>
         <table><thead><tr><th>ToDo</th><th>期限</th><th>状況</th><th>優先度</th></tr></thead><tbody id="todo"></tbody></table></div>
       <div class="panel"><h3>今月の点検予定<span class="badge b-off" style="position:static">未実装</span><span class="sp ext">要拡張</span></h3>
         <div class="note" style="margin:18px 0">点検予定Listが未作成のため表示できません。作成後、期限が今月のアイテムを5件表示します。</div></div>
@@ -196,6 +197,7 @@ function show(f,kw){
   $("#result").innerHTML= (f||kw)? `<div class="panel"><h3>検索結果 ${r.length} 件</h3><table><thead><tr><th>ID</th><th>顧客名</th><th>区分</th><th>担当営業</th><th>所在地</th></tr></thead><tbody>${r.map(c=>`<tr>${c.map(x=>`<td>${x}</td>`).join("")}</tr>`).join("")||'<tr><td colspan=5>該当なし</td></tr>'}</tbody></table></div>`:"";
 }
 document.querySelectorAll(".chip[data-f]").forEach(a=>a.addEventListener("click",()=>{$("#q").value="";show(a.dataset.f,"");}));
+document.querySelectorAll(".chip[data-f]").forEach(a=>a.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();a.click();}}));
 $("#q").addEventListener("input",e=>show("",e.target.value.trim()));
 const P=new URLSearchParams(location.search);
 if(P.get("sp")==="1"){$("#sp").checked=true;document.body.classList.add("sp-on");}

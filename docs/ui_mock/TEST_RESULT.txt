@@ -8,5 +8,5 @@ PASS status chips disabled until column exists
 PASS not-implemented tiles flagged (未実装 x3 + 点検)
 PASS search '川越' -> 1 result
 PASS search miss -> 0 result
-PASS SharePoint overlay tags present
+PASS SharePoint overlay on only with ?sp=1
 RESULT: ALL PASS
