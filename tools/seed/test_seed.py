@@ -35,7 +35,7 @@ class SchemaTests(unittest.TestCase):
     def test_top_level(self):
         self.assertEqual(set(SCHEMA_DOC), {"schemaVersion", "lists"})
         self.assertEqual(SCHEMA_DOC["schemaVersion"], 1)
-        self.assertEqual({l["name"] for l in SCHEMA_DOC["lists"]}, {"顧客", "物件", "工事履歴"})
+        self.assertEqual({l["name"] for l in SCHEMA_DOC["lists"]}, {"顧客V1(検証用)", "物件", "工事履歴"})
 
     def test_lists_and_fields(self):
         self.assertEqual(len(LISTS), len(SCHEMA_DOC["lists"]), "list internalNames unique")
@@ -60,6 +60,22 @@ class SchemaTests(unittest.TestCase):
                 else:
                     self.assertEqual(f["choices"], [])
 
+    def test_no_builtin_or_existing_columns_declared(self):
+        # planner (PR #24) refuses Title/ID/... ; existing production columns must not be created
+        reserved = {"Title", "ID", "Created", "Modified", "Author", "Editor", "LinkTitle"}
+        for l in SCHEMA_DOC["lists"]:
+            for f in l["fields"]:
+                self.assertNotIn(f["internalName"], reserved, l["internalName"])
+                self.assertFalse(f["internalName"].lower().startswith("odata"), f["internalName"])
+        # the new Customers list must not be able to collide with the existing production list
+        self.assertNotIn("顧客", {l["name"] for l in SCHEMA_DOC["lists"]})
+        self.assertNotIn("Customers", LISTS)
+
+    def test_no_neq_in_views(self):
+        for l in SCHEMA_DOC["lists"]:
+            for v in l["views"]:
+                self.assertNotIn("<Neq", v["query"], v["name"])
+
     def test_lookups_resolve(self):
         for l in SCHEMA_DOC["lists"]:
             for f in l["fields"]:
@@ -76,7 +92,7 @@ class SchemaTests(unittest.TestCase):
         need = {"顧客検索", "顧客別工事履歴"}
         have = set()
         for l in SCHEMA_DOC["lists"]:
-            fnames = {f["internalName"] for f in l["fields"]}
+            fnames = {f["internalName"] for f in l["fields"]} | {"Title"}
             for v in l["views"]:
                 have.add(v["name"])
                 self.assertEqual(set(v), VIEW_KEYS)
@@ -121,7 +137,7 @@ class SeedTests(unittest.TestCase):
         self.assertEqual(len(cust), len(cs), "CustomerId unique")
         self.assertEqual(len(prop), len(ps), "PropertyId unique")
         self.assertEqual(len(by(ws, "WorkId")), len(ws), "WorkId unique")
-        ch = {f["internalName"]: f for f in LISTS["Customers"]["fields"]}
+        ch = {f["internalName"]: f for f in LISTS["CustomersV1"]["fields"]}
         for c in cs:
             self.assertRegex(c["CustomerId"], r"^C\d{4}$")
             self.assertTrue(c["Title"].endswith("(架空)"))
@@ -134,7 +150,7 @@ class SeedTests(unittest.TestCase):
             self.assertIn(p["Customer"], cust)
             self.assertEqual(p["Customer"], p["CustomerCode"])
             self.assertIn(p["City"], gen.CITIES)
-            self.assertIn(p["BuildingType"], {x for x in LISTS["Properties"]["fields"][5]["choices"]})
+            self.assertIn(p["BuildingType"], {x for f in LISTS["Properties"]["fields"] if f["internalName"] == "BuildingType" for x in f["choices"]})
         wf = {f["internalName"]: f for f in LISTS["WorkHistory"]["fields"]}
         for w in ws:
             self.assertRegex(w["WorkId"], r"^W\d{5}$")
@@ -145,6 +161,7 @@ class SeedTests(unittest.TestCase):
             self.assertEqual(prop[w["Property"]]["Customer"], w["Customer"], "property belongs to same customer")
             for k in ("WorkClass", "WorkType", "WorkStatus", "Source"):
                 self.assertIn(w[k], wf[k]["choices"])
+            self.assertEqual(gen.TITLE_TYPE[w["Title"][:-4]], w["WorkType"], "title/type consistent")
             s, e = date.fromisoformat(w["StartDate"]), date.fromisoformat(w["CompletedOn"])
             self.assertLessEqual(s, e)
             self.assertLessEqual(e, gen.TODAY)
@@ -191,8 +208,8 @@ class SeedTests(unittest.TestCase):
                     self.assertIsNone(pat.search(str(v)), (k, v))
 
     def test_csv_headers_match_schema(self):
-        for key, lst in (("customers", "Customers"), ("properties", "Properties"), ("work_history", "WorkHistory")):
-            names = {f["internalName"] for f in LISTS[lst]["fields"]}
+        for key, lst in (("customers", "CustomersV1"), ("properties", "Properties"), ("work_history", "WorkHistory")):
+            names = {f["internalName"] for f in LISTS[lst]["fields"]} | {"Title"}
             self.assertTrue(set(gen.HEADERS[key]) <= names, key)
             for f in LISTS[lst]["fields"]:
                 if f["required"]:

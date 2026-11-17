@@ -27,7 +27,7 @@ REPS = ["佐藤一郎", "鈴木花子", "田村誠", "小川美咲", "谷口和�
 BT_PERSON = ["戸建"] * 6 + ["マンション", "アパート"]
 BT_CORP = ["事務所", "店舗", "工場・倉庫", "マンション", "アパート", "その他"]
 STATUS_W = [("OB", 40), ("小口のみ", 25), ("見込み", 25), ("商談中", 10)]
-WORK_TYPES = ["外壁・屋根", "内装リフォーム", "水回り", "増改築", "設備", "補修・点検", "その他"]
+TITLE_TYPE = {"外壁塗装": "外壁・屋根", "屋根改修": "外壁・屋根", "内装リフォーム": "内装リフォーム", "キッチン改修": "水回り", "浴室改修": "水回り", "増築": "増改築", "設備更新": "設備", "雨どい補修": "補修・点検", "クロス張替え(一部)": "内装リフォーム", "水栓交換": "水回り", "網戸張替え": "補修・点検", "ドア調整": "補修・点検", "照明器具交換": "設備"}
 SMALL_TITLES = ["雨どい補修", "クロス張替え(一部)", "水栓交換", "網戸張替え", "ドア調整", "照明器具交換"]
 BIG_TITLES = ["外壁塗装", "屋根改修", "内装リフォーム", "キッチン改修", "浴室改修", "増築", "設備更新"]
 
@@ -79,7 +79,7 @@ def generate(count=1000, seed=SEED):
         cust = {"Title": cname, "CustomerId": cid, "CustomerType": ctype, "CustomerStatus": status,
                 "SalesRep": r.choice(REPS), "Area": city, "RegisteredOn": reg.isoformat(),
                 "LastContactOn": "", "NameNormalized": normalize_name(cname),
-                "DedupState": "正", "MergedIntoId": ""}
+                "DedupState": "通常", "MergedIntoId": ""}
         my_props = []
         for k in range(r.choice([1, 1, 1, 2, 2, 3])):
             pid += 1
@@ -109,7 +109,7 @@ def generate(count=1000, seed=SEED):
             works.append({
                 "Title": "%s(架空)" % title, "WorkId": "W%05d" % wid, "Customer": cid, "CustomerCode": cid,
                 "Property": prop["PropertyId"], "PropertyCode": prop["PropertyId"], "ContractCode": "",
-                "WorkClass": cls, "WorkType": r.choice(WORK_TYPES), "StartDate": start.isoformat(),
+                "WorkClass": cls, "WorkType": TITLE_TYPE[title], "StartDate": start.isoformat(),
                 "CompletedOn": done.isoformat(), "WorkStatus": "完成引渡済", "Amount": amt,
                 "AssignedTo": cust["SalesRep"], "Source": r.choice(["システム入力", "過去取込"])})
             last = max(last, done)
@@ -146,7 +146,7 @@ def pick_sample(data, limit=20):
     """Whole customers (with their properties and works) while every file stays <= limit rows."""
     ids, np_, nw = [], 0, 0
     for c in data["customers"]:
-        if c["DedupState"] != "正" or len(ids) >= limit:
+        if c["DedupState"] != "通常" or len(ids) >= limit:
             continue
         cp = sum(1 for p in data["properties"] if p["CustomerCode"] == c["CustomerId"])
         cw = sum(1 for w in data["work_history"] if w["CustomerCode"] == c["CustomerId"])

@@ -2,21 +2,10 @@
   "schemaVersion": 1,
   "lists": [
     {
-      "name": "顧客",
-      "internalName": "Customers",
+      "name": "顧客V1(検証用)",
+      "internalName": "CustomersV1",
       "template": "genericList",
       "fields": [
-        {
-          "internalName": "Title",
-          "displayName": "顧客名",
-          "type": "Text",
-          "required": true,
-          "indexed": false,
-          "unique": false,
-          "choices": [],
-          "lookupList": null,
-          "lookupField": null
-        },
         {
           "internalName": "CustomerId",
           "displayName": "顧客ID",
@@ -121,7 +110,7 @@
           "indexed": true,
           "unique": false,
           "choices": [
-            "正",
+            "通常",
             "重複候補",
             "統合済"
           ],
@@ -143,7 +132,7 @@
       "views": [
         {
           "name": "顧客検索",
-          "query": "<Where><Neq><FieldRef Name=\"DedupState\"/><Value Type=\"Choice\">統合済</Value></Neq></Where><OrderBy><FieldRef Name=\"NameNormalized\"/></OrderBy>",
+          "query": "<OrderBy><FieldRef Name=\"NameNormalized\"/></OrderBy>",
           "fields": [
             "CustomerId",
             "Title",
@@ -174,17 +163,6 @@
       "template": "genericList",
       "fields": [
         {
-          "internalName": "Title",
-          "displayName": "物件名",
-          "type": "Text",
-          "required": true,
-          "indexed": false,
-          "unique": false,
-          "choices": [],
-          "lookupList": null,
-          "lookupField": null
-        },
-        {
           "internalName": "PropertyId",
           "displayName": "物件ID",
           "type": "Text",
@@ -203,7 +181,7 @@
           "indexed": true,
           "unique": false,
           "choices": [],
-          "lookupList": "Customers",
+          "lookupList": "CustomersV1",
           "lookupField": "CustomerId"
         },
         {
@@ -281,17 +259,6 @@
       "template": "genericList",
       "fields": [
         {
-          "internalName": "Title",
-          "displayName": "工事名",
-          "type": "Text",
-          "required": true,
-          "indexed": false,
-          "unique": false,
-          "choices": [],
-          "lookupList": null,
-          "lookupField": null
-        },
-        {
           "internalName": "WorkId",
           "displayName": "工事履歴ID",
           "type": "Text",
@@ -310,7 +277,7 @@
           "indexed": true,
           "unique": false,
           "choices": [],
-          "lookupList": "Customers",
+          "lookupList": "CustomersV1",
           "lookupField": "CustomerId"
         },
         {
@@ -482,7 +449,7 @@
         },
         {
           "name": "進行中の工事",
-          "query": "<Where><Neq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Choice\">完成引渡済</Value></Neq></Where><OrderBy><FieldRef Name=\"StartDate\"/></OrderBy>",
+          "query": "<Where><Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Choice\">計画</Value></Eq><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Choice\">施工中</Value></Eq></Or></Where><OrderBy><FieldRef Name=\"StartDate\"/></OrderBy>",
           "fields": [
             "WorkId",
             "Title",
