@@ -1,0 +1,316 @@
+"""Offline tests for tools/views_gen (generator + validator). No network, no SharePoint.
+
+Run: python -I tools/views_gen/tests/test_views_gen.py
+"""
+import copy
+import json
+import sys
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+PKG = HERE.parent
+sys.path.insert(0, str(PKG))
+import generate  # noqa: E402
+import validate  # noqa: E402
+
+FIX_SCHEMA = PKG / "fixtures" / "lists.json"
+FIX_SPEC = PKG / "fixtures" / "spec"
+ROOT = generate.ROOT
+UNV = generate.UNVERIFIED
+
+
+def inputs():
+    return generate.load_inputs(FIX_SCHEMA, FIX_SPEC)
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.inp = inputs()
+        self.lists = self.inp["lists"]
+        self.files = generate.generate(self.inp)
+        self.views = json.loads(self.files["views.json"])
+
+    def errs_views(self, doc):
+        return validate.validate_views(doc, self.lists)
+
+    def view(self, lname, name_part=None):
+        entry = next(e for e in self.views["lists"] if e["list"] == lname)
+        return entry["views"][0]
+
+    def fmt(self, name):
+        return json.loads(self.files["column_formatting/" + name])
+
+
+class GeneratorTests(Base):
+    def test_deterministic_and_valid(self):
+        self.assertEqual(self.files, generate.generate(inputs()))
+        self.assertEqual([], validate.validate_generated(self.files, self.lists))
+        self.assertEqual(5, len(self.files))
+
+    def test_views_cover_three_lists_with_default_sort_filter_group(self):
+        by = {e["list"]: e["views"] for e in self.views["lists"]}
+        self.assertEqual({"CustomersV1", "Properties", "WorkHistory"}, set(by))
+        search = by["CustomersV1"][0]
+        self.assertTrue(search["isDefaultCandidate"])
+        self.assertEqual("DedupState", search["safety"]["firstFilterField"])
+        self.assertTrue(search["safety"]["firstFilterIndexed"])
+        self.assertEqual("NameNormalized", search["orderBy"][0]["field"])
+        self.assertIn("<Where><Eq><FieldRef Name=\"DedupState\"/>", search["caml"])
+        self.assertTrue(any(v["groupBy"] == "CustomerStatus" for v in by["CustomersV1"]))
+        self.assertTrue(all(v["status"] == UNV for l in by.values() for v in l))
+
+    def test_or_filter_and_relative_date_caml(self):
+        wh = next(e for e in self.views["lists"] if e["list"] == "WorkHistory")["views"]
+        ongoing = next(v for v in wh if len(v["filters"]) == 2)
+        self.assertTrue(ongoing["caml"].startswith("<Where><Or>"))
+        recent = next(v for v in wh if any(isinstance(f.get("value"), dict) for f in v["filters"]))
+        self.assertIn('<Today OffsetDays="-365"/>', recent["caml"])
+
+    def test_threshold_notes_flag_non_indexed_sort(self):
+        notes = " ".join(n for e in self.views["lists"] for v in e["views"] for n in v["safety"]["notes"])
+        self.assertIn("LastContactOn is not indexed", notes)
+        self.assertIn("unverified", notes)
+
+    def test_formatting_links_use_site_relative_patterns(self):
+        title = self.fmt("CustomersV1.Title.column.json")
+        hrefs = [c["attributes"]["href"] for c in title["children"]]
+        self.assertTrue(hrefs[0].startswith("=@currentWeb + '/Lists/CustomersV1/DispForm.aspx?ID=' + [$ID]"))
+        self.assertIn("FilterField1=CustomerCode&FilterValue1=' + [$CustomerId]", hrefs[1])
+        self.assertIn("/Lists/Properties/AllItems.aspx", hrefs[2])
+        blob = "".join(self.files.values())
+        for bad in (".sharepoint.com", "nojimak", "http://"):
+            self.assertNotIn(bad, blob.replace(generate.SCHEMA_URL, ""))
+
+    def test_pattern_is_a_parameter(self):
+        files = generate.generate(self.inp, {"customer_karte": "{web}/SitePages/Karte.aspx?cid={CustomerId}"})
+        title = json.loads(files["column_formatting/CustomersV1.Title.column.json"])
+        self.assertEqual("=@currentWeb + '/SitePages/Karte.aspx?cid=' + [$CustomerId]",
+                         title["children"][0]["attributes"]["href"])
+        self.assertEqual([], validate.validate_generated(files, self.lists))
+
+    def test_generator_has_no_apply_or_network_code(self):
+        banned = ("import socket", "urllib", "http.client", "requests", "subprocess", "Connect-PnP",
+                  "Add-PnP", "Invoke-", "os.system", "import ssl", "smtplib")
+        for path in (PKG / "generate.py", PKG / "validate.py"):
+            text = path.read_text(encoding="utf-8")
+            for word in banned:
+                with self.subTest(file=path.name, word=word):
+                    self.assertNotIn(word, text)
+
+
+class PatternNegativeTests(Base):
+    def test_absolute_url_rejected(self):
+        for tpl in ("https://contoso.sharepoint.com/sites/x/Lists/A?ID={ItemId}",
+                    "{web}/x?u=https://evil.example/", "/Lists/CustomersV1/DispForm.aspx?ID={ItemId}",
+                    "{web}/x?javascript:alert(1)", "{web}/x y", "{web}/a.sharepoint.com"):
+            with self.subTest(tpl=tpl), self.assertRaises(generate.GenError):
+                generate.generate(self.inp, {"customer_karte": tpl})
+
+    def test_unknown_placeholder_and_name_rejected(self):
+        with self.assertRaises(generate.GenError):
+            generate.generate(self.inp, {"customer_karte": "{web}/x?{Nope}"})
+        with self.assertRaises(generate.GenError):
+            generate.generate(self.inp, {"not_a_pattern": "{web}/x"})
+        with self.assertRaises(generate.GenError):
+            generate.generate(self.inp, {"customer_karte": "{web}/x?{ItemId"})
+
+    def test_placeholder_needing_missing_column_rejected(self):
+        # CustomerId placeholder used in a pattern whose context list lacks that column
+        inp = copy.deepcopy(self.inp)
+        inp["lists"]["CustomersV1"]["fields"] = [f for f in inp["lists"]["CustomersV1"]["fields"]
+                                                 if f["internalName"] != "CustomerId"]
+        with self.assertRaises(generate.GenError):
+            generate.generate(inp)
+
+    def test_quote_in_pattern_is_escaped_not_injected(self):
+        files = generate.generate(self.inp, {"customer_karte": "{web}/x?a=b'c&id={ItemId}"})
+        href = json.loads(files["column_formatting/CustomersV1.Title.column.json"])["children"][0]["attributes"]["href"]
+        self.assertIn("b\\'c", href)
+        self.assertEqual([], validate.validate_generated(files, self.lists))
+
+    def test_missing_inputs_fail_closed(self):
+        with self.assertRaises(generate.GenError):
+            generate.load_inputs(HERE / "absent.json", FIX_SPEC)
+        with self.assertRaises(generate.GenError):
+            generate.load_inputs(FIX_SCHEMA, HERE / "absent")
+
+    def test_spec_list_not_in_schema_rejected(self):
+        inp = copy.deepcopy(self.inp)
+        del inp["lists"]["Properties"]
+        with self.assertRaises(generate.GenError):
+            generate.generate(inp)
+
+
+class ViewValidatorNegativeTests(Base):
+    def mutate(self, fn):
+        doc = copy.deepcopy(self.views)
+        fn(doc["lists"][0]["views"][0], doc)
+        return self.errs_views(doc)
+
+    def has(self, errs, text):
+        self.assertTrue(any(text in e for e in errs), errs)
+
+    def test_unknown_column_in_fields_filter_order_group(self):
+        self.has(self.mutate(lambda v, d: v["fields"].append("Nope")), "unknown column Nope")
+        self.has(self.mutate(lambda v, d: v["filters"].append({"field": "Nope", "op": "Eq", "value": "x"})), "unknown column")
+        self.has(self.mutate(lambda v, d: v["orderBy"].append({"field": "Nope"})), "orderBy uses an unknown column")
+        self.has(self.mutate(lambda v, d: v.__setitem__("groupBy", "Nope")), "groupBy uses an unknown column")
+
+    def test_caml_with_unknown_column_or_broken_xml(self):
+        self.has(self.mutate(lambda v, d: v.__setitem__("caml", '<OrderBy><FieldRef Name="Nope"/></OrderBy>')),
+                 "caml references unknown column")
+        self.has(self.mutate(lambda v, d: v.__setitem__("caml", "<Where><Eq>")), "not well-formed")
+
+    def test_first_filter_not_indexed_or_not_indexable_op(self):
+        self.has(self.mutate(lambda v, d: v["filters"].__setitem__(0, {"field": "LastContactOn", "op": "Eq", "value": "x"})),
+                 "not indexed")
+        self.has(self.mutate(lambda v, d: v["filters"].__setitem__(0, {"field": "DedupState", "op": "Neq", "value": "通常"})),
+                 "cannot use an index")
+
+    def test_row_limit_bounds_and_type(self):
+        for bad in (0, 5001, "100", True, None):
+            with self.subTest(bad=bad):
+                self.has(self.mutate(lambda v, d: v.__setitem__("rowLimit", bad)), "rowLimit")
+
+    def test_bad_op_choice_value_and_missing_value(self):
+        self.has(self.mutate(lambda v, d: v["filters"][0].__setitem__("op", "Like")), "unsupported op")
+        self.has(self.mutate(lambda v, d: v["filters"][0].__setitem__("value", "存在しない")), "choices")
+        self.has(self.mutate(lambda v, d: v["filters"][0].pop("value")), "no value")
+
+    def test_too_many_lookup_columns(self):
+        inp = copy.deepcopy(self.inp["lists"])
+        inp["Properties"]["fields"] += [{"internalName": "L%d" % i, "type": "Lookup", "indexed": False} for i in range(13)]
+        doc = copy.deepcopy(self.views)
+        p = next(e for e in doc["lists"] if e["list"] == "Properties")["views"][0]
+        p["fields"] += ["L%d" % i for i in range(13)]
+        self.has(validate.validate_views(doc, inp), "lookup/person columns exceed")
+
+    def test_structure_errors(self):
+        self.assertTrue(self.errs_views({}))
+        self.assertTrue(self.errs_views({"lists": []}))
+        self.has(self.mutate(lambda v, d: d["lists"][0].__setitem__("list", "Nope")), "unknown list")
+        self.has(self.mutate(lambda v, d: v.__setitem__("fields", [])), "non-empty array")
+        self.has(self.mutate(lambda v, d: d["lists"][0]["views"].append(copy.deepcopy(v))), "duplicate name")
+        self.has(self.mutate(lambda v, d: v.__setitem__("status", "verified")), "unverified")
+
+
+class FormatValidatorNegativeTests(Base):
+    def check(self, mutate, list_name="CustomersV1", name="CustomersV1.Title.column.json"):
+        doc = copy.deepcopy(self.fmt(name))
+        mutate(doc)
+        return validate.validate_format(name, doc, self.lists, list_name)
+
+    def has(self, errs, text):
+        self.assertTrue(any(text in e for e in errs), errs)
+
+    def test_valid_documents_pass(self):
+        for name in [n for n in self.files if n.startswith("column_formatting/")]:
+            entry = next(e for e in self.views["columnFormatting"] if e["file"] == name)
+            self.assertEqual([], validate.validate_format(name, json.loads(self.files[name]), self.lists, entry["list"]))
+
+    def test_unknown_field_reference(self):
+        self.has(self.check(lambda d: d["children"][0].__setitem__("txtContent", "[$Nope]")), "unknown column Nope")
+        self.has(self.check(lambda d: d["children"][1]["attributes"].__setitem__(
+            "href", "=@currentWeb + '/x?c=' + [$Nope]")), "unknown column Nope")
+
+    def test_bad_schema_url_elmtype_and_properties(self):
+        self.has(self.check(lambda d: d.__setitem__("$schema", "https://example.invalid/x.json")), "$schema")
+        self.has(self.check(lambda d: d["children"][0].__setitem__("elmType", "script")), "unsupported elmType")
+        self.has(self.check(lambda d: d.__setitem__("bogus", 1)), "unsupported property")
+        self.has(self.check(lambda d: d.__setitem__("children", "x")), "children must be")
+        self.has(self.check(lambda d: d.__setitem__("children", [])), "children must be")
+        self.has(self.check(lambda d: d.__setitem__("style", {"gap": 8})), "style must be")
+
+    def test_event_handler_and_unknown_attribute(self):
+        self.has(self.check(lambda d: d["children"][0]["attributes"].__setitem__("onclick", "x()")), "not allowed")
+        self.has(self.check(lambda d: d["children"][0]["attributes"].__setitem__("data-x", "x")), "not allowed")
+
+    def test_hard_coded_or_unsafe_urls(self):
+        self.has(self.check(lambda d: d["children"][0]["attributes"].__setitem__(
+            "href", "https://contoso.sharepoint.com/sites/x")), "href must be a site-relative")
+        self.has(self.check(lambda d: d["children"][0]["attributes"].__setitem__(
+            "href", "=@currentWeb + '/x' + 'https://evil.example'")), "absolute URL")
+        self.has(self.check(lambda d: d["children"][0]["attributes"].__setitem__("href", "javascript:alert(1)")),
+                 "href must be a site-relative")
+        self.has(self.check(lambda d: d["children"][0]["attributes"].__setitem__("target", "_top")), "target")
+
+    def test_expression_syntax(self):
+        for bad in ("=@currentWeb + '/x", "=@currentWeb + ('/x'", "=@currentWeb + '/x')"):
+            with self.subTest(bad=bad):
+                self.has(self.check(lambda d: d["children"][0]["attributes"].__setitem__("href", bad)),
+                         "unbalanced")
+        self.has(self.check(lambda d: d["children"][0]["attributes"].__setitem__(
+            "href", "=@evil + '/x'")), "unknown token @evil")
+        self.has(self.check(lambda d: d["children"][0].__setitem__("txtContent", "[$Title.hack]")), "unsupported field property")
+        self.has(self.check(lambda d: d["children"][0].__setitem__("txtContent", "[$Title")), "malformed")
+
+    def test_unknown_target_list_and_non_object(self):
+        self.assertTrue(validate.validate_format("x", {}, self.lists, "Nope"))
+        self.assertTrue(validate.validate_format("x", [], self.lists, "CustomersV1"))
+
+    def test_size_and_depth_limits(self):
+        def deep(d):
+            node = d
+            for _ in range(12):
+                node["children"] = [{"elmType": "div"}]
+                node = node["children"][0]
+        self.has(self.check(deep), "too large or too deep")
+
+    def test_generated_set_rejects_unlisted_file_and_bad_column(self):
+        files = dict(self.files)
+        files["column_formatting/Extra.column.json"] = files["column_formatting/CustomersV1.Title.column.json"]
+        self.assertTrue(any("not listed" in e for e in validate.validate_generated(files, self.lists)))
+        views = json.loads(self.files["views.json"])
+        views["columnFormatting"][0]["appliesToColumn"] = "Nope"
+        files2 = dict(self.files)
+        files2["views.json"] = json.dumps(views, ensure_ascii=False)
+        self.assertTrue(any("appliesToColumn" in e for e in validate.validate_generated(files2, self.lists)))
+
+
+class CliTests(Base):
+    def test_check_detects_drift_and_write_roundtrips(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            self.assertEqual(5, len(generate.check_outputs(self.files, out)))  # missing => differ
+            generate.write_outputs(self.files, out)
+            self.assertEqual([], generate.check_outputs(self.files, out))
+            (out / "views.json").write_text("{}", encoding="utf-8")
+            self.assertEqual(["views.json"], generate.check_outputs(self.files, out))
+            self.assertEqual([], validate.validate_dir(out / "nothere", self.lists) and [])  # unreadable dir reported
+            self.assertTrue(validate.validate_dir(out / "nothere", self.lists))
+
+    def test_main_rejects_bad_pattern(self):
+        rc = generate.main(["--schema", str(FIX_SCHEMA), "--spec-dir", str(FIX_SPEC), "--out", str(HERE / "unused"),
+                            "--check", "--pattern", "customer_karte=https://evil.example/x"])
+        self.assertEqual(1, rc)
+
+
+REAL = ROOT / "provisioning" / "views" / "views.json"
+
+
+class RepoOutputsTests(unittest.TestCase):
+    def test_committed_outputs_validate_against_fixture_schema(self):
+        lists = inputs()["lists"]
+        self.assertEqual([], validate.validate_dir(ROOT / "provisioning" / "views", lists))
+
+    def test_committed_outputs_match_regeneration_from_real_inputs(self):
+        schema, spec = generate.DEFAULT_SCHEMA, generate.DEFAULT_SPEC
+        if not (schema.is_file() and (spec / "link_patterns.json").is_file()):
+            self.skipTest("SKIP: repo schema/spec (PR #25/#26) not present in this tree")
+        files = generate.generate(generate.load_inputs(schema, spec))
+        self.assertEqual([], generate.check_outputs(files, ROOT / "provisioning" / "views"))
+        self.assertEqual([], validate.validate_dir(ROOT / "provisioning" / "views",
+                                                   generate.load_inputs(schema, spec)["lists"]))
+
+    def test_fixtures_match_real_inputs_when_present(self):
+        schema, spec = generate.DEFAULT_SCHEMA, generate.DEFAULT_SPEC
+        if not (schema.is_file() and (spec / "link_patterns.json").is_file()):
+            self.skipTest("SKIP: repo schema/spec (PR #25/#26) not present in this tree")
+        self.assertEqual(generate.load_inputs(schema, spec)["schemaSha"], inputs()["schemaSha"])
+        self.assertEqual(generate.load_inputs(schema, spec)["specSha"], inputs()["specSha"])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)

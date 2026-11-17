@@ -1,0 +1,25 @@
+{
+  "$comment": "Properties (建物) view proposals. Docs only.",
+  "list": "Properties",
+  "views": [
+    {
+      "name": "顧客別物件",
+      "status": "EXISTS_IN_25",
+      "purpose": "顧客ID(文字列)でまとめて見る。URLフィルターで1顧客に絞る前提。",
+      "fields": ["PropertyId", "Title", "Customer", "CustomerCode", "City", "BuildingType", "BuiltYear"],
+      "filters": [],
+      "orderBy": [{"field": "CustomerCode", "ascending": true}, {"field": "PropertyId", "ascending": true}],
+      "rowLimit": 100
+    },
+    {
+      "name": "建物種別別",
+      "status": "PROPOSED",
+      "purpose": "建物種別でグループ化。BuildingTypeは非インデックスのため、グループ化のみで絞り込みには使わない(絞り込みはCityのインデックス列で行う)。",
+      "fields": ["PropertyId", "Title", "Customer", "City", "BuildingType", "BuiltYear"],
+      "filters": [],
+      "groupBy": "BuildingType",
+      "orderBy": [{"field": "PropertyId", "ascending": true}],
+      "rowLimit": 100
+    }
+  ]
+}
