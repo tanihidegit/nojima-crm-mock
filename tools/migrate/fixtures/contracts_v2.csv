@@ -1,0 +1,3 @@
+WorkId,WorkName,CustomerId,PropertyId,ContractCode,StartDate,CompletedOn,WorkStatus,Amount,AssignedTo
+W90001,Synthetic Work A,C9001,B9001,K9001,2026-02-01,2026-02-10,COMPLETED,1000,Synthetic Rep
+W90002,Synthetic Work B,C9002,B9002,K9002,2026-03-01,,PLANNED,,Synthetic Rep

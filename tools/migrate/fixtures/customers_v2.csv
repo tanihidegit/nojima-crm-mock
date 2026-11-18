@@ -1,0 +1,3 @@
+CustomerId,CustomerName,CustomerType,SalesRep,Area,RegisteredOn
+C9001,Synthetic Customer A,PERSON,Synthetic Rep,TestCity,2026-01-10
+C9002,Synthetic Customer B,CORPORATION,Synthetic Rep,TestCity,2026-01-11
