@@ -5,7 +5,7 @@
 
 ## ドキュメント一覧
 
-1. **[LEGACY_TO_V1_MAPPING.md](file:///C:/Users/tanih/orca/workspaces/nojima-crm-mock/i60-laneC-mapping/docs/mapping/LEGACY_TO_V1_MAPPING.md)**
+1. **[LEGACY_TO_V1_MAPPING.md](LEGACY_TO_V1_MAPPING.md)**
    - 旧5 Lists (顧客/商談/契約/工事/ToDo) × 新3 Lists (顧客V1/物件/工事履歴) の列単位対応表
    - ID採番体系・衝突回避・Lookup解決経路
    - 旧CRM機能の統合方式比較（方式A/B/Cの比較検討、二重登録防止、ロールバック手順）
@@ -13,5 +13,5 @@
    - 旧デモサイトのスキーマ確認（READ-ONLY原則および PR #59 `tools/schema_diff` による検証手順）
    - PO確認事項一覧（未決事項・確認チェックリスト）
 
-2. **[PRE_MIGRATION_CHECKLIST.md](file:///C:/Users/tanih/orca/workspaces/nojima-crm-mock/i60-laneC-mapping/tools/mapping/PRE_MIGRATION_CHECKLIST.md)**
+2. **[PRE_MIGRATION_CHECKLIST.md](../../tools/mapping/PRE_MIGRATION_CHECKLIST.md)**
    - 実データ投入前確認チェックリスト（台帳の出所・重複・項目検証）
