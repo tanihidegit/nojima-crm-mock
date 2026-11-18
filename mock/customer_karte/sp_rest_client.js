@@ -3,7 +3,7 @@
  *
  * 設計仕様:
  * 1. 同一オリジン (credentials: "same-origin") の SharePoint REST API (/_api/web/lists/...) から
- *    READ-ONLY GET でデータを取得する。POST/PATCH/DELETE 等の書込み処理は一切含まない。
+ *    READ-ONLY GET でデータを取得する。書込み処理（登録・更新・削除・マージ等）は一切含まない。
  * 2. ガード:
  *    - 承認済みサンドボックス (https://nojimak.sharepoint.com/sites/nojima-crm-sandbox) 以外へのアクセスを遮断。
  *    - 特に旧幹部デモサイト (nojima-crm-mock) や本番サイトへのアクセスは即座に拒否し、画面にも表示しない (fail-closed)。
