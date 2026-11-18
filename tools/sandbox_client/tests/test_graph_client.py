@@ -17,6 +17,8 @@ SC, WEB = "11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-22222
 OTHER = "33333333-3333-3333-3333-333333333333"
 TOKEN = "SECRET-TOKEN-VALUE"
 APPROVAL = "PO-APPROVED:#22-issuecomment-1"
+LID = {"CustomersV1": "aaaaaaaa-0000-0000-0000-000000000001", "Properties": "aaaaaaaa-0000-0000-0000-000000000002",
+       "WorkHistory": "aaaaaaaa-0000-0000-0000-000000000003"}
 
 
 class FakeGraph:
@@ -26,7 +28,7 @@ class FakeGraph:
         self.items = {}
         self.calls = []
         self.script = list(status_script or [])
-        self.lists = {n: "L-" + n for n in g.KEY_COLUMN}
+        self.lists = {n: LID[n] for n in g.KEY_COLUMN}
         self.n = 0
         self.drop_post_response = 0
 
@@ -50,9 +52,9 @@ class FakeGraph:
         if path == "/v1.0/sites/%s/lists" % self.site_id:
             return ok({"value": [{"id": i, "name": n, "webUrl": SITE + "/Lists/" + n}
                                  for n, i in self.lists.items()]})
-        m = re.fullmatch(r"/v1.0/sites/[^/]+/lists/L-(\w+)/items", path)
+        m = re.fullmatch(r"/v1.0/sites/[^/]+/lists/([0-9a-f-]{36})/items", path)
         assert m, path
-        lst = m.group(1)
+        lst = {v: k for k, v in LID.items()}[m.group(1)]
         if method == "GET":
             key = re.search(r"eq '([^']+)'", q).group(1)
             col = g.KEY_COLUMN[lst]
@@ -99,6 +101,38 @@ class GraphClientTests(unittest.TestCase):
                 loader.execute(c, SITE, APPROVAL)
             self.assertFalse([1 for m, u in f.calls if "/lists" in u], f.calls)
             self.assertEqual(0, total(f))
+
+    def test_hostile_list_responses_refused(self):
+        for bad in ({"id": "x/../../../sites/OTHER,a,b/lists/Z"}, {"id": LID["Properties"] + "?x=1"},
+                    {"webUrl": SITE + "/Lists/../../nojima-crm-mock/Lists/X"}, {"id": "not-a-guid"}):
+            f = FakeGraph()
+            orig = f.request
+
+            def hostile(method, url, headers, body, _o=orig, _b=bad):
+                st, h, raw = _o(method, url, headers, body)
+                if url.endswith("/lists?$select=id,name,webUrl"):
+                    d = json.loads(raw)
+                    d["value"][0].update(_b)
+                    raw = json.dumps(d).encode()
+                return st, h, raw
+            f.request = hostile
+            c, _ = make(f)
+            with self.assertRaises(ClientError):
+                c.connect(SITE)
+        f = FakeGraph()
+        orig2 = f.request
+
+        def dup(method, url, headers, body):
+            st, h, raw = orig2(method, url, headers, body)
+            if url.endswith("/lists?$select=id,name,webUrl"):
+                d = json.loads(raw)
+                d["value"].append(dict(d["value"][0]))
+                raw = json.dumps(d).encode()
+            return st, h, raw
+        f.request = dup
+        c, _ = make(f)
+        with self.assertRaises(ClientError):
+            c.connect(SITE)
 
     def test_redirect_refused(self):
         c, f = make(FakeGraph(status_script=[302]))

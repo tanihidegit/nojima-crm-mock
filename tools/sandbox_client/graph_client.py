@@ -32,7 +32,7 @@ KEY_RE = re.compile(r"[CBW][0-9]{4,}")
 GUID_RE = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 KEY_COLUMN = {"CustomersV1": "CustomerId", "Properties": "PropertyId", "WorkHistory": "WorkId"}
 MAX_THROTTLE_RETRIES, MAX_THROTTLE_TOTAL, MAX_WAIT_SECONDS = 5, 20, 900
-MAX_TIMEOUT_RETRIES = 2
+MAX_TIMEOUT_RETRIES = 1
 
 
 class SiteExpectation:
@@ -138,7 +138,7 @@ class GraphClient(Client):
     @staticmethod
     def _retry_after(hdrs, attempt):
         for k, v in hdrs.items():
-            if k.lower() == "retry-after" and str(v).strip().isdigit():
+            if k.lower() == "retry-after" and re.fullmatch(r"[0-9]{1,6}", str(v).strip()):
                 return min(int(v), 120)
         return min(2 ** attempt, 60)
 
@@ -157,14 +157,16 @@ class GraphClient(Client):
             path = "/sites/%s:%s?$select=id,webUrl" % (self._exp.host, urllib.parse.quote(self._exp.path))
             _, site = self._call("GET", path)
             self._verify_site(site)
-            self._site_id = site["id"]
+            self._site_id = urllib.parse.quote(site["id"], safe=",")  # pinned parts only; quote defensively
             self._web_url = site["webUrl"]
             _, lists = self._call("GET", "/sites/%s/lists?$select=id,name,webUrl" % self._site_id)
             base = self._exp.url.lower() + "/lists/"
             for item in lists.get("value", []):
                 if item.get("name") in KEY_COLUMN:
-                    if type(item.get("webUrl")) is not str or not item["webUrl"].lower().startswith(base):
+                    if type(item.get("webUrl")) is not str or not item["webUrl"].lower().startswith(base)                             or ".." in item["webUrl"] or "?" in item["webUrl"] or "%" in item["webUrl"]:
                         raise ClientError("LIST_OUTSIDE_SITE")
+                    if type(item.get("id")) is not str or not GUID_RE.fullmatch(item["id"])                             or item["name"] in self._lists:
+                        raise ClientError("RESPONSE_INVALID")
                     self._lists[item["name"]] = item["id"]
             if set(self._lists) != set(KEY_COLUMN):
                 raise ClientError("LIST_MISSING")
@@ -198,6 +200,9 @@ class GraphClient(Client):
     def disconnect(self):
         self._token = self._site_id = self._web_url = None
         self._lists.clear()
+        self._id_to_key.clear()
+        self._key_to_id.clear()
+        self._throttles = self._waited = 0
 
     def get_row_hash(self, list_name, key):
         item = self._find(list_name, key)
