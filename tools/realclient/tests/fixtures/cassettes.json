@@ -1,0 +1,353 @@
+{
+ "_comment": "Hand-written synthetic Graph responses (fictional GUIDs/hosts). Not recorded from any tenant. UNVERIFIED against the real service.",
+ "constants": {
+  "host": "nojimak.sharepoint.com",
+  "tenantId": "11111111-1111-4111-8111-111111111111",
+  "siteCollectionGuid": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  "webGuid": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+  "siteUrl": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox"
+ },
+ "scenarios": {
+  "site_ok": [
+   {
+    "method": "GET",
+    "url": "https://graph.microsoft.com/v1.0/sites/nojimak.sharepoint.com:/sites/nojima-crm-sandbox",
+    "response": {
+     "status": 200,
+     "headers": {},
+     "body": {
+      "id": "nojimak.sharepoint.com,aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa,bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "webUrl": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
+      "name": "nojima-crm-sandbox",
+      "displayName": "sandbox"
+     }
+    }
+   }
+  ],
+  "site_guid_mismatch_collection": [
+   {
+    "method": "GET",
+    "url": "https://graph.microsoft.com/v1.0/sites/nojimak.sharepoint.com:/sites/nojima-crm-sandbox",
+    "response": {
+     "status": 200,
+     "headers": {},
+     "body": {
+      "id": "nojimak.sharepoint.com,cccccccc-cccc-4ccc-8ccc-cccccccccccc,bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "webUrl": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
+      "name": "nojima-crm-sandbox",
+      "displayName": "sandbox"
+     }
+    }
+   }
+  ],
+  "site_guid_mismatch_web": [
+   {
+    "method": "GET",
+    "url": "https://graph.microsoft.com/v1.0/sites/nojimak.sharepoint.com:/sites/nojima-crm-sandbox",
+    "response": {
+     "status": 200,
+     "headers": {},
+     "body": {
+      "id": "nojimak.sharepoint.com,aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa,dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+      "webUrl": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
+      "name": "nojima-crm-sandbox",
+      "displayName": "sandbox"
+     }
+    }
+   }
+  ],
+  "site_host_mismatch": [
+   {
+    "method": "GET",
+    "url": "https://graph.microsoft.com/v1.0/sites/nojimak.sharepoint.com:/sites/nojima-crm-sandbox",
+    "response": {
+     "status": 200,
+     "headers": {},
+     "body": {
+      "id": "other.sharepoint.com,aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa,bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "webUrl": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
+      "name": "nojima-crm-sandbox",
+      "displayName": "sandbox"
+     }
+    }
+   }
+  ],
+  "site_id_malformed": [
+   {
+    "method": "GET",
+    "url": "https://graph.microsoft.com/v1.0/sites/nojimak.sharepoint.com:/sites/nojima-crm-sandbox",
+    "response": {
+     "status": 200,
+     "headers": {},
+     "body": {
+      "id": "just-one-part",
+      "webUrl": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
+      "name": "nojima-crm-sandbox",
+      "displayName": "sandbox"
+     }
+    }
+   }
+  ],
+  "site_weburl_other_site": [
+   {
+    "method": "GET",
+    "url": "https://graph.microsoft.com/v1.0/sites/nojimak.sharepoint.com:/sites/nojima-crm-sandbox",
+    "response": {
+     "status": 200,
+     "headers": {},
+     "body": {
+      "id": "nojimak.sharepoint.com,aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa,bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "webUrl": "https://nojimak.sharepoint.com/sites/another-sandbox",
+      "name": "nojima-crm-sandbox",
+      "displayName": "sandbox"
+     }
+    }
+   }
+  ],
+  "site_weburl_demo": [
+   {
+    "method": "GET",
+    "url": "https://graph.microsoft.com/v1.0/sites/nojimak.sharepoint.com:/sites/nojima-crm-sandbox",
+    "response": {
+     "status": 200,
+     "headers": {},
+     "body": {
+      "id": "nojimak.sharepoint.com,aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa,bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "webUrl": "https://nojimak.sharepoint.com/sites/nojima-crm-mock",
+      "name": "nojima-crm-sandbox",
+      "displayName": "sandbox"
+     }
+    }
+   }
+  ],
+  "site_weburl_subsite": [
+   {
+    "method": "GET",
+    "url": "https://graph.microsoft.com/v1.0/sites/nojimak.sharepoint.com:/sites/nojima-crm-sandbox",
+    "response": {
+     "status": 200,
+     "headers": {},
+     "body": {
+      "id": "nojimak.sharepoint.com,aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa,bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "webUrl": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox/subsite",
+      "name": "nojima-crm-sandbox",
+      "displayName": "sandbox"
+     }
+    }
+   }
+  ],
+  "site_weburl_alias_host": [
+   {
+    "method": "GET",
+    "url": "https://graph.microsoft.com/v1.0/sites/nojimak.sharepoint.com:/sites/nojima-crm-sandbox",
+    "response": {
+     "status": 200,
+     "headers": {},
+     "body": {
+      "id": "nojimak.sharepoint.com,aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa,bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "webUrl": "https://alias-nojimak.sharepoint.com/sites/nojima-crm-sandbox",
+      "name": "nojima-crm-sandbox",
+      "displayName": "sandbox"
+     }
+    }
+   }
+  ],
+  "site_weburl_empty": [
+   {
+    "method": "GET",
+    "url": "https://graph.microsoft.com/v1.0/sites/nojimak.sharepoint.com:/sites/nojima-crm-sandbox",
+    "response": {
+     "status": 200,
+     "headers": {},
+     "body": {
+      "id": "nojimak.sharepoint.com,aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa,bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "webUrl": "",
+      "name": "nojima-crm-sandbox",
+      "displayName": "sandbox"
+     }
+    }
+   }
+  ],
+  "site_weburl_not_string": [
+   {
+    "method": "GET",
+    "url": "https://graph.microsoft.com/v1.0/sites/nojimak.sharepoint.com:/sites/nojima-crm-sandbox",
+    "response": {
+     "status": 200,
+     "headers": {},
+     "body": {
+      "id": "nojimak.sharepoint.com,aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa,bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "webUrl": null,
+      "name": "nojima-crm-sandbox",
+      "displayName": "sandbox"
+     }
+    }
+   }
+  ],
+  "site_weburl_case_and_slash": [
+   {
+    "method": "GET",
+    "url": "https://graph.microsoft.com/v1.0/sites/nojimak.sharepoint.com:/sites/nojima-crm-sandbox",
+    "response": {
+     "status": 200,
+     "headers": {},
+     "body": {
+      "id": "nojimak.sharepoint.com,aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa,bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "webUrl": "https://NOJIMAK.SHAREPOINT.COM/SITES/NOJIMA-CRM-SANDBOX/",
+      "name": "nojima-crm-sandbox",
+      "displayName": "sandbox"
+     }
+    }
+   }
+  ],
+  "redirect_302": [
+   {
+    "method": "GET",
+    "url": "https://graph.microsoft.com/v1.0/sites/nojimak.sharepoint.com:/sites/nojima-crm-sandbox",
+    "response": {
+     "status": 302,
+     "headers": {
+      "location": "https://nojimak.sharepoint.com/sites/nojima-crm-mock"
+     },
+     "body": null
+    }
+   }
+  ],
+  "redirect_301": [
+   {
+    "method": "GET",
+    "url": "https://graph.microsoft.com/v1.0/sites/nojimak.sharepoint.com:/sites/nojima-crm-sandbox",
+    "response": {
+     "status": 301,
+     "headers": {
+      "location": "https://other.sharepoint.com/sites/x"
+     },
+     "body": null
+    }
+   }
+  ],
+  "redirect_308": [
+   {
+    "method": "GET",
+    "url": "https://graph.microsoft.com/v1.0/sites/nojimak.sharepoint.com:/sites/nojima-crm-sandbox",
+    "response": {
+     "status": 308,
+     "headers": {
+      "location": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox"
+     },
+     "body": null
+    }
+   }
+  ],
+  "throttle_429_then_ok": [
+   {
+    "method": "GET",
+    "url": "https://graph.microsoft.com/v1.0/sites/nojimak.sharepoint.com:/sites/nojima-crm-sandbox",
+    "response": {
+     "status": 429,
+     "headers": {
+      "retry-after": "3"
+     },
+     "body": null
+    }
+   },
+   {
+    "method": "GET",
+    "url": "https://graph.microsoft.com/v1.0/sites/nojimak.sharepoint.com:/sites/nojima-crm-sandbox",
+    "response": {
+     "status": 200,
+     "headers": {},
+     "body": {
+      "id": "nojimak.sharepoint.com,aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa,bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "webUrl": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
+      "name": "nojima-crm-sandbox",
+      "displayName": "sandbox"
+     }
+    }
+   }
+  ],
+  "throttle_503_no_header_then_ok": [
+   {
+    "method": "GET",
+    "url": "https://graph.microsoft.com/v1.0/sites/nojimak.sharepoint.com:/sites/nojima-crm-sandbox",
+    "response": {
+     "status": 503,
+     "headers": {},
+     "body": null
+    }
+   },
+   {
+    "method": "GET",
+    "url": "https://graph.microsoft.com/v1.0/sites/nojimak.sharepoint.com:/sites/nojima-crm-sandbox",
+    "response": {
+     "status": 200,
+     "headers": {},
+     "body": {
+      "id": "nojimak.sharepoint.com,aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa,bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "webUrl": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
+      "name": "nojima-crm-sandbox",
+      "displayName": "sandbox"
+     }
+    }
+   }
+  ],
+  "unauthorized": [
+   {
+    "method": "GET",
+    "url": "https://graph.microsoft.com/v1.0/sites/nojimak.sharepoint.com:/sites/nojima-crm-sandbox",
+    "response": {
+     "status": 401,
+     "headers": {},
+     "body": null
+    }
+   }
+  ],
+  "forbidden": [
+   {
+    "method": "GET",
+    "url": "https://graph.microsoft.com/v1.0/sites/nojimak.sharepoint.com:/sites/nojima-crm-sandbox",
+    "response": {
+     "status": 403,
+     "headers": {},
+     "body": null
+    }
+   }
+  ],
+  "not_found": [
+   {
+    "method": "GET",
+    "url": "https://graph.microsoft.com/v1.0/sites/nojimak.sharepoint.com:/sites/nojima-crm-sandbox",
+    "response": {
+     "status": 404,
+     "headers": {},
+     "body": null
+    }
+   }
+  ],
+  "body_not_json": [
+   {
+    "method": "GET",
+    "url": "https://graph.microsoft.com/v1.0/sites/nojimak.sharepoint.com:/sites/nojima-crm-sandbox",
+    "response": {
+     "status": 200,
+     "headers": {},
+     "body_text": "<html>no</html>"
+    }
+   }
+  ],
+  "body_is_list": [
+   {
+    "method": "GET",
+    "url": "https://graph.microsoft.com/v1.0/sites/nojimak.sharepoint.com:/sites/nojima-crm-sandbox",
+    "response": {
+     "status": 200,
+     "headers": {},
+     "body": [
+      1,
+      2
+     ]
+    }
+   }
+  ]
+ }
+}
