@@ -15,24 +15,32 @@ a,button{font:inherit}
 .layout{display:grid;grid-template-columns:230px 1fr;gap:12px;padding:12px 16px;max-width:1800px;margin:0 auto}
 nav.list{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px;align-self:start;position:sticky;top:8px}
 nav.list h2{font-size:13px;margin:2px 4px 6px;color:var(--sub)}
-nav.list button{display:block;width:100%;text-align:left;border:1px solid transparent;background:none;padding:6px 8px;border-radius:4px;cursor:pointer;color:var(--ink)}
+.search-box{margin:0 0 8px}
+.search-input{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:4px;font:inherit;font-size:13px;background:#fff;color:var(--ink)}
+.search-input::placeholder{color:#596573}
+.search-input:focus-visible{outline:3px solid var(--focus);outline-offset:1px}
+.search-meta{font-size:11px;color:var(--sub);margin:3px 2px 0;display:flex;justify-content:space-between}
+#custlist{max-height:calc(100vh - 210px);overflow-y:auto;padding-right:2px}
+nav.list button{display:block;width:100%;text-align:left;border:1px solid transparent;background:none;padding:6px 8px;border-radius:4px;cursor:pointer;color:var(--ink);overflow-wrap:anywhere;word-break:break-word}
 nav.list button:hover{background:#eaf0f8}
 nav.list button[aria-current="true"]{background:var(--accent);color:#fff}
-nav.list .st{display:block;font-size:12px}
+nav.list .st{display:block;font-size:12px;color:var(--sub)}
+nav.list button[aria-current="true"] .st{color:#eaf0f8}
+.visually-hidden{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
 main{min-width:0}
-.card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px 14px;margin-bottom:10px}
-.card h2{font-size:15px;margin:0 0 6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px 14px;margin-bottom:10px;min-width:0}
+.card h2{font-size:15px;margin:0 0 6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;overflow-wrap:anywhere;word-break:break-word}
 .badge{display:inline-block;font-size:12px;font-weight:700;padding:0 7px;border-radius:10px;border:1px solid currentColor;white-space:nowrap}
 .b-impl{background:var(--ok-bg);color:var(--ok-ink)}
 .b-mock{background:var(--mock-bg);color:var(--mock-ink)}
 .b-none{background:var(--ng-bg);color:var(--ng-ink)}
 .note{color:var(--sub);font-size:12px;margin:2px 0 6px}
 .head{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
-.head h1{font-size:20px;margin:0}
+.head h1{font-size:20px;margin:0;overflow-wrap:anywhere;word-break:break-word}
 .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:4px 16px;margin:6px 0 0}
 .fields div{min-width:0}
 .fields dt{font-size:12px;color:var(--sub);display:inline}
-.fields dd{margin:0;display:inline;font-weight:600}
+.fields dd{margin:0;display:inline;font-weight:600;overflow-wrap:anywhere;word-break:break-word}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:10px}
 .kpi{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 10px}
 .kpi b{display:block;font-size:19px;line-height:1.3}
@@ -41,7 +49,7 @@ main{min-width:0}
 @media (max-width:1100px){.grid2{grid-template-columns:1fr}.layout{grid-template-columns:1fr}nav.list{position:static}}
 .tw{overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-size:13px}
-th,td{border-bottom:1px solid var(--line);padding:3px 6px;text-align:left;vertical-align:top}
+th,td{border-bottom:1px solid var(--line);padding:3px 6px;text-align:left;vertical-align:top;overflow-wrap:anywhere;word-break:break-word}
 th{background:#eef2f7;font-weight:700}
 td.num{text-align:right;font-variant-numeric:tabular-nums}
 .empty{color:var(--sub);font-style:italic;margin:2px 0}
@@ -59,7 +67,17 @@ h3.sub{font-size:13px;margin:8px 0 2px}
 <a class="skip" href="#karte">カルテ本文へ</a>
 <div class="banner"><strong>ローカルモック</strong>：SharePointには接続していません。全データは架空の埋め込み配列です。基準日 <span id="asof"></span>。</div>
 <div class="layout">
-<nav class="list" aria-label="顧客一覧（架空）"><h2>顧客（架空・<span id="ncust"></span>件）</h2><div id="custlist"></div>
+<nav class="list" aria-label="顧客一覧（架空）">
+<h2>顧客（架空・<span id="ncust"></span>件）</h2>
+<div class="search-box">
+<label for="cust-search" class="visually-hidden">顧客を検索（部分一致・全角半角対応）</label>
+<input type="search" id="cust-search" class="search-input" placeholder="名前・ID・住所・状態で検索" autocomplete="off" aria-label="顧客検索（名前・ID・住所・状態で検索）">
+<div class="search-meta" id="search-status" aria-live="polite">
+<span id="search-count">全7件</span>
+<span id="search-hint">Escでクリア</span>
+</div>
+</div>
+<div id="custlist" role="group" aria-label="顧客一覧"></div>
 <hr><div class="legend" aria-label="凡例"><span class="badge b-impl">実装済み</span><span class="badge b-mock">モック</span><span class="badge b-none">未実装</span></div>
 <p class="note">実装済み＝現行の5つのList（顧客/商談/契約/工事/ToDo）に列がある。モック＝この画面内の派生表示のみ。未実装＝Listまたは列が現状ない（#15の設計案）。</p></nav>
 <main id="karte" tabindex="-1"></main>
@@ -162,15 +180,52 @@ h3.sub{font-size:13px;margin:8px 0 2px}
 <script>
 (function(){
 "use strict";
-var D=JSON.parse(document.getElementById("karte-data").textContent);
+var D=window.__KARTE_DATA__||JSON.parse(document.getElementById("karte-data").textContent);
 function by(a,k,v){return a.filter(function(x){return x[k]===v;});}
 function one(a,id){for(var i=0;i<a.length;i++){if(a[i].id===id)return a[i];}return null;}
-function yen(n){if(!n)return "—";return (n<0?"-":"")+"¥"+Math.abs(n).toLocaleString("ja-JP");}
+function yen(n){if(n===null||n===undefined||n===""||isNaN(n))return "—";if(Number(n)===0)return "¥0";return (n<0?"-":"")+"¥"+Math.abs(n).toLocaleString("ja-JP");}
+function normalizeQuery(s){return (s||"").normalize("NFKC").toLowerCase().trim();}
 function el(tag,attrs,kids){var e=document.createElement(tag);
  if(attrs){for(var k in attrs){if(k==="text")e.textContent=attrs[k];else e.setAttribute(k,attrs[k]);}}
  (kids||[]).forEach(function(c){e.appendChild(typeof c==="string"?document.createTextNode(c):c);});return e;}
 function badge(kind){var m={impl:["実装済み","b-impl"],mock:["モック","b-mock"],none:["未実装","b-none"]}[kind];
  return el("span",{"class":"badge "+m[1],"data-label":kind,text:m[0]});}
+
+var currentFilter="";
+var currentCid="";
+var MAX_LIST_DISPLAY=100;
+function renderCustomerList(filterText,selectedCid){
+ var query=normalizeQuery(filterText);
+ var lst=document.getElementById("custlist");
+ if(!lst)return;
+ lst.textContent="";
+ var countSpan=document.getElementById("search-count");
+ var matched=D.customers.filter(function(c){
+  if(!query)return true;
+  var hay=[c.id,c.name,c.kubun,c.status,c.sales,c.addr].map(normalizeQuery).join(" ");
+  var words=query.split(/\s+/).filter(Boolean);
+  return words.every(function(w){return hay.indexOf(w)>=0;});
+ });
+ if(countSpan){countSpan.textContent=query?(matched.length+"件 / 全"+D.customers.length+"件"):("全"+D.customers.length+"件");}
+ if(matched.length===0){
+  lst.appendChild(el("p",{"class":"empty",id:"search-empty",text:"一致する顧客はいません（0件）"}));
+  return;
+ }
+ var displaySlice=matched.slice(0,MAX_LIST_DISPLAY);
+ var pinned=null;
+ if(selectedCid&&displaySlice.every(function(c){return c.id!==selectedCid;})){pinned=matched.filter(function(c){return c.id===selectedCid;})[0]||null;}
+ if(pinned)displaySlice.push(pinned);
+ displaySlice.forEach(function(c){
+  var subText=c.id+" / "+c.status+(c.addr?" / "+c.addr:"");
+  var b=el("button",{type:"button","data-cid":c.id,"aria-current":c.id===selectedCid?"true":"false"},
+   [c.name,el("span",{"class":"st",text:subText})]);
+  b.addEventListener("click",function(){render(c.id);});
+  lst.appendChild(b);
+ });
+ if(matched.length>MAX_LIST_DISPLAY){
+  lst.appendChild(el("p",{"class":"note",style:"text-align:center;padding:4px 0",text:"他 "+(matched.length-MAX_LIST_DISPLAY)+"件... 検索語で絞り込んでください"}));
+ }
+}
 
 /* Derive everything for one customer. Relations: project -> contract -> customer (projects carry no customer id today). */
 function derive(cid){
@@ -179,6 +234,7 @@ function derive(cid){
  var contracts=by(D.contracts,"cid",cid);
  var kids=contracts.map(function(k){return k.id;});
  var projects=D.projects.filter(function(p){return kids.indexOf(p.kid)>=0;});
+ projects.sort(function(a,b){var sa=a.start||"",sb=b.start||"";if(sa<sb)return 1;if(sa>sb)return -1;return a.id<b.id?1:a.id>b.id?-1:0;});
  var pids=projects.map(function(p){return p.id;});
  var smalls=by(D.smallworks,"cid",cid);
  var sids=smalls.map(function(s){return s.id;});
@@ -191,11 +247,11 @@ function derive(cid){
  var vset={};assigns.forEach(function(a){vset[a.vid]=1;});
  var openAfter=afters.filter(function(a){return a.state!=="完了";});
  var pendInsp=insps.filter(function(i){return i.state!=="実施済";});
- var overInsp=pendInsp.filter(function(i){return i.plan<D.asof;});
+ var overInsp=pendInsp.filter(function(i){return !!i.plan&&i.plan<D.asof;});
  var openTodo=todos.filter(function(t){return t.state!=="完了";});
- var overTodo=openTodo.filter(function(t){return t.due<D.asof;});
- var contractTotal=0;contracts.forEach(function(k){contractTotal+=k.base+k.chg;});
- var revTotal=0;projects.forEach(function(p){if(p.state==="完成引渡済")revTotal+=p.rev;});
+ var overTodo=openTodo.filter(function(t){return !!t.due&&t.due<D.asof;});
+ var contractTotal=0;contracts.forEach(function(k){contractTotal+=(Number(k.base)||0)+(Number(k.chg)||0);});
+ var revTotal=0;projects.forEach(function(p){if(p.state==="完成引渡済")revTotal+=Number(p.rev)||0;});
  return {props:props,deals:deals,contracts:contracts,projects:projects,smalls:smalls,afters:afters,assigns:assigns,insps:insps,todos:todos,
   counts:{properties:props.length,projects:projects.length,projects_active:projects.filter(function(p){return p.state==="施工中";}).length,
   smallworks:smalls.length,subs:Object.keys(vset).length,afters_open:openAfter.length,insp_pending:pendInsp.length,insp_overdue:overInsp.length,
@@ -218,18 +274,18 @@ function pname(pid){var p=one(D.projects,pid);return p?p.name:pid;}
 function bname(bid){var b=one(D.properties,bid);return b?b.name:"—";}
 
 function render(cid){
- var c=one(D.customers,cid)||D.customers[0];cid=c.id;
+ var c=one(D.customers,cid)||D.customers[0];cid=c.id;currentCid=cid;
  var d=derive(cid),n=d.counts;
  try{history.replaceState(null,"","#"+cid);}catch(e){}
- Array.prototype.forEach.call(document.querySelectorAll("#custlist button"),function(b){b.setAttribute("aria-current",b.getAttribute("data-cid")===cid?"true":"false");});
+ renderCustomerList(currentFilter,cid);
  var m=document.getElementById("karte");m.textContent="";m.setAttribute("data-cid",cid);
 
  var f=el("dl",{"class":"fields"});
- function fld(k,v,kind){var w=el("div",null,[el("dt",{text:k+"："}),el("dd",{text:v})]);if(kind){w.appendChild(document.createTextNode(" "));w.appendChild(badge(kind));}f.appendChild(w);}
+ function fld(k,v,kind){var val=v||"—";var w=el("div",null,[el("dt",{text:k+"："}),el("dd",{text:val})]);if(kind){w.appendChild(document.createTextNode(" "));w.appendChild(badge(kind));}f.appendChild(w);}
  fld("顧客ID",c.id);fld("顧客区分",c.kubun);fld("担当営業",c.sales);fld("所在地",c.addr);fld("登録日",c.reg);
  fld("顧客ステータス",c.status,"none");fld("最終接点日",c.last,"none");
  var hd=el("section",{"class":"card","data-section":"header","data-label":"impl","aria-labelledby":"h-header"});
- hd.appendChild(el("div",{"class":"head"},[el("h1",{id:"h-header",text:c.name}),el("span",{"class":"badge b-mock","data-testid":"status",text:"ステータス："+c.status}),badge("impl")]));
+ hd.appendChild(el("div",{"class":"head"},[el("h1",{id:"h-header",text:c.name||"—"}),el("span",{"class":"badge b-mock","data-testid":"status",text:"ステータス："+(c.status||"—")}),badge("impl")]));
  hd.appendChild(el("p",{"class":"note",text:"基本列（顧客ID・顧客区分・担当営業・所在地・登録日）は現行の顧客Listにある＝実装済み。顧客ステータス（OB/商談中/見込み/小口のみ）と最終接点日は列が未作成＝未実装で、ここでの表示はモック値（#15の新列案）。"}));
  hd.appendChild(f);m.appendChild(hd);
 
@@ -243,39 +299,39 @@ function render(cid){
  m.appendChild(kp);
 
  m.appendChild(section("properties","建物・物件","none","物件Listは現状なし（#15 §4.2は仮定）。現行は顧客.所在地と工事名で代用。",
-  table(["物件ID","物件名","住所(架空)","種別","工事","小口"],d.props.map(function(b){return [b.id,b.name,b.addr,b.type,d.projects.filter(function(p){return p.bid===b.id;}).length,d.smalls.filter(function(s){return s.bid===b.id;}).length];}),[4,5])));
+  table(["物件ID","物件名","住所(架空)","種別","工事","小口"],d.props.map(function(b){return [b.id,b.name||"—",b.addr||"—",b.type||"—",d.projects.filter(function(p){return p.bid===b.id;}).length,d.smalls.filter(function(s){return s.bid===b.id;}).length];}),[4,5])));
 
  var g=el("div",{"class":"grid2"});
  g.appendChild(section("deals","商談","impl","商談List（顧客ID文字列で紐付け）。",
-  table(["商談ID","商談名","フェーズ","見込金額","受注予定日"],d.deals.map(function(x){return [x.id,x.name,x.phase,yen(x.amt),x.due];}),[3])));
+  table(["商談ID","商談名","フェーズ","見込金額","受注予定日"],d.deals.map(function(x){return [x.id,x.name||"—",x.phase||"—",yen(x.amt),x.due||"—"];}),[3])));
  g.appendChild(section("contracts","契約","impl","契約List。最終契約額＝当初＋変更（計算列）。",
-  table(["契約ID","商談","契約日","当初","変更","最終"],d.contracts.map(function(k){return [k.id,k.did,k.date,yen(k.base),yen(k.chg),yen(k.base+k.chg)];}),[3,4,5])));
+  table(["契約ID","商談","契約日","当初","変更","最終"],d.contracts.map(function(k){return [k.id,k.did,k.date||"—",yen(k.base),yen(k.chg),yen(k.base+k.chg)];}),[3,4,5])));
  m.appendChild(g);
 
  var pw=el("div");
  pw.appendChild(table(["工事ID","工事名","物件(未実装)","着工","完成引渡","状況","売上計上額","施工業者(未実装)"],d.projects.map(function(p){
-  var vs=d.assigns.filter(function(a){return a.pid===p.id;}).map(function(a){var v=one(D.subs,a.vid);return v.name.replace("(架空)","")+"["+a.trade+"]";});
-  return [p.id,p.name,bname(p.bid),p.start,p.end||"—",p.state,yen(p.rev),vs.join(" / ")||"—"];}),[6]));
+  var vs=d.assigns.filter(function(a){return a.pid===p.id;}).map(function(a){var v=one(D.subs,a.vid);return (v?v.name.replace("(架空)",""):"—")+"["+a.trade+"]";});
+  return [p.id,p.name||"—",bname(p.bid),p.start||"—",p.end||"—",p.state||"—",yen(p.rev),vs.join(" / ")||"—"];}),[6]));
  var h3=el("h3",{"class":"sub",text:"施工業者履歴（工事・小口工事・アフター別）"});h3.appendChild(document.createTextNode(" "));h3.appendChild(badge("none"));
  pw.appendChild(h3);
  pw.appendChild(table(["履歴ID","協力業者","対象","工種","期間"],d.assigns.map(function(a){var v=one(D.subs,a.vid);
-  var tgt=a.pid?"工事 "+pname(a.pid):a.sid?"小口 "+a.sid:"アフター "+a.afid;return [a.id,v.name,tgt,a.trade,a.period];})));
+  var tgt=a.pid?"工事 "+pname(a.pid):a.sid?"小口 "+a.sid:"アフター "+a.afid;return [a.id,v?v.name:"—",tgt,a.trade||"—",a.period||"—"];})));
  m.appendChild(section("projects","工事履歴（施工業者履歴つき）","impl","工事Listは現行あり。ただし顧客IDは工事に無く、契約経由で辿る（#15は顧客Lookupの冗長保持案）。工事→物件の紐付けと施工業者履歴は未実装（ここはモック表示）。",pw,[el("span",{"class":"badge b-none",text:"物件・施工業者は未実装"})]));
 
  var g2=el("div",{"class":"grid2"});
  g2.appendChild(section("smallworks","小口工事","none","小口工事Listは現状なし（#15 §4.6は仮定、工事Listの種別で表す案もQ5）。",
-  table(["ID","物件","内容","受付日","完了日","金額","状況"],d.smalls.map(function(s){return [s.id,bname(s.bid),s.what,s.recv,s.done||"—",yen(s.amt),s.state];}),[5])));
+  table(["ID","物件","内容","受付日","完了日","金額","状況"],d.smalls.map(function(s){return [s.id,bname(s.bid),s.what||"—",s.recv||"—",s.done||"—",yen(s.amt),s.state||"—"];}),[5])));
  g2.appendChild(section("afters","アフター対応","none","アフターListは現状なし（#15 §4.9）。",
-  table(["ID","対象","内容","受付日","状況","費用区分"],d.afters.map(function(a){return [a.id,a.pid?pname(a.pid):"小口 "+a.sid,a.what,a.recv,a.state,a.cost];}))));
+  table(["ID","対象","内容","受付日","状況","費用区分"],d.afters.map(function(a){return [a.id,a.pid?pname(a.pid):"小口 "+a.sid,a.what||"—",a.recv||"—",a.state||"—",a.cost||"—"];}))));
  m.appendChild(g2);
 
  var g3=el("div");
  g3.appendChild(section("inspections","点検","none","専用Listは現状なし。現行は「アフター点検」ToDo行で代用（data/todos.csv）。期限超過は基準日との比較（モック）。",
-  table(["ID","工事","種別","予定日","実施日","状況/結果"],d.insps.map(function(i){var over=i.state!=="実施済"&&i.plan<D.asof;
-   return [i.id,pname(i.pid),i.kind,{t:i.plan,cls:over?"over":""},i.done||"—",i.state+(over?"（期限超過）":"")+(i.result?" / "+i.result:"")];}))));
+  table(["ID","工事","種別","予定日","実施日","状況/結果"],d.insps.map(function(i){var over=i.state!=="実施済"&&!!i.plan&&i.plan<D.asof;
+   return [i.id,pname(i.pid),i.kind||"—",{t:i.plan||"—",cls:over?"over":""},i.done||"—",(i.state||"—")+(over?"（期限超過）":"")+(i.result?" / "+i.result:"")];}))));
  g3.appendChild(section("todos","ToDo","impl","ToDo List。関連種別は現行 顧客/商談/工事のみ。点検・アフター・小口工事を関連種別にするのは未実装（#15 §4.11の案）。",
-  table(["ToDo","関連","担当","期限","状況","優先"],d.todos.map(function(t){var over=t.state!=="完了"&&t.due<D.asof;
-   return [t.title,t.rk+" "+t.rid+(["顧客","商談","工事"].indexOf(t.rk)<0?"（未実装の種別）":""),t.who,{t:t.due,cls:over?"over":""},t.state+(over?"（超過）":""),t.pri];}))));
+  table(["ToDo","関連","担当","期限","状況","優先"],d.todos.map(function(t){var over=t.state!=="完了"&&!!t.due&&t.due<D.asof;
+   return [t.title||"—",t.rk+" "+t.rid+(["顧客","商談","工事"].indexOf(t.rk)<0?"（未実装の種別）":""),t.who||"—",{t:t.due||"—",cls:over?"over":""},(t.state||"—")+(over?"（超過）":""),t.pri||"—"];}))));
  m.appendChild(g3);
 
  var ev=[];
@@ -286,7 +342,7 @@ function render(cid){
  d.afters.forEach(function(a){ev.push([a.recv,"アフター","受付: "+a.what]);});
  d.insps.forEach(function(i){ev.push([i.done||i.plan,"点検",(i.done?"実施: ":"予定: ")+pname(i.pid)+" "+i.kind]);});
  d.todos.forEach(function(t){ev.push([t.due,"ToDo","期限: "+t.title]);});
- ev.sort(function(a,b){return a[0]<b[0]?1:a[0]>b[0]?-1:0;});
+ ev.sort(function(a,b){var x=a[0]||"",y=b[0]||"";return x<y?1:x>y?-1:0;});
  var ul=el("ul",{"class":"tl","data-count":"timeline","data-value":String(ev.length),tabindex:"0","aria-label":"タイムライン（スクロール可）"});
  ev.forEach(function(e){ul.appendChild(el("li",{"data-future":e[0]>D.asof?"1":"0"},[el("span",{"class":"d",text:e[0]}),el("span",{"class":"k",text:e[1]}),e[2]]));});
  m.appendChild(section("timeline","タイムライン（新しい順・未来日含む）","mock","各Listの日付を1本に並べた派生表示。標準SharePointに同等の1画面表示はなく、Power Apps等が必要（IMPLEMENTATION_OPTIONS参照）。",ul));
@@ -295,11 +351,68 @@ function render(cid){
 
 document.getElementById("asof").textContent=D.asof;
 document.getElementById("ncust").textContent=D.customers.length;
-var lst=document.getElementById("custlist");
-D.customers.forEach(function(c){var b=el("button",{type:"button","data-cid":c.id,"aria-current":"false"},[c.name,el("span",{"class":"st",text:c.id+" / "+c.status})]);
- b.addEventListener("click",function(){render(c.id);});lst.appendChild(b);});
-render((location.hash||"").replace("#","")||D.customers[0].id);
-window.addEventListener("hashchange",function(){render(location.hash.replace("#",""));});
+
+var searchInput=document.getElementById("cust-search");
+var hash=(location.hash||"").replace("#","");
+var searchParam="";
+var targetCid=D.customers[0].id;
+
+if(hash){
+ var parts=hash.split(/[?&]/);
+ parts.forEach(function(p){
+  if(p.indexOf("search=")==0){
+   searchParam=decodeURIComponent(p.substring(7));
+  }else if(!searchParam&&p.indexOf("=")<0){
+   targetCid=p;
+  }
+ });
+}
+if(searchParam){
+ currentFilter=searchParam;
+ if(searchInput)searchInput.value=searchParam;
+}
+
+renderCustomerList(currentFilter,targetCid);
+render(targetCid);
+
+if(searchInput){
+ searchInput.addEventListener("input",function(e){
+  currentFilter=e.target.value;
+  renderCustomerList(currentFilter,currentCid);
+ });
+ searchInput.addEventListener("keydown",function(e){
+  if(e.key==="Escape"){
+   searchInput.value="";
+   currentFilter="";
+   renderCustomerList("",currentCid);
+   searchInput.blur();
+  }else if(e.key==="Enter"){
+   var firstBtn=document.querySelector('#custlist button');
+   if(firstBtn){firstBtn.click();firstBtn.focus();}
+  }else if(e.key==="ArrowDown"){
+   var firstBtn=document.querySelector('#custlist button');
+   if(firstBtn){e.preventDefault();firstBtn.focus();}
+  }
+ });
+}
+
+window.addEventListener("hashchange",function(){
+ var newHash=(location.hash||"").replace("#","");
+ var newTarget=D.customers[0].id;
+ if(newHash){
+  var p=newHash.split(/[?&]/);
+  p.forEach(function(x){
+   if(x.indexOf("search=")==0){
+    currentFilter=decodeURIComponent(x.substring(7));
+    if(searchInput)searchInput.value=currentFilter;
+   }else if(x.indexOf("=")<0){
+    newTarget=x;
+   }
+  });
+ }
+ renderCustomerList(currentFilter,newTarget);
+ render(newTarget);
+});
 })();
 </script>
 </body>
