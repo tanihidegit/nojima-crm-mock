@@ -73,10 +73,12 @@ class Hostile:
 
 class FakeResp:
     def __init__(self, status=200, body=b"{}", headers=None):
-        self.status, self._b, self.headers = status, body, headers or {}
+        self.status, self._b, self.headers, self._pos = status, body, headers or {}, 0
 
     def read(self, n=-1):
-        return self._b if n < 0 else self._b[:n]
+        end = len(self._b) if n < 0 else self._pos + n
+        out, self._pos = self._b[self._pos:end], min(end, len(self._b))
+        return out
 
     def __enter__(self):
         return self
@@ -458,11 +460,22 @@ class MutantTests(unittest.TestCase):
         self.assertEqual(0, op2.calls)
 
     def test_without_the_body_cap_a_huge_answer_is_accepted(self):
-        mod = self.mutant("graph_client.py", "        if out is None or len(out[2]) > MAX_BODY:", "        if out is None:")
+        # the cap exists twice (while reading, and on the result): remove both in the mutant
+        text = (PKG / "graph_client.py").read_text(encoding="utf-8")
+        loop_cap = "                    if size > MAX_BODY:\n                        raise ValueError(\"too large\")\n"
+        tail_cap = "        if out is None or len(out[2]) > MAX_BODY:"
+        self.assertIn(loop_cap, text, "mutation target moved; update this test")
+        self.assertIn(tail_cap, text, "mutation target moved; update this test")
+        text = text.replace(loop_cap, "", 1).replace(tail_cap, "        if out is None:", 1)
+        path = self.tmp / "mut_body.py"
+        path.write_text(text, encoding="utf-8")
+        spec = importlib.util.spec_from_file_location("mut_body_cap", path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
         big = FakeResp(200, b"x" * (g.MAX_BODY + 10))
         mod.UrllibTransport(armed=mod._ARMED, opener=FakeOpener(big)).request("GET", g.GRAPH_BASE + "/x", {}, None)
         with self.assertRaises(TimeoutError):
-            g.UrllibTransport(armed=g._ARMED, opener=FakeOpener(big)).request("GET", g.GRAPH_BASE + "/x", {}, None)
+            g.UrllibTransport(armed=g._ARMED, opener=FakeOpener(FakeResp(200, b"x" * (g.MAX_BODY + 10)))).request("GET", g.GRAPH_BASE + "/x", {}, None)
 
     def test_without_the_object_check_a_json_list_is_returned(self):
         mod = self.mutant("graph_client.py", "            if bad or not isinstance(parsed, dict):", "            if bad:")

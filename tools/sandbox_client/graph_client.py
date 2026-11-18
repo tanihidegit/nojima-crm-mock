@@ -10,7 +10,7 @@ Design: docs/realclient/REAL_CLIENT_DESIGN.md (PR #47). Safety properties:
   * create-only; the access token is held in memory only and dropped at disconnect();
   * error hygiene: every failure is raised OUTSIDE any `except` block, so `__cause__` and `__context__` are both
     None (the text of an underlying exception - URL, host, token - can never be reached from the error);
-  * environment proxies are ignored; the real transport cannot send unless it was built with the arming token from `arm()` (explicit env gate,
+  * environment proxies are ignored; a request has a total deadline and a size cap; the real transport cannot send unless it was built with the arming token from `arm()` (explicit env gate,
     refused in CI); response bodies are size-capped; non-object JSON is refused as RESPONSE_INVALID.
 Unverified against a real tenant (see design section 'unverified'): Graph response shapes, lookup write
 form, filter on indexed text column, date format. Contract tests use a recorded-shape fake transport.
@@ -87,17 +87,29 @@ class UrllibTransport:
         def redirect_request(self, *a, **k):
             return None
 
-    def __init__(self, timeout=30, armed=None, opener=None):
+    def __init__(self, timeout=30, armed=None, opener=None, deadline=120, clock=time.monotonic):
+        self._clock, self._deadline = clock, deadline
         self._opener = opener if opener is not None else \
             urllib.request.build_opener(urllib.request.ProxyHandler({}), self._NoRedirect)   # no env proxies
         self._timeout = timeout
         self._armed = armed
 
     def _send(self, req):
+        start = self._clock()
         try:
             with self._opener.open(req, timeout=self._timeout) as r:
-                body = r.read(MAX_BODY + 1)
-                return r.status, dict(r.headers), body
+                chunks, size = [], 0
+                while True:                         # bounded in size AND in total time (a trickling server cannot hang us)
+                    if self._clock() - start > self._deadline:
+                        raise TimeoutError("deadline")
+                    chunk = r.read(65536)
+                    if not chunk:
+                        break
+                    size += len(chunk)
+                    if size > MAX_BODY:
+                        raise ValueError("too large")
+                    chunks.append(chunk)
+                return r.status, dict(r.headers), b"".join(chunks)
         except urllib.error.HTTPError as e:     # 3xx/4xx/5xx: returned, never followed
             return e.code, dict(e.headers or {}), b""
 
@@ -135,13 +147,11 @@ class GraphClient(Client):
         self._throttles, self._waited = 0, 0
 
     # -- low level -------------------------------------------------------------------------
-    def _call(self, method, path, body=None, prefer=None):
+    def _call(self, method, path, body=None):
         if not self._token:
             raise ClientError("NOT_CONNECTED")
         url = GRAPH_BASE + path
         headers = {"Authorization": "Bearer " + self._token, "Accept": "application/json"}
-        if prefer:
-            headers["Prefer"] = prefer
         data = None
         if body is not None:
             data = json.dumps(body, ensure_ascii=False).encode("utf-8")
@@ -347,14 +357,16 @@ class GraphClient(Client):
     def _find(self, list_name, key):
         lid = self._list_id(list_name, key)
         q = "?$expand=fields&$top=2&$filter=" + urllib.parse.quote("fields/%s eq '%s'" % (KEY_COLUMN[list_name], key))
-        _, res = self._call("GET", "/sites/%s/lists/%s/items%s" % (self._site_id, lid, q),
-                            prefer="HonorNonIndexedQueriesWarningMayFailRandomly")
+        # No "Prefer: HonorNonIndexedQueriesWarningMayFailRandomly": a filter on a column without an index must
+        # fail loudly (HTTP_4XX) instead of silently returning a partial answer (which could cause a duplicate).
+        _, res = self._call("GET", "/sites/%s/lists/%s/items%s" % (self._site_id, lid, q))
         vals = res.get("value")
         if not isinstance(vals, list) or len(vals) > 1:
             raise ClientError("RESPONSE_INVALID" if not isinstance(vals, list) else "DUPLICATE_KEY")
         if not vals:
             return None
-        if type(vals[0].get("id")) is not str or not isinstance(vals[0].get("fields"), dict):
+        if not isinstance(vals[0], dict) or type(vals[0].get("id")) is not str \
+                or not isinstance(vals[0].get("fields"), dict):
             raise ClientError("RESPONSE_INVALID")
         self._remember(list_name, vals[0]["id"], key)
         return vals[0]

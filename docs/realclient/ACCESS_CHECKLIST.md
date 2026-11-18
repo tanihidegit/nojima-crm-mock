@@ -26,6 +26,12 @@
   3. **pin ファイルの SHA-256 を承認記録（Issue #22）に記録**。実行時は `--pin-sha256 <その値>` が必須で、一致しないと拒否。
 - [ ] 承認参照（上記）を `--approval` に渡す。サイトは allowlist（コミット済み。#51）に載っていること。
 
+運用上の注意（独立レビューの指摘への対応）:
+- **同時に実行するのは1人だけ**。`load --execute` は、`tools/sandbox_client/.sandbox_run.lock`（Git 管理外）を排他的に作成し、作れなければ `RUN_LOCKED` で**書込み前に失敗**する。通常の終了・失敗ではロックは自動で消える。強制終了などでロックが残った場合は、**他の実行が無いことを確認してから**運用者が手で削除する。
+- **pin ファイルは改行を LF に固定**する（autocrlf 等で改行が変わると SHA-256 が一致せず拒否される。リポジトリ側では `-text` 指定を推奨）。pin ファイルに**重複キー**があると拒否される（後勝ちでは読まない）。
+- キー列（`CustomerId`/`PropertyId`/`WorkId`）の**インデックスと一意値の強制**が実機で有効か（#27 D7）を、段階 A の後に確認してから段階 B を行う。クライアントは `Prefer: HonorNonIndexedQueriesWarningMayFailRandomly` を**送らない**（インデックスの無い列での絞り込みは、黙って部分結果を返さず、エラーで止まる）。**未検証**: Graph がインデックスの無い列の `$filter` をどう扱うか。
+- 接続の問題（タイムアウト等）は `TRANSPORT_ERROR` と表示される（設定不備の `CONFIG_INVALID` とは別）。
+
 実行（順序）:
 1. `python -I tools/sandbox_client/run_sandbox.py load --pin pin.json --approval PO-APPROVED:#22-issuecomment-<id>`（既定 dry-run。ネットワークなし）
 2. `discover`（read-only。ゲート + トークン必須）で GUID を**独立確認**（上記 pin の 1）。

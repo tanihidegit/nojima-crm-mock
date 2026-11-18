@@ -42,6 +42,44 @@ def _token():
 
 
 PIN_KEYS = frozenset({"url", "site_guid", "web_guid"})
+LOCK_PATH = Path(__file__).resolve().parent / ".sandbox_run.lock"
+
+
+def _no_duplicate_keys(pairs):
+    keys = [k for k, _ in pairs]
+    if len(set(keys)) != len(keys):
+        raise ValueError("duplicate key")        # the last-one-wins reading of a JSON file is refused
+    return dict(pairs)
+
+
+class RunLock:
+    """One live run at a time. The lock is an exclusively-created file next to this script (operator-owned,
+    git-ignored). Failing to create it fails CLOSED (RUN_LOCKED). It is released on every exit path of a
+    normal run; after a hard kill the operator deletes it only after confirming no run is active."""
+
+    def __init__(self, path):
+        self.path = path
+
+    def __enter__(self):
+        fd, bad = None, False
+        try:
+            fd = os.open(str(self.path), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        except OSError:
+            bad = True
+        if bad:
+            raise ClientError("RUN_LOCKED")
+        try:
+            os.write(fd, ("%d\n" % os.getpid()).encode("ascii"))
+        finally:
+            os.close(fd)
+        return self
+
+    def __exit__(self, *exc):
+        try:
+            os.unlink(str(self.path))
+        except OSError:
+            pass
+        return False
 
 
 def read_pin(pin_path, expected_sha256):
@@ -58,7 +96,7 @@ def read_pin(pin_path, expected_sha256):
         raise ClientError("CONFIG_INVALID")
     pin = None
     try:
-        pin = json.loads(raw.decode("utf-8"))
+        pin = json.loads(raw.decode("utf-8"), object_pairs_hook=_no_duplicate_keys)
     except Exception:  # noqa: BLE001
         pin = None
     if type(pin) is not dict or set(pin) != PIN_KEYS or any(type(pin[k]) is not str for k in PIN_KEYS):
@@ -99,7 +137,7 @@ def discover(armed):
           "in the admin center, and the reviewed pin file's SHA-256 goes into the approval record.", file=sys.stderr)
 
 
-def load(pin_path, approval, execute, pin_sha256=None, armed=None):
+def load(pin_path, approval, execute, pin_sha256=None, armed=None, lock_path=None):
     pin = read_pin(pin_path, pin_sha256 if execute else None)
     exp = g.SiteExpectation(pin["url"], pin["site_guid"], pin["web_guid"])
     if not execute:
@@ -107,11 +145,12 @@ def load(pin_path, approval, execute, pin_sha256=None, armed=None):
         print("DRY-RUN OK:", json.dumps(manifest.get("rowCounts", {})))
         return
     schema = loader.load_schema(loader.DEFAULT_SCHEMA)[0]
-    client = g.GraphClient(exp, _token, schema, transport=g.UrllibTransport(armed=armed))
-    print(json.dumps(loader.execute(client, exp.url, approval), indent=2))
+    with RunLock(lock_path or LOCK_PATH):            # no two live runs at once (fails closed)
+        client = g.GraphClient(exp, _token, schema, transport=g.UrllibTransport(armed=armed))
+        print(json.dumps(loader.execute(client, exp.url, approval), indent=2))
 
 
-def main(argv=None, environ=None):
+def main(argv=None, environ=None, lock_path=None):
     environ = dict(os.environ) if environ is None else environ
 
     class _Quiet(argparse.ArgumentParser):
@@ -134,12 +173,14 @@ def main(argv=None, environ=None):
         elif a.execute:
             if not a.pin_sha256:
                 raise ClientError("CONFIG_INVALID")
-            load(a.pin, a.approval, True, a.pin_sha256, g.arm(environ))
+            load(a.pin, a.approval, True, a.pin_sha256, g.arm(environ), lock_path)
         else:
             load(a.pin, a.approval, False)
     except (ClientError, loader.LoaderError) as e:
         code = str(e)
         findings = getattr(e, "findings", [])[:50]
+    except TimeoutError:
+        code = "TRANSPORT_ERROR"                 # a connection problem is not a configuration problem
     except (site_guard.GuardError, OSError, ValueError, KeyError):
         code = "CONFIG_INVALID"
     except Exception:  # noqa: BLE001 - never print a traceback
