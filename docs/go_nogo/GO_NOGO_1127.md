@@ -14,23 +14,41 @@
 
 ## 1. Issue #60 DoD（完了定義）検証済みステータス表
 
-GitHub `main` ブランチ（Commit: `7f352fc`）および open PR の実態に基づく客観的進捗ステータスです。
+GitHub `origin/main` ブランチ（Commit: `ed73346` / `7f352fc`）および open PR の実態に基づく客観的進捗ステータスです（`git ls-tree origin/main` にて存在確認済み）。
 
-| DoD 項目 (Issue #60) | 現状の到達ステータス | 根拠ファイル / PR | 残課題・GO前提条件 |
+| DoD 項目 (Issue #60) | 現状の到達ステータス | 根拠ファイル / 実装所在 (main vs PR) | 残課題・GO前提条件 |
 |---|:---:|---|---|
-| **1. 実Lists E2E<br>(検索→カルテ→物件→工事履歴)** | **DONE-offline-only**<br>*(実機: UNVERIFIED)* | `mock/customer_karte/` (#55)<br>`provisioning/views/` (#45)<br>`docs/verify/` (#63) | ローカルUI/モックおよび検証計画は完成。実機SharePointへのシード投入・実機E2E（V1〜V24）の実施待ち。 |
-| **2. 旧CRMマッピング＋統合計画<br>(旧5 Lists × 新3 Lists)** | **DONE-in-main** | `docs/mapping/` (#62)<br>`tools/mapping/` (#62) | 列単位マッピング、採番規則、オフライン変換検証ツール（20テストPASS）完了。PO確認事項の承認待ち。 |
-| **3. 旧CRM READ-ONLY連携<br>(商談/契約/ToDo/ダッシュボード)** | **DONE-in-main** | `docs/legacy_link/` (#65)<br>`tools/legacy_link/` (#65) | 方式B+インラインREAD-ONLYパネル設計、DTO構築ツール（16テストPASS）完了。二重登録・破壊防止策確立。 |
-| **4. デモ環境（nojima-crm-mock）の無変更保全** | **DONE-in-main**<br>*(実機: UNVERIFIED)* | `POWERQUERY_SETUP_v2.md`<br>`tools/sandbox_client/` (#56) | コード上で旧サイトへの書き込みAPIは完全排除。実機テナントで旧Listsが未変更であることの目視確認待ち。 |
-| **5. 実顧客データの未投入<br>(合成データ限定・安全境界遵守)** | **DONE-in-main** | `data/*.csv` (架空データ)<br>`tools/dq/`, `tools/mapping/` | 全ツールで個人情報パターン検知・合成データ確認フラグを実装。実データは0件。投入計画は未承認。 |
-| **6. 未検証項目とGO条件の明確化** | **DONE-in-main** | 本ドキュメント (第2章・第3章) | 11/27判定に向けた客観的しきい値、PO決定事項11件、3大人間依存を明文化。 |
+| **1. 実Lists E2E<br>(検索→カルテ→物件→工事履歴)** | **DONE-offline-in-open-PR**<br>*(実機: UNVERIFIED)* | 【main】`mock/customer_karte/` (#55), `provisioning/views/` (#55), `docs/verify/` (#63)<br>【open PR】SharePoint REST DataSource (#64 / Lane B置換中), E2E Plan (#58) | ローカルUI/モック・検証計画・ビュー定義はmain済。REST DataSourceのPRマージおよび実機SharePointへのシード投入・実機E2E（V1〜V24）の実施待ち。 |
+| **2. 旧CRMマッピング＋統合計画<br>(旧5 Lists × 新3 Lists)** | **DONE-in-main** | 【main】`docs/mapping/` (#62), `tools/mapping/` (#62) | 列単位マッピング、採番規則、オフライン変換検証ツール（20テストPASS）はmainマージ済。PO確認事項（6件）の承認待ち。 |
+| **3. 旧CRM READ-ONLY連携<br>(商談/契約/ToDo/ダッシュボード)** | **DONE-in-main** | 【main】`docs/legacy_link/` (#65), `tools/legacy_link/` (#65) | 方式B+インラインREAD-ONLYパネル設計、DTO構築ツール（16テストPASS）はmainマージ済。二重登録・破壊防止策確立。PO決定（3件）の承認待ち。 |
+| **4. デモ環境（nojima-crm-mock）の無変更保全** | **DONE-in-main**<br>*(実機: UNVERIFIED)* | 【main】`POWERQUERY_SETUP_v2.md`, `tools/sandbox_client/` (#56) | コード上で旧サイトへの書き込みAPIは完全排除されmain済。実機テナントで旧Listsが未変更であることの目視確認待ち。 |
+| **5. 実顧客データの未投入<br>(合成データ限定・安全境界遵守)** | **DONE-in-main**<br>*(一部ツール: PR)* | 【main】`data/*.csv` (架空データ), `tools/mapping/` (#62)<br>【open PR】`tools/dq/` (#36) | 全ツールで個人情報パターン検知・合成データ確認フラグを実装。実データは0件。`tools/dq` はPR #36にありmain未マージ（retarget要）。実データ投入計画は未承認。 |
+| **6. 未検証項目とGO条件の明確化** | **DONE-in-main**<br>*(PR提出)* | 【main/PR】`docs/go_nogo/` (PR #66) | 11/27判定に向けた客観的しきい値、PO決定事項11件、3大人間依存を明文化。 |
 
-> **【凡例】**:
-> - `DONE-in-main`: GitHub main ブランチにマージ・実装・テスト完了。
+> **【ステータス凡例】**:
+> - `DONE-in-main`: GitHub `origin/main` ブランチにマージ・実装・テスト完了（git ls-tree で存在確認済み）。
+> - `DONE-offline-in-open-PR`: open PR 上でオフライン実装・テスト完了、`origin/main` には未マージ。
 > - `DONE-offline-only`: オフライン環境での設計・実装・テストは完了、実機未接続。
-> - `UNVERIFIED`: テナント資格情報不在のため実機未検証（CTO/管理者による確認待ち）。
+> - `UNVERIFIED`: テナント資格情報不在のため実機未検証（CTO/管理者による実機確認待ち）。
 > - `BLOCKED-needs-credentials`: 資格情報・外部依存の提供待ちでブロック中。
 > - `NOT-STARTED`: 未着手。
+
+---
+
+### 1.1 11/27までに main へのマージ（Land）が必須となる open PR 一覧とゲート状態
+
+11/27のPO最終判定までに `origin/main` へ統合完了していなければならない未マージPRの追跡リストです：
+
+| PR番号 | ブランチ名 | 対象パス・機能概要 | ゲート状態・マージ前提条件 |
+|:---:|---|---|---|
+| **#59** | `schema-diff` | `tools/schema_diff/`, `docs/schema_diff/`<br>オフラインSharePointスキーマ差分検証ツール (MEDIUM) | **レビュー待ち**。実機スナップショットと `lists.json` の差分0件判定に必須。 |
+| **#58** | `tanihidegit/real-e2e-plan` | `docs/e2e/REAL_E2E_PLAN.md`, `blank_results.json`<br>実SharePoint Lists E2Eテスト計画・手順書 | **レビュー待ち**。実機E2E検証手順の公式ドキュメント。 |
+| **#36** | `tanihidegit/laneB-dq` | `tools/dq/`, `docs/dq/`<br>合成シードデータ品質検証ゲート（個人情報検知・型チェック） | **ブランチリターゲット要**。ベースブランチが `impl/seed-v2-20261117` のため、最新 `origin/main` への rebase/retarget が必要。 |
+| **#46** | `tanihidegit/migrate-excel-v2` | `tools/migrate/`, `docs/migrate/`<br>Excel v2 CSVから新3 Lists seed形式へのオフライン移行ツール | **レビュー待ち**。合成データ移行パイプラインの構成要素。 |
+| **#61** | `laneA-contract` | `contract_tests/` 等<br>CRMデータ契約・スキーマバリデーション契約テスト | **レビュー待ち**。Lane Aによるデータ整合性契約テスト。 |
+| **#64** | `feat/sp-rest-karte` | `mock/customer_karte/` 実機SharePoint REST DataSource接続 | **Lane B新PRへ置換中**。最新 main（#55, #62, #63, #65）ベースで作成される新PRへの移行待ち。 |
+| **#35** | `tanihidegit/laneA-ci-pr` | `tools/ci/`, `.github/workflows/`<br>オフラインCIテストランナー ＋ PR自動テストワークフロー | **CI環境整備待ち**。GitHub Actionsワークフローの公式有効化。 |
+| **#66** | `tanihidegit/go-nogo-1127` | `docs/go_nogo/`<br>11/27 PO最終GO/NO-GO判定基準書（本ドキュメント） | **レビュー・マージ待ち**（本PR）。 |
 
 ---
 
@@ -47,7 +65,7 @@ GitHub `main` ブランチ（Commit: `7f352fc`）および open PR の実態に�
 | **アクセス制御** | サイト権限グループ分離 | Owner(設定可), Staff(投稿可/設定不可), ReadOnly(閲覧のみ) が **全PASS** | 3アカウントによる実機アクセス証跡、外部共有リンク無効確認 |
 | **バックアップ** | アイテム復元ドリル | 誤削除アイテムの**ごみ箱からの復元成功率 100%** | サンドボックスごみ箱復元ログ |
 | **監査ログ** | ライブ実行監査ログのバリューフリー検証 | `tools/verify/audit_verifier.py` 判定: **exit 0 (PASS)**<br>(値混入 0件、シークレット 0件、URLクエリ 0件) | 実機シード実行ログ（JSONL）に対する検証結果出力 |
-| **スキーマ整合性** | 実機Listsと設計スキーマの突合せ | `tools/schema_diff/schema_diff.py` 判定: **exit 0**<br>(重大差分 `LIST_MISSING`, `COLUMN_MISSING`, `TYPE_MISMATCH` が 0件) | 実機スナップショットとの差分レポート |
+| **スキーマ整合性** | 実機Listsと設計スキーマの突合せ | `tools/schema_diff/schema_diff.py` (PR #59) 判定: **exit 0**<br>(重大差分 `LIST_MISSING`, `COLUMN_MISSING`, `TYPE_MISMATCH` が 0件) | 実機スナップショットとの差分レポート |
 | **脆弱性・リスク** | オープンな HIGH 指摘 | **未解決の HIGH 指摘 = 0件** | GitHub Issues / PR レビュー上の未解決指摘 |
 | **旧環境保全** | 旧幹部デモサイト不可侵確認 | `nojima-crm-mock` のアイテム件数（5/6/4/4/5）およびスキーマが**完全不変** | 管理者による旧デモサイト件数・更新日時確認記録 |
 | **PO決定事項** | 未決事項のクローズ | **全11項目のPO判断がクローズ (承認完了)** | 下記 2.2 の決定事項一覧 |
