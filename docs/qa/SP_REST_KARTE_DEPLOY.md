@@ -48,7 +48,7 @@ python tools/karte_bundle/build.py --out dist/index.html
 - 成功すると、以下のように SHA-256 チェックサムが表示されます：
   ```
   Bundled HTML successfully written to: dist\index.html
-  SHA-256: 62e690b87aa2b274a4a901f76224e32bfe1ccd8d82a2a7732b4432f7418b2366
+  SHA-256: 0689bc71781b42969b286d0d4255f114752cd2fcc00c7126fc2720758e265ddb
   ```
 
 ### 手順 3.2: E2E エビデンスへの SHA-256 記録
@@ -80,11 +80,13 @@ python tools/karte_bundle/build.py --out dist/index.html
 https://nojimak.sharepoint.com/sites/nojima-crm-sandbox/SiteAssets/crm_karte/index.html?datasource=sp
 ```
 - **データソース選択ルール**:
-  - デフォルトは `LocalSynthetic`（架空埋め込みモック）。
-  - `?datasource=sp`（または `?ds=sp`）かつ承認済みサンドボックスサイト配下の場合のみ `SharePointRest` が有効化されます。
+  - ローカル開発環境のデフォルトは `LocalSynthetic`（架空埋め込みモック）。
+  - 承認済みサンドボックスサイト (`https://nojimak.sharepoint.com/sites/nojima-crm-sandbox`) 配下で開かれた場合は、SharePoint のクエリ削除リダイレクトや iframe ビューアー経由でも自動的に **`SharePointRest`** が有効化されます（明示的に `?datasource=local` を指定した場合を除く）。
+  - **無言フォールバック禁止**: `SharePointRest` モードでは架空モックデータ (`C001`〜`C007`) を初期化時にクリアし、実Lists接続または取得に失敗した場合はローカルモックへ無言で切り替わらず、赤色のエラーバナーと接続エラーパネルを明示表示します。
 - **可視読み取り専用バッジの確認**:
   - 画面最上部バナー内に読み取り専用のバッジが表示されます。
   - 実機環境: `[データソース: SharePoint REST (実Lists)]` (青色バッジ)
+  - 接続エラー時: `[データソース: SharePoint REST (接続エラー)]` (赤色バッジ)
   - ローカル時: `[データソース: ローカルモック (LocalSynthetic)]` (グレーバッジ)
 
 ### 手順 5.2: 1クリック実機疎通セルフチェック (In-Page E2E Smoke)

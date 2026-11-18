@@ -73,6 +73,10 @@ class StaticSecurityChecks(unittest.TestCase):
         self.assertIn('id="sec-selfcheck"', self.html_src)
         self.assertIn('id="btn-selfcheck"', self.html_src)
         self.assertIn('id="selfcheck-results"', self.html_src)
+        # SharePoint サンドボックス配備時のデフォルト有効化と無言フォールバック禁止の確認
+        self.assertIn('var requestedDs = isServedFromSandbox ? "sp" : "local";', self.html_src)
+        self.assertIn('function renderSpErrorState(', self.html_src)
+        self.assertIn('var projects=spDs ? D.projects.slice()', self.html_src)
 
 
 class NodeUnitAndIntegrationTests(unittest.TestCase):
@@ -112,11 +116,16 @@ class NodeUnitAndIntegrationTests(unittest.TestCase):
     def test_location_guard_permitted_environments(self):
         """承認済み sandbox 環境およびローカル開発環境が正しく許可されること"""
         script = """
-        // 承認済み sandbox
+        // 承認済み sandbox (大文字小文字揺れも含む)
         assert.strictEqual(SPRest.isAllowedLocation({
             origin: "https://nojimak.sharepoint.com",
             pathname: "/sites/nojima-crm-sandbox/SiteAssets/index.html",
             href: "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox/SiteAssets/index.html"
+        }), true);
+        assert.strictEqual(SPRest.isAllowedLocation({
+            origin: "https://NOJIMAK.sharepoint.com",
+            pathname: "/Sites/Nojima-CRM-Sandbox/SiteAssets/crm_karte/index.html",
+            href: "https://NOJIMAK.sharepoint.com/Sites/Nojima-CRM-Sandbox/SiteAssets/crm_karte/index.html"
         }), true);
 
         // ローカル開発環境 (file://, localhost, 127.0.0.1)
