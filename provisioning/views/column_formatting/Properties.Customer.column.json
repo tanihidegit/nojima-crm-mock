@@ -1,0 +1,9 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/sp/v2/column-formatting.schema.json",
+  "elmType": "a",
+  "txtContent": "[$Customer.lookupValue]",
+  "attributes": {
+    "target": "_self",
+    "href": "=@currentWeb + '/Lists/CustomersV1/DispForm.aspx?ID=' + [$Customer.lookupId]"
+  }
+}

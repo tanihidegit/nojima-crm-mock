@@ -1,0 +1,52 @@
+{
+  "$comment": "URL patterns for filtered list views. {web} = site URL (in formatting use @currentWeb). {CustomerId} like C1001, {PropertyId} like B0001. ALL patterns are 要検証: confirm in the sandbox on a modern list that the filter is applied, what a missing/unknown value does, and whether it survives switching views.",
+  "patterns": [
+    {
+      "id": "L1",
+      "purpose": "顧客 -> 工事履歴(推奨: テキストID列で絞る)",
+      "list": "WorkHistory",
+      "template": "{web}/Lists/WorkHistory/AllItems.aspx?FilterField1=CustomerCode&FilterValue1={CustomerId}",
+      "filterField": "CustomerCode",
+      "keyType": "Text(indexed)",
+      "status": "要検証"
+    },
+    {
+      "id": "L2",
+      "purpose": "顧客 -> 物件",
+      "list": "Properties",
+      "template": "{web}/Lists/Properties/AllItems.aspx?FilterField1=CustomerCode&FilterValue1={CustomerId}",
+      "filterField": "CustomerCode",
+      "keyType": "Text(indexed)",
+      "status": "要検証"
+    },
+    {
+      "id": "L3",
+      "purpose": "建物 -> 工事履歴",
+      "list": "WorkHistory",
+      "template": "{web}/Lists/WorkHistory/AllItems.aspx?FilterField1=PropertyCode&FilterValue1={PropertyId}",
+      "filterField": "PropertyCode",
+      "keyType": "Text(indexed)",
+      "status": "要検証"
+    },
+    {
+      "id": "L4",
+      "purpose": "顧客 -> 工事履歴(Lookup列のID結合。代替案)",
+      "list": "WorkHistory",
+      "template": "{web}/Lists/WorkHistory/AllItems.aspx?FilterField1=Customer&FilterValue1={CustomerItemID}&FilterLookupId1=1",
+      "filterField": "Customer",
+      "keyType": "Lookup ID(SharePoint内部ID)",
+      "status": "要検証",
+      "note": "FilterLookupId1=1 はFilterValueを表示値ではなくルックアップIDとして扱う指定(筆者の理解)。内部IDはリスト再作成/復元/再取込で変わり得るため既定にしない。"
+    },
+    {
+      "id": "L5",
+      "purpose": "名前付きビューを指定して絞る",
+      "list": "WorkHistory",
+      "template": "{web}/Lists/WorkHistory/AllItems.aspx?viewid={ViewGuid}&FilterField1=CustomerCode&FilterValue1={CustomerId}",
+      "filterField": "CustomerCode",
+      "keyType": "Text(indexed)",
+      "status": "要検証",
+      "note": "viewidはビューGUID(プロビジョニング後に取得)。日本語ビュー名のURLスラッグは自動生成されるため推測しない。"
+    }
+  ]
+}

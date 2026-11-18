@@ -1,0 +1,155 @@
+{
+  "$comment": "WorkHistory (工事履歴) view proposals. Docs only. 顧客別/建物別 are sorted views meant to be narrowed with URL filters (see link_patterns.json).",
+  "list": "WorkHistory",
+  "views": [
+    {
+      "name": "顧客別工事履歴",
+      "status": "EXISTS_IN_25",
+      "purpose": "顧客ID(文字列)順、完成引渡日の新しい順。?FilterField1=CustomerCode で1顧客に絞って使う。",
+      "fields": [
+        "WorkId",
+        "Title",
+        "Customer",
+        "Property",
+        "WorkClass",
+        "WorkType",
+        "CompletedOn",
+        "WorkStatus"
+      ],
+      "filters": [],
+      "orderBy": [
+        {
+          "field": "CustomerCode",
+          "ascending": true
+        },
+        {
+          "field": "CompletedOn",
+          "ascending": false
+        }
+      ],
+      "rowLimit": 100
+    },
+    {
+      "name": "建物別工事履歴",
+      "status": "PROPOSED",
+      "purpose": "物件ID(文字列)順。?FilterField1=PropertyCode で1建物に絞って使う。",
+      "fields": [
+        "WorkId",
+        "Title",
+        "Property",
+        "Customer",
+        "WorkClass",
+        "WorkType",
+        "StartDate",
+        "CompletedOn",
+        "WorkStatus"
+      ],
+      "filters": [],
+      "orderBy": [
+        {
+          "field": "PropertyCode",
+          "ascending": true
+        },
+        {
+          "field": "CompletedOn",
+          "ascending": false
+        }
+      ],
+      "rowLimit": 100,
+      "note": "Propertyは必須でない(#25)。PropertyCodeが空の工事はこのビューで空グループに出る。"
+    },
+    {
+      "name": "進行中の工事",
+      "status": "EXISTS_IN_25",
+      "purpose": "計画/施工中のみ。",
+      "fields": [
+        "WorkId",
+        "Title",
+        "Customer",
+        "WorkStatus",
+        "StartDate",
+        "AssignedTo"
+      ],
+      "filters": [
+        {
+          "field": "WorkStatus",
+          "op": "Eq",
+          "value": "計画"
+        },
+        {
+          "field": "WorkStatus",
+          "op": "Eq",
+          "value": "施工中",
+          "join": "Or"
+        }
+      ],
+      "orderBy": [
+        {
+          "field": "StartDate",
+          "ascending": true
+        }
+      ],
+      "rowLimit": 100,
+      "note": "同一インデックス列のOr(2条件)。インデックスが効くか(Or結合のクエリ計画)は要検証。"
+    },
+    {
+      "name": "直近1年の完成",
+      "status": "PROPOSED",
+      "purpose": "完成引渡日が過去365日以内。CompletedOnはインデックス列なのでGeq日付フィルターを最初のフィルターにできる。",
+      "fields": [
+        "WorkId",
+        "Title",
+        "Customer",
+        "Property",
+        "WorkType",
+        "CompletedOn",
+        "WorkStatus"
+      ],
+      "filters": [
+        {
+          "field": "CompletedOn",
+          "op": "Geq",
+          "value": {
+            "today_offset_days": -365
+          },
+          "caml": "<Geq><FieldRef Name=\"CompletedOn\"/><Value Type=\"DateTime\"><Today OffsetDays=\"-365\"/></Value></Geq>",
+          "status": "要検証"
+        }
+      ],
+      "orderBy": [
+        {
+          "field": "CompletedOn",
+          "ascending": false
+        }
+      ],
+      "rowLimit": 100
+    },
+    {
+      "name": "小口のみ",
+      "status": "PROPOSED",
+      "purpose": "工事区分=小口。",
+      "fields": [
+        "WorkId",
+        "Title",
+        "Customer",
+        "WorkType",
+        "CompletedOn",
+        "WorkStatus"
+      ],
+      "filters": [
+        {
+          "field": "WorkClass",
+          "op": "Eq",
+          "value": "小口"
+        }
+      ],
+      "orderBy": [
+        {
+          "field": "CompletedOn",
+          "ascending": false
+        }
+      ],
+      "rowLimit": 100
+    }
+  ]
+}

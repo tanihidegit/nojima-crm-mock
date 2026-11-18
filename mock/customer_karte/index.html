@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>顧客カルテ ローカルモック（架空データ）</title>
+<style>
+:root{--bg:#f3f5f8;--card:#fff;--ink:#1b1f24;--sub:#4a5563;--line:#c9d1db;--accent:#0b4f9e;--ok-bg:#dff3e3;--ok-ink:#0b4d1a;--mock-bg:#fff0cc;--mock-ink:#5c3b00;--ng-bg:#fde2e2;--ng-ink:#7a1212;--focus:#0050c8}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Yu Gothic UI","Meiryo",sans-serif}
+a,button{font:inherit}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.banner{background:#1f2a37;color:#fff;padding:6px 16px;font-size:13px}
+.banner strong{color:#ffd966}
+.layout{display:grid;grid-template-columns:230px 1fr;gap:12px;padding:12px 16px;max-width:1800px;margin:0 auto}
+nav.list{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px;align-self:start;position:sticky;top:8px}
+nav.list h2{font-size:13px;margin:2px 4px 6px;color:var(--sub)}
+.search-box{margin:0 0 8px}
+.search-input{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:4px;font:inherit;font-size:13px;background:#fff;color:var(--ink)}
+.search-input::placeholder{color:#596573}
+.search-input:focus-visible{outline:3px solid var(--focus);outline-offset:1px}
+.search-meta{font-size:11px;color:var(--sub);margin:3px 2px 0;display:flex;justify-content:space-between}
+#custlist{max-height:calc(100vh - 210px);overflow-y:auto;padding-right:2px}
+nav.list button{display:block;width:100%;text-align:left;border:1px solid transparent;background:none;padding:6px 8px;border-radius:4px;cursor:pointer;color:var(--ink);overflow-wrap:anywhere;word-break:break-word}
+nav.list button:hover{background:#eaf0f8}
+nav.list button[aria-current="true"]{background:var(--accent);color:#fff}
+nav.list .st{display:block;font-size:12px;color:var(--sub)}
+nav.list button[aria-current="true"] .st{color:#eaf0f8}
+.visually-hidden{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
+main{min-width:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px 14px;margin-bottom:10px;min-width:0}
+.card h2{font-size:15px;margin:0 0 6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;overflow-wrap:anywhere;word-break:break-word}
+.badge{display:inline-block;font-size:12px;font-weight:700;padding:0 7px;border-radius:10px;border:1px solid currentColor;white-space:nowrap}
+.b-impl{background:var(--ok-bg);color:var(--ok-ink)}
+.b-mock{background:var(--mock-bg);color:var(--mock-ink)}
+.b-none{background:var(--ng-bg);color:var(--ng-ink)}
+.note{color:var(--sub);font-size:12px;margin:2px 0 6px}
+.head{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.head h1{font-size:20px;margin:0;overflow-wrap:anywhere;word-break:break-word}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:4px 16px;margin:6px 0 0}
+.fields div{min-width:0}
+.fields dt{font-size:12px;color:var(--sub);display:inline}
+.fields dd{margin:0;display:inline;font-weight:600;overflow-wrap:anywhere;word-break:break-word}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:10px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 10px}
+.kpi b{display:block;font-size:19px;line-height:1.3}
+.kpi span{font-size:12px;color:var(--sub)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media (max-width:1100px){.grid2{grid-template-columns:1fr}.layout{grid-template-columns:1fr}nav.list{position:static}}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{border-bottom:1px solid var(--line);padding:3px 6px;text-align:left;vertical-align:top;overflow-wrap:anywhere;word-break:break-word}
+th{background:#eef2f7;font-weight:700}
+td.num{text-align:right;font-variant-numeric:tabular-nums}
+.empty{color:var(--sub);font-style:italic;margin:2px 0}
+.over{color:#9b1c1c;font-weight:700}
+ul.tl{list-style:none;margin:0;padding:0;max-height:300px;overflow:auto}
+ul.tl li{padding:2px 0;border-bottom:1px dotted var(--line)}
+ul.tl .d{font-variant-numeric:tabular-nums;color:var(--sub);margin-right:6px}
+ul.tl .k{font-size:12px;font-weight:700;margin-right:6px;color:var(--accent)}
+.skip{position:absolute;left:-999px}.skip:focus{left:8px;top:8px;background:#fff;padding:4px;z-index:9}
+.legend{display:flex;gap:8px;flex-wrap:wrap}
+h3.sub{font-size:13px;margin:8px 0 2px}
+</style>
+</head>
+<body>
+<a class="skip" href="#karte">カルテ本文へ</a>
+<div class="banner"><strong>ローカルモック</strong>：SharePointには接続していません。全データは架空の埋め込み配列です。基準日 <span id="asof"></span>。</div>
+<div class="layout">
+<nav class="list" aria-label="顧客一覧（架空）">
+<h2>顧客（架空・<span id="ncust"></span>件）</h2>
+<div class="search-box">
+<label for="cust-search" class="visually-hidden">顧客を検索（部分一致・全角半角対応）</label>
+<input type="search" id="cust-search" class="search-input" placeholder="名前・ID・住所・状態で検索" autocomplete="off" aria-label="顧客検索（名前・ID・住所・状態で検索）">
+<div class="search-meta" id="search-status" aria-live="polite">
+<span id="search-count">全7件</span>
+<span id="search-hint">Escでクリア</span>
+</div>
+</div>
+<div id="custlist" role="group" aria-label="顧客一覧"></div>
+<hr><div class="legend" aria-label="凡例"><span class="badge b-impl">実装済み</span><span class="badge b-mock">モック</span><span class="badge b-none">未実装</span></div>
+<p class="note">実装済み＝現行の5つのList（顧客/商談/契約/工事/ToDo）に列がある。モック＝この画面内の派生表示のみ。未実装＝Listまたは列が現状ない（#15の設計案）。</p></nav>
+<main id="karte" tabindex="-1"></main>
+</div>
+
+<script id="karte-data" type="application/json">
+{
+"asof":"2026-11-17",
+"customers":[
+{"id":"C001","name":"青山 恒一(架空)","kubun":"個人","status":"OB","sales":"佐藤一郎","addr":"さいたま市","last":"2026-11-05","reg":"2025-11-10"},
+{"id":"C002","name":"株式会社みどり不動産(架空)","kubun":"法人","status":"OB","sales":"鈴木花子","addr":"川越市","last":"2026-11-10","reg":"2026-01-20"},
+{"id":"C003","name":"北野 美和(架空)","kubun":"個人","status":"OB","sales":"高橋健","addr":"所沢市","last":"2026-10-31","reg":"2026-03-05"},
+{"id":"C004","name":"西村 保(架空)","kubun":"個人","status":"商談中","sales":"鈴木花子","addr":"狭山市","last":"2026-11-08","reg":"2026-09-01"},
+{"id":"C005","name":"さくら介護株式会社(架空)","kubun":"法人","status":"商談中","sales":"佐藤一郎","addr":"入間市","last":"2026-11-12","reg":"2026-04-10"},
+{"id":"C006","name":"小林商店(架空)","kubun":"法人","status":"小口のみ","sales":"高橋健","addr":"飯能市","last":"2026-11-14","reg":"2026-06-02"},
+{"id":"C007","name":"田村 絵里(架空)","kubun":"個人","status":"見込み","sales":"佐藤一郎","addr":"川越市","last":"2026-10-20","reg":"2026-10-15"}
+],
+"properties":[
+{"id":"B001","cid":"C001","name":"青山邸","addr":"さいたま市(架空番地)","type":"戸建"},
+{"id":"B002","cid":"C002","name":"みどりビルA棟","addr":"川越市(架空番地)","type":"RCビル"},
+{"id":"B003","cid":"C002","name":"みどりビルB棟","addr":"川越市(架空番地)","type":"RCビル"},
+{"id":"B004","cid":"C003","name":"北野邸","addr":"所沢市(架空番地)","type":"戸建"},
+{"id":"B005","cid":"C005","name":"さくら介護 本館","addr":"入間市(架空番地)","type":"施設"},
+{"id":"B006","cid":"C006","name":"小林商店 店舗","addr":"飯能市(架空番地)","type":"店舗"},
+{"id":"B007","cid":"C004","name":"西村邸","addr":"狭山市(架空番地)","type":"戸建"}
+],
+"deals":[
+{"id":"D001","name":"青山邸 リフォーム","cid":"C001","phase":"受注","amt":8500000,"due":"2025-12-20"},
+{"id":"D002","name":"みどりビル 外壁改修","cid":"C002","phase":"受注","amt":24000000,"due":"2026-02-28"},
+{"id":"D003","name":"北野邸 新築","cid":"C003","phase":"受注","amt":38000000,"due":"2026-04-10"},
+{"id":"D004","name":"さくら介護 増築","cid":"C005","phase":"受注","amt":30000000,"due":"2026-04-25"},
+{"id":"D005","name":"西村邸 リフォーム","cid":"C004","phase":"見積","amt":6000000,"due":"2026-12-20"},
+{"id":"D006","name":"田村邸 相談","cid":"C007","phase":"見込","amt":0,"due":"2027-02-28"},
+{"id":"D007","name":"みどりビルB棟 屋上防水","cid":"C002","phase":"受注","amt":9000000,"due":"2026-08-31"}
+],
+"contracts":[
+{"id":"K001","did":"D001","cid":"C001","date":"2025-12-25","base":8500000,"chg":300000},
+{"id":"K002","did":"D002","cid":"C002","date":"2026-03-05","base":24000000,"chg":-1000000},
+{"id":"K003","did":"D003","cid":"C003","date":"2026-04-15","base":38000000,"chg":2000000},
+{"id":"K004","did":"D004","cid":"C005","date":"2026-05-10","base":30000000,"chg":0},
+{"id":"K005","did":"D007","cid":"C002","date":"2026-09-10","base":9000000,"chg":0}
+],
+"projects":[
+{"id":"P001","name":"青山邸 リフォーム","kid":"K001","bid":"B001","start":"2026-01-10","end":"2026-02-15","state":"完成引渡済","rev":8800000,"revdate":"2026-02-15"},
+{"id":"P002","name":"みどりビル 外壁改修","kid":"K002","bid":"B002","start":"2026-03-20","end":"2026-06-30","state":"完成引渡済","rev":23000000,"revdate":"2026-06-30"},
+{"id":"P003","name":"北野邸 新築","kid":"K003","bid":"B004","start":"2026-05-01","end":"2026-10-31","state":"完成引渡済","rev":40000000,"revdate":"2026-10-31"},
+{"id":"P004","name":"さくら介護 増築","kid":"K004","bid":"B005","start":"2026-06-01","end":"","state":"施工中","rev":0,"revdate":""},
+{"id":"P005","name":"みどりビルB棟 屋上防水","kid":"K005","bid":"B003","start":"2026-10-01","end":"","state":"施工中","rev":0,"revdate":""}
+],
+"smallworks":[
+{"id":"S001","cid":"C001","bid":"B001","what":"水栓交換","recv":"2026-07-03","done":"2026-07-05","amt":45000,"state":"完了"},
+{"id":"S002","cid":"C006","bid":"B006","what":"照明器具交換","recv":"2026-09-12","done":"2026-09-13","amt":68000,"state":"完了"},
+{"id":"S003","cid":"C006","bid":"B006","what":"入口ドア調整","recv":"2026-11-14","done":"","amt":0,"state":"対応中"},
+{"id":"S004","cid":"C003","bid":"B004","what":"網戸張替","recv":"2026-11-01","done":"2026-11-03","amt":22000,"state":"完了"}
+],
+"subs":[
+{"id":"V001","name":"〇〇電気工業(架空)","trade":"電気"},
+{"id":"V002","name":"□□設備(架空)","trade":"給排水"},
+{"id":"V003","name":"△△塗装店(架空)","trade":"塗装"},
+{"id":"V004","name":"◇◇防水工業(架空)","trade":"防水"}
+],
+"assigns":[
+{"id":"A001","vid":"V001","pid":"P001","sid":"","afid":"","trade":"電気","period":"2026-01〜02"},
+{"id":"A002","vid":"V002","pid":"P001","sid":"","afid":"","trade":"給排水","period":"2026-01〜02"},
+{"id":"A003","vid":"V003","pid":"P002","sid":"","afid":"","trade":"外壁塗装","period":"2026-04〜06"},
+{"id":"A004","vid":"V004","pid":"P002","sid":"","afid":"","trade":"防水","period":"2026-05〜06"},
+{"id":"A005","vid":"V001","pid":"P003","sid":"","afid":"","trade":"電気","period":"2026-06〜10"},
+{"id":"A006","vid":"V002","pid":"P003","sid":"","afid":"","trade":"給排水","period":"2026-06〜10"},
+{"id":"A007","vid":"V003","pid":"P004","sid":"","afid":"","trade":"塗装","period":"2026-09〜"},
+{"id":"A008","vid":"V002","pid":"","sid":"S001","afid":"","trade":"給排水","period":"2026-07"},
+{"id":"A009","vid":"V001","pid":"","sid":"S002","afid":"","trade":"電気","period":"2026-09"},
+{"id":"A010","vid":"V004","pid":"P005","sid":"","afid":"","trade":"防水","period":"2026-10〜"},
+{"id":"A011","vid":"V002","pid":"","sid":"","afid":"AF001","trade":"給排水(アフター修理)","period":"2026-11"}
+],
+"afters":[
+{"id":"AF001","cid":"C001","pid":"P001","sid":"","recv":"2026-11-05","what":"洗面下の水漏れ","state":"対応中","cost":"保証内"},
+{"id":"AF002","cid":"C002","pid":"P002","sid":"","recv":"2026-09-20","what":"外壁ひび補修","state":"完了","cost":"保証内"},
+{"id":"AF003","cid":"C006","pid":"","sid":"S002","recv":"2026-11-10","what":"照明のちらつき","state":"受付","cost":"要判定"}
+],
+"inspections":[
+{"id":"I001","pid":"P001","kind":"6ヶ月","plan":"2026-08-15","done":"2026-08-16","result":"異常なし","state":"実施済"},
+{"id":"I002","pid":"P001","kind":"1年","plan":"2027-02-15","done":"","result":"","state":"予定"},
+{"id":"I003","pid":"P002","kind":"3ヶ月","plan":"2026-09-30","done":"","result":"","state":"予定"},
+{"id":"I004","pid":"P002","kind":"6ヶ月","plan":"2026-12-30","done":"","result":"","state":"予定"},
+{"id":"I005","pid":"P003","kind":"3ヶ月","plan":"2027-01-31","done":"","result":"","state":"予定"}
+],
+"todos":[
+{"id":"T001","title":"青山邸 アフター点検","rk":"工事","rid":"P001","who":"佐藤一郎","due":"2026-11-30","state":"未着手","pri":"中"},
+{"id":"T002","title":"西村邸 見積提出","rk":"商談","rid":"D005","who":"鈴木花子","due":"2026-11-12","state":"進行中","pri":"高"},
+{"id":"T003","title":"さくら介護 中間検査","rk":"工事","rid":"P004","who":"佐藤一郎","due":"2026-12-10","state":"未着手","pri":"高"},
+{"id":"T004","title":"みどりビル 3ヶ月点検の日程調整","rk":"点検","rid":"I003","who":"鈴木花子","due":"2026-11-20","state":"未着手","pri":"高"},
+{"id":"T005","title":"青山邸 水漏れ原因確認","rk":"アフター","rid":"AF001","who":"佐藤一郎","due":"2026-11-18","state":"進行中","pri":"高"},
+{"id":"T006","title":"小林商店 ドア調整の部材手配","rk":"小口工事","rid":"S003","who":"高橋健","due":"2026-11-19","state":"未着手","pri":"中"},
+{"id":"T007","title":"田村様 初回ヒアリング日程","rk":"顧客","rid":"C007","who":"佐藤一郎","due":"2026-11-25","state":"未着手","pri":"低"},
+{"id":"T008","title":"北野邸 引渡書類の送付","rk":"工事","rid":"P003","who":"高橋健","due":"2026-11-05","state":"完了","pri":"中"}
+]
+}
+</script>
+
+<script>
+(function(){
+"use strict";
+var D=window.__KARTE_DATA__||JSON.parse(document.getElementById("karte-data").textContent);
+function by(a,k,v){return a.filter(function(x){return x[k]===v;});}
+function one(a,id){for(var i=0;i<a.length;i++){if(a[i].id===id)return a[i];}return null;}
+function yen(n){if(n===null||n===undefined||n===""||isNaN(n))return "—";if(Number(n)===0)return "¥0";return (n<0?"-":"")+"¥"+Math.abs(n).toLocaleString("ja-JP");}
+function normalizeQuery(s){return (s||"").normalize("NFKC").toLowerCase().trim();}
+function el(tag,attrs,kids){var e=document.createElement(tag);
+ if(attrs){for(var k in attrs){if(k==="text")e.textContent=attrs[k];else e.setAttribute(k,attrs[k]);}}
+ (kids||[]).forEach(function(c){e.appendChild(typeof c==="string"?document.createTextNode(c):c);});return e;}
+function badge(kind){var m={impl:["実装済み","b-impl"],mock:["モック","b-mock"],none:["未実装","b-none"]}[kind];
+ return el("span",{"class":"badge "+m[1],"data-label":kind,text:m[0]});}
+
+var currentFilter="";
+var currentCid="";
+var MAX_LIST_DISPLAY=100;
+function renderCustomerList(filterText,selectedCid){
+ var query=normalizeQuery(filterText);
+ var lst=document.getElementById("custlist");
+ if(!lst)return;
+ lst.textContent="";
+ var countSpan=document.getElementById("search-count");
+ var matched=D.customers.filter(function(c){
+  if(!query)return true;
+  var hay=[c.id,c.name,c.kubun,c.status,c.sales,c.addr].map(normalizeQuery).join(" ");
+  var words=query.split(/\s+/).filter(Boolean);
+  return words.every(function(w){return hay.indexOf(w)>=0;});
+ });
+ if(countSpan){countSpan.textContent=query?(matched.length+"件 / 全"+D.customers.length+"件"):("全"+D.customers.length+"件");}
+ if(matched.length===0){
+  lst.appendChild(el("p",{"class":"empty",id:"search-empty",text:"一致する顧客はいません（0件）"}));
+  return;
+ }
+ var displaySlice=matched.slice(0,MAX_LIST_DISPLAY);
+ var pinned=null;
+ if(selectedCid&&displaySlice.every(function(c){return c.id!==selectedCid;})){pinned=matched.filter(function(c){return c.id===selectedCid;})[0]||null;}
+ if(pinned)displaySlice.push(pinned);
+ displaySlice.forEach(function(c){
+  var subText=c.id+" / "+c.status+(c.addr?" / "+c.addr:"");
+  var b=el("button",{type:"button","data-cid":c.id,"aria-current":c.id===selectedCid?"true":"false"},
+   [c.name,el("span",{"class":"st",text:subText})]);
+  b.addEventListener("click",function(){render(c.id);});
+  lst.appendChild(b);
+ });
+ if(matched.length>MAX_LIST_DISPLAY){
+  lst.appendChild(el("p",{"class":"note",style:"text-align:center;padding:4px 0",text:"他 "+(matched.length-MAX_LIST_DISPLAY)+"件... 検索語で絞り込んでください"}));
+ }
+}
+
+/* Derive everything for one customer. Relations: project -> contract -> customer (projects carry no customer id today). */
+function derive(cid){
+ var props=by(D.properties,"cid",cid);
+ var deals=by(D.deals,"cid",cid);
+ var contracts=by(D.contracts,"cid",cid);
+ var kids=contracts.map(function(k){return k.id;});
+ var projects=D.projects.filter(function(p){return kids.indexOf(p.kid)>=0;});
+ projects.sort(function(a,b){var sa=a.start||"",sb=b.start||"";if(sa<sb)return 1;if(sa>sb)return -1;return a.id<b.id?1:a.id>b.id?-1:0;});
+ var pids=projects.map(function(p){return p.id;});
+ var smalls=by(D.smallworks,"cid",cid);
+ var sids=smalls.map(function(s){return s.id;});
+ var afters=by(D.afters,"cid",cid);
+ var afids=afters.map(function(a){return a.id;});
+ var assigns=D.assigns.filter(function(a){return (a.pid&&pids.indexOf(a.pid)>=0)||(a.sid&&sids.indexOf(a.sid)>=0)||(a.afid&&afids.indexOf(a.afid)>=0);});
+ var insps=D.inspections.filter(function(i){return pids.indexOf(i.pid)>=0;});
+ var rel=[cid].concat(deals.map(function(x){return x.id;}),pids,insps.map(function(x){return x.id;}),afids,sids);
+ var todos=D.todos.filter(function(t){return rel.indexOf(t.rid)>=0;});
+ var vset={};assigns.forEach(function(a){vset[a.vid]=1;});
+ var openAfter=afters.filter(function(a){return a.state!=="完了";});
+ var pendInsp=insps.filter(function(i){return i.state!=="実施済";});
+ var overInsp=pendInsp.filter(function(i){return !!i.plan&&i.plan<D.asof;});
+ var openTodo=todos.filter(function(t){return t.state!=="完了";});
+ var overTodo=openTodo.filter(function(t){return !!t.due&&t.due<D.asof;});
+ var contractTotal=0;contracts.forEach(function(k){contractTotal+=(Number(k.base)||0)+(Number(k.chg)||0);});
+ var revTotal=0;projects.forEach(function(p){if(p.state==="完成引渡済")revTotal+=Number(p.rev)||0;});
+ return {props:props,deals:deals,contracts:contracts,projects:projects,smalls:smalls,afters:afters,assigns:assigns,insps:insps,todos:todos,
+  counts:{properties:props.length,projects:projects.length,projects_active:projects.filter(function(p){return p.state==="施工中";}).length,
+  smallworks:smalls.length,subs:Object.keys(vset).length,afters_open:openAfter.length,insp_pending:pendInsp.length,insp_overdue:overInsp.length,
+  todos_open:openTodo.length,todos_overdue:overTodo.length,contract_total:contractTotal,revenue_total:revTotal}};
+}
+
+function table(heads,rows,numCols){
+ if(!rows.length)return el("p",{"class":"empty",text:"該当なし（0件）"});
+ var t=el("table");var tr=el("tr");heads.forEach(function(h){tr.appendChild(el("th",{scope:"col",text:h}));});
+ t.appendChild(el("thead",null,[tr]));var tb=el("tbody");
+ rows.forEach(function(r){var row=el("tr");r.forEach(function(c,i){
+  var td=el("td",{text:String(c&&c.t!==undefined?c.t:c)});var cl=[];if(numCols&&numCols.indexOf(i)>=0)cl.push("num");if(c&&c.cls)cl.push(c.cls);if(cl.length)td.className=cl.join(" ");row.appendChild(td);});tb.appendChild(row);});
+ t.appendChild(tb);return el("div",{"class":"tw"},[t]);}
+function section(id,title,kind,note,body,extra){
+ var s=el("section",{"class":"card",id:"sec-"+id,"aria-labelledby":"h-"+id,"data-section":id,"data-label":kind});
+ s.appendChild(el("h2",{id:"h-"+id},[title,badge(kind)].concat(extra||[])));
+ if(note)s.appendChild(el("p",{"class":"note",text:note}));
+ s.appendChild(body);return s;}
+function pname(pid){var p=one(D.projects,pid);return p?p.name:pid;}
+function bname(bid){var b=one(D.properties,bid);return b?b.name:"—";}
+
+function render(cid){
+ var c=one(D.customers,cid)||D.customers[0];cid=c.id;currentCid=cid;
+ var d=derive(cid),n=d.counts;
+ try{history.replaceState(null,"","#"+cid);}catch(e){}
+ renderCustomerList(currentFilter,cid);
+ var m=document.getElementById("karte");m.textContent="";m.setAttribute("data-cid",cid);
+
+ var f=el("dl",{"class":"fields"});
+ function fld(k,v,kind){var val=v||"—";var w=el("div",null,[el("dt",{text:k+"："}),el("dd",{text:val})]);if(kind){w.appendChild(document.createTextNode(" "));w.appendChild(badge(kind));}f.appendChild(w);}
+ fld("顧客ID",c.id);fld("顧客区分",c.kubun);fld("担当営業",c.sales);fld("所在地",c.addr);fld("登録日",c.reg);
+ fld("顧客ステータス",c.status,"none");fld("最終接点日",c.last,"none");
+ var hd=el("section",{"class":"card","data-section":"header","data-label":"impl","aria-labelledby":"h-header"});
+ hd.appendChild(el("div",{"class":"head"},[el("h1",{id:"h-header",text:c.name||"—"}),el("span",{"class":"badge b-mock","data-testid":"status",text:"ステータス："+(c.status||"—")}),badge("impl")]));
+ hd.appendChild(el("p",{"class":"note",text:"基本列（顧客ID・顧客区分・担当営業・所在地・登録日）は現行の顧客Listにある＝実装済み。顧客ステータス（OB/商談中/見込み/小口のみ）と最終接点日は列が未作成＝未実装で、ここでの表示はモック値（#15の新列案）。"}));
+ hd.appendChild(f);m.appendChild(hd);
+
+ var K=[["物件","properties",n.properties+"件"],["工事","projects",n.projects+"件"],["うち施工中","projects_active",n.projects_active+"件"],["小口工事","smallworks",n.smallworks+"件"],
+ ["協力業者（社数）","subs",n.subs+"社"],["未完了アフター","afters_open",n.afters_open+"件"],["未実施点検","insp_pending",n.insp_pending+"件"],["点検 期限超過","insp_overdue",n.insp_overdue+"件"],
+ ["未完了ToDo","todos_open",n.todos_open+"件"],["ToDo 期限超過","todos_overdue",n.todos_overdue+"件"],
+ ["最終契約額 合計","contract_total",yen(n.contract_total)],["売上計上 合計","revenue_total",yen(n.revenue_total)]];
+ m.appendChild(el("p",{"class":"note",text:"派生件数（下表の行をこの画面内で数えた値。SharePoint標準の集計表示ではない＝モック）。"}));
+ var kp=el("div",{"class":"kpis",role:"group","aria-label":"派生件数"});
+ K.forEach(function(k){kp.appendChild(el("div",{"class":"kpi"},[el("b",{"data-count":k[1],"data-value":String(n[k[1]]),text:k[2]}),el("span",{text:k[0]})]));});
+ m.appendChild(kp);
+
+ m.appendChild(section("properties","建物・物件","none","物件Listは現状なし（#15 §4.2は仮定）。現行は顧客.所在地と工事名で代用。",
+  table(["物件ID","物件名","住所(架空)","種別","工事","小口"],d.props.map(function(b){return [b.id,b.name||"—",b.addr||"—",b.type||"—",d.projects.filter(function(p){return p.bid===b.id;}).length,d.smalls.filter(function(s){return s.bid===b.id;}).length];}),[4,5])));
+
+ var g=el("div",{"class":"grid2"});
+ g.appendChild(section("deals","商談","impl","商談List（顧客ID文字列で紐付け）。",
+  table(["商談ID","商談名","フェーズ","見込金額","受注予定日"],d.deals.map(function(x){return [x.id,x.name||"—",x.phase||"—",yen(x.amt),x.due||"—"];}),[3])));
+ g.appendChild(section("contracts","契約","impl","契約List。最終契約額＝当初＋変更（計算列）。",
+  table(["契約ID","商談","契約日","当初","変更","最終"],d.contracts.map(function(k){return [k.id,k.did,k.date||"—",yen(k.base),yen(k.chg),yen(k.base+k.chg)];}),[3,4,5])));
+ m.appendChild(g);
+
+ var pw=el("div");
+ pw.appendChild(table(["工事ID","工事名","物件(未実装)","着工","完成引渡","状況","売上計上額","施工業者(未実装)"],d.projects.map(function(p){
+  var vs=d.assigns.filter(function(a){return a.pid===p.id;}).map(function(a){var v=one(D.subs,a.vid);return (v?v.name.replace("(架空)",""):"—")+"["+a.trade+"]";});
+  return [p.id,p.name||"—",bname(p.bid),p.start||"—",p.end||"—",p.state||"—",yen(p.rev),vs.join(" / ")||"—"];}),[6]));
+ var h3=el("h3",{"class":"sub",text:"施工業者履歴（工事・小口工事・アフター別）"});h3.appendChild(document.createTextNode(" "));h3.appendChild(badge("none"));
+ pw.appendChild(h3);
+ pw.appendChild(table(["履歴ID","協力業者","対象","工種","期間"],d.assigns.map(function(a){var v=one(D.subs,a.vid);
+  var tgt=a.pid?"工事 "+pname(a.pid):a.sid?"小口 "+a.sid:"アフター "+a.afid;return [a.id,v?v.name:"—",tgt,a.trade||"—",a.period||"—"];})));
+ m.appendChild(section("projects","工事履歴（施工業者履歴つき）","impl","工事Listは現行あり。ただし顧客IDは工事に無く、契約経由で辿る（#15は顧客Lookupの冗長保持案）。工事→物件の紐付けと施工業者履歴は未実装（ここはモック表示）。",pw,[el("span",{"class":"badge b-none",text:"物件・施工業者は未実装"})]));
+
+ var g2=el("div",{"class":"grid2"});
+ g2.appendChild(section("smallworks","小口工事","none","小口工事Listは現状なし（#15 §4.6は仮定、工事Listの種別で表す案もQ5）。",
+  table(["ID","物件","内容","受付日","完了日","金額","状況"],d.smalls.map(function(s){return [s.id,bname(s.bid),s.what||"—",s.recv||"—",s.done||"—",yen(s.amt),s.state||"—"];}),[5])));
+ g2.appendChild(section("afters","アフター対応","none","アフターListは現状なし（#15 §4.9）。",
+  table(["ID","対象","内容","受付日","状況","費用区分"],d.afters.map(function(a){return [a.id,a.pid?pname(a.pid):"小口 "+a.sid,a.what||"—",a.recv||"—",a.state||"—",a.cost||"—"];}))));
+ m.appendChild(g2);
+
+ var g3=el("div");
+ g3.appendChild(section("inspections","点検","none","専用Listは現状なし。現行は「アフター点検」ToDo行で代用（data/todos.csv）。期限超過は基準日との比較（モック）。",
+  table(["ID","工事","種別","予定日","実施日","状況/結果"],d.insps.map(function(i){var over=i.state!=="実施済"&&!!i.plan&&i.plan<D.asof;
+   return [i.id,pname(i.pid),i.kind||"—",{t:i.plan||"—",cls:over?"over":""},i.done||"—",(i.state||"—")+(over?"（期限超過）":"")+(i.result?" / "+i.result:"")];}))));
+ g3.appendChild(section("todos","ToDo","impl","ToDo List。関連種別は現行 顧客/商談/工事のみ。点検・アフター・小口工事を関連種別にするのは未実装（#15 §4.11の案）。",
+  table(["ToDo","関連","担当","期限","状況","優先"],d.todos.map(function(t){var over=t.state!=="完了"&&!!t.due&&t.due<D.asof;
+   return [t.title||"—",t.rk+" "+t.rid+(["顧客","商談","工事"].indexOf(t.rk)<0?"（未実装の種別）":""),t.who||"—",{t:t.due||"—",cls:over?"over":""},(t.state||"—")+(over?"（超過）":""),t.pri||"—"];}))));
+ m.appendChild(g3);
+
+ var ev=[];
+ d.deals.forEach(function(x){ev.push([x.due,"商談","受注予定日: "+x.name+"（"+x.phase+"）"]);});
+ d.contracts.forEach(function(k){ev.push([k.date,"契約","契約 "+k.id+" "+yen(k.base+k.chg)]);});
+ d.projects.forEach(function(p){ev.push([p.start,"工事","着工: "+p.name]);if(p.end)ev.push([p.end,"工事","完成引渡: "+p.name]);});
+ d.smalls.forEach(function(s){ev.push([s.recv,"小口","受付: "+s.what]);if(s.done)ev.push([s.done,"小口","完了: "+s.what]);});
+ d.afters.forEach(function(a){ev.push([a.recv,"アフター","受付: "+a.what]);});
+ d.insps.forEach(function(i){ev.push([i.done||i.plan,"点検",(i.done?"実施: ":"予定: ")+pname(i.pid)+" "+i.kind]);});
+ d.todos.forEach(function(t){ev.push([t.due,"ToDo","期限: "+t.title]);});
+ ev.sort(function(a,b){var x=a[0]||"",y=b[0]||"";return x<y?1:x>y?-1:0;});
+ var ul=el("ul",{"class":"tl","data-count":"timeline","data-value":String(ev.length),tabindex:"0","aria-label":"タイムライン（スクロール可）"});
+ ev.forEach(function(e){ul.appendChild(el("li",{"data-future":e[0]>D.asof?"1":"0"},[el("span",{"class":"d",text:e[0]}),el("span",{"class":"k",text:e[1]}),e[2]]));});
+ m.appendChild(section("timeline","タイムライン（新しい順・未来日含む）","mock","各Listの日付を1本に並べた派生表示。標準SharePointに同等の1画面表示はなく、Power Apps等が必要（IMPLEMENTATION_OPTIONS参照）。",ul));
+ document.title="顧客カルテ "+c.name;
+}
+
+document.getElementById("asof").textContent=D.asof;
+document.getElementById("ncust").textContent=D.customers.length;
+
+var searchInput=document.getElementById("cust-search");
+var hash=(location.hash||"").replace("#","");
+var searchParam="";
+var targetCid=D.customers[0].id;
+
+if(hash){
+ var parts=hash.split(/[?&]/);
+ parts.forEach(function(p){
+  if(p.indexOf("search=")==0){
+   searchParam=decodeURIComponent(p.substring(7));
+  }else if(!searchParam&&p.indexOf("=")<0){
+   targetCid=p;
+  }
+ });
+}
+if(searchParam){
+ currentFilter=searchParam;
+ if(searchInput)searchInput.value=searchParam;
+}
+
+renderCustomerList(currentFilter,targetCid);
+render(targetCid);
+
+if(searchInput){
+ searchInput.addEventListener("input",function(e){
+  currentFilter=e.target.value;
+  renderCustomerList(currentFilter,currentCid);
+ });
+ searchInput.addEventListener("keydown",function(e){
+  if(e.key==="Escape"){
+   searchInput.value="";
+   currentFilter="";
+   renderCustomerList("",currentCid);
+   searchInput.blur();
+  }else if(e.key==="Enter"){
+   var firstBtn=document.querySelector('#custlist button');
+   if(firstBtn){firstBtn.click();firstBtn.focus();}
+  }else if(e.key==="ArrowDown"){
+   var firstBtn=document.querySelector('#custlist button');
+   if(firstBtn){e.preventDefault();firstBtn.focus();}
+  }
+ });
+}
+
+window.addEventListener("hashchange",function(){
+ var newHash=(location.hash||"").replace("#","");
+ var newTarget=D.customers[0].id;
+ if(newHash){
+  var p=newHash.split(/[?&]/);
+  p.forEach(function(x){
+   if(x.indexOf("search=")==0){
+    currentFilter=decodeURIComponent(x.substring(7));
+    if(searchInput)searchInput.value=currentFilter;
+   }else if(x.indexOf("=")<0){
+    newTarget=x;
+   }
+  });
+ }
+ renderCustomerList(currentFilter,newTarget);
+ render(newTarget);
+});
+})();
+</script>
+</body>
+</html>
