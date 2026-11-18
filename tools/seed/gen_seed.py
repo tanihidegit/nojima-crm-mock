@@ -31,6 +31,16 @@ TITLE_TYPE = {"外壁塗装": "外壁・屋根", "屋根改修": "外壁・屋�
 SMALL_TITLES = ["雨どい補修", "クロス張替え(一部)", "水栓交換", "網戸張替え", "ドア調整", "照明器具交換"]
 BIG_TITLES = ["外壁塗装", "屋根改修", "内装リフォーム", "キッチン改修", "浴室改修", "増築", "設備更新"]
 
+# Fixed, fictional search-normalization cases.  Keep these as customer titles
+# rather than adding columns that the v1 Lists schema does not define.
+EDGE_CASE_CORP_NAMES = [
+    "株式会社ＡＢＣ住建(架空)",       # full-width Latin letters
+    "株式会社ｱｵﾊﾞ住建(架空)",       # half-width katakana
+    "株式会社あおば住建(架空)",      # hiragana
+    "株式会社アオバ住建(架空)",      # full-width katakana
+    "株式会社野島建設リフォームアフターサービス統括管理部埼玉北支店(架空)",  # long name
+]
+
 HEADERS = {
     "customers": ["Title", "CustomerId", "CustomerType", "CustomerStatus", "SalesRep", "Area",
                   "RegisteredOn", "LastContactOn", "NameNormalized", "DedupState", "MergedIntoId"],
@@ -67,6 +77,13 @@ def generate(count=1000, seed=SEED):
         else:
             names.append(("個人", person_names[i - n_corp] + "(架空)"))
     r.shuffle(names)
+    # The fixed cases are deliberately not duplicate candidates: they exercise
+    # UI/search behaviour and NFKC normalization without changing the v1
+    # duplicate-rule fixture (eight same-normalized-name + same-city pairs).
+    for i, name in enumerate(EDGE_CASE_CORP_NAMES):
+        if i >= count:
+            break
+        names[i] = ("法人", name)
     statuses = [s for s, w in STATUS_W for _ in range(w)]
 
     customers, properties, works = [], [], []
@@ -113,6 +130,25 @@ def generate(count=1000, seed=SEED):
                 "CompletedOn": done.isoformat(), "WorkStatus": "完成引渡済", "Amount": amt,
                 "AssignedTo": cust["SalesRep"], "Source": r.choice(["システム入力", "過去取込"])})
             last = max(last, done)
+        # WorkHistory already has explicit statuses for planned and in-progress
+        # work.  Add a small deterministic set for OB customers, who also have
+        # completed normal work, so the active-work view is testable.  An
+        # incomplete item has no completion date or booked sales amount.
+        if status == "OB" and i % 29 == 0:
+            wid += 1
+            prop = r.choice(my_props)
+            work_status = "計画" if (i // 29) % 2 == 0 else "施工中"
+            start = (TODAY + timedelta(days=14 + i % 31) if work_status == "計画"
+                     else TODAY - timedelta(days=1 + i % 30))
+            title = "設備更新"
+            works.append({
+                "Title": "%s(架空)" % title, "WorkId": "W%05d" % wid,
+                "Customer": cid, "CustomerCode": cid,
+                "Property": prop["PropertyId"], "PropertyCode": prop["PropertyId"],
+                "ContractCode": "", "WorkClass": "通常", "WorkType": TITLE_TYPE[title],
+                "StartDate": start.isoformat(), "CompletedOn": "", "WorkStatus": work_status,
+                "Amount": "", "AssignedTo": cust["SalesRep"],
+                "Source": r.choice(["システム入力", "過去取込"])})
         if status == "商談中" or (status == "見込み" and r.random() < 0.5):
             last = max(last, _d(r, reg, TODAY))
         cust["LastContactOn"] = last.isoformat()
@@ -143,9 +179,23 @@ def write_csv(path, header, rows):
 
 
 def pick_sample(data, limit=20):
-    """Whole customers (with their properties and works) while every file stays <= limit rows."""
+    """Whole customers (with their properties and works) while every file stays <= limit rows.
+
+    Prefer the fixed search cases and one active-work customer so the committed
+    sample is useful for manual smoke tests as well as the full 1,000-scale CSV.
+    """
     ids, np_, nw = [], 0, 0
-    for c in data["customers"]:
+    active_ids = {w["CustomerCode"] for w in data["work_history"]
+                  if w["WorkStatus"] != "完成引渡済"}
+    edge_titles = set(EDGE_CASE_CORP_NAMES)
+    ordered = ([c for c in data["customers"] if c["Title"] in edge_titles]
+               + [c for c in data["customers"] if c["CustomerId"] in active_ids]
+               + list(data["customers"]))
+    seen = set()
+    for c in ordered:
+        if c["CustomerId"] in seen:
+            continue
+        seen.add(c["CustomerId"])
         if c["DedupState"] != "通常" or len(ids) >= limit:
             continue
         cp = sum(1 for p in data["properties"] if p["CustomerCode"] == c["CustomerId"])

@@ -4,6 +4,7 @@ Run: python -I tools/seed/test_seed.py
 (-I does not put the script dir on sys.path, so gen_seed is loaded by path.)
 """
 import csv
+import hashlib
 import importlib.util
 import json
 import re
@@ -47,7 +48,7 @@ class SchemaTests(unittest.TestCase):
             self.assertEqual(len(names), len(set(names)), l["name"] + ": internalNames unique")
             self.assertLessEqual(sum(1 for f in l["fields"] if f["indexed"]), 20, "index limit 20")
             for f in l["fields"]:
-                self.assertEqual(set(f), FIELD_KEYS, f["internalName"])
+                self.assertIn(set(f), (FIELD_KEYS, FIELD_KEYS | {"default"}), f["internalName"])
                 self.assertRegex(f["internalName"], NAME_RE)
                 self.assertTrue(f["internalName"].isascii() and len(f["internalName"]) <= 32)
                 self.assertIn(f["type"], TYPES)
@@ -59,6 +60,14 @@ class SchemaTests(unittest.TestCase):
                     self.assertTrue(f["choices"] and len(set(f["choices"])) == len(f["choices"]))
                 else:
                     self.assertEqual(f["choices"], [])
+                if "default" in f:
+                    self.assertEqual(f["type"], "Choice", f["internalName"])
+                    self.assertIn(f["default"], f["choices"], f["internalName"])
+
+    def test_dedup_state_has_explicit_default(self):
+        field = next(f for f in LISTS["CustomersV1"]["fields"]
+                     if f["internalName"] == "DedupState")
+        self.assertEqual(field["default"], "通常")
 
     def test_no_builtin_or_existing_columns_declared(self):
         # planner (PR #24) refuses Title/ID/... ; existing production columns must not be created
@@ -126,6 +135,17 @@ class SeedTests(unittest.TestCase):
         self.assertEqual(DATA, gen.generate())
         self.assertNotEqual(DATA, gen.generate(seed=1))
 
+    def test_1000_scale_fixture_is_deterministic(self):
+        """The 1,000-customer workload is deterministic, not wall-clock based."""
+        first = gen.generate(count=1000, seed=gen.SEED)
+        second = gen.generate(count=1000, seed=gen.SEED)
+        self.assertEqual(first, second)
+        self.assertEqual(len(first["customers"]), 1008)
+        self.assertGreaterEqual(len(first["work_history"]), 500)
+        digest = hashlib.sha256(
+            repr(first).encode("utf-8")).hexdigest()
+        self.assertEqual(digest, "e8d34c2a32aad38865ba3453b3c4b5c6b0d22a007e8ed97fea1999c390187d5d")
+
     def test_counts(self):
         self.assertGreaterEqual(len(DATA["customers"]), 1000)
         self.assertGreater(len(DATA["properties"]), len(DATA["customers"]) * 0.9)
@@ -162,10 +182,20 @@ class SeedTests(unittest.TestCase):
             for k in ("WorkClass", "WorkType", "WorkStatus", "Source"):
                 self.assertIn(w[k], wf[k]["choices"])
             self.assertEqual(gen.TITLE_TYPE[w["Title"][:-4]], w["WorkType"], "title/type consistent")
-            s, e = date.fromisoformat(w["StartDate"]), date.fromisoformat(w["CompletedOn"])
-            self.assertLessEqual(s, e)
-            self.assertLessEqual(e, gen.TODAY)
-            self.assertGreater(int(w["Amount"]), 0)
+            s = date.fromisoformat(w["StartDate"])
+            if w["WorkStatus"] == "完成引渡済":
+                e = date.fromisoformat(w["CompletedOn"])
+                self.assertLessEqual(s, e)
+                self.assertLessEqual(e, gen.TODAY)
+                self.assertGreater(int(w["Amount"]), 0)
+            else:
+                self.assertIn(w["WorkStatus"], {"計画", "施工中"})
+                self.assertEqual(w["CompletedOn"], "")
+                self.assertEqual(w["Amount"], "")
+                if w["WorkStatus"] == "計画":
+                    self.assertGreaterEqual(s, gen.TODAY)
+                else:
+                    self.assertLessEqual(s, gen.TODAY)
         if full:
             self._check_status_rules(cs, ws)
 
@@ -198,6 +228,17 @@ class SeedTests(unittest.TestCase):
         flagged = [c for c in DATA["customers"] if c["DedupState"] == "重複候補"]
         self.assertEqual(len(flagged), 16, "no unexplained candidates")
 
+    def test_search_variant_and_active_work_coverage(self):
+        titles = {c["Title"] for c in DATA["customers"]}
+        self.assertTrue(set(gen.EDGE_CASE_CORP_NAMES) <= titles)
+        long_name = max(gen.EDGE_CASE_CORP_NAMES, key=len)
+        self.assertGreaterEqual(len(long_name), 30)
+        self.assertEqual(gen.normalize_name("株式会社ＡＢＣ住建(架空)"), "abc住建")
+        self.assertEqual(gen.normalize_name("株式会社ｱｵﾊﾞ住建(架空)"), "アオバ住建")
+        active = [w for w in DATA["work_history"] if w["WorkStatus"] != "完成引渡済"]
+        self.assertTrue(active)
+        self.assertEqual({w["WorkStatus"] for w in active}, {"計画", "施工中"})
+
     def test_no_phone_like_or_street_data(self):
         pat = re.compile(r"\d{2,4}-\d{2,4}-\d{3,4}|\d{10,}|@|丁目|番地")
         for rows in DATA.values():
@@ -224,6 +265,9 @@ class SeedTests(unittest.TestCase):
             self.assertGreater(len(d[k]), 0)
         self._check_integrity(d, False)
         self._check_status_rules(d["customers"], d["work_history"])
+        self.assertTrue(set(gen.EDGE_CASE_CORP_NAMES) <= {c["Title"] for c in d["customers"]})
+        self.assertEqual({w["WorkStatus"] for w in d["work_history"]
+                          if w["WorkStatus"] != "完成引渡済"}, {"計画", "施工中"})
 
     def test_no_local_absolute_paths_in_deliverables(self):
         bad = re.compile(r"[A-Za-z]:[\\/](Users|orca)|/Users/|/home/")

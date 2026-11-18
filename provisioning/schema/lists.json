@@ -114,6 +114,7 @@
             "重複候補",
             "統合済"
           ],
+          "default": "通常",
           "lookupList": null,
           "lookupField": null
         },
