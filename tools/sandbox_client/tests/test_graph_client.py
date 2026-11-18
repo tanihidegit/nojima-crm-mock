@@ -6,6 +6,7 @@ import unittest
 import urllib.parse
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "loader"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import graph_client as g  # noqa: E402
 import loader  # noqa: E402

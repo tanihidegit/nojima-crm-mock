@@ -7,8 +7,8 @@
 
 The access token comes from the environment variable CRM_GRAPH_TOKEN (obtained by the operator with a
 least-privilege account; never pass it on the command line, never commit or log it).
-Usage:  python -I tools/loader/run_sandbox.py discover
-        python -I tools/loader/run_sandbox.py load --pin pin.json --approval PO-APPROVED:#22-issuecomment-<id> [--execute]
+Usage:  python -I tools/sandbox_client/run_sandbox.py discover
+        python -I tools/sandbox_client/run_sandbox.py load --pin pin.json --approval PO-APPROVED:#22-issuecomment-<id> [--execute]
 """
 import argparse
 import json
@@ -17,6 +17,7 @@ import sys
 import urllib.parse
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "loader"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import graph_client as g  # noqa: E402
 import loader  # noqa: E402

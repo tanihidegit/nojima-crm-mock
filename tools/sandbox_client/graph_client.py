@@ -21,6 +21,7 @@ import urllib.request
 from decimal import Decimal
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "loader"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import site_guard  # noqa: E402
 from client import Client, ClientError  # noqa: E402
