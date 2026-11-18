@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "lists": [
+    {
+      "name": "Deals", "internalName": "Deals", "template": "genericList",
+      "fields": [
+        {"internalName": "Customer", "displayName": "Customer", "type": "Lookup", "required": true, "indexed": true, "lookupList": "Customers", "lookupField": "Title"},
+        {"internalName": "Stage", "displayName": "Stage", "type": "Choice", "required": true, "choices": ["Lead", "Won", "Lost"], "default": "Lead"},
+        {"internalName": "Amount", "displayName": "Amount", "type": "Currency"}
+      ],
+      "views": [
+        {"name": "Open deals", "query": "<Where><Neq><FieldRef Name='Stage'/><Value Type='Choice'>Won</Value></Neq></Where>", "fields": ["Title", "Customer", "Stage", "Amount"], "rowLimit": 100}
+      ]
+    },
+    {
+      "name": "Customers", "internalName": "Customers", "template": "genericList",
+      "fields": [
+        {"internalName": "CustomerCode", "displayName": "Customer code", "type": "Text", "required": true, "indexed": true, "unique": true},
+        {"internalName": "Owner", "displayName": "Owner", "type": "User"}
+      ],
+      "views": []
+    }
+  ]
+}

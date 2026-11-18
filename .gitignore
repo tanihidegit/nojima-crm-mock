@@ -26,3 +26,6 @@ __pycache__/
 # Real customer data must never be committed (mock uses fictional data only)
 data/real/
 data/private/
+
+# Synthetic seed output (regenerate with tools/seed/gen_seed.py)
+tools/seed/out/
