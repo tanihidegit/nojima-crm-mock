@@ -125,6 +125,9 @@ def validate(schema_path=DEFAULT_SCHEMA, sample_dir=DEFAULT_SAMPLE, use_dq=None)
     for name, _, key_col in DATASETS:
         keys[name], out[name] = set(), []
         for i, row in enumerate(parsed[name]):
+            if None in row:
+                findings.append(("ROW_SHAPE_INVALID", name, "<row#%d>" % (i + 2)))
+                continue
             key = row.get(key_col) or ""
             label = key if ID_RE.fullmatch(key) else "<row#%d>" % (i + 2)
             if not ID_RE.fullmatch(key):
@@ -331,7 +334,10 @@ def main(argv=None):
             raise LoaderError("--execute is not available: no real client is implemented "
                               "(requires PO approval gates and a separate reviewed PR)",
                               [("EXECUTE_NOT_AVAILABLE", "-", "-")])
-        site = authorize_site(args.site, args.allowlist)
+        try:
+            site = authorize_site(args.site, args.allowlist)
+        except OSError:
+            raise LoaderError("allowlist unreadable", [("ALLOWLIST_UNREADABLE", "-", "-")])
         rows, manifest = validate(args.schema, args.sample_dir)
         text = json.dumps(build_plan(rows, manifest, site), ensure_ascii=False, indent=2) + "\n"
     except LoaderError as e:
