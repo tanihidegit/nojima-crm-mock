@@ -27,19 +27,44 @@
   # real run, only after PO approval of the sandbox site
   ./Invoke-Provision.ps1 -PlanPath plan.json -TargetSiteUrl <sandbox url> -ClientId <app id> -Execute -ApprovalRef 'PO-APPROVED:#22-issuecomment-<id>'
 #>
-[CmdletBinding()]
+[CmdletBinding(DefaultParameterSetName = 'Plan')]
 param(
-    [Parameter(Mandatory = $true)][string]$PlanPath,
-    [Parameter(Mandatory = $true)][string]$TargetSiteUrl,
-    [string]$AllowlistPath = (Join-Path $PSScriptRoot 'allowed_sites.txt'),
-    [switch]$Execute,
-    [string]$ApprovalRef,
-    [string]$ClientId,
-    [string]$ChangeLogPath = (Join-Path (Join-Path $PSScriptRoot 'out') ("provision-changelog-{0}.jsonl" -f (Get-Date -Format 'yyyyMMdd-HHmmss')))
+    [Parameter(Mandatory = $true, ParameterSetName = 'Plan')][string]$PlanPath,
+    [Parameter(Mandatory = $true, ParameterSetName = 'Plan')][string]$TargetSiteUrl,
+    [Parameter(ParameterSetName = 'Plan')][string]$AllowlistPath,
+    [Parameter(ParameterSetName = 'Plan')][switch]$Execute,
+    [Parameter(ParameterSetName = 'Plan')][string]$ApprovalRef,
+    [Parameter(ParameterSetName = 'Plan')][string]$ClientId,
+    [Parameter(ParameterSetName = 'Plan')][string]$ChangeLogPath,
+    [Parameter(Mandatory = $true, ParameterSetName = 'XmlOnly')][switch]$TestChoiceXml,
+    [Parameter(Mandatory = $true, ParameterSetName = 'XmlOnly')][psobject]$TestField
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+
+function Get-ChoiceFieldXml {
+    param([Parameter(Mandatory = $true)]$Field)
+    $choiceNodes = @($Field.choices | ForEach-Object { "<CHOICE>{0}</CHOICE>" -f [System.Security.SecurityElement]::Escape($_) }) -join ''
+    $defaultNode = if ($Field.PSObject.Properties['default'] -and $null -ne $Field.default -and [string]$Field.default -ne '') {
+        "<Default>{0}</Default>" -f [System.Security.SecurityElement]::Escape([string]$Field.default)
+    } else { '' }
+    return '<Field Type="Choice" DisplayName="{0}" Name="{1}" StaticName="{1}" Format="Dropdown" Required="{2}">{3}<CHOICES>{4}</CHOICES></Field>' -f `
+        [System.Security.SecurityElement]::Escape($Field.displayName), `
+        $Field.internalName, `
+        ([string][bool]$Field.required).ToUpperInvariant(), `
+        $defaultNode, `
+        $choiceNodes
+}
+
+if ($PSCmdlet.ParameterSetName -eq 'XmlOnly') {
+    return (Get-ChoiceFieldXml -Field $TestField)
+}
+
+$scriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
+if (-not $scriptDir) { $scriptDir = '.' }
+if (-not $AllowlistPath) { $AllowlistPath = Join-Path $scriptDir 'allowed_sites.txt' }
+if (-not $ChangeLogPath) { $ChangeLogPath = Join-Path (Join-Path $scriptDir 'out') ("provision-changelog-{0}.jsonl" -f (Get-Date -Format 'yyyyMMdd-HHmmss')) }
 
 $script:DemoSiteSegment = 'nojima-crm-mock'
 $script:AllowedActions = @('create_list', 'add_field', 'set_index', 'create_view')
@@ -79,7 +104,7 @@ function ConvertTo-CanonicalSiteUrl {
     foreach ($s in $segs) {
         if ($s -eq '' -or $s -eq '.' -or $s -eq '..') { throw 'GUARD: path traversal or empty segment' }
     }
-    return [pscustomobject]@{ Host = $hostName; Segments = $segs; Canonical = ('https://' + $hostName + $(if ($segs.Count) { '/' + ($segs -join '/') } else { '/' })) }
+    return [pscustomobject]@{ Host = $hostName; Segments = @($segs); Canonical = ('https://' + $hostName + $(if (@($segs).Count -gt 0) { '/' + ($segs -join '/') } else { '/' })) }
 }
 
 function Read-StrictUtf8 {
@@ -97,7 +122,7 @@ function Assert-PlanValues {
     $builtin = @('Title', 'ID', 'Created', 'Modified', 'Author', 'Editor', 'LinkTitle')
     foreach ($s in $Steps) {
         if ($s.PSObject.Properties['list'] -and $s.list -cnotmatch $script:NameRx) { throw "Plan value rejected (list name): $($s.list)" }
-        if ($s.PSObject.Properties['title'] -and ([string]$s.title -match '[\x00-\x1f]' -or [string]$s.title.Length -gt 255 -or [string]::IsNullOrWhiteSpace($s.title))) { throw 'Plan value rejected (list title)' }
+        if ($s.PSObject.Properties['title'] -and ([string]$s.title -match '[\x00-\x1f]' -or ([string]$s.title).Length -gt 255 -or [string]::IsNullOrWhiteSpace($s.title))) { throw 'Plan value rejected (list title)' }
         if ($s.PSObject.Properties['field']) {
             $f = $s.field
             if ($s.action -eq 'set_index') {
@@ -110,6 +135,32 @@ function Assert-PlanValues {
                 if ($f.type -eq 'Lookup') {
                     if ([string]$f.lookupList -cnotmatch $script:NameRx) { throw "Plan value rejected (lookupList): $($f.lookupList)" }
                     if ([string]$f.lookupField -cnotmatch $script:NameRx) { throw "Plan value rejected (lookupField): $($f.lookupField)" }
+                    if ($f.PSObject.Properties['default'] -and $null -ne $f.default) {
+                        throw "Plan value rejected: default not allowed on Lookup ($($f.internalName))"
+                    }
+                }
+                elseif ($f.type -eq 'Choice') {
+                    if ($f.PSObject.Properties['choices']) {
+                        foreach ($c in @($f.choices)) {
+                            if ([string]$c -match '[\x00-\x1f]' -or [string]::IsNullOrWhiteSpace($c)) {
+                                throw 'Plan value rejected (Choice option)'
+                            }
+                        }
+                    }
+                    if ($f.PSObject.Properties['default'] -and $null -ne $f.default) {
+                        $def = [string]$f.default
+                        if ($def -match '[\x00-\x1f]' -or $def.Length -gt 255 -or [string]::IsNullOrWhiteSpace($def)) {
+                            throw 'Plan value rejected (Choice default)'
+                        }
+                        if (@($f.choices) -cnotcontains $def) {
+                            throw "Plan value rejected (Choice default not in choices): $def"
+                        }
+                    }
+                }
+                else {
+                    if ($f.PSObject.Properties['default'] -and $null -ne $f.default) {
+                        throw "Plan value rejected: default only valid for Choice ($($f.internalName))"
+                    }
                 }
             }
         }
@@ -148,11 +199,12 @@ function Test-PatternMatch {
 function Assert-SiteAllowed {
     param([string]$Url, [string[]]$Patterns)
     $c = ConvertTo-CanonicalSiteUrl -Url $Url
-    if ($c.Segments.Count -eq 0) { throw 'GUARD: tenant root is hard-denied' }
-    if ($c.Segments.Count -ge 2 -and $c.Segments[0] -eq 'sites' -and $c.Segments[1] -eq $script:DemoSiteSegment) {
+    $segs = @($c.Segments)
+    if ($segs.Count -eq 0) { throw 'GUARD: tenant root is hard-denied' }
+    if ($segs.Count -ge 2 -and $segs[0] -eq 'sites' -and $segs[1] -eq $script:DemoSiteSegment) {
         throw 'GUARD: demo/production site is hard-denied'
     }
-    if ($c.Segments[0] -ne 'sites' -or $c.Segments.Count -ne 2) { throw 'GUARD: target must be exactly /sites/<name>' }
+    if ($segs[0] -ne 'sites' -or $segs.Count -ne 2) { throw 'GUARD: target must be exactly /sites/<name>' }
     foreach ($p in $Patterns) {
         if (Test-PatternMatch -Pattern $p -Canonical $c.Canonical) { return $c.Canonical }
     }
@@ -194,7 +246,18 @@ Assert-PlanValues -Steps $plan.steps
 if (-not $Execute) {
     Write-Host "DRY-RUN (no connection, no changes). Target accepted by guard: $canonicalSite"
     foreach ($s in $plan.steps) {
-        $name = if ($s.PSObject.Properties['field']) { "$($s.list).$($s.field.internalName)" } elseif ($s.PSObject.Properties['name']) { "$($s.list)/$($s.name)" } else { [string]$s.list }
+        $name = if ($s.action -eq 'add_field') {
+            $def = if ($s.field.PSObject.Properties['default'] -and $null -ne $s.field.default -and [string]$s.field.default -ne '') {
+                " (default=$($s.field.default))"
+            } else { "" }
+            "$($s.list).$($s.field.internalName)$def"
+        } elseif ($s.action -eq 'set_index') {
+            "$($s.list).$($s.field)"
+        } elseif ($s.action -eq 'create_view') {
+            "$($s.list)/$($s.name)"
+        } else {
+            [string]$s.list
+        }
         Write-Host ("  [{0}] {1} {2}" -f $s.seq, $s.action, $name)
     }
     return
@@ -237,13 +300,18 @@ foreach ($s in $plan.steps) {
                 $xml = '<Field Type="Lookup" DisplayName="{0}" Name="{1}" StaticName="{1}" List="{{{2}}}" ShowField="{3}" Required="{4}" />' -f [System.Security.SecurityElement]::Escape($f.displayName), $f.internalName, $listId, $f.lookupField, ([string]$f.required).ToUpperInvariant()
                 Add-PnPFieldFromXml -List (Resolve-ListRef $s.list) -FieldXml $xml | Out-Null
             }
+            elseif ($f.type -eq 'Choice' -and $f.PSObject.Properties['default'] -and $null -ne $f.default -and [string]$f.default -ne '') {
+                $xml = Get-ChoiceFieldXml -Field $f
+                Add-PnPFieldFromXml -List (Resolve-ListRef $s.list) -FieldXml $xml | Out-Null
+            }
             else {
-                $args2 = @{ List = $s.list; DisplayName = $f.displayName; InternalName = $f.internalName; Type = (Get-PnPType $f.type); Required = [bool]$f.required; AddToDefaultView = $true }
+                $args2 = @{ List = (Resolve-ListRef $s.list); DisplayName = $f.displayName; InternalName = $f.internalName; Type = (Get-PnPType $f.type); Required = [bool]$f.required; AddToDefaultView = $true }
                 if ($f.type -eq 'Choice') { $args2['Choices'] = @($f.choices) }
                 Add-PnPField @args2 | Out-Null
             }
             $created[$target] = $true
-            Write-ChangeLog 'add_field' $target 'created'
+            $detail = if ($f.PSObject.Properties['default'] -and $null -ne $f.default -and [string]$f.default -ne '') { "default=$($f.default)" } else { '' }
+            Write-ChangeLog 'add_field' $target 'created' $detail
         }
         'set_index' {
             $target = "$($s.list).$($s.field)"

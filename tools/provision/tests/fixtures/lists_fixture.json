@@ -5,7 +5,7 @@
       "name": "Deals", "internalName": "Deals", "template": "genericList",
       "fields": [
         {"internalName": "Customer", "displayName": "Customer", "type": "Lookup", "required": true, "indexed": true, "lookupList": "Customers", "lookupField": "Title"},
-        {"internalName": "Stage", "displayName": "Stage", "type": "Choice", "required": true, "choices": ["Lead", "Won", "Lost"]},
+        {"internalName": "Stage", "displayName": "Stage", "type": "Choice", "required": true, "choices": ["Lead", "Won", "Lost"], "default": "Lead"},
         {"internalName": "Amount", "displayName": "Amount", "type": "Currency"}
       ],
       "views": [

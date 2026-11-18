@@ -3,14 +3,19 @@
 """
 import copy
 import json
+import locale
 import os
 import socket
+import subprocess
 import sys
+import tempfile
 import unittest
 import urllib.request
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# リポジトリルートはカレントディレクトリ(cwd)からではなく、常に本ファイルパス(__file__)の2階層上から算出する
+REPO_ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 import provision as p  # noqa: E402
 
@@ -19,6 +24,65 @@ ALLOWED_FILE = os.path.join(HERE, "allowed_sites.txt")
 SANDBOX = "https://contoso.sharepoint.com/sites/nojima-crm-sandbox"
 ALLOW = ["https://contoso.sharepoint.com/sites/nojima-crm-sandbox"]
 DEMO = "https://nojimak.sharepoint.com/sites/nojima-crm-mock"
+PR30_REF = "origin/impl/seed-v2-20261117:provisioning/schema/lists.json"
+
+
+class DependencyMissing(Exception):
+    """PR 30 スキーマ依存関係が見つからないか無効な場合の例外"""
+
+
+def load_pr30_schema(root, run_git=subprocess.check_output):
+    """PR 30 の lists.json スキーマを取得するヘルパー関数。
+
+    解決順序:
+    (a) root 配下の provisioning/schema/lists.json が存在すれば読み込む
+    (b) git -C root show origin/impl/seed-v2-20261117:provisioning/schema/lists.json を実行 (timeout 30, stderr キャプチャ)
+
+    いずれからも有効な JSON オブジェクト (dict) が得られない場合は DependencyMissing を発生させる。
+    エラーメッセージには PR 30, ref 名, および git fetch origin の実行指示を含める。
+    """
+    ref = PR30_REF
+    file_path = os.path.join(root, "provisioning", "schema", "lists.json")
+    raw = None
+
+    if os.path.isfile(file_path):
+        try:
+            with open(file_path, "r", encoding="utf-8") as f:
+                raw = f.read()
+        except OSError as e:
+            raise DependencyMissing(
+                f"PR 30 スキーマ依存ファイル ({ref}) の読み込みに失敗しました: {e}. "
+                "git fetch origin を実行してください。"
+            ) from e
+    else:
+        try:
+            out = run_git(
+                ["git", "-C", root, "show", ref],
+                stderr=subprocess.PIPE,
+                timeout=30,
+            )
+            raw = out.decode("utf-8") if isinstance(out, bytes) else out
+        except (subprocess.CalledProcessError, OSError, subprocess.TimeoutExpired) as e:
+            raise DependencyMissing(
+                f"PR 30 スキーマ依存関係 ({ref}) を取得できませんでした: {e}. "
+                "git fetch origin を実行してください。"
+            ) from e
+
+    try:
+        data = json.loads(raw)
+    except (json.JSONDecodeError, TypeError, ValueError) as e:
+        raise DependencyMissing(
+            f"PR 30 スキーマ ({ref}) が有効なJSON形式ではありません: {e}. "
+            "git fetch origin を実行してください。"
+        ) from e
+
+    if not isinstance(data, dict):
+        raise DependencyMissing(
+            f"PR 30 スキーマ ({ref}) がJSONオブジェクト(dict)ではありません。 "
+            "git fetch origin を実行してください。"
+        )
+
+    return data
 
 
 def schema():
@@ -284,6 +348,555 @@ class ExecutorStaticChecks(unittest.TestCase):
         import re
         self.assertIsNone(re.search(r"[A-Za-z]:\\\\?Users", self.src))
         self.assertNotIn("ClientSecret", self.src)
+
+    def test_choice_default_executor_handlers_present(self):
+        for needle in ("Get-ChoiceFieldXml", "<Default>{0}</Default>", "Add-PnPFieldFromXml",
+                       "default only valid for Choice", "default not allowed on Lookup",
+                       "Choice default not in choices"):
+            self.assertIn(needle, self.src)
+        # RelationshipDeleteBehavior stays out of this PR (preserves PR #29 Restrict design)
+        self.assertNotIn("RelationshipDeleteBehavior", self.src)
+        self.assertNotIn("Cascade", self.src)
+
+
+class ChoiceDefaultTests(unittest.TestCase):
+    def test_fixture_carries_choice_default(self):
+        plan = p.build_plan(schema())
+        stage_field = next(s["field"] for s in plan["steps"]
+                           if s.get("action") == "add_field" and s.get("list") == "Deals"
+                           and s["field"]["internalName"] == "Stage")
+        self.assertEqual(stage_field["default"], "Lead")
+
+    def test_customers_v1_dedup_state_default(self):
+        # specifically CustomersV1.DedupState default 通常
+        s = {
+            "schemaVersion": 1,
+            "lists": [
+                {
+                    "name": "顧客V1(検証用)",
+                    "internalName": "CustomersV1",
+                    "template": "genericList",
+                    "fields": [
+                        {
+                            "internalName": "CustomerId",
+                            "displayName": "顧客ID",
+                            "type": "Text",
+                            "required": True,
+                            "indexed": True,
+                            "unique": True,
+                        },
+                        {
+                            "internalName": "DedupState",
+                            "displayName": "名寄せ状態",
+                            "type": "Choice",
+                            "required": False,
+                            "choices": ["通常", "重複候補", "統合済"],
+                            "default": "通常",
+                        },
+                    ],
+                    "views": [],
+                }
+            ],
+        }
+        plan = p.build_plan(s)
+        step = next(x for x in plan["steps"]
+                    if x.get("action") == "add_field"
+                    and x.get("list") == "CustomersV1"
+                    and x["field"]["internalName"] == "DedupState")
+        self.assertEqual(step["field"]["default"], "通常")
+        self.assertEqual(step["field"]["choices"], ["通常", "重複候補", "統合済"])
+
+    def test_pr30_lists_json_dedup_state_default_required_dependency(self):
+        try:
+            s = load_pr30_schema(REPO_ROOT)
+        except DependencyMissing as e:
+            self.fail(str(e))
+        plan = p.build_plan(s)
+        dedup_step = next(
+            (x for x in plan["steps"]
+             if x.get("action") == "add_field"
+             and x.get("list") == "CustomersV1"
+             and x.get("field", {}).get("internalName") == "DedupState"),
+            None,
+        )
+        self.assertIsNotNone(
+            dedup_step,
+            "CustomersV1 に DedupState フィールドを追加するステップが計画に含まれていません"
+        )
+        self.assertEqual(dedup_step["field"].get("default"), "通常")
+
+    def test_invalid_defaults_rejected(self):
+        base = schema()
+        # 1. default not in choices
+        bad1 = copy.deepcopy(base)
+        bad1["lists"][0]["fields"][1]["default"] = "InvalidOption"
+        with self.assertRaises(p.SchemaError):
+            p.build_plan(bad1)
+
+        # 2. default on Text field
+        bad2 = copy.deepcopy(base)
+        bad2["lists"][1]["fields"][0]["default"] = "DefaultCode"
+        with self.assertRaises(p.SchemaError):
+            p.build_plan(bad2)
+
+        # 3. default on Lookup field
+        bad3 = copy.deepcopy(base)
+        bad3["lists"][0]["fields"][0]["default"] = "DefaultLookup"
+        with self.assertRaises(p.SchemaError):
+            p.build_plan(bad3)
+
+        # 4. default on Currency/Number field
+        bad4 = copy.deepcopy(base)
+        bad4["lists"][0]["fields"][2]["default"] = "1000"
+        with self.assertRaises(p.SchemaError):
+            p.build_plan(bad4)
+
+        # 5. non-string default on Choice
+        for bad_val in (123, True, [], {}, ""):
+            bad5 = copy.deepcopy(base)
+            bad5["lists"][0]["fields"][1]["default"] = bad_val
+            with self.subTest(bad_val=bad_val):
+                with self.assertRaises(p.SchemaError):
+                    p.build_plan(bad5)
+
+    def test_default_does_not_weaken_pr29_restrict_design(self):
+        # PR #29 Restrict design specifies relationship-delete behavior stays out
+        # of v1 schema/provisioning and is deferred to schema v2.
+        # Choice default must NOT introduce or alter lookup or relationship behavior.
+        plan = p.build_plan(schema())
+        lookups = [s for s in plan["steps"]
+                   if s.get("action") == "add_field" and s["field"]["type"] == "Lookup"]
+        self.assertTrue(lookups)
+        for s in lookups:
+            self.assertNotIn("default", s["field"])
+            self.assertNotIn("relationshipDeleteBehavior", s["field"])
+            self.assertNotIn("RelationshipDeleteBehavior", s["field"])
+            self.assertNotIn("cascade", str(s).lower())
+
+
+def decode_ps_output(data):
+    """PowerShell プロセスからのバイト出力を適切にデコードする。
+
+    厳格な UTF-8 デコードを最優先で試行し、失敗した場合は Windows ANSI コードページ
+    (locale.getpreferredencoding(False)、Windows の mbcs コーデック、および CP932)
+    での厳格なデコードを試みる。
+    どちらでもデコードできない無効なバイト列の場合は、例外を発生させずに
+    errors='replace' でデコードした文字列に未デコードのバイト列の repr を含めて返し、
+    テストのアサーションで明示的に失敗するようにする。
+    """
+    if data is None:
+        return ""
+    if isinstance(data, str):
+        return data
+
+    # 1. 厳格な UTF-8 を最優先で試行
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        pass
+
+    # 2. Windows ANSI コードページ (locale.getpreferredencoding(False) および Windows の mbcs / cp932) で厳格にデコード
+    encodings = []
+    preferred = locale.getpreferredencoding(False)
+    if preferred and preferred.lower() not in ("utf-8", "utf8"):
+        encodings.append(preferred)
+    if sys.platform == "win32":
+        if "mbcs" not in encodings:
+            encodings.append("mbcs")
+    if "cp932" not in encodings:
+        encodings.append("cp932")
+
+    for enc in encodings:
+        try:
+            return data.decode(enc)
+        except (UnicodeDecodeError, LookupError):
+            pass
+
+    # 3. フォールバック: errors='replace' でデコードし、生バイト列の repr を含める
+    replaced = data.decode("utf-8", errors="replace")
+    return f"{replaced} (raw bytes: {data!r})"
+
+
+class DecodePsOutputTests(unittest.TestCase):
+    """decode_ps_output ヘルパー関数の単体テスト"""
+
+    def test_pure_ascii(self):
+        # 純粋な ASCII 文字列が正しくデコードされることを検証
+        data = b"Hello, World! 12345\nStatus: OK"
+        self.assertEqual(decode_ps_output(data), "Hello, World! 12345\nStatus: OK")
+
+    def test_utf8_japanese_text(self):
+        # UTF-8 でエンコードされた日本語テキストが正しくデコードされることを検証
+        text = "名寄せ状態: 統合済"
+        data = text.encode("utf-8")
+        self.assertEqual(decode_ps_output(data), text)
+
+    def test_cp932_encoded_japanese_text(self):
+        # CP932 でエンコードされた日本語テキストが任意の PC で正しくデコードされることを検証
+        text = "名寄せ状態: 重複候補"
+        data = text.encode("cp932")
+        self.assertEqual(decode_ps_output(data), text)
+
+    def test_invalid_bytes_in_both_encodings_do_not_raise_and_reported_with_repr(self):
+        # UTF-8 / CP932 いずれでも無効なバイト列が例外を発生させず、バイト列の repr が含まれることを検証
+        invalid_bytes = b"\x81 \xf5\xff\x81"
+        out = decode_ps_output(invalid_bytes)
+        self.assertIsInstance(out, str)
+        self.assertIn(repr(invalid_bytes), out)
+
+
+class ExecutorPowerShellExecutionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import shutil
+        cls.ps_cmd = shutil.which("pwsh") or shutil.which("powershell")
+        if not cls.ps_cmd:
+            raise unittest.SkipTest("Neither pwsh nor powershell found")
+
+    def _run_ps(self, args):
+        import subprocess
+        cmd = [self.ps_cmd, "-NoProfile", "-ExecutionPolicy", "Bypass"] + args
+        res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        return subprocess.CompletedProcess(
+            args=cmd,
+            returncode=res.returncode,
+            stdout=decode_ps_output(res.stdout),
+            stderr=decode_ps_output(res.stderr),
+        )
+
+    def test_xml_command_construction_for_choice_default(self):
+        ps_script = os.path.join(HERE, "Invoke-Provision.ps1")
+        code = (
+            f"$f = [pscustomobject]@{{ internalName='DedupState'; displayName='名寄せ状態'; "
+            f"type='Choice'; required=$false; choices=@('通常', '重複候補', '統合済'); default='通常' }}; "
+            f"& '{ps_script}' -TestChoiceXml -TestField $f"
+        )
+        res = self._run_ps(["-Command", code])
+        self.assertEqual(res.returncode, 0, res.stderr)
+        out = res.stdout.strip()
+        self.assertIn('<Field Type="Choice"', out)
+        self.assertIn('DisplayName="名寄せ状態"', out)
+        self.assertIn('Name="DedupState"', out)
+        self.assertIn('<Default>通常</Default>', out)
+        self.assertIn('<CHOICE>通常</CHOICE>', out)
+        self.assertIn('<CHOICE>重複候補</CHOICE>', out)
+        self.assertIn('<CHOICE>統合済</CHOICE>', out)
+
+    def test_xml_command_construction_escapes_special_characters(self):
+        ps_script = os.path.join(HERE, "Invoke-Provision.ps1")
+        code = (
+            f"$f = [pscustomobject]@{{ internalName='EscField'; displayName='A & B < C >'; "
+            f"type='Choice'; required=$true; choices=@('A & B', 'X < Y'); default='A & B' }}; "
+            f"& '{ps_script}' -TestChoiceXml -TestField $f"
+        )
+        res = self._run_ps(["-Command", code])
+        self.assertEqual(res.returncode, 0, res.stderr)
+        out = res.stdout.strip()
+        self.assertIn('DisplayName="A &amp; B &lt; C &gt;"', out)
+        self.assertIn('<Default>A &amp; B</Default>', out)
+        self.assertIn('<CHOICE>A &amp; B</CHOICE>', out)
+        self.assertIn('<CHOICE>X &lt; Y</CHOICE>', out)
+
+    def test_dry_run_includes_default_and_makes_no_connection(self):
+        import tempfile
+        ps_script = os.path.join(HERE, "Invoke-Provision.ps1")
+        with tempfile.TemporaryDirectory() as d:
+            allow_fp = os.path.join(d, "allow.txt")
+            with open(allow_fp, "w", encoding="utf-8") as f:
+                f.write("https://contoso.sharepoint.com/sites/nojima-crm-sandbox\n")
+            plan_fp = os.path.join(d, "plan.json")
+            with open(plan_fp, "w", encoding="utf-8") as f:
+                json.dump(p.build_plan(schema()), f, ensure_ascii=False)
+            res = self._run_ps([
+                "-File", ps_script,
+                "-PlanPath", plan_fp,
+                "-TargetSiteUrl", "https://contoso.sharepoint.com/sites/nojima-crm-sandbox",
+                "-AllowlistPath", allow_fp,
+            ])
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertIn("DRY-RUN", res.stdout)
+            self.assertIn("Deals.Stage (default=Lead)", res.stdout)
+
+    def test_execute_gates_enforced_before_any_connection(self):
+        import tempfile
+        ps_script = os.path.join(HERE, "Invoke-Provision.ps1")
+        with tempfile.TemporaryDirectory() as d:
+            allow_fp = os.path.join(d, "allow.txt")
+            with open(allow_fp, "w", encoding="utf-8") as f:
+                f.write("https://contoso.sharepoint.com/sites/nojima-crm-sandbox\n")
+            plan_fp = os.path.join(d, "plan.json")
+            with open(plan_fp, "w", encoding="utf-8") as f:
+                json.dump(p.build_plan(schema()), f, ensure_ascii=False)
+
+            # 1. -Execute without approval
+            res1 = self._run_ps([
+                "-File", ps_script,
+                "-PlanPath", plan_fp,
+                "-TargetSiteUrl", "https://contoso.sharepoint.com/sites/nojima-crm-sandbox",
+                "-AllowlistPath", allow_fp,
+                "-Execute",
+            ])
+            self.assertNotEqual(res1.returncode, 0)
+            self.assertIn("requires -ApprovalRef", res1.stderr)
+
+            # 2. -Execute without ClientId
+            res2 = self._run_ps([
+                "-File", ps_script,
+                "-PlanPath", plan_fp,
+                "-TargetSiteUrl", "https://contoso.sharepoint.com/sites/nojima-crm-sandbox",
+                "-AllowlistPath", allow_fp,
+                "-Execute",
+                "-ApprovalRef", "PO-APPROVED:#22-issuecomment-123",
+            ])
+            self.assertNotEqual(res2.returncode, 0)
+            self.assertIn("-ClientId", res2.stderr)
+
+            # 3. Demo site hard denied
+            res3 = self._run_ps([
+                "-File", ps_script,
+                "-PlanPath", plan_fp,
+                "-TargetSiteUrl", "https://nojimak.sharepoint.com/sites/nojima-crm-mock",
+                "-AllowlistPath", allow_fp,
+            ])
+            self.assertNotEqual(res3.returncode, 0)
+            self.assertIn("demo/production site is hard-denied", res3.stderr)
+
+            # 4. Tenant root hard denied
+            res4 = self._run_ps([
+                "-File", ps_script,
+                "-PlanPath", plan_fp,
+                "-TargetSiteUrl", "https://nojimak.sharepoint.com/",
+                "-AllowlistPath", allow_fp,
+            ])
+            self.assertNotEqual(res4.returncode, 0)
+            self.assertIn("tenant root is hard-denied", res4.stderr)
+
+    def test_executor_rejects_invalid_default_in_plan(self):
+        import tempfile
+        ps_script = os.path.join(HERE, "Invoke-Provision.ps1")
+        with tempfile.TemporaryDirectory() as d:
+            allow_fp = os.path.join(d, "allow.txt")
+            with open(allow_fp, "w", encoding="utf-8") as f:
+                f.write("https://contoso.sharepoint.com/sites/nojima-crm-sandbox\n")
+
+            bad_plan = {
+                "planVersion": 1,
+                "destructive": False,
+                "steps": [
+                    {
+                        "seq": 1,
+                        "action": "add_field",
+                        "list": "CustomersV1",
+                        "field": {
+                            "internalName": "DedupState",
+                            "displayName": "Dedup",
+                            "type": "Choice",
+                            "required": False,
+                            "choices": ["通常", "重複候補"],
+                            "default": "NotAnOption",
+                        },
+                    }
+                ],
+            }
+            bad_plan_fp = os.path.join(d, "bad_plan.json")
+            with open(bad_plan_fp, "w", encoding="utf-8") as f:
+                json.dump(bad_plan, f)
+            res = self._run_ps([
+                "-File", ps_script,
+                "-PlanPath", bad_plan_fp,
+                "-TargetSiteUrl", "https://contoso.sharepoint.com/sites/nojima-crm-sandbox",
+                "-AllowlistPath", allow_fp,
+            ])
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn("Choice default not in choices", res.stderr)
+
+            # default on Lookup rejected by executor
+            bad_lookup_plan = {
+                "planVersion": 1,
+                "destructive": False,
+                "steps": [
+                    {
+                        "seq": 1,
+                        "action": "add_field",
+                        "list": "Properties",
+                        "field": {
+                            "internalName": "Customer",
+                            "displayName": "Customer",
+                            "type": "Lookup",
+                            "required": True,
+                            "lookupList": "CustomersV1",
+                            "lookupField": "Title",
+                            "default": "SomeDefault",
+                        },
+                    }
+                ],
+            }
+            bad_lookup_fp = os.path.join(d, "bad_lookup.json")
+            with open(bad_lookup_fp, "w", encoding="utf-8") as f:
+                json.dump(bad_lookup_plan, f)
+            res_lookup = self._run_ps([
+                "-File", ps_script,
+                "-PlanPath", bad_lookup_fp,
+                "-TargetSiteUrl", "https://contoso.sharepoint.com/sites/nojima-crm-sandbox",
+                "-AllowlistPath", allow_fp,
+            ])
+            self.assertNotEqual(res_lookup.returncode, 0)
+            self.assertIn("default not allowed on Lookup", res_lookup.stderr)
+
+
+class LoadPR30SchemaTests(unittest.TestCase):
+    """load_pr30_schema ヘルパー関数の単体テスト"""
+
+    def test_git_failure_raises_dependency_missing(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            def fake_run_git(cmd, **kwargs):
+                raise subprocess.CalledProcessError(1, cmd, output=b"", stderr=b"fatal: command failed")
+
+            with self.assertRaises(DependencyMissing) as ctx:
+                load_pr30_schema(tmpdir, run_git=fake_run_git)
+            msg = str(ctx.exception)
+            self.assertIn("PR 30", msg)
+            self.assertIn("origin/impl/seed-v2-20261117:provisioning/schema/lists.json", msg)
+            self.assertIn("git fetch origin", msg)
+
+    def test_git_oserror_raises_dependency_missing(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            def fake_run_git(cmd, **kwargs):
+                raise OSError("git not found")
+
+            with self.assertRaises(DependencyMissing) as ctx:
+                load_pr30_schema(tmpdir, run_git=fake_run_git)
+            msg = str(ctx.exception)
+            self.assertIn("PR 30", msg)
+            self.assertIn("origin/impl/seed-v2-20261117:provisioning/schema/lists.json", msg)
+            self.assertIn("git fetch origin", msg)
+
+    def test_git_timeout_raises_dependency_missing(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            def fake_run_git(cmd, **kwargs):
+                raise subprocess.TimeoutExpired(cmd, 30)
+
+            with self.assertRaises(DependencyMissing) as ctx:
+                load_pr30_schema(tmpdir, run_git=fake_run_git)
+            msg = str(ctx.exception)
+            self.assertIn("PR 30", msg)
+            self.assertIn("origin/impl/seed-v2-20261117:provisioning/schema/lists.json", msg)
+            self.assertIn("git fetch origin", msg)
+
+    def test_missing_ref_raises_dependency_missing(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            def fake_run_git(cmd, **kwargs):
+                raise subprocess.CalledProcessError(
+                    128, cmd, output=b"",
+                    stderr=b"fatal: path 'provisioning/schema/lists.json' does not exist in 'origin/impl/seed-v2-20261117'"
+                )
+
+            with self.assertRaises(DependencyMissing) as ctx:
+                load_pr30_schema(tmpdir, run_git=fake_run_git)
+            msg = str(ctx.exception)
+            self.assertIn("PR 30", msg)
+            self.assertIn("origin/impl/seed-v2-20261117:provisioning/schema/lists.json", msg)
+            self.assertIn("git fetch origin", msg)
+
+    def test_invalid_json_raises_dependency_missing(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            def fake_run_git(cmd, **kwargs):
+                return b"{ invalid json content"
+
+            with self.assertRaises(DependencyMissing) as ctx:
+                load_pr30_schema(tmpdir, run_git=fake_run_git)
+            msg = str(ctx.exception)
+            self.assertIn("PR 30", msg)
+            self.assertIn("origin/impl/seed-v2-20261117:provisioning/schema/lists.json", msg)
+            self.assertIn("git fetch origin", msg)
+
+    def test_non_dict_json_raises_dependency_missing(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            for non_dict_data in (b'["not", "a", "dict"]', b'"just string"', b'12345', b'true'):
+                with self.subTest(data=non_dict_data):
+                    def fake_run_git(cmd, **kwargs):
+                        return non_dict_data
+
+                    with self.assertRaises(DependencyMissing) as ctx:
+                        load_pr30_schema(tmpdir, run_git=fake_run_git)
+                    msg = str(ctx.exception)
+                    self.assertIn("PR 30", msg)
+                    self.assertIn("origin/impl/seed-v2-20261117:provisioning/schema/lists.json", msg)
+                    self.assertIn("git fetch origin", msg)
+
+    def test_valid_schema_from_file_branch(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            schema_dir = os.path.join(tmpdir, "provisioning", "schema")
+            os.makedirs(schema_dir)
+            schema_file = os.path.join(schema_dir, "lists.json")
+            expected_data = {"schemaVersion": 1, "lists": [{"name": "CustomersV1"}]}
+            with open(schema_file, "w", encoding="utf-8") as f:
+                json.dump(expected_data, f)
+
+            fake_run_git = mock.Mock(side_effect=AssertionError("gitは呼び出されてはなりません"))
+            result = load_pr30_schema(tmpdir, run_git=fake_run_git)
+            self.assertEqual(result, expected_data)
+            fake_run_git.assert_not_called()
+
+    def test_valid_schema_from_git_branch(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            expected_data = {"schemaVersion": 1, "lists": [{"name": "CustomersV1"}]}
+            recorded_calls = []
+
+            def fake_run_git(cmd, **kwargs):
+                recorded_calls.append((cmd, kwargs))
+                return json.dumps(expected_data).encode("utf-8")
+
+            result = load_pr30_schema(tmpdir, run_git=fake_run_git)
+            self.assertEqual(result, expected_data)
+            self.assertEqual(len(recorded_calls), 1)
+            cmd, kwargs = recorded_calls[0]
+            self.assertEqual(cmd, [
+                "git", "-C", tmpdir, "show",
+                "origin/impl/seed-v2-20261117:provisioning/schema/lists.json"
+            ])
+            self.assertEqual(kwargs.get("timeout"), 30)
+            self.assertEqual(kwargs.get("stderr"), subprocess.PIPE)
+
+    def test_old_test_name_does_not_exist(self):
+        old_method_name = "_".join(["test", "pr30", "lists", "json", "dedup", "state", "default", "if", "available"])
+        self.assertFalse(
+            hasattr(ChoiceDefaultTests, old_method_name),
+            f"{old_method_name} は存在してはなりません (リネームされている必要があります)"
+        )
+
+    def test_no_skiptest_call_mentioning_seed_v2_ref(self):
+        with open(__file__, "r", encoding="utf-8") as f:
+            src = f.read()
+
+        skip_token = "".join(["skip", "Test"])
+        ref_token = "".join(["origin/", "impl/", "seed-v2"])
+
+        import ast
+        tree = ast.parse(src)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                func = node.func
+                is_skiptest = (
+                    (isinstance(func, ast.Attribute) and func.attr == skip_token) or
+                    (isinstance(func, ast.Name) and func.id == skip_token)
+                )
+                if is_skiptest:
+                    for arg in node.args:
+                        if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                            self.assertNotIn(
+                                ref_token,
+                                arg.value,
+                                f"skipTest に {ref_token} を含む引数が渡されています"
+                            )
+
+        for idx, line in enumerate(src.splitlines(), start=1):
+            if "skip_token" in line or "ref_token" in line or "test_no_skiptest" in line:
+                continue
+            self.assertFalse(
+                skip_token in line and ref_token in line,
+                f"Line {idx} に {skip_token} と {ref_token} の両方が含まれています: {line.strip()}"
+            )
 
 
 if __name__ == "__main__":

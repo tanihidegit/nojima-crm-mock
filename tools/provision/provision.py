@@ -197,6 +197,14 @@ def validate_schema(schema):
                     raise SchemaError("%s.%s: Choice needs unique non-empty choices" % (n, fn))
             elif ch:
                 raise SchemaError("%s.%s: choices only valid for Choice" % (n, fn))
+            if "default" in f:
+                dval = f["default"]
+                if t != "Choice":
+                    raise SchemaError("%s.%s: default only valid for Choice" % (n, fn))
+                if not isinstance(dval, str) or not dval:
+                    raise SchemaError("%s.%s: Choice default must be a non-empty string" % (n, fn))
+                if dval not in ch:
+                    raise SchemaError("%s.%s: Choice default %r not in choices" % (n, fn, dval))
             if t == "Lookup":
                 tl, tf = f.get("lookupList"), f.get("lookupField")
                 if not isinstance(tl, str) or tl.lower() not in by_name:
@@ -261,6 +269,8 @@ def _field(f):
          "type": f["type"], "required": bool(f.get("required", False))}
     if f["type"] == "Choice":
         d["choices"] = list(f["choices"])
+        if "default" in f and f["default"] is not None:
+            d["default"] = f["default"]
     if f["type"] == "Lookup":
         d["lookupList"] = f["lookupList"]
         d["lookupField"] = f["lookupField"]
