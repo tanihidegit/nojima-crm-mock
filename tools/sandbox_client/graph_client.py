@@ -10,7 +10,7 @@ Design: docs/realclient/REAL_CLIENT_DESIGN.md (PR #47). Safety properties:
   * create-only; the access token is held in memory only and dropped at disconnect();
   * error hygiene: every failure is raised OUTSIDE any `except` block, so `__cause__` and `__context__` are both
     None (the text of an underlying exception - URL, host, token - can never be reached from the error);
-  * environment proxies are ignored; a request has a total deadline and a size cap; the real transport cannot send unless it was built with the arming token from `arm()` (explicit env gate,
+  * environment proxies are ignored; a request has a total deadline (read1 + per-iteration check) and a size cap; the real transport cannot send unless it was built with the arming token from `arm()` (explicit env gate,
     refused in CI); response bodies are size-capped; non-object JSON is refused as RESPONSE_INVALID.
 Unverified against a real tenant (see design section 'unverified'): Graph response shapes, lookup write
 form, filter on indexed text column, date format. Contract tests use a recorded-shape fake transport.
@@ -38,6 +38,7 @@ KEY_COLUMN = {"CustomersV1": "CustomerId", "Properties": "PropertyId", "WorkHist
 MAX_THROTTLE_RETRIES, MAX_THROTTLE_TOTAL, MAX_WAIT_SECONDS = 5, 20, 900
 MAX_TIMEOUT_RETRIES = 1
 MAX_BODY = 5 * 1024 * 1024
+BODY_CHUNK = 4096
 LIVE_ENV_NAME = "CRM_SANDBOX_LIVE"
 LIVE_ENV_VALUE = "I_UNDERSTAND_THIS_CONTACTS_THE_SANDBOX"
 CI_ENV_NAMES = ("CI", "GITHUB_ACTIONS", "TF_BUILD", "JENKINS_URL", "BUILDKITE")
@@ -95,20 +96,27 @@ class UrllibTransport:
         self._armed = armed
 
     def _send(self, req):
+        """Total time is bounded by `deadline` + at most ONE socket operation (`timeout`, capped by the deadline):
+        the body is read with read1() (one recv per call) and the deadline is checked before and after every read.
+        The connect/header phase is bounded by the same per-operation socket timeout and is checked right after
+        it returns; Python cannot interrupt a header trickle earlier than that."""
         start = self._clock()
         try:
-            with self._opener.open(req, timeout=self._timeout) as r:
+            with self._opener.open(req, timeout=min(self._timeout, self._deadline)) as r:
+                read = getattr(r, "read1", None) or r.read        # read1: returns after a single recv
                 chunks, size = [], 0
-                while True:                         # bounded in size AND in total time (a trickling server cannot hang us)
+                while True:
                     if self._clock() - start > self._deadline:
                         raise TimeoutError("deadline")
-                    chunk = r.read(65536)
+                    chunk = read(BODY_CHUNK)
                     if not chunk:
                         break
                     size += len(chunk)
                     if size > MAX_BODY:
                         raise ValueError("too large")
                     chunks.append(chunk)
+                if self._clock() - start > self._deadline:      # the last read may have been the slow one
+                    raise TimeoutError("deadline")
                 return r.status, dict(r.headers), b"".join(chunks)
         except urllib.error.HTTPError as e:     # 3xx/4xx/5xx: returned, never followed
             return e.code, dict(e.headers or {}), b""

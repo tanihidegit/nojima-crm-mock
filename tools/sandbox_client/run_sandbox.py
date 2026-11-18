@@ -22,7 +22,9 @@ import argparse
 import hashlib
 import json
 import os
+import stat
 import sys
+import time
 import urllib.parse
 from pathlib import Path
 
@@ -52,10 +54,18 @@ def _no_duplicate_keys(pairs):
     return dict(pairs)
 
 
+def _link_like(path):
+    """True for a symlink or a Windows reparse point (junction/symlink) at `path`, without following it."""
+    st = os.lstat(str(path))
+    return stat.S_ISLNK(st.st_mode) or bool(getattr(st, "st_file_attributes", 0) & 0x400)
+
+
 class RunLock:
-    """One live run at a time. The lock is an exclusively-created file next to this script (operator-owned,
-    git-ignored). Failing to create it fails CLOSED (RUN_LOCKED). It is released on every exit path of a
-    normal run; after a hard kill the operator deletes it only after confirming no run is active."""
+    """One live run at a time. The lock is an exclusively-created REGULAR file next to this script (operator-owned,
+    git-ignored) holding the PID and the UTC start time. Fails CLOSED (RUN_LOCKED) when ANY entry already exists at
+    the path (including a dangling symlink, which O_EXCL alone would follow on Windows), when the exclusive create
+    fails, or when the created path turns out not to be a plain file. Released on every normal exit; after a hard
+    kill the operator deletes it only after the checks printed by RUN_LOCKED_HINT."""
 
     def __init__(self, path):
         self.path = path
@@ -63,13 +73,24 @@ class RunLock:
     def __enter__(self):
         fd, bad = None, False
         try:
-            fd = os.open(str(self.path), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            if os.path.lexists(str(self.path)):                 # existing file, directory, or (dangling) link
+                bad = True
+            else:
+                fd = os.open(str(self.path), os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0), 0o600)
         except OSError:
             bad = True
         if bad:
             raise ClientError("RUN_LOCKED")
+        linked = True
         try:
-            os.write(fd, ("%d\n" % os.getpid()).encode("ascii"))
+            linked = _link_like(self.path) or not stat.S_ISREG(os.lstat(str(self.path)).st_mode)
+        except OSError:
+            linked = True
+        if linked:                                              # never write through or delete a link
+            os.close(fd)
+            raise ClientError("RUN_LOCKED")
+        try:
+            os.write(fd, ("%d\n%s\n" % (os.getpid(), time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))).encode("ascii"))
         finally:
             os.close(fd)
         return self
@@ -80,6 +101,12 @@ class RunLock:
         except OSError:
             pass
         return False
+
+
+RUN_LOCKED_HINT = (".sandbox_run.lock exists: another live run holds it, or it is left over from a crash. "
+                   "The file holds the PID and the UTC start time. Delete it ONLY if no process with that PID is running "
+                   "(Windows: tasklist /FI \"PID eq <pid>\"; POSIX: ps -p <pid>) and no other operator is running a seed. "
+                   "See docs/realclient/ACCESS_CHECKLIST.md.")
 
 
 def read_pin(pin_path, expected_sha256):
@@ -187,6 +214,8 @@ def main(argv=None, environ=None, lock_path=None):
         code = "UNEXPECTED"
     if code is not None:
         print("FAIL: %s" % code)
+        if code == "RUN_LOCKED":
+            print("HINT: " + RUN_LOCKED_HINT, file=sys.stderr)
         for f in findings:
             print("  %s %s %s" % f)
         return 1
