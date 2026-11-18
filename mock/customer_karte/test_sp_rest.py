@@ -66,6 +66,14 @@ class StaticSecurityChecks(unittest.TestCase):
         self.assertIsNone(token_pattern.search(self.js_src))
         self.assertIsNone(token_pattern.search(self.html_src))
 
+    def test_static_badge_and_selfcheck_elements_in_html(self):
+        """index.html に可視の読み取り専用バッジおよびセルフチェックパネルの要素が存在すること"""
+        self.assertIn('id="ds-badge"', self.html_src)
+        self.assertIn('data-testid="datasource-badge"', self.html_src)
+        self.assertIn('id="sec-selfcheck"', self.html_src)
+        self.assertIn('id="btn-selfcheck"', self.html_src)
+        self.assertIn('id="selfcheck-results"', self.html_src)
+
 
 class NodeUnitAndIntegrationTests(unittest.TestCase):
     """Node.js ランタイムを利用した詳細単体テストおよび Fake Fetch テスト"""
@@ -380,6 +388,112 @@ class NodeUnitAndIntegrationTests(unittest.TestCase):
             pathname: "/sites/nojima-crm-sandbox/index.html",
             href: "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox/index.html?param=value#hash"
         }), true);
+        """
+        self.run_node_script(script)
+
+    def test_self_check_all_ok(self):
+        """セルフチェック: 承認済みサイト・全3リスト疎通・必須内部名が全て揃っている場合全項目OKとなること"""
+        script = """
+        const schema = SPRest.REQUIRED_SCHEMA_FIELDS;
+        const fakeFetch = async (url) => {
+            for (const listName of ["CustomersV1", "Properties", "WorkHistory"]) {
+                if (url.includes(`getByTitle('${listName}')/fields`)) {
+                    const fields = schema[listName].map(fn => ({ InternalName: fn }));
+                    return { ok: true, json: async () => ({ value: fields }) };
+                }
+            }
+            return { ok: false, status: 404 };
+        };
+
+        const ds = new SPRest.SharePointRestDataSource({
+            location: {
+                origin: "https://nojimak.sharepoint.com",
+                pathname: "/sites/nojima-crm-sandbox/SiteAssets/index.html",
+                href: "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox/SiteAssets/index.html"
+            },
+            fetch: fakeFetch
+        });
+
+        const results = await ds.runSelfCheck();
+        assert.strictEqual(results.length, 7); // site(1) + [CustomersV1, Properties, WorkHistory] * 2(list + fields)
+        results.forEach(r => {
+            assert.strictEqual(r.status, "OK", `Check failed: ${r.target} - ${r.message}`);
+            assert.strictEqual(typeof r.message, "string");
+            // データ値を含まない固定メッセージ検証 (顧客IDや個人情報等の動的値がないこと)
+            assert.doesNotMatch(r.message, /C00|B00|W00|青山|山田|¥/);
+        });
+        """
+        self.run_node_script(script)
+
+    def test_self_check_unauthorized_site_fails_safe(self):
+        """セルフチェック: 未承認サイトやローカル環境では安全にNGとなり通信を中断すること"""
+        script = """
+        let fetchCalled = false;
+        const fakeFetch = async () => {
+            fetchCalled = true;
+            return { ok: true, json: async () => ({ value: [] }) };
+        };
+
+        const ds = new SPRest.SharePointRestDataSource({
+            location: {
+                origin: "http://localhost:8080",
+                pathname: "/index.html",
+                href: "http://localhost:8080/index.html"
+            },
+            fetch: fakeFetch
+        });
+
+        const results = await ds.runSelfCheck();
+        assert.strictEqual(fetchCalled, false, "未承認サイトでAPI通信を行ってはいけません");
+        assert.strictEqual(results[0].status, "NG");
+        assert.strictEqual(results[1].status, "NG");
+        assert.strictEqual(results[2].status, "NG");
+        assert.match(results[0].message, /未承認のサイトまたはローカル環境です/);
+        """
+        self.run_node_script(script)
+
+    def test_self_check_missing_field_or_unreachable(self):
+        """セルフチェック: 内部名の欠損やリスト接続失敗時に正確にNGを判定すること"""
+        script = """
+        const schema = SPRest.REQUIRED_SCHEMA_FIELDS;
+        const fakeFetch = async (url) => {
+            if (url.includes("getByTitle('CustomersV1')/fields")) {
+                // CustomersV1 は正常
+                const fields = schema["CustomersV1"].map(fn => ({ InternalName: fn }));
+                return { ok: true, json: async () => ({ value: fields }) };
+            }
+            if (url.includes("getByTitle('Properties')/fields")) {
+                // Properties は BuiltYear が欠損
+                const fields = schema["Properties"].filter(fn => fn !== "BuiltYear").map(fn => ({ InternalName: fn }));
+                return { ok: true, json: async () => ({ value: fields }) };
+            }
+            if (url.includes("getByTitle('WorkHistory')/fields")) {
+                // WorkHistory は 500 エラー
+                return { ok: false, status: 500 };
+            }
+            return { ok: false, status: 404 };
+        };
+
+        const ds = new SPRest.SharePointRestDataSource({
+            location: {
+                origin: "https://nojimak.sharepoint.com",
+                pathname: "/sites/nojima-crm-sandbox/SiteAssets/index.html",
+                href: "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox/SiteAssets/index.html"
+            },
+            fetch: fakeFetch
+        });
+
+        const results = await ds.runSelfCheck();
+        const siteRes = results.find(r => r.id === "site");
+        const propFieldRes = results.find(r => r.id === "fields_Properties");
+        const workListRes = results.find(r => r.id === "list_WorkHistory");
+        const workFieldRes = results.find(r => r.id === "fields_WorkHistory");
+
+        assert.strictEqual(siteRes.status, "OK");
+        assert.strictEqual(propFieldRes.status, "NG");
+        assert.match(propFieldRes.message, /必要な内部名が見つかりません/);
+        assert.strictEqual(workListRes.status, "NG");
+        assert.strictEqual(workFieldRes.status, "NG");
         """
         self.run_node_script(script)
 

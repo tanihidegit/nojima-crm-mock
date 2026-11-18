@@ -65,7 +65,10 @@ h3.sub{font-size:13px;margin:8px 0 2px}
 </head>
 <body>
 <a class="skip" href="#karte">カルテ本文へ</a>
-<div class="banner" id="env-banner"><strong>ローカルモック</strong>：SharePointには接続していません。全データは架空の埋め込み配列です。基準日 <span id="asof"></span>。</div>
+<div class="banner" id="env-banner">
+<span class="badge b-mock" id="ds-badge" data-testid="datasource-badge" style="margin-right:8px;font-size:11px;">データソース: ローカルモック (LocalSynthetic)</span>
+<strong>ローカルモック</strong>：SharePointには接続していません。全データは架空の埋め込み配列です。基準日 <span id="asof"></span>。
+</div>
 <div class="layout">
 <nav class="list" aria-label="顧客一覧（架空）">
 <h2>顧客（架空・<span id="ncust"></span>件）</h2>
@@ -82,6 +85,13 @@ h3.sub{font-size:13px;margin:8px 0 2px}
 <p class="note">実装済み＝現行の5つのList（顧客/商談/契約/工事/ToDo）に列がある。モック＝この画面内の派生表示のみ。未実装＝Listまたは列が現状ない（#15の設計案）。</p></nav>
 <main id="karte" tabindex="-1"></main>
 </div>
+
+<section class="card" id="sec-selfcheck" aria-labelledby="h-selfcheck" style="margin:16px 20px;">
+<h2 id="h-selfcheck" style="font-size:16px;margin:0 0 6px;">実機疎通セルフチェック (E2E Smoke) <span class="badge b-impl">自己診断</span></h2>
+<p class="note" style="margin:0 0 10px;">Site Assets配置後に1クリックで接続サイト・3Lists疎通・必須内部名の存在を検証します（個人情報等のデータ値は出力されません）。</p>
+<button type="button" id="btn-selfcheck" style="padding:6px 14px;cursor:pointer;font-weight:bold;background:#0b4f9e;color:#fff;border:none;border-radius:4px;">自己診断を実行</button>
+<div id="selfcheck-results" aria-live="polite" style="margin-top:10px;"></div>
+</section>
 
 <script id="karte-data" type="application/json">
 {
@@ -368,12 +378,102 @@ SharePointRestDataSource.prototype.getCustomerDetails = function(customerId) {
   });
 };
 
+var REQUIRED_SCHEMA_FIELDS = {
+  "CustomersV1": ["CustomerId", "Title", "CustomerType", "CustomerStatus", "SalesRep", "Area", "RegisteredOn", "LastContactOn", "NameNormalized", "DedupState"],
+  "Properties": ["PropertyId", "Title", "CustomerCode", "City", "BuildingType", "BuiltYear"],
+  "WorkHistory": ["WorkId", "Title", "CustomerCode", "PropertyCode", "WorkClass", "WorkType", "StartDate", "CompletedOn", "WorkStatus", "Amount", "AssignedTo"]
+};
+
+SharePointRestDataSource.prototype.runSelfCheck = function() {
+  var self = this;
+  var results = [];
+
+  var siteOk = false;
+  if (this.loc) {
+    var origin = String(this.loc.origin || "");
+    var pathname = String(this.loc.pathname || "");
+    var href = String(this.loc.href || "");
+    if (href.indexOf(FORBIDDEN_KEYWORD) < 0 && origin === ALLOWED_ORIGIN && pathname.indexOf(ALLOWED_SITE_PATH) === 0) {
+      siteOk = true;
+    }
+  }
+  results.push({
+    id: "site",
+    status: siteOk ? "OK" : "NG",
+    message: siteOk ? "サイト接続: 承認済みサンドボックス環境を確認 (OK)" : "サイト接続: 未承認のサイトまたはローカル環境です (NG)"
+  });
+
+  if (!siteOk) {
+    results.push({
+      id: "reachability",
+      status: "NG",
+      message: "リスト疎通: サイト未承認のためチェックを中止しました (NG)"
+    });
+    results.push({
+      id: "fields",
+      status: "NG",
+      message: "フィールド定義: サイト未承認のためチェックを中止しました (NG)"
+    });
+    return Promise.resolve(results);
+  }
+
+  var listNames = ["CustomersV1", "Properties", "WorkHistory"];
+  var checks = listNames.map(function(listName) {
+    var endpoint = self.siteUrl + "/_api/web/lists/getByTitle('" + listName + "')/fields?$select=InternalName";
+    return self._get(endpoint).then(function(data) {
+      var items = parseRestItems(data);
+      var existingFields = {};
+      items.forEach(function(f) {
+        if (f.InternalName) existingFields[f.InternalName] = true;
+      });
+
+      results.push({
+        id: "list_" + listName,
+        status: "OK",
+        message: "リスト疎通 [" + listName + "]: 正常 (OK)"
+      });
+
+      var required = REQUIRED_SCHEMA_FIELDS[listName] || [];
+      var missing = required.filter(function(fn) { return !existingFields[fn]; });
+      if (missing.length === 0) {
+        results.push({
+          id: "fields_" + listName,
+          status: "OK",
+          message: "フィールド定義 [" + listName + "]: 必須内部名を確認 (OK)"
+        });
+      } else {
+        results.push({
+          id: "fields_" + listName,
+          status: "NG",
+          message: "フィールド定義 [" + listName + "]: 必要な内部名が見つかりません (NG)"
+        });
+      }
+    }).catch(function() {
+      results.push({
+        id: "list_" + listName,
+        status: "NG",
+        message: "リスト疎通 [" + listName + "]: 接続失敗またはアクセス権限がありません (NG)"
+      });
+      results.push({
+        id: "fields_" + listName,
+        status: "NG",
+        message: "フィールド定義 [" + listName + "]: リストに到達できないため確認できません (NG)"
+      });
+    });
+  });
+
+  return Promise.all(checks).then(function() {
+    return results;
+  });
+};
+
 window.SPRest = {
   isAllowedLocation: isAllowedLocation,
   escapeODataString: escapeODataString,
   isSafeNextLink: isSafeNextLink,
   parseRestItems: parseRestItems,
   SharePointRestDataSource: SharePointRestDataSource,
+  REQUIRED_SCHEMA_FIELDS: REQUIRED_SCHEMA_FIELDS,
   ALLOWED_ORIGIN: ALLOWED_ORIGIN,
   ALLOWED_SITE_PATH: ALLOWED_SITE_PATH,
   FORBIDDEN_KEYWORD: FORBIDDEN_KEYWORD
@@ -383,15 +483,38 @@ var D=window.__KARTE_DATA__||JSON.parse(document.getElementById("karte-data").te
 var isSpRest = false;
 var spDs = null;
 
+var requestedDs = "local";
 try {
   var searchStr = (typeof window !== "undefined" && window.location) ? window.location.search : "";
   var params = new URLSearchParams(searchStr || "");
-  var host = window.location.hostname || "";
-  var path = window.location.pathname || "";
-  if (params.get("datasource") === "sp" || (host === ALLOWED_HOST && path.indexOf(ALLOWED_SITE_PATH) === 0)) {
-    isSpRest = true;
-  }
+  var qDs = params.get("datasource") || params.get("ds");
+  if (qDs === "sp") requestedDs = "sp";
+  if (window.__KARTE_CONFIG__ && window.__KARTE_CONFIG__.datasource === "sp") requestedDs = "sp";
 } catch(e) {}
+
+var isServedFromSandbox = false;
+if (window.location && window.location.hostname === ALLOWED_HOST && window.location.pathname.indexOf(ALLOWED_SITE_PATH) === 0) {
+  isServedFromSandbox = true;
+}
+
+// LocalSynthetic default; SharePointRest only when served from the approved sandbox site
+if (requestedDs === "sp" && isServedFromSandbox) {
+  isSpRest = true;
+} else {
+  isSpRest = false;
+}
+
+// 読み取り専用バッジの更新
+var dsBadge = document.getElementById("ds-badge");
+if (dsBadge) {
+  if (isSpRest) {
+    dsBadge.className = "badge b-impl";
+    dsBadge.textContent = "データソース: SharePoint REST (実Lists)";
+  } else {
+    dsBadge.className = "badge b-mock";
+    dsBadge.textContent = "データソース: ローカルモック (LocalSynthetic)";
+  }
+}
 
 if (isSpRest || (window.location && window.location.hostname && (window.location.hostname === ALLOWED_HOST || window.location.hostname.indexOf("sharepoint.com") >= 0))) {
   if (!isAllowedLocation(window.location)) {
@@ -684,6 +807,38 @@ window.addEventListener("hashchange",function(){
  renderCustomerList(currentFilter,newTarget);
  loadAndRender(newTarget);
 });
+
+var btnSelfCheck = document.getElementById("btn-selfcheck");
+if (btnSelfCheck) {
+ btnSelfCheck.addEventListener("click", function() {
+  var resEl = document.getElementById("selfcheck-results");
+  if (!resEl) return;
+  resEl.textContent = "自己診断を実行中...";
+
+  var checker = spDs || new SharePointRestDataSource();
+  checker.runSelfCheck().then(function(results) {
+   resEl.textContent = "";
+   var ul = document.createElement("ul");
+   ul.style.listStyle = "none";
+   ul.style.padding = "0";
+   ul.style.margin = "0";
+   results.forEach(function(r) {
+    var li = document.createElement("li");
+    li.style.margin = "4px 0";
+    var b = document.createElement("span");
+    b.className = "badge " + (r.status === "OK" ? "b-impl" : "b-mock");
+    b.style.marginRight = "8px";
+    b.textContent = r.status;
+    li.appendChild(b);
+    li.appendChild(document.createTextNode(r.message));
+    ul.appendChild(li);
+   });
+   resEl.appendChild(ul);
+  }).catch(function() {
+   resEl.textContent = "自己診断中にエラーが発生しました。";
+  });
+ });
+}
 })();
 </script>
 </body>

@@ -287,6 +287,111 @@
     });
   };
 
+  var REQUIRED_SCHEMA_FIELDS = {
+    "CustomersV1": ["CustomerId", "Title", "CustomerType", "CustomerStatus", "SalesRep", "Area", "RegisteredOn", "LastContactOn", "NameNormalized", "DedupState"],
+    "Properties": ["PropertyId", "Title", "CustomerCode", "City", "BuildingType", "BuiltYear"],
+    "WorkHistory": ["WorkId", "Title", "CustomerCode", "PropertyCode", "WorkClass", "WorkType", "StartDate", "CompletedOn", "WorkStatus", "Amount", "AssignedTo"]
+  };
+
+  /**
+   * 1クリック実機疎通セルフチェック (E2E Smoke)
+   * サイト接続、3 Lists の疎通、必須内部名の存在を固定メッセージ (OK/NG) で判定。
+   * 個人情報や顧客データ等のデータ値は一切出力・返却しない。
+   */
+  SharePointRestDataSource.prototype.runSelfCheck = function() {
+    var self = this;
+    var results = [];
+
+    // 1. Site Environment Check
+    var siteOk = false;
+    if (this.loc) {
+      var origin = String(this.loc.origin || "");
+      var pathname = String(this.loc.pathname || "");
+      var href = String(this.loc.href || "");
+      if (href.indexOf(FORBIDDEN_KEYWORD) < 0 && origin === ALLOWED_ORIGIN && pathname.indexOf(ALLOWED_SITE_PATH) === 0) {
+        siteOk = true;
+      }
+    }
+    results.push({
+      id: "site",
+      target: "Site Environment",
+      status: siteOk ? "OK" : "NG",
+      message: siteOk ? "サイト接続: 承認済みサンドボックス環境を確認 (OK)" : "サイト接続: 未承認のサイトまたはローカル環境です (NG)"
+    });
+
+    if (!siteOk) {
+      // サイト未承認時はフェイルセーフで以降のチェックを中止
+      results.push({
+        id: "reachability",
+        target: "Lists Reachability",
+        status: "NG",
+        message: "リスト疎通: サイト未承認のためチェックを中止しました (NG)"
+      });
+      results.push({
+        id: "fields",
+        target: "Field Internal Names",
+        status: "NG",
+        message: "フィールド定義: サイト未承認のためチェックを中止しました (NG)"
+      });
+      return Promise.resolve(results);
+    }
+
+    // 2. Lists Reachability & 3. Field Internal Names
+    var listNames = ["CustomersV1", "Properties", "WorkHistory"];
+    var checks = listNames.map(function(listName) {
+      var endpoint = self.siteUrl + "/_api/web/lists/getByTitle('" + listName + "')/fields?$select=InternalName";
+      return self._get(endpoint).then(function(data) {
+        var items = parseRestItems(data);
+        var existingFields = {};
+        items.forEach(function(f) {
+          if (f.InternalName) existingFields[f.InternalName] = true;
+        });
+
+        results.push({
+          id: "list_" + listName,
+          target: listName,
+          status: "OK",
+          message: "リスト疎通 [" + listName + "]: 正常 (OK)"
+        });
+
+        var required = REQUIRED_SCHEMA_FIELDS[listName] || [];
+        var missing = required.filter(function(fn) { return !existingFields[fn]; });
+        if (missing.length === 0) {
+          results.push({
+            id: "fields_" + listName,
+            target: listName + " Fields",
+            status: "OK",
+            message: "フィールド定義 [" + listName + "]: 必須内部名を確認 (OK)"
+          });
+        } else {
+          results.push({
+            id: "fields_" + listName,
+            target: listName + " Fields",
+            status: "NG",
+            message: "フィールド定義 [" + listName + "]: 必要な内部名が見つかりません (NG)"
+          });
+        }
+      }).catch(function() {
+        results.push({
+          id: "list_" + listName,
+          target: listName,
+          status: "NG",
+          message: "リスト疎通 [" + listName + "]: 接続失敗またはアクセス権限がありません (NG)"
+        });
+        results.push({
+          id: "fields_" + listName,
+          target: listName + " Fields",
+          status: "NG",
+          message: "フィールド定義 [" + listName + "]: リストに到達できないため確認できません (NG)"
+        });
+      });
+    });
+
+    return Promise.all(checks).then(function() {
+      return results;
+    });
+  };
+
   return {
     isAllowedLocation: isAllowedLocation,
     escapeODataString: escapeODataString,
@@ -294,6 +399,7 @@
     parseRestItems: parseRestItems,
     parseNextLink: parseNextLink,
     SharePointRestDataSource: SharePointRestDataSource,
+    REQUIRED_SCHEMA_FIELDS: REQUIRED_SCHEMA_FIELDS,
     ALLOWED_ORIGIN: ALLOWED_ORIGIN,
     ALLOWED_SITE_PATH: ALLOWED_SITE_PATH,
     FORBIDDEN_KEYWORD: FORBIDDEN_KEYWORD
