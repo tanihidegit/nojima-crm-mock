@@ -1,16 +1,25 @@
 """Operator entry point for the sandbox seed load (synthetic data only).
 
-  discover : READ-ONLY. Resolves the allowlisted site and prints its site-collection/web GUIDs so the
-             operator can record them in the pin file (GUIDs are identifiers, not secrets).
+  discover : READ-ONLY. Resolves the allowlisted site and prints its site-collection/web GUIDs for an
+             INDEPENDENT comparison (admin center). It is not a trust anchor: the pin file must come from a
+             reviewed commit whose SHA-256 is in the approval record (trust-on-first-use is not accepted).
   load     : creates the 3 Lists' synthetic rows via loader.execute() + GraphClient. Requires the pin file
              and an approval reference; --dry-run (default) validates only and touches nothing.
 
 The access token comes from the environment variable CRM_GRAPH_TOKEN (obtained by the operator with a
 least-privilege account; never pass it on the command line, never commit or log it).
+
+Anything that contacts the service (`discover`, `load --execute`) is refused unless ALL of these hold:
+  * the env gate CRM_SANDBOX_LIVE=I_UNDERSTAND_THIS_CONTACTS_THE_SANDBOX and NOT a CI environment;
+  * for `load --execute`: --pin-sha256 equal to the SHA-256 of the pin file (recorded in the approval),
+    a pin file with exactly the keys url/site_guid/web_guid, and an approval reference;
+  * the site is on the committed allowlist and the client's own self-check (URL + GUID pin) passes.
+`load` without --execute is a dry-run: no transport object is created, nothing is sent.
 Usage:  python -I tools/sandbox_client/run_sandbox.py discover
-        python -I tools/sandbox_client/run_sandbox.py load --pin pin.json --approval PO-APPROVED:#22-issuecomment-<id> [--execute]
+        python -I tools/sandbox_client/run_sandbox.py load --pin pin.json --approval PO-APPROVED:#22-issuecomment-<id> [--execute --pin-sha256 <sha256>]
 """
 import argparse
+import hashlib
 import json
 import os
 import sys
@@ -32,6 +41,31 @@ def _token():
     return t
 
 
+PIN_KEYS = frozenset({"url", "site_guid", "web_guid"})
+
+
+def read_pin(pin_path, expected_sha256):
+    """Strict pin file: exact keys, and (when a SHA-256 is given) the bytes must match the approval record."""
+    raw, bad = b"", False
+    try:
+        raw = Path(pin_path).read_bytes()
+    except OSError:
+        bad = True
+    if bad:
+        raise ClientError("CONFIG_INVALID")
+    if expected_sha256 is not None and (type(expected_sha256) is not str
+                                        or hashlib.sha256(raw).hexdigest() != expected_sha256.strip().lower()):
+        raise ClientError("CONFIG_INVALID")
+    pin = None
+    try:
+        pin = json.loads(raw.decode("utf-8"))
+    except Exception:  # noqa: BLE001
+        pin = None
+    if type(pin) is not dict or set(pin) != PIN_KEYS or any(type(pin[k]) is not str for k in PIN_KEYS):
+        raise ClientError("CONFIG_INVALID")
+    return pin
+
+
 def _only_site():
     pats = site_guard.load_allowlist(site_guard.ALLOWLIST_PATH)
     if len(pats) != 1:
@@ -39,51 +73,80 @@ def _only_site():
     return site_guard.check_site(pats[0], pats)
 
 
-def discover():
+def discover(armed):
     url = _only_site()
     p = urllib.parse.urlsplit(url)
     tok = _token()
-    status, _, raw = g.UrllibTransport().request(
+    status, _, raw = g.UrllibTransport(armed=armed).request(
         "GET", "%s/sites/%s:%s?$select=id,webUrl" % (g.GRAPH_BASE, p.hostname, urllib.parse.quote(p.path)),
         {"Authorization": "Bearer " + tok, "Accept": "application/json"}, None)
     if status != 200:
         raise ClientError("HTTP_%dXX" % (status // 100))
-    site = json.loads(raw.decode("utf-8"))
+    site, bad = None, False
+    try:
+        site = json.loads(raw.decode("utf-8"))
+    except Exception:  # noqa: BLE001
+        bad = True
+    if bad or type(site) is not dict or type(site.get("webUrl")) is not str or type(site.get("id")) is not str:
+        raise ClientError("RESPONSE_INVALID")
     if site_guard.check_site(site["webUrl"], [url]) != url:
         raise ClientError("SITE_URL_MISMATCH")
     parts = site["id"].split(",")
+    if len(parts) != 3:
+        raise ClientError("RESPONSE_INVALID")
     print(json.dumps({"url": url, "site_guid": parts[1], "web_guid": parts[2]}, indent=2))
+    print("NOTE: first-contact values. Do NOT pin them without an independent check: the admin compares the GUIDs "
+          "in the admin center, and the reviewed pin file's SHA-256 goes into the approval record.", file=sys.stderr)
 
 
-def load(pin_path, approval, execute):
-    pin = json.loads(Path(pin_path).read_text(encoding="utf-8"))
+def load(pin_path, approval, execute, pin_sha256=None, armed=None):
+    pin = read_pin(pin_path, pin_sha256 if execute else None)
     exp = g.SiteExpectation(pin["url"], pin["site_guid"], pin["web_guid"])
     if not execute:
         rows, manifest = loader.validate()
         print("DRY-RUN OK:", json.dumps(manifest.get("rowCounts", {})))
         return
     schema = loader.load_schema(loader.DEFAULT_SCHEMA)[0]
-    client = g.GraphClient(exp, _token, schema)
+    client = g.GraphClient(exp, _token, schema, transport=g.UrllibTransport(armed=armed))
     print(json.dumps(loader.execute(client, exp.url, approval), indent=2))
 
 
-def main(argv=None):
-    ap = argparse.ArgumentParser()
+def main(argv=None, environ=None):
+    environ = dict(os.environ) if environ is None else environ
+
+    class _Quiet(argparse.ArgumentParser):
+        def error(self, message):              # never echo the offending argument text
+            raise SystemExit(2)
+
+    ap = _Quiet()
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("discover")
     ld = sub.add_parser("load")
     ld.add_argument("--pin", required=True)
     ld.add_argument("--approval", required=True)
     ld.add_argument("--execute", action="store_true")
+    ld.add_argument("--pin-sha256")
     a = ap.parse_args(argv)
+    code, findings = None, []
     try:
         if a.cmd == "discover":
-            discover()
+            discover(g.arm(environ))
+        elif a.execute:
+            if not a.pin_sha256:
+                raise ClientError("CONFIG_INVALID")
+            load(a.pin, a.approval, True, a.pin_sha256, g.arm(environ))
         else:
-            load(a.pin, a.approval, a.execute)
-    except (ClientError, loader.LoaderError, site_guard.GuardError, OSError, ValueError, KeyError) as e:
-        print("FAIL: %s" % (e if isinstance(e, (ClientError, loader.LoaderError)) else type(e).__name__))
-        for f in getattr(e, "findings", [])[:50]:
+            load(a.pin, a.approval, False)
+    except (ClientError, loader.LoaderError) as e:
+        code = str(e)
+        findings = getattr(e, "findings", [])[:50]
+    except (site_guard.GuardError, OSError, ValueError, KeyError):
+        code = "CONFIG_INVALID"
+    except Exception:  # noqa: BLE001 - never print a traceback
+        code = "UNEXPECTED"
+    if code is not None:
+        print("FAIL: %s" % code)
+        for f in findings:
             print("  %s %s %s" % f)
         return 1
     return 0

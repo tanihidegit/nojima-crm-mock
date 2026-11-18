@@ -7,7 +7,11 @@ Design: docs/realclient/REAL_CLIENT_DESIGN.md (PR #47). Safety properties:
   * every failure is a fixed code in `ClientError` (no URL, header, token, or row value in messages);
   * bounded retries (429/503 honour Retry-After, finite budget); a timed-out POST is never blindly re-sent,
     the item is read back first (idempotency);
-  * create-only; the access token is held in memory only and dropped at disconnect().
+  * create-only; the access token is held in memory only and dropped at disconnect();
+  * error hygiene: every failure is raised OUTSIDE any `except` block, so `__cause__` and `__context__` are both
+    None (the text of an underlying exception - URL, host, token - can never be reached from the error);
+  * environment proxies are ignored; the real transport cannot send unless it was built with the arming token from `arm()` (explicit env gate,
+    refused in CI); response bodies are size-capped; non-object JSON is refused as RESPONSE_INVALID.
 Unverified against a real tenant (see design section 'unverified'): Graph response shapes, lookup write
 form, filter on indexed text column, date format. Contract tests use a recorded-shape fake transport.
 """
@@ -33,6 +37,26 @@ GUID_RE = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{
 KEY_COLUMN = {"CustomersV1": "CustomerId", "Properties": "PropertyId", "WorkHistory": "WorkId"}
 MAX_THROTTLE_RETRIES, MAX_THROTTLE_TOTAL, MAX_WAIT_SECONDS = 5, 20, 900
 MAX_TIMEOUT_RETRIES = 1
+MAX_BODY = 5 * 1024 * 1024
+LIVE_ENV_NAME = "CRM_SANDBOX_LIVE"
+LIVE_ENV_VALUE = "I_UNDERSTAND_THIS_CONTACTS_THE_SANDBOX"
+CI_ENV_NAMES = ("CI", "GITHUB_ACTIONS", "TF_BUILD", "JENKINS_URL", "BUILDKITE")
+
+
+class _Armed:
+    __slots__ = ()
+
+
+_ARMED = _Armed()
+
+
+def arm(environ):
+    """Return the arming token only when the explicit live env gate is set and this is not a CI environment."""
+    if not hasattr(environ, "get") or environ.get(LIVE_ENV_NAME) != LIVE_ENV_VALUE:
+        raise ClientError("NOT_ARMED")
+    if any(environ.get(n) for n in CI_ENV_NAMES):
+        raise ClientError("NOT_ARMED")
+    return _ARMED
 
 
 class SiteExpectation:
@@ -55,28 +79,44 @@ class SiteExpectation:
 
 
 class UrllibTransport:
-    """request(method, url, headers, body) -> (status, headers, body). No redirects, Graph host only."""
+    """request(method, url, headers, body) -> (status, headers, body). No redirects, Graph host only.
+
+    It sends nothing unless built with the arming token from `arm()`. `opener` is for offline tests."""
 
     class _NoRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, *a, **k):
             return None
 
-    def __init__(self, timeout=30):
-        self._opener = urllib.request.build_opener(self._NoRedirect)
+    def __init__(self, timeout=30, armed=None, opener=None):
+        self._opener = opener if opener is not None else \
+            urllib.request.build_opener(urllib.request.ProxyHandler({}), self._NoRedirect)   # no env proxies
         self._timeout = timeout
+        self._armed = armed
+
+    def _send(self, req):
+        try:
+            with self._opener.open(req, timeout=self._timeout) as r:
+                body = r.read(MAX_BODY + 1)
+                return r.status, dict(r.headers), body
+        except urllib.error.HTTPError as e:     # 3xx/4xx/5xx: returned, never followed
+            return e.code, dict(e.headers or {}), b""
 
     def request(self, method, url, headers, body):
         p = urllib.parse.urlsplit(url)
-        if p.scheme != "https" or p.hostname != GRAPH_HOST or p.username or p.port not in (None, 443):
+        if (type(url) is not str or p.scheme != "https" or p.hostname != GRAPH_HOST or p.username or p.password
+                or p.port not in (None, 443) or p.fragment or "\\" in url):
             raise ClientError("TRANSPORT_HOST_REFUSED")
+        if self._armed is not _ARMED:
+            raise ClientError("NOT_ARMED")
         req = urllib.request.Request(url, data=body, method=method, headers=headers)
+        out = None
         try:
-            with self._opener.open(req, timeout=self._timeout) as r:
-                return r.status, dict(r.headers), r.read()
-        except urllib.error.HTTPError as e:
-            return e.code, dict(e.headers or {}), b""
-        except Exception:  # noqa: BLE001 - never surface URL/host text
-            raise TimeoutError("transport") from None
+            out = self._send(req)
+        except Exception:  # noqa: BLE001 - never surface URL/host text; raise below, outside this block
+            out = None
+        if out is None or len(out[2]) > MAX_BODY:
+            raise TimeoutError("transport")
+        return out
 
 
 class GraphClient(Client):
@@ -108,12 +148,15 @@ class GraphClient(Client):
             headers["Content-Type"] = "application/json"
         attempt = 0
         while True:
+            err, status, hdrs, raw = None, 0, {}, b""
             try:
                 status, hdrs, raw = self._transport.request(method, url, headers, data)
-            except ClientError:
-                raise
+            except ClientError as e:
+                err = str(e)
             except Exception:  # noqa: BLE001
-                raise ClientError("TRANSPORT_ERROR") from None
+                err = "TRANSPORT_ERROR"
+            if err is not None:                       # raised here, outside the except block: no __context__
+                raise ClientError(err)
             if 300 <= status < 400:
                 raise ClientError("REDIRECT_REFUSED")
             if status in (429, 503):
@@ -125,15 +168,22 @@ class GraphClient(Client):
                     raise ClientError("THROTTLE_BUDGET_EXHAUSTED")
                 self._waited += wait
                 self._sleep(wait)
+                if method == "POST":                  # the request may have been applied: caller must read back
+                    raise ClientError("POST_THROTTLED")
                 continue
             if status in (401, 403):
                 raise ClientError("AUTH_FAILED")
             if not 200 <= status < 300:
                 raise ClientError("HTTP_%dXX" % (status // 100))
-            try:
-                return status, (json.loads(raw.decode("utf-8")) if raw else {})
-            except ValueError:
-                raise ClientError("RESPONSE_INVALID") from None
+            parsed, bad = {}, False
+            if raw:
+                try:
+                    parsed = json.loads(raw.decode("utf-8"))
+                except Exception:  # noqa: BLE001
+                    bad = True
+            if bad or not isinstance(parsed, dict):   # only JSON objects are acceptable service answers
+                raise ClientError("RESPONSE_INVALID")
+            return status, parsed
 
     @staticmethod
     def _retry_after(hdrs, attempt):
@@ -146,41 +196,63 @@ class GraphClient(Client):
     def connect(self, canonical_site):
         if type(canonical_site) is not str or canonical_site != self._exp.url:
             raise ClientError("SITE_URL_MISMATCH")
+        token, bad = None, False
         try:
             token = self._token_provider()
         except Exception:  # noqa: BLE001
-            raise ClientError("AUTH_FAILED") from None
-        if type(token) is not str or not token:
+            bad = True
+        if bad or type(token) is not str or not token:
             raise ClientError("AUTH_FAILED")
         self._token = token
+        code = None
         try:
-            path = "/sites/%s:%s?$select=id,webUrl" % (self._exp.host, urllib.parse.quote(self._exp.path))
-            _, site = self._call("GET", path)
-            self._verify_site(site)
-            self._site_id = urllib.parse.quote(site["id"], safe=",")  # pinned parts only; quote defensively
-            self._web_url = site["webUrl"]
-            _, lists = self._call("GET", "/sites/%s/lists?$select=id,name,webUrl" % self._site_id)
-            base = self._exp.url.lower() + "/lists/"
-            for item in lists.get("value", []):
-                if item.get("name") in KEY_COLUMN:
-                    if type(item.get("webUrl")) is not str or not item["webUrl"].lower().startswith(base)                             or ".." in item["webUrl"] or "?" in item["webUrl"] or "%" in item["webUrl"]:
-                        raise ClientError("LIST_OUTSIDE_SITE")
-                    if type(item.get("id")) is not str or not GUID_RE.fullmatch(item["id"])                             or item["name"] in self._lists:
-                        raise ClientError("RESPONSE_INVALID")
-                    self._lists[item["name"]] = item["id"]
-            if set(self._lists) != set(KEY_COLUMN):
-                raise ClientError("LIST_MISSING")
-        except ClientError:
+            self._resolve()
+        except ClientError as e:
+            code = str(e)
+        except Exception:  # noqa: BLE001 - odd service answers must not leave a token behind or leak text
+            code = "RESPONSE_INVALID"
+        if code is not None:
             self.disconnect()
-            raise
+            raise ClientError(code)
+
+    def _resolve(self):
+        path = "/sites/%s:%s?$select=id,webUrl" % (self._exp.host, urllib.parse.quote(self._exp.path))
+        _, site = self._call("GET", path)
+        self._verify_site(site)
+        self._site_id = urllib.parse.quote(site["id"], safe=",")  # pinned parts only; quote defensively
+        self._web_url = site["webUrl"]
+        _, lists = self._call("GET", "/sites/%s/lists?$select=id,name,webUrl" % self._site_id)
+        values = lists.get("value", [])
+        if not isinstance(values, list):
+            raise ClientError("RESPONSE_INVALID")
+        base = self._exp.url.lower() + "/lists/"
+        for item in values:
+            if not isinstance(item, dict):
+                raise ClientError("RESPONSE_INVALID")
+            web = item.get("webUrl")
+            tail = web.lower().rsplit("/lists/", 1)[1].split("/")[0] if type(web) is str and "/lists/" in web.lower() else None
+            internal = next((k for k in KEY_COLUMN if k.lower() == tail), None)   # title-independent (URL name)
+            if internal is None and item.get("name") in KEY_COLUMN:
+                internal = item["name"]
+            if internal is None:
+                continue
+            if type(web) is not str or not web.lower().startswith(base) \
+                    or ".." in web or "?" in web or "%" in web:
+                raise ClientError("LIST_OUTSIDE_SITE")
+            if type(item.get("id")) is not str or not GUID_RE.fullmatch(item["id"]) or internal in self._lists:
+                raise ClientError("RESPONSE_INVALID")
+            self._lists[internal] = item["id"]
+        if set(self._lists) != set(KEY_COLUMN):
+            raise ClientError("LIST_MISSING")
 
     def _verify_site(self, site):
         if not isinstance(site, dict) or type(site.get("webUrl")) is not str or type(site.get("id")) is not str:
             raise ClientError("RESPONSE_INVALID")
+        got = None
         try:
             got = site_guard.check_site(site["webUrl"], [self._exp.url])
-        except site_guard.GuardError:
-            raise ClientError("SITE_URL_MISMATCH") from None
+        except Exception:  # noqa: BLE001
+            got = None
         if got != self._exp.url:
             raise ClientError("SITE_URL_MISMATCH")
         parts = site["id"].split(",")
@@ -212,6 +284,7 @@ class GraphClient(Client):
 
     def create_item(self, list_name, key, fields, lookups, row_hash):
         lid = self._list_id(list_name, key)
+        self._check_create_args(list_name, key, fields, lookups, row_hash)
         payload = dict(fields)
         for fname, (plist, pkey) in lookups.items():
             pid = self._key_to_id.get((plist, pkey))
@@ -222,26 +295,48 @@ class GraphClient(Client):
             payload[fname + "LookupId"] = pid
         if self._find(list_name, key) is not None:
             raise ClientError("DUPLICATE_KEY")
-        tries = 0
+        tries = throttled = 0
         while True:
+            code, made = None, None
             try:
                 _, made = self._call("POST", "/sites/%s/lists/%s/items" % (self._site_id, lid), {"fields": payload})
-                break
             except ClientError as e:
-                if str(e) != "TRANSPORT_ERROR":
-                    raise
-                # never blind-resend: did the item land?
-                item = self._find(list_name, key)
-                if item is not None:
-                    if self._hash_of(list_name, item) == row_hash:
-                        return
-                    raise ClientError("CONFLICT_AFTER_TIMEOUT") from None
+                code = str(e)
+            if code is None:
+                break
+            if code not in ("TRANSPORT_ERROR", "POST_THROTTLED"):
+                raise ClientError(code)
+            # never blind-resend (a timed-out or throttled POST may have been applied): did the item land?
+            item = self._find(list_name, key)
+            if item is not None:
+                if self._hash_of(list_name, item) == row_hash:
+                    return
+                raise ClientError("CONFLICT_AFTER_TIMEOUT")
+            if code == "POST_THROTTLED":
+                throttled += 1
+                if throttled > MAX_THROTTLE_RETRIES:
+                    raise ClientError("THROTTLE_BUDGET_EXHAUSTED")
+            else:
                 tries += 1
                 if tries > MAX_TIMEOUT_RETRIES:
-                    raise
+                    raise ClientError("TRANSPORT_ERROR")
         if type(made.get("id")) is not str:
             raise ClientError("RESPONSE_INVALID")
         self._remember(list_name, made["id"], key)
+
+    def _check_create_args(self, list_name, key, fields, lookups, row_hash):
+        """The payload must be exactly what the loader would send for THIS key (internal API, still checked)."""
+        import loader  # lazy: loader imports client, not this module
+        spec = {f["internalName"]: f for f in self._schema[list_name]["fields"]}
+        ok = (type(fields) is dict and type(lookups) is dict and type(row_hash) is str
+              and type(fields.get("Title")) is str and fields.get(KEY_COLUMN[list_name]) == key
+              and all(type(k) is str and (k == "Title" or (k in spec and spec[k]["type"] != "Lookup")) for k in fields)
+              and all(type(v) in (str, int) for v in fields.values()))
+        for name, ref in (lookups.items() if type(lookups) is dict else ()):
+            ok = ok and name in spec and spec[name]["type"] == "Lookup" and type(ref) is tuple and len(ref) == 2 \
+                and ref[0] == spec[name].get("lookupList") and type(ref[1]) is str and bool(KEY_RE.fullmatch(ref[1]))
+        if not ok or loader.row_hash(fields, lookups) != row_hash:
+            raise ClientError("ARGUMENT_REFUSED")
 
     # -- helpers -----------------------------------------------------------------------------
     def _list_id(self, list_name, key):
