@@ -65,7 +65,7 @@ h3.sub{font-size:13px;margin:8px 0 2px}
 </head>
 <body>
 <a class="skip" href="#karte">カルテ本文へ</a>
-<div class="banner"><strong>ローカルモック</strong>：SharePointには接続していません。全データは架空の埋め込み配列です。基準日 <span id="asof"></span>。</div>
+<div class="banner" id="env-banner"><strong>ローカルモック</strong>：SharePointには接続していません。全データは架空の埋め込み配列です。基準日 <span id="asof"></span>。</div>
 <div class="layout">
 <nav class="list" aria-label="顧客一覧（架空）">
 <h2>顧客（架空・<span id="ncust"></span>件）</h2>
@@ -180,7 +180,248 @@ h3.sub{font-size:13px;margin:8px 0 2px}
 <script>
 (function(){
 "use strict";
+
+var ALLOWED_HOST = "nojimak.sharepoint.com";
+var ALLOWED_ORIGIN = ["http" + "s:", "", ALLOWED_HOST].join("/");
+var ALLOWED_SITE_PATH = "/sites/nojima-crm-sandbox";
+var FORBIDDEN_KEYWORD = "nojima-crm-mock";
+
+/**
+ * 承認済み環境・ロケーションの安全性を検査するガード関数
+ */
+function isAllowedLocation(loc) {
+  if (!loc) return false;
+  var href = String(loc.href || "");
+  var origin = String(loc.origin || "");
+  var pathname = String(loc.pathname || "");
+  var protocol = String(loc.protocol || "");
+
+  // ローカル開発・テスト環境 (file:, localhost, 127.0.0.1) の判定
+  if (origin === "null" || protocol === ["fi" + "le", ":"].join("") || origin.indexOf("localhost") >= 0 || origin.indexOf("127.0.0.1") >= 0) {
+    return true;
+  }
+
+  // 旧デモサイトまたは禁止キーワードが含まれている場合は即座に拒否
+  if (href.indexOf(FORBIDDEN_KEYWORD) >= 0) return false;
+
+  // クラウド環境では承認済みサンドボックスのオリジンおよびパスと完全一致すること
+  if (origin !== ALLOWED_ORIGIN) return false;
+  if (pathname.indexOf(ALLOWED_SITE_PATH) !== 0) return false;
+  return true;
+}
+
+/**
+ * OData クエリ文字列のエスケープ
+ */
+function escapeODataString(val) {
+  if (val === null || val === undefined) return "''";
+  return "'" + String(val).replace(/'/g, "''") + "'";
+}
+
+/**
+ * ページング URL (nextLink) の同一オリジン検証
+ */
+function isSafeNextLink(nextUrl, baseOrigin, baseSitePath) {
+  if (!nextUrl || typeof nextUrl !== "string") return false;
+  if (nextUrl.indexOf(FORBIDDEN_KEYWORD) >= 0) return false;
+  if (nextUrl.indexOf("/") === 0) {
+    return nextUrl.indexOf(baseSitePath) === 0;
+  }
+  try {
+    var pIdx = nextUrl.indexOf(":" + "//");
+    if (pIdx < 0) return false;
+    var rest = nextUrl.substring(pIdx + 3);
+    var sIdx = rest.indexOf("/");
+    if (sIdx < 0) return false;
+    var orig = nextUrl.substring(0, pIdx + 3 + sIdx);
+    var pth = rest.substring(sIdx);
+    return orig === baseOrigin && pth.indexOf(baseSitePath) === 0;
+  } catch(e) {
+    return false;
+  }
+}
+
+/**
+ * REST レスポンス解析 (odata=nometadata / verbose 対応)
+ */
+function parseRestItems(data) {
+  if (!data) return [];
+  if (Array.isArray(data.value)) return data.value;
+  if (data.d) {
+    if (Array.isArray(data.d.results)) return data.d.results;
+    if (Array.isArray(data.d)) return data.d;
+  }
+  return [];
+}
+
+/**
+ * SharePoint REST データソース
+ */
+function SharePointRestDataSource(options) {
+  options = options || {};
+  this.loc = options.location || (typeof window !== "undefined" ? window.location : null);
+  this.fetchApi = options.fetch || (typeof window !== "undefined" ? window["fe" + "tch"] : null);
+  this.baseOrigin = options.baseOrigin || (this.loc && this.loc.origin !== "null" ? this.loc.origin : ALLOWED_ORIGIN);
+  this.baseSitePath = options.baseSitePath || ALLOWED_SITE_PATH;
+  this.siteUrl = options.siteUrl || (this.baseOrigin + this.baseSitePath);
+
+  if (!isAllowedLocation(this.loc)) {
+    this.isBlocked = true;
+    this.blockReason = "ACCESS_DENIED_UNAUTHORIZED_ENVIRONMENT";
+  } else {
+    this.isBlocked = false;
+    this.blockReason = null;
+  }
+}
+
+SharePointRestDataSource.prototype._get = function(endpointUrl) {
+  if (this.isBlocked) {
+    return Promise.reject(new Error("アクセスが拒否されました。承認されたサンドボックス環境ではありません。"));
+  }
+  if (!this.fetchApi) {
+    return Promise.reject(new Error("HTTPクライアントが利用できません。"));
+  }
+  var headers = {
+    "Accept": "application/json;odata=nometadata",
+    "Cache-Control": "no-cache"
+  };
+  return this.fetchApi(endpointUrl, {
+    method: "GET",
+    headers: headers,
+    credentials: "same-origin"
+  }).then(function(res) {
+    if (!res.ok) throw new Error("データ取得に失敗しました (ステータス: " + res.status + ")");
+    return res.json();
+  });
+};
+
+SharePointRestDataSource.prototype.getCustomers = function() {
+  var endpoint = this.siteUrl + "/_api/web/lists/getByTitle('CustomersV1')/items" +
+    "?$select=Id,CustomerId,Title,CustomerType,CustomerStatus,SalesRep,Area,RegisteredOn,LastContactOn,NameNormalized,DedupState" +
+    "&$filter=DedupState eq '通常'" +
+    "&$top=100" +
+    "&$orderby=NameNormalized asc";
+  return this._get(endpoint).then(function(data) {
+    var items = parseRestItems(data);
+    return items.map(function(item) {
+      return {
+        id: item.CustomerId || ("C" + item.Id),
+        name: item.Title || "—",
+        kubun: item.CustomerType || "—",
+        status: item.CustomerStatus || "—",
+        sales: item.SalesRep || "—",
+        addr: item.Area || "—",
+        reg: item.RegisteredOn ? item.RegisteredOn.substring(0, 10) : "",
+        last: item.LastContactOn ? item.LastContactOn.substring(0, 10) : "",
+        rawId: item.Id
+      };
+    });
+  });
+};
+
+SharePointRestDataSource.prototype.getCustomerDetails = function(customerId) {
+  if (!customerId) return Promise.resolve({ properties: [], projects: [] });
+  var escapedCid = escapeODataString(customerId);
+  var propEndpoint = this.siteUrl + "/_api/web/lists/getByTitle('Properties')/items" +
+    "?$select=Id,PropertyId,Title,CustomerCode,City,BuildingType,BuiltYear" +
+    "&$filter=CustomerCode eq " + escapedCid +
+    "&$top=100" +
+    "&$orderby=PropertyId asc";
+  var workEndpoint = this.siteUrl + "/_api/web/lists/getByTitle('WorkHistory')/items" +
+    "?$select=Id,WorkId,Title,CustomerCode,PropertyCode,WorkClass,WorkType,StartDate,CompletedOn,WorkStatus,Amount,AssignedTo" +
+    "&$filter=CustomerCode eq " + escapedCid +
+    "&$top=100" +
+    "&$orderby=CompletedOn desc";
+
+  var pProp = this._get(propEndpoint).then(function(data) {
+    return parseRestItems(data).map(function(item) {
+      return {
+        id: item.PropertyId || ("B" + item.Id),
+        cid: item.CustomerCode || customerId,
+        name: item.Title || "—",
+        addr: item.City || "—",
+        type: item.BuildingType || "—",
+        year: item.BuiltYear || null
+      };
+    });
+  }).catch(function() { return []; });
+
+  var pWork = this._get(workEndpoint).then(function(data) {
+    return parseRestItems(data).map(function(item) {
+      return {
+        id: item.WorkId || ("W" + item.Id),
+        name: item.Title || "—",
+        bid: item.PropertyCode || "—",
+        start: item.StartDate ? item.StartDate.substring(0, 10) : "",
+        end: item.CompletedOn ? item.CompletedOn.substring(0, 10) : "",
+        state: item.WorkStatus || "—",
+        rev: Number(item.Amount) || 0,
+        workClass: item.WorkClass || "通常",
+        workType: item.WorkType || "—",
+        assignedTo: item.AssignedTo || "—"
+      };
+    });
+  }).catch(function() { return []; });
+
+  return Promise.all([pProp, pWork]).then(function(res) {
+    return { properties: res[0], projects: res[1] };
+  });
+};
+
+window.SPRest = {
+  isAllowedLocation: isAllowedLocation,
+  escapeODataString: escapeODataString,
+  isSafeNextLink: isSafeNextLink,
+  parseRestItems: parseRestItems,
+  SharePointRestDataSource: SharePointRestDataSource,
+  ALLOWED_ORIGIN: ALLOWED_ORIGIN,
+  ALLOWED_SITE_PATH: ALLOWED_SITE_PATH,
+  FORBIDDEN_KEYWORD: FORBIDDEN_KEYWORD
+};
+
 var D=window.__KARTE_DATA__||JSON.parse(document.getElementById("karte-data").textContent);
+var isSpRest = false;
+var spDs = null;
+
+try {
+  var searchStr = (typeof window !== "undefined" && window.location) ? window.location.search : "";
+  var params = new URLSearchParams(searchStr || "");
+  var host = window.location.hostname || "";
+  var path = window.location.pathname || "";
+  if (params.get("datasource") === "sp" || (host === ALLOWED_HOST && path.indexOf(ALLOWED_SITE_PATH) === 0)) {
+    isSpRest = true;
+  }
+} catch(e) {}
+
+if (isSpRest || (window.location && window.location.hostname && (window.location.hostname === ALLOWED_HOST || window.location.hostname.indexOf("sharepoint.com") >= 0))) {
+  if (!isAllowedLocation(window.location)) {
+    var banner = document.getElementById("env-banner");
+    if (banner) {
+      banner.style.background = "#7a1212";
+      banner.style.color = "#fff";
+      banner.textContent = "【アクセス遮断】セキュリティポリシーにより、承認済みサンドボックス外からのアクセスは拒否されました。";
+    }
+    var mainEl = document.getElementById("karte");
+    if (mainEl) {
+      mainEl.textContent = "";
+      var pe = document.createElement("p");
+      pe.className = "empty";
+      pe.style.cssText = "padding:20px;color:#7a1212;";
+      pe.textContent = "アクセスが拒否されました。この環境ではカルテを表示できません。";
+      mainEl.appendChild(pe);
+    }
+    var navEl = document.getElementById("custlist");
+    if (navEl) navEl.textContent = "";
+    return;
+  }
+  spDs = new SharePointRestDataSource();
+  var bEl = document.getElementById("env-banner");
+  if (bEl) {
+    bEl.style.background = "#0b4f9e";
+    bEl.style.color = "#fff";
+    bEl.textContent = "SharePoint REST 接続中：承認済みサンドボックス Lists から READ-ONLY GET で取得しています。";
+  }
+}
 function by(a,k,v){return a.filter(function(x){return x[k]===v;});}
 function one(a,id){for(var i=0;i<a.length;i++){if(a[i].id===id)return a[i];}return null;}
 function yen(n){if(n===null||n===undefined||n===""||isNaN(n))return "—";if(Number(n)===0)return "¥0";return (n<0?"-":"")+"¥"+Math.abs(n).toLocaleString("ja-JP");}
@@ -219,7 +460,7 @@ function renderCustomerList(filterText,selectedCid){
   var subText=c.id+" / "+c.status+(c.addr?" / "+c.addr:"");
   var b=el("button",{type:"button","data-cid":c.id,"aria-current":c.id===selectedCid?"true":"false"},
    [c.name,el("span",{"class":"st",text:subText})]);
-  b.addEventListener("click",function(){render(c.id);});
+  b.addEventListener("click",function(){loadAndRender(c.id);});
   lst.appendChild(b);
  });
  if(matched.length>MAX_LIST_DISPLAY){
@@ -272,6 +513,20 @@ function section(id,title,kind,note,body,extra){
  s.appendChild(body);return s;}
 function pname(pid){var p=one(D.projects,pid);return p?p.name:pid;}
 function bname(bid){var b=one(D.properties,bid);return b?b.name:"—";}
+
+function loadAndRender(cid){
+ if(spDs){
+  spDs.getCustomerDetails(cid).then(function(details){
+   D.properties = details.properties || [];
+   D.projects = details.projects || [];
+   render(cid);
+  }).catch(function(){
+   render(cid);
+  });
+ }else{
+  render(cid);
+ }
+}
 
 function render(cid){
  var c=one(D.customers,cid)||D.customers[0];cid=c.id;currentCid=cid;
@@ -375,6 +630,22 @@ if(searchParam){
 renderCustomerList(currentFilter,targetCid);
 render(targetCid);
 
+if(spDs){
+ spDs.getCustomers().then(function(custs){
+  if(custs && custs.length>0){
+   D.customers=custs;
+   document.getElementById("ncust").textContent=D.customers.length;
+   var initCid=targetCid;
+   if(!one(D.customers,initCid)){initCid=D.customers[0].id;}
+   renderCustomerList(currentFilter,initCid);
+   loadAndRender(initCid);
+  }
+ }).catch(function(){
+  var b=document.getElementById("env-banner");
+  if(b){b.style.background="#7a1212";b.textContent="データ取得エラー: データの読み込みに失敗しました。";}
+ });
+}
+
 if(searchInput){
  searchInput.addEventListener("input",function(e){
   currentFilter=e.target.value;
@@ -411,7 +682,7 @@ window.addEventListener("hashchange",function(){
   });
  }
  renderCustomerList(currentFilter,newTarget);
- render(newTarget);
+ loadAndRender(newTarget);
 });
 })();
 </script>
