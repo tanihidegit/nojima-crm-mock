@@ -407,10 +407,16 @@ class ChoiceDefaultTests(unittest.TestCase):
         self.assertEqual(step["field"]["choices"], ["通常", "重複候補", "統合済"])
 
     def test_pr30_lists_json_dedup_state_default_required_dependency(self):
-        try:
-            s = load_pr30_schema(REPO_ROOT)
-        except DependencyMissing as e:
-            self.fail(str(e))
+        # Real schema when the working tree has it (integrated tree); otherwise the committed
+        # fixture, so a fresh clone needs neither the file from PR 25/30 nor any git ref.
+        if os.path.isfile(os.path.join(REPO_ROOT, "provisioning", "schema", "lists.json")):
+            try:
+                s = load_pr30_schema(REPO_ROOT)
+            except DependencyMissing as e:
+                self.fail(str(e))
+        else:
+            with open(os.path.join(os.path.dirname(FIXTURE), "customers_v1_dedup_fixture.json"), encoding="utf-8") as f:
+                s = json.load(f)
         plan = p.build_plan(s)
         dedup_step = next(
             (x for x in plan["steps"]
