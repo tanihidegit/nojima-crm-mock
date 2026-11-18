@@ -151,13 +151,14 @@ class SiteGuard(unittest.TestCase):
                 with self.assertRaises(p.GuardError):
                     p.check_site(v, ALLOW)
 
-    def test_committed_allowlist_is_placeholder_only(self):
+    def test_committed_allowlist_is_the_single_approved_sandbox(self):
         pats = p.load_allowlist(ALLOWED_FILE)
-        self.assertEqual(len(pats), 1)
-        self.assertIn("<tenant>", pats[0])
-        # placeholder matches no real URL
+        self.assertEqual(pats, ["https://nojimak.sharepoint.com/sites/nojima-crm-sandbox"])
+        # other tenants / misspelling are refused
         with self.assertRaises(p.GuardError):
             p.check_site(SANDBOX, pats)
+        with self.assertRaises(p.GuardError):
+            p.check_site("https://nojimak.sharepoint.com/sites/noijma-crm-sandbox", pats)
         with self.assertRaises(p.GuardError):
             p.check_site(DEMO, pats)
 

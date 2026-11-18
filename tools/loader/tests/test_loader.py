@@ -450,13 +450,15 @@ class SiteForgeryTests(Workspace):
             loader.execute(c2, SITE, APPROVAL)
         self.assertEqual([], c2.calls)
 
-    def test_committed_allowlist_is_the_default_and_matches_nothing_real(self):
+    def test_committed_allowlist_is_the_default_and_only_approved_sandbox(self):
         committed = Path(site_guard.__file__).resolve().parents[1] / "provision" / "allowed_sites.txt"
-        site_guard.ALLOWLIST_PATH = committed  # production default (placeholder tenant)
-        c = FakeClient()
-        with self.assertRaises(loader.LoaderError):
-            loader.execute(c, SITE, APPROVAL)
-        self.assertEqual([], c.calls)
+        site_guard.ALLOWLIST_PATH = committed  # production default
+        for bad in ("https://nojimak.sharepoint.com/sites/nojima-crm-mock",
+                    "https://nojimak.sharepoint.com", "https://nojimak.sharepoint.com/sites/noijma-crm-sandbox"):
+            c = FakeClient()
+            with self.assertRaises(loader.LoaderError):
+                loader.execute(c, bad, APPROVAL)
+            self.assertEqual([], c.calls)
 
 
 class DataForgeryTests(Workspace):
