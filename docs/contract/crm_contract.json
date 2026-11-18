@@ -1,0 +1,383 @@
+{
+  "contractVersion": 1,
+  "schemaVersion": 1,
+  "limits": {
+    "defaultTop": 50,
+    "maxTop": 100,
+    "maxPages": 50,
+    "maxSearchLength": 60
+  },
+  "queries": {
+    "customerSearchPrefix": "startswith(NameNormalized,{v}) orderby NameNormalized,Id",
+    "customerById": "CustomerId eq {v}",
+    "propertiesByCustomer": "CustomerCode eq {v} orderby PropertyId",
+    "workByCustomer": "CustomerCode eq {v} orderby CompletedOn desc,Id"
+  },
+  "lists": {
+    "CustomersV1": {
+      "urlName": "Lists/CustomersV1",
+      "keyField": "CustomerId",
+      "keyPattern": "^C[0-9]{4,}$",
+      "select": "Id,Title,CustomerId,CustomerType,CustomerStatus,SalesRep,Area,RegisteredOn,LastContactOn,NameNormalized,DedupState,MergedIntoId",
+      "expand": "",
+      "fields": [
+        {
+          "name": "CustomerId",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": true,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "CustomerType",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "個人",
+            "法人"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "CustomerStatus",
+          "type": "Choice",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "OB",
+            "商談中",
+            "見込み",
+            "小口のみ"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "SalesRep",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "Area",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "RegisteredOn",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "LastContactOn",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "NameNormalized",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "DedupState",
+          "type": "Choice",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "通常",
+            "重複候補",
+            "統合済"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "MergedIntoId",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        }
+      ]
+    },
+    "Properties": {
+      "urlName": "Lists/Properties",
+      "keyField": "PropertyId",
+      "keyPattern": "^B[0-9]{4,}$",
+      "select": "Id,Title,PropertyId,Customer/Id,Customer/CustomerId,CustomerCode,City,BuildingType,BuiltYear",
+      "expand": "Customer",
+      "fields": [
+        {
+          "name": "PropertyId",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": true,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "Customer",
+          "type": "Lookup",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "CustomersV1",
+          "lookupField": "CustomerId"
+        },
+        {
+          "name": "CustomerCode",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "City",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "BuildingType",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "戸建",
+            "マンション",
+            "アパート",
+            "店舗",
+            "事務所",
+            "工場・倉庫",
+            "その他"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "BuiltYear",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        }
+      ]
+    },
+    "WorkHistory": {
+      "urlName": "Lists/WorkHistory",
+      "keyField": "WorkId",
+      "keyPattern": "^W[0-9]{4,}$",
+      "select": "Id,Title,WorkId,Customer/Id,Customer/CustomerId,CustomerCode,Property/Id,Property/PropertyId,PropertyCode,ContractCode,WorkClass,WorkType,StartDate,CompletedOn,WorkStatus,Amount,AssignedTo,Source",
+      "expand": "Customer,Property",
+      "fields": [
+        {
+          "name": "WorkId",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": true,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "Customer",
+          "type": "Lookup",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "CustomersV1",
+          "lookupField": "CustomerId"
+        },
+        {
+          "name": "CustomerCode",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "Property",
+          "type": "Lookup",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "Properties",
+          "lookupField": "PropertyId"
+        },
+        {
+          "name": "PropertyCode",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "ContractCode",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "WorkClass",
+          "type": "Choice",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "通常",
+            "小口"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "WorkType",
+          "type": "Choice",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "外壁・屋根",
+            "内装リフォーム",
+            "水回り",
+            "増改築",
+            "設備",
+            "補修・点検",
+            "その他"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "StartDate",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "CompletedOn",
+          "type": "DateTime",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "WorkStatus",
+          "type": "Choice",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "計画",
+            "施工中",
+            "完成引渡済"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "Amount",
+          "type": "Currency",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "AssignedTo",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "Source",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "システム入力",
+            "過去取込"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        }
+      ]
+    }
+  }
+}

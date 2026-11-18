@@ -1,0 +1,65 @@
+# CRM データ契約 (Customers V1 / Properties / WorkHistory) — Issue #60 Lane A
+
+単一の情報源: `provisioning/schema/lists.json`。実装: `tools/contract/contract.py`。機械可読版: `docs/contract/crm_contract.json`
+(`python tools/contract/contract.py --emit`、古くなるとテストが落ちる)。対象は検証サイト
+`https://nojimak.sharepoint.com/sites/nojima-crm-sandbox` のみ・合成データのみ。**本契約は読取専用** (UI は書き込まない)。
+
+利用者: UI (Lane B: SharePoint REST 同一オリジン読取) / loader / schema_diff (#59)。
+
+## 1. DTO (内部名 = 契約上の名前。表示名は使わない)
+
+共通: `Id` (int, >=1, SharePoint の item id), `Title` (text, 必須。顧客名/物件名/工事名)。
+キー列は 必須・一意・インデックス済み・Text。キー形式: 顧客 `^C[0-9]{4,}$` / 物件 `^B[0-9]{4,}$` / 工事 `^W[0-9]{4,}$`。
+
+| List (internalName) | 列 internalName : 型 [必須/一意/Idx] |
+|---|---|
+| CustomersV1 | CustomerId:Text [必須/一意/Idx]、CustomerType:Choice(個人,法人)、CustomerStatus:Choice [Idx]、SalesRep:Text [Idx]、Area:Text [Idx]、RegisteredOn:DateTime、LastContactOn:DateTime、NameNormalized:Text [Idx]、DedupState:Choice [Idx] (既定=通常)、MergedIntoId:Text |
+| Properties | PropertyId:Text [必須/一意/Idx]、Customer:Lookup→CustomersV1.CustomerId [必須/Idx]、CustomerCode:Text [必須/Idx]、City:Text [必須/Idx]、BuildingType:Choice、BuiltYear:Number |
+| WorkHistory | WorkId:Text [必須/一意/Idx]、Customer:Lookup→CustomersV1.CustomerId [必須/Idx]、CustomerCode:Text [必須/Idx]、Property:Lookup→Properties.PropertyId [Idx]、PropertyCode:Text [Idx]、ContractCode:Text [Idx]、WorkClass:Choice [必須/Idx]、WorkType:Choice [Idx]、StartDate:DateTime、CompletedOn:DateTime [Idx]、WorkStatus:Choice [必須/Idx]、Amount:Currency、AssignedTo:Text、Source:Choice |
+
+(正は常に lists.json。Choice の選択肢は `crm_contract.json` の `fields[].choices`。)
+
+型の検証規則 (`validate_item`): Text=str(<=2000)、Choice=str かつ選択肢内 (`strict_choices=False` で未知値を許容)、
+DateTime=ISO 8601 文字列、Number/Currency=有限の数値 (bool/文字列/NaN は不可)、必須は null/空文字で不可、
+未知の追加プロパティ (`odata.*` など) は無視。エラーは固定コードのみで **入力値を含めない**。
+
+### Lookup の落とし穴 (重要)
+* REST の素のプロパティ `CustomerId` (Properties/WorkHistory 上) は **Lookup 先の item id (整数)** であり業務キーではない。
+  CustomersV1 上の `CustomerId` はテキストのキー。名前が衝突するので、**必ず `$expand` した入れ子を読む**:
+  `Customer: {"Id": 7, "CustomerId": "C1001"}` → DTO `Customer = {id: 7, key: "C1001"}`。
+* 非正規化テキスト列 `CustomerCode` / `PropertyCode` が展開キーと食い違えば `LOOKUP_INCONSISTENT` (データ不整合検知)。
+* 検索の絞り込みに Lookup 列は使わない。`CustomerCode` (インデックス済みテキスト) を使う。
+
+## 2. クエリ規約 (相対パス・同一オリジン。`tools/contract/contract.py` が唯一の生成元)
+
+ベース: `/_api/web/lists/getbyurl('Lists/<internalName>')/items?...` (リストの URL 名が違う場合は最初の実スナップショットで確認し `LIST_URL` を直す)。
+`$select`/`$expand` は契約から生成 (`select_expand`)。Lookup は `Customer/Id,Customer/CustomerId` を `$expand=Customer`。
+
+| 用途 | $filter | $orderby | 備考 |
+|---|---|---|---|
+| 顧客検索(前方一致) | `startswith(NameNormalized,'<q>')` | `NameNormalized,Id` | 部分一致 (contains) はインデックスが効かないため禁止。読み込み済みページへのクライアント側絞込のみ可 |
+| 顧客 by ID | `CustomerId eq 'C1001'` | `Id` | キー形式を先に検証 |
+| 顧客一覧 | なし | `NameNormalized,Id` | `$top` 必須 |
+| 物件 by 顧客 | `CustomerCode eq 'C1001'` | `PropertyId` | |
+| 工事履歴 by 顧客 | `CustomerCode eq 'C1001'` | `CompletedOn desc,Id` | |
+
+* **閾値安全 (5,000 件)**: すべての `$filter`/`$orderby` 列はスキーマ上 `indexed:true` であること。満たさなければビルダーが `NOT_INDEXED` で拒否 (テストで担保)。
+* **OData エスケープ**: 値は文字列リテラル化し `'`→`''`、制御文字/空/61文字以上は `QUERY_VALUE` で拒否、全体を URL エンコード (`& # + %` が壊れない)。
+  `$top` は 1..100 の整数のみ (既定 50)。
+* **ページング**: `$top` + 応答の次リンク (`odata.nextLink` / verbose では `d.__next`)。`parse_page` は
+  同一オリジンの **相対パス かつ 同じリストの items のみ** 許可 (絶対URL・他ホスト・他リスト・`..` は `NEXT_LINK` で拒否)。
+  UI は最大 `maxPages` (50) 回までで打ち切り、`$skip` は使わない。1 ページの件数が `$top` を超えたら `PAGE_SHAPE`。
+  ページ内のキー重複は `KEY_DUPLICATE`。
+* 応答は minimal/nometadata (`value[]`) と verbose (`d.results[]`) の両方を受理。ヘッダは `Accept: application/json;odata=nometadata` 推奨。
+* 読取のみ (GET)。UI から POST/MERGE/DELETE は送らない。
+
+## 3. 他コンポーネントとの整合
+* loader: 同じ lists.json を使う (テストで loader fixture の列名一致を確認)。書込時の Lookup は `<Name>LookupId` (Graph) — 読取の入れ子とは別形。
+* schema_diff (#59): 実リストの内部名/型/Lookup/一意/インデックスの照合。契約が前提とする不変条件 (キー列は一意+インデックス、
+  `CustomerCode`/`NameNormalized`/`CompletedOn` はインデックス) が実リストで満たされているかを確認する手順は
+  `docs/contract/SCHEMA_DIFF_RUNBOOK.md`。
+
+## 4. テスト
+`python -I tools/contract/tests/test_contract.py` — REST fixture → DTO、嘘の fixture (型違い/必須欠落/未知の選択肢/キー形式/Lookup 不整合/
+重複/他オリジン nextLink) が固定コードで落ちること、全クエリが索引列のみであること、OData エスケープ、`crm_contract.json` の鮮度、
+ネットワーク/プロセス import 禁止 (AST)、変異テスト (本体を改変したコピーが検出されること)。
