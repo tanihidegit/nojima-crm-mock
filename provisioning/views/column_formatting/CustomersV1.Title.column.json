@@ -1,0 +1,36 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/sp/v2/column-formatting.schema.json",
+  "elmType": "div",
+  "style": {
+    "display": "flex",
+    "flex-wrap": "nowrap",
+    "align-items": "center",
+    "gap": "8px"
+  },
+  "children": [
+    {
+      "elmType": "a",
+      "txtContent": "[$Title]",
+      "attributes": {
+        "target": "_self",
+        "href": "=@currentWeb + '/Lists/CustomersV1/DispForm.aspx?ID=' + [$ID]"
+      }
+    },
+    {
+      "elmType": "a",
+      "txtContent": "工事履歴",
+      "attributes": {
+        "target": "_self",
+        "href": "=@currentWeb + '/Lists/WorkHistory/AllItems.aspx?FilterField1=CustomerCode&FilterValue1=' + [$CustomerId]"
+      }
+    },
+    {
+      "elmType": "a",
+      "txtContent": "物件",
+      "attributes": {
+        "target": "_self",
+        "href": "=@currentWeb + '/Lists/Properties/AllItems.aspx?FilterField1=CustomerCode&FilterValue1=' + [$CustomerId]"
+      }
+    }
+  ]
+}

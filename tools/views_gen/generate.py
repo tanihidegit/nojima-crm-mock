@@ -1,0 +1,337 @@
+#!/usr/bin/env python3
+"""Offline, deterministic generator for SharePoint STANDARD-feature views and column formatting.
+
+Inputs : provisioning/schema/lists.json (PR #25) and the views spec docs/impl/views/*_views.json
+         + link_patterns.json (PR #26).
+Outputs: provisioning/views/views.json and provisioning/views/column_formatting/*.json.
+
+No network, no SharePoint/M365 access, and NO apply/execute code: the outputs are files for a human
+(or a later, separately approved PR) to review. Every SharePoint behaviour is marked "unverified".
+Stdlib only. Same inputs always give byte-identical outputs.
+"""
+import argparse
+import hashlib
+import json
+import re
+import sys
+from pathlib import Path
+from xml.sax.saxutils import escape, quoteattr
+
+ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_SCHEMA = ROOT / "provisioning" / "schema" / "lists.json"
+DEFAULT_SPEC = ROOT / "docs" / "impl" / "views"
+DEFAULT_OUT = ROOT / "provisioning" / "views"
+SPEC_FILES = ("customers_views.json", "properties_views.json", "workhistory_views.json")
+SCHEMA_URL = "https://developer.microsoft.com/json-schemas/sp/v2/column-formatting.schema.json"
+BUILTIN = ("Title", "ID", "Created", "Modified", "Author", "Editor", "LinkTitle", "Attachments")
+OPS = ("Eq", "Neq", "Geq", "Leq", "Gt", "Lt", "BeginsWith", "Contains", "IsNull", "IsNotNull")
+NON_INDEXABLE_FIRST = ("Neq", "Contains", "IsNull", "IsNotNull")
+UNVERIFIED = "unverified: not applied to or checked against any SharePoint tenant"
+LOOKUP_LIMIT = 12  # lookup/person columns per view (author's understanding; unverified)
+
+
+class GenError(Exception):
+    """Invalid input or pattern. Messages carry names/codes only, never data values."""
+
+
+def _sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+# ------------------------------------------------------------------- inputs
+def load_inputs(schema_path=DEFAULT_SCHEMA, spec_dir=DEFAULT_SPEC):
+    try:
+        schema_raw = Path(schema_path).read_bytes()
+        schema = json.loads(schema_raw.decode("utf-8"))
+        lists = {l["internalName"]: l for l in schema["lists"]}
+        spec_docs, spec_raw = {}, b""
+        for name in SPEC_FILES:
+            raw = (Path(spec_dir) / name).read_bytes()
+            spec_raw += raw
+            doc = json.loads(raw.decode("utf-8-sig"))
+            spec_docs[doc["list"]] = doc
+        links = json.loads((Path(spec_dir) / "link_patterns.json").read_bytes().decode("utf-8-sig"))
+        spec_raw += (Path(spec_dir) / "link_patterns.json").read_bytes()
+    except (OSError, ValueError, KeyError, TypeError):
+        raise GenError("schema or spec input is missing or not parseable")
+    return {"lists": lists, "specs": spec_docs, "links": links,
+            "schemaSha": _sha(schema_raw), "specSha": _sha(spec_raw)}
+
+
+# --------------------------------------------------------------------- views
+def _field_map(lst):
+    return {f["internalName"]: f for f in lst["fields"]}
+
+
+def _value_xml(field, value):
+    if isinstance(value, dict) and "today_offset_days" in value:
+        return '<Value Type="DateTime"><Today OffsetDays="%d"/></Value>' % int(value["today_offset_days"])
+    ftype = field["type"] if field else "Text"
+    vtype = {"DateTime": "DateTime", "Number": "Number", "Currency": "Currency"}.get(ftype, "Text")
+    return '<Value Type="%s">%s</Value>' % (vtype, escape(str(value)))
+
+
+def build_caml(view, fields):
+    """Where + GroupBy + OrderBy for one view (element order/validity unverified in a tenant)."""
+    where = ""
+    for i, flt in enumerate(view.get("filters", [])):
+        op, name = flt["op"], flt["field"]
+        if op not in OPS:
+            raise GenError("unsupported filter op")
+        if op in ("IsNull", "IsNotNull"):
+            node = "<%s><FieldRef Name=%s/></%s>" % (op, quoteattr(name), op)
+        else:
+            node = "<%s><FieldRef Name=%s/>%s</%s>" % (op, quoteattr(name), _value_xml(fields.get(name), flt["value"]), op)
+        where = node if i == 0 else "<%s>%s%s</%s>" % (flt.get("join", "And"), where, node, flt.get("join", "And"))
+    parts = []
+    if where:
+        parts.append("<Where>%s</Where>" % where)
+    if view.get("groupBy"):
+        parts.append('<GroupBy Collapse="TRUE" GroupLimit="30"><FieldRef Name=%s/></GroupBy>' % quoteattr(view["groupBy"]))
+    order = "".join('<FieldRef Name=%s%s/>' % (quoteattr(o["field"]), "" if o.get("ascending", True) else ' Ascending="FALSE"')
+                    for o in view.get("orderBy", []))
+    if order:
+        parts.append("<OrderBy>%s</OrderBy>" % order)
+    return "".join(parts)
+
+
+def _safety(view, fields):
+    """Index/threshold annotations. Counts and names only; all unverified."""
+    def idx(name):
+        f = fields.get(name)
+        return bool(f and f.get("indexed"))
+    flt = view.get("filters", [])
+    first = flt[0] if flt else None
+    notes = []
+    order_idx = {o["field"]: idx(o["field"]) for o in view.get("orderBy", [])}
+    for n, ok in order_idx.items():
+        if not ok:
+            notes.append("orderBy %s is not indexed: sorting may fail above the list view threshold (unverified)" % n)
+    if view.get("groupBy") and not idx(view["groupBy"]):
+        notes.append("groupBy %s is not indexed (unverified)" % view["groupBy"])
+    if not flt:
+        notes.append("no static filter: opening this view unfiltered relies on the row limit; above the list view "
+                     "threshold it must be narrowed by a URL filter on an indexed column (unverified)")
+    if len([f for f in flt if f.get("join") == "Or"]):
+        notes.append("Or filter: index use for Or queries is unverified")
+    lookups = [n for n in view["fields"] if fields.get(n, {}).get("type") in ("Lookup", "User")]
+    return {
+        "firstFilterField": first["field"] if first else None,
+        "firstFilterIndexed": idx(first["field"]) if first else None,
+        "firstFilterOpIndexable": (first["op"] not in NON_INDEXABLE_FIRST) if first else None,
+        "orderByIndexed": order_idx,
+        "groupByIndexed": idx(view["groupBy"]) if view.get("groupBy") else None,
+        "lookupColumnsInView": len(lookups),
+        "lookupColumnLimit": LOOKUP_LIMIT,
+        "notes": notes,
+        "threshold": "unverified",
+    }
+
+
+def build_views(inputs):
+    out = []
+    for lname in sorted(inputs["specs"], key=lambda n: ("CustomersV1", "Properties", "WorkHistory").index(n)
+                        if n in ("CustomersV1", "Properties", "WorkHistory") else 99):
+        spec = inputs["specs"][lname]
+        if lname not in inputs["lists"]:
+            raise GenError("spec list %s is not in the schema" % lname)
+        fields = _field_map(inputs["lists"][lname])
+        views = []
+        for i, v in enumerate(spec["views"]):
+            views.append({
+                "name": v["name"],
+                "isDefaultCandidate": i == 0,
+                "fields": list(v["fields"]),
+                "filters": [dict(f) for f in v.get("filters", [])],
+                "groupBy": v.get("groupBy"),
+                "orderBy": [dict(o) for o in v.get("orderBy", [])],
+                "rowLimit": v.get("rowLimit", 100),
+                "caml": build_caml(v, fields),
+                "specStatus": v.get("status", ""),
+                "safety": _safety(v, fields),
+                "status": UNVERIFIED,
+            })
+        out.append({"list": lname, "views": views})
+    return out
+
+
+# ---------------------------------------------------------------- formatting
+DEFAULT_PATTERNS = {
+    "customer_karte": "{web}/Lists/CustomersV1/DispForm.aspx?ID={ItemId}",
+    "customer_lookup_karte": "{web}/Lists/CustomersV1/DispForm.aspx?ID={CustomerLookupId}",
+}
+# pattern name -> (link_patterns.json id used as default, list whose columns the placeholders refer to)
+SPEC_PATTERN_IDS = {"customer_to_work": "L1", "customer_to_properties": "L2", "property_to_work": "L3"}
+CONTEXT = {"customer_karte": "CustomersV1", "customer_to_work": "CustomersV1",
+           "customer_to_properties": "CustomersV1", "customer_lookup_karte": None,
+           "property_to_work": "Properties"}
+PLACEHOLDERS = {  # name -> (expression, (list, field) it requires or None)
+    "web": ("@currentWeb", None),
+    "ItemId": ("[$ID]", None),
+    "CustomerId": ("[$CustomerId]", ("CustomersV1", "CustomerId")),
+    "PropertyId": ("[$PropertyId]", ("Properties", "PropertyId")),
+    "CustomerLookupId": ("[$Customer.lookupId]", None),
+}
+PATTERN_RE = re.compile(r"\{([A-Za-z]+)\}")
+
+
+def resolve_patterns(inputs, overrides=None):
+    pats = dict(DEFAULT_PATTERNS)
+    by_id = {p["id"]: p["template"] for p in inputs["links"]["patterns"]}
+    for name, pid in SPEC_PATTERN_IDS.items():
+        if pid not in by_id:
+            raise GenError("spec link pattern %s is missing" % pid)
+        pats[name] = by_id[pid]
+    for name, tpl in (overrides or {}).items():
+        if name not in CONTEXT:
+            raise GenError("unknown pattern name %s" % name)
+        pats[name] = tpl
+    for name, tpl in pats.items():
+        check_template(name, tpl)
+    return pats
+
+
+def check_template(name, tpl):
+    """A pattern is a site-relative template: must start with {web}/ and hold no absolute URL."""
+    if not isinstance(tpl, str) or not tpl.startswith("{web}/"):
+        raise GenError("pattern %s must start with {web}/ (no hard-coded tenant URL)" % name)
+    if re.search(r"://|javascript:|[<>\s\x00-\x1f\\]|\.sharepoint\.com", tpl, re.I):
+        raise GenError("pattern %s contains a forbidden sequence" % name)
+    for ph in PATTERN_RE.findall(tpl):
+        if ph not in PLACEHOLDERS:
+            raise GenError("pattern %s uses unknown placeholder %s" % (name, ph))
+    if re.sub(r"\{[A-Za-z]+\}", "", tpl).count("{") or re.sub(r"\{[A-Za-z]+\}", "", tpl).count("}"):
+        raise GenError("pattern %s has unbalanced braces" % name)
+
+
+def to_formula(name, tpl, lists, context_list):
+    """Convert {web}/...{CustomerId} into a column-formatting expression: =@currentWeb + '...' + [$X]."""
+    chunks, pos = [], 0
+    for m in PATTERN_RE.finditer(tpl):
+        if m.start() > pos:
+            chunks.append(("lit", tpl[pos:m.start()]))
+        ph = m.group(1)
+        expr, need = PLACEHOLDERS[ph]
+        if need and (need[0] not in lists or need[1] not in _field_map(lists[need[0]])
+                     or (context_list and context_list != need[0])):
+            raise GenError("pattern %s placeholder %s needs column %s.%s" % (name, ph, need[0], need[1]))
+        chunks.append(("expr", expr))
+        pos = m.end()
+    if pos < len(tpl):
+        chunks.append(("lit", tpl[pos:]))
+    out = []
+    for kind, text in chunks:
+        out.append("'" + text.replace("\\", "\\\\").replace("'", "\\'") + "'" if kind == "lit" else text)
+    return "=" + " + ".join(out)
+
+
+def _link(text, formula):
+    return {"elmType": "a", "txtContent": text, "attributes": {"target": "_self", "href": formula}}
+
+
+def build_formats(inputs, overrides=None):
+    lists = inputs["lists"]
+    pats = resolve_patterns(inputs, overrides)
+    f = {n: to_formula(n, pats[n], lists, CONTEXT[n]) for n in pats}
+    note = "generated by tools/views_gen; " + UNVERIFIED
+    flex = {"display": "flex", "flex-wrap": "nowrap", "align-items": "center", "gap": "8px"}
+    docs = {
+        "CustomersV1.Title.column.json": {
+            "$schema": SCHEMA_URL, "elmType": "div", "style": dict(flex),
+            "children": [_link("[$Title]", f["customer_karte"]),
+                         _link("工事履歴", f["customer_to_work"]),
+                         _link("物件", f["customer_to_properties"])]},
+        "Properties.Customer.column.json": {"$schema": SCHEMA_URL, **_link("[$Customer.lookupValue]", f["customer_lookup_karte"])},
+        "Properties.PropertyId.column.json": {
+            "$schema": SCHEMA_URL, "elmType": "div", "style": dict(flex),
+            "children": [{"elmType": "span", "txtContent": "[$PropertyId]"},
+                         _link("工事履歴", f["property_to_work"])]},
+        "WorkHistory.Customer.column.json": {"$schema": SCHEMA_URL, **_link("[$Customer.lookupValue]", f["customer_lookup_karte"])},
+    }
+    meta = {
+        "CustomersV1.Title.column.json": ("CustomersV1", "Title"),
+        "Properties.Customer.column.json": ("Properties", "Customer"),
+        "Properties.PropertyId.column.json": ("Properties", "PropertyId"),
+        "WorkHistory.Customer.column.json": ("WorkHistory", "Customer"),
+    }
+    return docs, meta, note
+
+
+# --------------------------------------------------------------------- output
+def _dump(obj):
+    return json.dumps(obj, ensure_ascii=False, indent=2) + "\n"
+
+
+def generate(inputs, overrides=None):
+    """Return {relative_path: text} for every output file (deterministic)."""
+    formats, meta, note = build_formats(inputs, overrides)
+    files = {"column_formatting/" + n: _dump(d) for n, d in formats.items()}
+    index = [{"file": "column_formatting/" + n, "list": meta[n][0], "appliesToColumn": meta[n][1],
+              "kind": "column", "status": UNVERIFIED} for n in sorted(formats)]
+    files["views.json"] = _dump({
+        "generator": "tools/views_gen/generate.py",
+        "status": UNVERIFIED,
+        "schemaSha256": inputs["schemaSha"],
+        "specSha256": inputs["specSha"],
+        "lists": build_views(inputs),
+        "columnFormatting": index,
+        "note": note,
+    })
+    return files
+
+
+def write_outputs(files, out_dir):
+    out_dir = Path(out_dir)
+    for rel, text in files.items():
+        p = out_dir / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8", newline="\n")
+
+
+def check_outputs(files, out_dir):
+    """Return relative paths whose committed content differs from regeneration (or is missing)."""
+    out_dir = Path(out_dir)
+    diff = []
+    for rel, text in files.items():
+        p = out_dir / rel
+        if not p.is_file() or p.read_bytes().decode("utf-8").replace("\r\n", "\n") != text:
+            diff.append(rel)
+    return sorted(diff)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="Generate view definitions and column formatting (offline)")
+    ap.add_argument("--schema", type=Path, default=DEFAULT_SCHEMA)
+    ap.add_argument("--spec-dir", type=Path, default=DEFAULT_SPEC)
+    ap.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    ap.add_argument("--pattern", action="append", default=[], metavar="NAME=TEMPLATE",
+                    help="override a link pattern (site-relative, starts with {web}/)")
+    ap.add_argument("--check", action="store_true", help="do not write; exit 1 if outputs differ")
+    args = ap.parse_args(argv)
+    try:
+        overrides = dict(p.split("=", 1) for p in args.pattern)
+        files = generate(load_inputs(args.schema, args.spec_dir), overrides)
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import validate
+        errors = validate.validate_generated(files, load_inputs(args.schema, args.spec_dir)["lists"])
+    except (GenError, ValueError) as e:
+        print("FAIL: %s" % e)
+        return 1
+    if errors:
+        print("FAIL: generated output does not validate")
+        for e in errors[:50]:
+            print("  " + e)
+        return 1
+    if args.check:
+        diff = check_outputs(files, args.out)
+        print("check: %d files, %d differ" % (len(files), len(diff)))
+        for d in diff:
+            print("  DIFF " + d)
+        return 1 if diff else 0
+    write_outputs(files, args.out)
+    print("generated %d files in %s" % (len(files), args.out.name))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

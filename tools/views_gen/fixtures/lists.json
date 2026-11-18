@@ -1,0 +1,467 @@
+{
+  "schemaVersion": 1,
+  "lists": [
+    {
+      "name": "顧客V1(検証用)",
+      "internalName": "CustomersV1",
+      "template": "genericList",
+      "fields": [
+        {
+          "internalName": "CustomerId",
+          "displayName": "顧客ID",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": true,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "CustomerType",
+          "displayName": "顧客区分",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "個人",
+            "法人"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "CustomerStatus",
+          "displayName": "顧客ステータス",
+          "type": "Choice",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "OB",
+            "商談中",
+            "見込み",
+            "小口のみ"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "SalesRep",
+          "displayName": "担当営業",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Area",
+          "displayName": "所在地",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "RegisteredOn",
+          "displayName": "登録日",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "LastContactOn",
+          "displayName": "最終接点日",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "NameNormalized",
+          "displayName": "顧客名(正規化)",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "DedupState",
+          "displayName": "名寄せ状態",
+          "type": "Choice",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "通常",
+            "重複候補",
+            "統合済"
+          ],
+          "default": "通常",
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "MergedIntoId",
+          "displayName": "統合先顧客ID",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        }
+      ],
+      "views": [
+        {
+          "name": "顧客検索",
+          "query": "<OrderBy><FieldRef Name=\"NameNormalized\"/></OrderBy>",
+          "fields": [
+            "CustomerId",
+            "Title",
+            "CustomerType",
+            "CustomerStatus",
+            "SalesRep",
+            "Area",
+            "LastContactOn"
+          ],
+          "rowLimit": 100
+        },
+        {
+          "name": "ステータス別",
+          "query": "<OrderBy><FieldRef Name=\"CustomerStatus\"/><FieldRef Name=\"CustomerId\"/></OrderBy>",
+          "fields": [
+            "CustomerId",
+            "Title",
+            "CustomerStatus",
+            "SalesRep"
+          ],
+          "rowLimit": 100
+        }
+      ]
+    },
+    {
+      "name": "物件",
+      "internalName": "Properties",
+      "template": "genericList",
+      "fields": [
+        {
+          "internalName": "PropertyId",
+          "displayName": "物件ID",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": true,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Customer",
+          "displayName": "顧客",
+          "type": "Lookup",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "CustomersV1",
+          "lookupField": "CustomerId"
+        },
+        {
+          "internalName": "CustomerCode",
+          "displayName": "顧客ID(文字列)",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "City",
+          "displayName": "市区町村",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "BuildingType",
+          "displayName": "建物種別",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "戸建",
+            "マンション",
+            "アパート",
+            "店舗",
+            "事務所",
+            "工場・倉庫",
+            "その他"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "BuiltYear",
+          "displayName": "築年",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        }
+      ],
+      "views": [
+        {
+          "name": "顧客別物件",
+          "query": "<OrderBy><FieldRef Name=\"CustomerCode\"/><FieldRef Name=\"PropertyId\"/></OrderBy>",
+          "fields": [
+            "PropertyId",
+            "Title",
+            "Customer",
+            "City",
+            "BuildingType",
+            "BuiltYear"
+          ],
+          "rowLimit": 100
+        }
+      ]
+    },
+    {
+      "name": "工事履歴",
+      "internalName": "WorkHistory",
+      "template": "genericList",
+      "fields": [
+        {
+          "internalName": "WorkId",
+          "displayName": "工事履歴ID",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": true,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Customer",
+          "displayName": "顧客",
+          "type": "Lookup",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "CustomersV1",
+          "lookupField": "CustomerId"
+        },
+        {
+          "internalName": "CustomerCode",
+          "displayName": "顧客ID(文字列)",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Property",
+          "displayName": "物件",
+          "type": "Lookup",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "Properties",
+          "lookupField": "PropertyId"
+        },
+        {
+          "internalName": "PropertyCode",
+          "displayName": "物件ID(文字列)",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "ContractCode",
+          "displayName": "契約ID",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "WorkClass",
+          "displayName": "工事区分",
+          "type": "Choice",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "通常",
+            "小口"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "WorkType",
+          "displayName": "工種",
+          "type": "Choice",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "外壁・屋根",
+            "内装リフォーム",
+            "水回り",
+            "増改築",
+            "設備",
+            "補修・点検",
+            "その他"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "StartDate",
+          "displayName": "着工日",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "CompletedOn",
+          "displayName": "完成引渡日",
+          "type": "DateTime",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "WorkStatus",
+          "displayName": "工事状況",
+          "type": "Choice",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "計画",
+            "施工中",
+            "完成引渡済"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Amount",
+          "displayName": "売上計上額",
+          "type": "Currency",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "AssignedTo",
+          "displayName": "実績担当者",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Source",
+          "displayName": "登録元",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "システム入力",
+            "過去取込"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        }
+      ],
+      "views": [
+        {
+          "name": "顧客別工事履歴",
+          "query": "<OrderBy><FieldRef Name=\"CustomerCode\"/><FieldRef Name=\"CompletedOn\" Ascending=\"FALSE\"/></OrderBy>",
+          "fields": [
+            "WorkId",
+            "Title",
+            "Customer",
+            "Property",
+            "WorkClass",
+            "WorkType",
+            "CompletedOn",
+            "WorkStatus"
+          ],
+          "rowLimit": 100
+        },
+        {
+          "name": "進行中の工事",
+          "query": "<Where><Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Choice\">計画</Value></Eq><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Choice\">施工中</Value></Eq></Or></Where><OrderBy><FieldRef Name=\"StartDate\"/></OrderBy>",
+          "fields": [
+            "WorkId",
+            "Title",
+            "Customer",
+            "WorkStatus",
+            "StartDate",
+            "AssignedTo"
+          ],
+          "rowLimit": 100
+        }
+      ]
+    }
+  ]
+}

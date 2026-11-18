@@ -1,0 +1,591 @@
+{
+  "generator": "tools/views_gen/generate.py",
+  "status": "unverified: not applied to or checked against any SharePoint tenant",
+  "schemaSha256": "317a2a2af5177eb05a5a331055c762b4f5c724232b38a4377222bca28c6df5ff",
+  "specSha256": "9d8c27afc91b89b358e08a1375ed48906f4f1159b3af5b1f7e944ad81b597616",
+  "lists": [
+    {
+      "list": "CustomersV1",
+      "views": [
+        {
+          "name": "顧客検索",
+          "isDefaultCandidate": true,
+          "fields": [
+            "CustomerId",
+            "Title",
+            "CustomerType",
+            "CustomerStatus",
+            "SalesRep",
+            "Area",
+            "LastContactOn"
+          ],
+          "filters": [
+            {
+              "field": "DedupState",
+              "op": "Eq",
+              "value": "通常"
+            }
+          ],
+          "groupBy": null,
+          "orderBy": [
+            {
+              "field": "NameNormalized",
+              "ascending": true
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<Where><Eq><FieldRef Name=\"DedupState\"/><Value Type=\"Text\">通常</Value></Eq></Where><OrderBy><FieldRef Name=\"NameNormalized\"/></OrderBy>",
+          "specStatus": "PROPOSED_DIFF_FROM_25",
+          "safety": {
+            "firstFilterField": "DedupState",
+            "firstFilterIndexed": true,
+            "firstFilterOpIndexable": true,
+            "orderByIndexed": {
+              "NameNormalized": true
+            },
+            "groupByIndexed": null,
+            "lookupColumnsInView": 0,
+            "lookupColumnLimit": 12,
+            "notes": [],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant"
+        },
+        {
+          "name": "商談中",
+          "isDefaultCandidate": false,
+          "fields": [
+            "CustomerId",
+            "Title",
+            "CustomerStatus",
+            "SalesRep",
+            "Area",
+            "LastContactOn"
+          ],
+          "filters": [
+            {
+              "field": "CustomerStatus",
+              "op": "Eq",
+              "value": "商談中"
+            },
+            {
+              "field": "DedupState",
+              "op": "Eq",
+              "value": "通常"
+            }
+          ],
+          "groupBy": null,
+          "orderBy": [
+            {
+              "field": "LastContactOn",
+              "ascending": false
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<Where><And><Eq><FieldRef Name=\"CustomerStatus\"/><Value Type=\"Text\">商談中</Value></Eq><Eq><FieldRef Name=\"DedupState\"/><Value Type=\"Text\">通常</Value></Eq></And></Where><OrderBy><FieldRef Name=\"LastContactOn\" Ascending=\"FALSE\"/></OrderBy>",
+          "specStatus": "PROPOSED",
+          "safety": {
+            "firstFilterField": "CustomerStatus",
+            "firstFilterIndexed": true,
+            "firstFilterOpIndexable": true,
+            "orderByIndexed": {
+              "LastContactOn": false
+            },
+            "groupByIndexed": null,
+            "lookupColumnsInView": 0,
+            "lookupColumnLimit": 12,
+            "notes": [
+              "orderBy LastContactOn is not indexed: sorting may fail above the list view threshold (unverified)"
+            ],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant"
+        },
+        {
+          "name": "ステータス別",
+          "isDefaultCandidate": false,
+          "fields": [
+            "CustomerId",
+            "Title",
+            "CustomerStatus",
+            "SalesRep"
+          ],
+          "filters": [],
+          "groupBy": "CustomerStatus",
+          "orderBy": [
+            {
+              "field": "CustomerId",
+              "ascending": true
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<GroupBy Collapse=\"TRUE\" GroupLimit=\"30\"><FieldRef Name=\"CustomerStatus\"/></GroupBy><OrderBy><FieldRef Name=\"CustomerId\"/></OrderBy>",
+          "specStatus": "EXISTS_IN_25",
+          "safety": {
+            "firstFilterField": null,
+            "firstFilterIndexed": null,
+            "firstFilterOpIndexable": null,
+            "orderByIndexed": {
+              "CustomerId": true
+            },
+            "groupByIndexed": true,
+            "lookupColumnsInView": 0,
+            "lookupColumnLimit": 12,
+            "notes": [
+              "no static filter: opening this view unfiltered relies on the row limit; above the list view threshold it must be narrowed by a URL filter on an indexed column (unverified)"
+            ],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant"
+        },
+        {
+          "name": "担当営業別",
+          "isDefaultCandidate": false,
+          "fields": [
+            "CustomerId",
+            "Title",
+            "SalesRep",
+            "CustomerStatus",
+            "LastContactOn"
+          ],
+          "filters": [
+            {
+              "field": "DedupState",
+              "op": "Eq",
+              "value": "通常"
+            }
+          ],
+          "groupBy": "SalesRep",
+          "orderBy": [
+            {
+              "field": "CustomerId",
+              "ascending": true
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<Where><Eq><FieldRef Name=\"DedupState\"/><Value Type=\"Text\">通常</Value></Eq></Where><GroupBy Collapse=\"TRUE\" GroupLimit=\"30\"><FieldRef Name=\"SalesRep\"/></GroupBy><OrderBy><FieldRef Name=\"CustomerId\"/></OrderBy>",
+          "specStatus": "PROPOSED",
+          "safety": {
+            "firstFilterField": "DedupState",
+            "firstFilterIndexed": true,
+            "firstFilterOpIndexable": true,
+            "orderByIndexed": {
+              "CustomerId": true
+            },
+            "groupByIndexed": true,
+            "lookupColumnsInView": 0,
+            "lookupColumnLimit": 12,
+            "notes": [],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant"
+        },
+        {
+          "name": "重複候補(管理)",
+          "isDefaultCandidate": false,
+          "fields": [
+            "CustomerId",
+            "Title",
+            "NameNormalized",
+            "DedupState",
+            "MergedIntoId",
+            "Area"
+          ],
+          "filters": [
+            {
+              "field": "DedupState",
+              "op": "Eq",
+              "value": "重複候補"
+            }
+          ],
+          "groupBy": null,
+          "orderBy": [
+            {
+              "field": "NameNormalized",
+              "ascending": true
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<Where><Eq><FieldRef Name=\"DedupState\"/><Value Type=\"Text\">重複候補</Value></Eq></Where><OrderBy><FieldRef Name=\"NameNormalized\"/></OrderBy>",
+          "specStatus": "PROPOSED",
+          "safety": {
+            "firstFilterField": "DedupState",
+            "firstFilterIndexed": true,
+            "firstFilterOpIndexable": true,
+            "orderByIndexed": {
+              "NameNormalized": true
+            },
+            "groupByIndexed": null,
+            "lookupColumnsInView": 0,
+            "lookupColumnLimit": 12,
+            "notes": [],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant"
+        }
+      ]
+    },
+    {
+      "list": "Properties",
+      "views": [
+        {
+          "name": "顧客別物件",
+          "isDefaultCandidate": true,
+          "fields": [
+            "PropertyId",
+            "Title",
+            "Customer",
+            "CustomerCode",
+            "City",
+            "BuildingType",
+            "BuiltYear"
+          ],
+          "filters": [],
+          "groupBy": null,
+          "orderBy": [
+            {
+              "field": "CustomerCode",
+              "ascending": true
+            },
+            {
+              "field": "PropertyId",
+              "ascending": true
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<OrderBy><FieldRef Name=\"CustomerCode\"/><FieldRef Name=\"PropertyId\"/></OrderBy>",
+          "specStatus": "EXISTS_IN_25",
+          "safety": {
+            "firstFilterField": null,
+            "firstFilterIndexed": null,
+            "firstFilterOpIndexable": null,
+            "orderByIndexed": {
+              "CustomerCode": true,
+              "PropertyId": true
+            },
+            "groupByIndexed": null,
+            "lookupColumnsInView": 1,
+            "lookupColumnLimit": 12,
+            "notes": [
+              "no static filter: opening this view unfiltered relies on the row limit; above the list view threshold it must be narrowed by a URL filter on an indexed column (unverified)"
+            ],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant"
+        },
+        {
+          "name": "建物種別別",
+          "isDefaultCandidate": false,
+          "fields": [
+            "PropertyId",
+            "Title",
+            "Customer",
+            "City",
+            "BuildingType",
+            "BuiltYear"
+          ],
+          "filters": [],
+          "groupBy": "BuildingType",
+          "orderBy": [
+            {
+              "field": "PropertyId",
+              "ascending": true
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<GroupBy Collapse=\"TRUE\" GroupLimit=\"30\"><FieldRef Name=\"BuildingType\"/></GroupBy><OrderBy><FieldRef Name=\"PropertyId\"/></OrderBy>",
+          "specStatus": "PROPOSED",
+          "safety": {
+            "firstFilterField": null,
+            "firstFilterIndexed": null,
+            "firstFilterOpIndexable": null,
+            "orderByIndexed": {
+              "PropertyId": true
+            },
+            "groupByIndexed": false,
+            "lookupColumnsInView": 1,
+            "lookupColumnLimit": 12,
+            "notes": [
+              "groupBy BuildingType is not indexed (unverified)",
+              "no static filter: opening this view unfiltered relies on the row limit; above the list view threshold it must be narrowed by a URL filter on an indexed column (unverified)"
+            ],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant"
+        }
+      ]
+    },
+    {
+      "list": "WorkHistory",
+      "views": [
+        {
+          "name": "顧客別工事履歴",
+          "isDefaultCandidate": true,
+          "fields": [
+            "WorkId",
+            "Title",
+            "Customer",
+            "Property",
+            "WorkClass",
+            "WorkType",
+            "CompletedOn",
+            "WorkStatus"
+          ],
+          "filters": [],
+          "groupBy": null,
+          "orderBy": [
+            {
+              "field": "CustomerCode",
+              "ascending": true
+            },
+            {
+              "field": "CompletedOn",
+              "ascending": false
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<OrderBy><FieldRef Name=\"CustomerCode\"/><FieldRef Name=\"CompletedOn\" Ascending=\"FALSE\"/></OrderBy>",
+          "specStatus": "EXISTS_IN_25",
+          "safety": {
+            "firstFilterField": null,
+            "firstFilterIndexed": null,
+            "firstFilterOpIndexable": null,
+            "orderByIndexed": {
+              "CustomerCode": true,
+              "CompletedOn": true
+            },
+            "groupByIndexed": null,
+            "lookupColumnsInView": 2,
+            "lookupColumnLimit": 12,
+            "notes": [
+              "no static filter: opening this view unfiltered relies on the row limit; above the list view threshold it must be narrowed by a URL filter on an indexed column (unverified)"
+            ],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant"
+        },
+        {
+          "name": "建物別工事履歴",
+          "isDefaultCandidate": false,
+          "fields": [
+            "WorkId",
+            "Title",
+            "Property",
+            "Customer",
+            "WorkClass",
+            "WorkType",
+            "StartDate",
+            "CompletedOn",
+            "WorkStatus"
+          ],
+          "filters": [],
+          "groupBy": null,
+          "orderBy": [
+            {
+              "field": "PropertyCode",
+              "ascending": true
+            },
+            {
+              "field": "CompletedOn",
+              "ascending": false
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<OrderBy><FieldRef Name=\"PropertyCode\"/><FieldRef Name=\"CompletedOn\" Ascending=\"FALSE\"/></OrderBy>",
+          "specStatus": "PROPOSED",
+          "safety": {
+            "firstFilterField": null,
+            "firstFilterIndexed": null,
+            "firstFilterOpIndexable": null,
+            "orderByIndexed": {
+              "PropertyCode": true,
+              "CompletedOn": true
+            },
+            "groupByIndexed": null,
+            "lookupColumnsInView": 2,
+            "lookupColumnLimit": 12,
+            "notes": [
+              "no static filter: opening this view unfiltered relies on the row limit; above the list view threshold it must be narrowed by a URL filter on an indexed column (unverified)"
+            ],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant"
+        },
+        {
+          "name": "進行中の工事",
+          "isDefaultCandidate": false,
+          "fields": [
+            "WorkId",
+            "Title",
+            "Customer",
+            "WorkStatus",
+            "StartDate",
+            "AssignedTo"
+          ],
+          "filters": [
+            {
+              "field": "WorkStatus",
+              "op": "Eq",
+              "value": "計画"
+            },
+            {
+              "field": "WorkStatus",
+              "op": "Eq",
+              "value": "施工中",
+              "join": "Or"
+            }
+          ],
+          "groupBy": null,
+          "orderBy": [
+            {
+              "field": "StartDate",
+              "ascending": true
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<Where><Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">計画</Value></Eq><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">施工中</Value></Eq></Or></Where><OrderBy><FieldRef Name=\"StartDate\"/></OrderBy>",
+          "specStatus": "EXISTS_IN_25",
+          "safety": {
+            "firstFilterField": "WorkStatus",
+            "firstFilterIndexed": true,
+            "firstFilterOpIndexable": true,
+            "orderByIndexed": {
+              "StartDate": false
+            },
+            "groupByIndexed": null,
+            "lookupColumnsInView": 1,
+            "lookupColumnLimit": 12,
+            "notes": [
+              "orderBy StartDate is not indexed: sorting may fail above the list view threshold (unverified)",
+              "Or filter: index use for Or queries is unverified"
+            ],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant"
+        },
+        {
+          "name": "直近1年の完成",
+          "isDefaultCandidate": false,
+          "fields": [
+            "WorkId",
+            "Title",
+            "Customer",
+            "Property",
+            "WorkType",
+            "CompletedOn",
+            "WorkStatus"
+          ],
+          "filters": [
+            {
+              "field": "CompletedOn",
+              "op": "Geq",
+              "value": {
+                "today_offset_days": -365
+              },
+              "caml": "<Geq><FieldRef Name=\"CompletedOn\"/><Value Type=\"DateTime\"><Today OffsetDays=\"-365\"/></Value></Geq>",
+              "status": "要検証"
+            }
+          ],
+          "groupBy": null,
+          "orderBy": [
+            {
+              "field": "CompletedOn",
+              "ascending": false
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<Where><Geq><FieldRef Name=\"CompletedOn\"/><Value Type=\"DateTime\"><Today OffsetDays=\"-365\"/></Value></Geq></Where><OrderBy><FieldRef Name=\"CompletedOn\" Ascending=\"FALSE\"/></OrderBy>",
+          "specStatus": "PROPOSED",
+          "safety": {
+            "firstFilterField": "CompletedOn",
+            "firstFilterIndexed": true,
+            "firstFilterOpIndexable": true,
+            "orderByIndexed": {
+              "CompletedOn": true
+            },
+            "groupByIndexed": null,
+            "lookupColumnsInView": 2,
+            "lookupColumnLimit": 12,
+            "notes": [],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant"
+        },
+        {
+          "name": "小口のみ",
+          "isDefaultCandidate": false,
+          "fields": [
+            "WorkId",
+            "Title",
+            "Customer",
+            "WorkType",
+            "CompletedOn",
+            "WorkStatus"
+          ],
+          "filters": [
+            {
+              "field": "WorkClass",
+              "op": "Eq",
+              "value": "小口"
+            }
+          ],
+          "groupBy": null,
+          "orderBy": [
+            {
+              "field": "CompletedOn",
+              "ascending": false
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<Where><Eq><FieldRef Name=\"WorkClass\"/><Value Type=\"Text\">小口</Value></Eq></Where><OrderBy><FieldRef Name=\"CompletedOn\" Ascending=\"FALSE\"/></OrderBy>",
+          "specStatus": "PROPOSED",
+          "safety": {
+            "firstFilterField": "WorkClass",
+            "firstFilterIndexed": true,
+            "firstFilterOpIndexable": true,
+            "orderByIndexed": {
+              "CompletedOn": true
+            },
+            "groupByIndexed": null,
+            "lookupColumnsInView": 1,
+            "lookupColumnLimit": 12,
+            "notes": [],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant"
+        }
+      ]
+    }
+  ],
+  "columnFormatting": [
+    {
+      "file": "column_formatting/CustomersV1.Title.column.json",
+      "list": "CustomersV1",
+      "appliesToColumn": "Title",
+      "kind": "column",
+      "status": "unverified: not applied to or checked against any SharePoint tenant"
+    },
+    {
+      "file": "column_formatting/Properties.Customer.column.json",
+      "list": "Properties",
+      "appliesToColumn": "Customer",
+      "kind": "column",
+      "status": "unverified: not applied to or checked against any SharePoint tenant"
+    },
+    {
+      "file": "column_formatting/Properties.PropertyId.column.json",
+      "list": "Properties",
+      "appliesToColumn": "PropertyId",
+      "kind": "column",
+      "status": "unverified: not applied to or checked against any SharePoint tenant"
+    },
+    {
+      "file": "column_formatting/WorkHistory.Customer.column.json",
+      "list": "WorkHistory",
+      "appliesToColumn": "Customer",
+      "kind": "column",
+      "status": "unverified: not applied to or checked against any SharePoint tenant"
+    }
+  ],
+  "note": "generated by tools/views_gen; unverified: not applied to or checked against any SharePoint tenant"
+}

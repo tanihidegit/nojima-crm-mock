@@ -1,0 +1,24 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/sp/v2/column-formatting.schema.json",
+  "elmType": "div",
+  "style": {
+    "display": "flex",
+    "flex-wrap": "nowrap",
+    "align-items": "center",
+    "gap": "8px"
+  },
+  "children": [
+    {
+      "elmType": "span",
+      "txtContent": "[$PropertyId]"
+    },
+    {
+      "elmType": "a",
+      "txtContent": "工事履歴",
+      "attributes": {
+        "target": "_self",
+        "href": "=@currentWeb + '/Lists/WorkHistory/AllItems.aspx?FilterField1=PropertyCode&FilterValue1=' + [$PropertyId]"
+      }
+    }
+  ]
+}
