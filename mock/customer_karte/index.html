@@ -191,6 +191,7 @@ h3.sub{font-size:13px;margin:8px 0 2px}
 (function(){
 "use strict";
 
+/* --- BEGIN SP_REST_CLIENT --- */
 var ALLOWED_HOST = "nojimak.sharepoint.com";
 var ALLOWED_ORIGIN = ["http" + "s:", "", ALLOWED_HOST].join("/");
 var ALLOWED_SITE_PATH = "/sites/nojima-crm-sandbox";
@@ -478,6 +479,7 @@ window.SPRest = {
   ALLOWED_SITE_PATH: ALLOWED_SITE_PATH,
   FORBIDDEN_KEYWORD: FORBIDDEN_KEYWORD
 };
+/* --- END SP_REST_CLIENT --- */
 
 var D=window.__KARTE_DATA__||JSON.parse(document.getElementById("karte-data").textContent);
 var isSpRest = false;

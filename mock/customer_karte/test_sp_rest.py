@@ -23,8 +23,8 @@ import unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-JS_CLIENT = HERE / "sp_rest_client.js"
-INDEX_HTML = HERE / "index.html"
+JS_CLIENT = Path(os.environ.get("CRM_SP_REST_JS", HERE / "sp_rest_client.js")).resolve()
+INDEX_HTML = Path(os.environ.get("CRM_KARTE_HTML", HERE / "index.html")).resolve()
 
 
 class StaticSecurityChecks(unittest.TestCase):

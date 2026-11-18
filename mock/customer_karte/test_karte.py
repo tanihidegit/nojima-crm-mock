@@ -10,7 +10,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-HTML = HERE / "index.html"
+HTML = Path(os.environ.get("CRM_KARTE_HTML", HERE / "index.html")).resolve()
 SRC = HTML.read_text(encoding="utf-8")
 
 
