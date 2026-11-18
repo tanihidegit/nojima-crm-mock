@@ -1,0 +1,289 @@
+#!/usr/bin/env python3
+"""CRM data contract derived from provisioning/schema/lists.json (single source of truth).
+
+Shared by: the UI SharePoint REST data source (same-origin, read only), the loader and schema_diff.
+Pure functions, offline: no network, no file writes except `--emit`, no subprocess.
+
+  * DTO validation:  validate_item(list, rest_item) -> typed dict, or ContractError(<fixed code>)
+  * Query builders:  relative same-origin REST paths; every $filter/$orderby column is INDEXED in the schema
+                     (5000-item list view threshold safety); values are validated and OData-escaped.
+  * Paging:          parse_page(list, body) validates items and the next link (same origin path, same list only).
+Error messages are fixed codes and never echo values from the input.
+"""
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+from urllib.parse import quote, urlsplit
+
+ROOT = Path(__file__).resolve().parents[2]
+SCHEMA_PATH = ROOT / "provisioning" / "schema" / "lists.json"
+CONTRACT_JSON = ROOT / "docs" / "contract" / "crm_contract.json"
+
+KEY_PATTERN = {"CustomersV1": r"C[0-9]{4,}", "Properties": r"B[0-9]{4,}", "WorkHistory": r"W[0-9]{4,}"}
+KEY_FIELD = {"CustomersV1": "CustomerId", "Properties": "PropertyId", "WorkHistory": "WorkId"}
+DEFAULT_TOP, MAX_TOP, MAX_PAGES, MAX_SEARCH_LEN, MAX_TEXT = 50, 100, 50, 60, 2000
+LIST_URL = "Lists/%s"            # list URL name = internalName; confirm with the first real snapshot (docs/contract)
+BUILTIN = {"Id": "Integer", "Title": "Text"}
+DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})?)?")
+
+
+class ContractError(Exception):
+    """A fixed code (e.g. FIELD_TYPE, REQUIRED_MISSING). Never contains a value from the input."""
+
+
+def load_schema(path=SCHEMA_PATH):
+    data = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+    lists = {}
+    for l in data["lists"]:
+        fields = {f["internalName"]: f for f in l["fields"]}
+        lists[l["internalName"]] = {"internal": l["internalName"], "fields": fields, "views": l.get("views", [])}
+    return lists
+
+
+SCHEMA = load_schema()
+
+
+def _list(name):
+    if name not in SCHEMA:
+        raise ContractError("LIST_UNKNOWN")
+    return SCHEMA[name]
+
+
+def key_field(name):
+    _list(name)
+    return KEY_FIELD[name]
+
+
+def is_key(name, value):
+    return type(value) is str and re.fullmatch(KEY_PATTERN[_list(name)["internal"]], value) is not None
+
+
+# ------------------------------------------------------------------ select / expand
+def select_expand(name):
+    """($select, $expand) for a list: every contract column; a Lookup is expanded to its target id + key."""
+    sel, exp = ["Id", "Title"], []
+    for f in _list(name)["fields"].values():
+        if f["type"] == "Lookup":
+            sel += ["%s/Id" % f["internalName"], "%s/%s" % (f["internalName"], f["lookupField"])]
+            exp.append(f["internalName"])
+        else:
+            sel.append(f["internalName"])
+    return ",".join(sel), ",".join(exp)
+
+
+# ------------------------------------------------------------------ DTO validation
+def _num(v):
+    return type(v) in (int, float) and v == v and v not in (float("inf"), float("-inf"))
+
+
+def _check_value(f, v, strict_choices):
+    t = f["type"]
+    if t == "Text":
+        if type(v) is not str or len(v) > MAX_TEXT:
+            raise ContractError("FIELD_TYPE")
+    elif t == "Choice":
+        if type(v) is not str:
+            raise ContractError("FIELD_TYPE")
+        if strict_choices and v not in f["choices"]:
+            raise ContractError("CHOICE_UNKNOWN")
+    elif t == "DateTime":
+        if type(v) is not str or not DATE_RE.fullmatch(v):
+            raise ContractError("FIELD_TYPE")
+    elif t in ("Number", "Currency"):
+        if not _num(v):
+            raise ContractError("FIELD_TYPE")
+    else:
+        raise ContractError("FIELD_TYPE")
+
+
+def validate_item(name, item, strict_choices=True):
+    """Validate one REST list item (the `value[]` entry) into a DTO keyed by internal names.
+
+    Lookup columns are read from the EXPANDED object ({"Id": n, "<targetKey>": "C1001"}); note that a flat
+    `<Lookup>Id` property is the lookup ITEM id (int), not the business key. The denormalized
+    `<Lookup>Code`-style text column (CustomerCode / PropertyCode) must agree with the expanded key."""
+    lst = _list(name)
+    if type(item) is not dict:
+        raise ContractError("ITEM_NOT_OBJECT")
+    dto = {}
+    iid = item.get("Id", item.get("ID"))
+    if type(iid) is not int or iid < 1:
+        raise ContractError("ITEM_ID")
+    dto["Id"] = iid
+    title = item.get("Title")
+    if type(title) is not str or len(title) > MAX_TEXT:
+        raise ContractError("FIELD_TYPE")
+    dto["Title"] = title
+    for fname, f in lst["fields"].items():
+        v = item.get(fname)
+        if v is None or v == "":
+            if f["required"]:
+                raise ContractError("REQUIRED_MISSING")
+            dto[fname] = None
+            continue
+        if f["type"] == "Lookup":
+            if type(v) is not dict or type(v.get("Id")) is not int or v["Id"] < 1:
+                raise ContractError("LOOKUP_SHAPE")
+            key = v.get(f["lookupField"])
+            if not is_key(f["lookupList"], key):
+                raise ContractError("LOOKUP_KEY")
+            code = item.get({"Customer": "CustomerCode", "Property": "PropertyCode"}.get(fname, ""))
+            if code is not None and code != key:
+                raise ContractError("LOOKUP_INCONSISTENT")
+            dto[fname] = {"id": v["Id"], "key": key}
+        else:
+            _check_value(f, v, strict_choices)
+            dto[fname] = v
+    if not is_key(name, dto[key_field(name)]):
+        raise ContractError("KEY_FORMAT")
+    return dto
+
+
+# ------------------------------------------------------------------ query builders
+def _indexed(name, col):
+    if col == "Id":
+        return                                    # the item id is always indexed
+    f = _list(name)["fields"].get(col)
+    if f is None or not f["indexed"]:
+        raise ContractError("NOT_INDEXED")        # threshold safety: never filter/sort on an unindexed column
+
+
+def odata_quote(value):
+    """A safe OData string literal: no control chars, bounded length, quotes doubled."""
+    if type(value) is not str or not value or len(value) > MAX_SEARCH_LEN:
+        raise ContractError("QUERY_VALUE")
+    if any(ord(c) < 32 or ord(c) == 127 for c in value):
+        raise ContractError("QUERY_VALUE")
+    return "'" + value.replace("'", "''") + "'"
+
+
+def _clamp_top(top):
+    if type(top) is not int or isinstance(top, bool) or top < 1 or top > MAX_TOP:
+        raise ContractError("QUERY_TOP")
+    return top
+
+
+def _build(name, flt, order, top):
+    sel, exp = select_expand(name)
+    parts = []
+    if flt:
+        parts.append("$filter=" + quote(flt, safe="(),'"))
+    for col in order.split(","):
+        _indexed(name, col.split(" ")[0])
+    parts += ["$orderby=" + quote(order, safe=",'"), "$top=%d" % _clamp_top(top), "$select=" + quote(sel, safe=",/")]
+    if exp:
+        parts.append("$expand=" + quote(exp, safe=","))
+    return "/_api/web/lists/getbyurl('%s')/items?%s" % (LIST_URL % name, "&".join(parts))
+
+
+def customer_search_prefix(prefix, top=DEFAULT_TOP):
+    """Customers whose normalized name STARTS WITH `prefix` (startswith can use the NameNormalized index;
+    substring/contains cannot, so 'contains' search is a client-side filter over already-loaded pages only)."""
+    _indexed("CustomersV1", "NameNormalized")
+    return _build("CustomersV1", "startswith(NameNormalized,%s)" % odata_quote(prefix), "NameNormalized,Id", top)
+
+
+def customer_by_id(customer_id):
+    if not is_key("CustomersV1", customer_id):
+        raise ContractError("QUERY_VALUE")
+    _indexed("CustomersV1", "CustomerId")
+    return _build("CustomersV1", "CustomerId eq %s" % odata_quote(customer_id), "Id", 2)
+
+
+def customers_page(top=DEFAULT_TOP):
+    return _build("CustomersV1", "", "NameNormalized,Id", top)
+
+
+def _by_customer(name, customer_id, order, top):
+    if not is_key("CustomersV1", customer_id):
+        raise ContractError("QUERY_VALUE")
+    _indexed(name, "CustomerCode")                # never filter on the Lookup column itself (not index-backed by value)
+    return _build(name, "CustomerCode eq %s" % odata_quote(customer_id), order, top)
+
+
+def properties_by_customer(customer_id, top=DEFAULT_TOP):
+    return _by_customer("Properties", customer_id, "PropertyId", top)
+
+
+def work_by_customer(customer_id, top=DEFAULT_TOP):
+    return _by_customer("WorkHistory", customer_id, "CompletedOn desc,Id", top)
+
+
+# ------------------------------------------------------------------ paging
+def validate_next_link(name, link):
+    """Accept only a same-origin RELATIVE link into the same list's items; anything else is refused
+    (no absolute URL, no other host, no other list, no path traversal)."""
+    if type(link) is not str or len(link) > 4000 or any(ord(c) < 32 for c in link):
+        raise ContractError("NEXT_LINK")
+    parts = urlsplit(link)
+    prefix = "/_api/web/lists/getbyurl('%s')/items" % (LIST_URL % name)
+    want = (prefix, prefix.replace("'", "%27"))
+    if parts.scheme or parts.netloc or parts.path not in want or ".." in link or "\\" in link:
+        raise ContractError("NEXT_LINK")
+    return link
+
+
+def parse_page(name, body, top=DEFAULT_TOP, strict_choices=True):
+    """Validate a REST page. Accepts minimal/nometadata (`value`, `odata.nextLink`) and verbose (`d.results`, `d.__next`)."""
+    _clamp_top(top)
+    if type(body) is not dict:
+        raise ContractError("PAGE_SHAPE")
+    d = body.get("d")
+    if type(d) is dict:
+        rows, nxt = d.get("results"), d.get("__next")
+    else:
+        rows, nxt = body.get("value"), body.get("odata.nextLink", body.get("@odata.nextLink"))
+    if type(rows) is not list or len(rows) > top:
+        raise ContractError("PAGE_SHAPE")
+    items, seen = [], set()
+    for r in rows:
+        dto = validate_item(name, r, strict_choices)
+        k = dto[key_field(name)]
+        if k in seen:
+            raise ContractError("KEY_DUPLICATE")
+        seen.add(k)
+        items.append(dto)
+    return {"items": items, "next": validate_next_link(name, nxt) if nxt else None}
+
+
+# ------------------------------------------------------------------ machine-readable contract (for the JS UI)
+def build_contract():
+    lists = {}
+    for name, l in SCHEMA.items():
+        sel, exp = select_expand(name)
+        lists[name] = {"urlName": LIST_URL % name, "keyField": KEY_FIELD[name], "keyPattern": "^%s$" % KEY_PATTERN[name],
+                       "select": sel, "expand": exp,
+                       "fields": [{"name": f["internalName"], "type": f["type"], "required": f["required"], "indexed": f["indexed"],
+                                   "unique": f["unique"], "choices": f["choices"], "lookupList": f["lookupList"],
+                                   "lookupField": f["lookupField"]} for f in l["fields"].values()]}
+    return {"contractVersion": 1, "schemaVersion": 1, "limits": {"defaultTop": DEFAULT_TOP, "maxTop": MAX_TOP, "maxPages": MAX_PAGES,
+                                                                 "maxSearchLength": MAX_SEARCH_LEN},
+            "queries": {"customerSearchPrefix": "startswith(NameNormalized,{v}) orderby NameNormalized,Id",
+                        "customerById": "CustomerId eq {v}",
+                        "propertiesByCustomer": "CustomerCode eq {v} orderby PropertyId",
+                        "workByCustomer": "CustomerCode eq {v} orderby CompletedOn desc,Id"},
+            "lists": lists}
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="Emit or check docs/contract/crm_contract.json")
+    ap.add_argument("--emit", action="store_true")
+    ap.add_argument("--check", action="store_true")
+    a = ap.parse_args(sys.argv[1:] if argv is None else argv)
+    text = json.dumps(build_contract(), ensure_ascii=False, indent=2) + "\n"
+    if a.emit:
+        CONTRACT_JSON.parent.mkdir(parents=True, exist_ok=True)
+        CONTRACT_JSON.write_text(text, encoding="utf-8", newline="\n")
+        return 0
+    if a.check:
+        ok = CONTRACT_JSON.is_file() and CONTRACT_JSON.read_text(encoding="utf-8") == text
+        print("CONTRACT_JSON %s" % ("OK" if ok else "STALE"))
+        return 0 if ok else 1
+    sys.stdout.write(text)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

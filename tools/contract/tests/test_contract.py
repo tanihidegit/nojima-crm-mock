@@ -1,0 +1,345 @@
+"""Offline contract tests: synthetic REST fixtures -> DTO validation, lying fixtures must fail, query rules, mutants.
+Run: python -I tools/contract/tests/test_contract.py
+"""
+import ast
+import copy
+import importlib.util
+import json
+import socket
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from urllib.parse import unquote
+
+HERE = Path(__file__).resolve().parent
+TOOL = HERE.parent / "contract.py"
+sys.path.insert(0, str(HERE.parent))
+import contract as C  # noqa: E402
+
+CE = C.ContractError
+
+
+def _blocked(*a, **k):
+    raise AssertionError("network attempted")
+
+
+socket.socket.connect = _blocked  # type: ignore
+
+
+def customer(i=1, **over):
+    d = {"Id": i, "Title": "株式会社テスト(架空)", "CustomerId": "C%04d" % (1000 + i), "CustomerType": "法人",
+         "CustomerStatus": "OB", "SalesRep": "担当A", "Area": "草加市", "RegisteredOn": "2020-01-21T00:00:00Z",
+         "LastContactOn": "2026-07-19T00:00:00Z", "NameNormalized": "てすと", "DedupState": "通常", "MergedIntoId": None}
+    d.update(over)
+    return d
+
+
+def prop(i=1, cust=1001, **over):
+    d = {"Id": i, "Title": "物件(架空)", "PropertyId": "B%04d" % i, "Customer": {"Id": 7, "CustomerId": "C%04d" % cust},
+         "CustomerCode": "C%04d" % cust, "City": "草加市", "BuildingType": "戸建", "BuiltYear": 2011}
+    d.update(over)
+    return d
+
+
+def work(i=1, **over):
+    d = {"Id": i, "Title": "改修(架空)", "WorkId": "W%05d" % i, "Customer": {"Id": 7, "CustomerId": "C1001"}, "CustomerCode": "C1001",
+         "Property": {"Id": 3, "PropertyId": "B0001"}, "PropertyCode": "B0001", "ContractCode": None, "WorkClass": "通常",
+         "WorkType": "設備", "StartDate": "2026-05-19T00:00:00Z", "CompletedOn": None, "WorkStatus": "計画", "Amount": 28060000,
+         "AssignedTo": "担当A", "Source": "システム入力"}
+    d.update(over)
+    return d
+
+
+def valid_choice(name, field):
+    return C.SCHEMA[name]["fields"][field]["choices"][0]
+
+
+class DtoTests(unittest.TestCase):
+    def test_valid_items_become_dtos(self):
+        c = C.validate_item("CustomersV1", customer())
+        self.assertEqual(c["CustomerId"], "C1001")
+        self.assertEqual(c["Id"], 1)
+        p = C.validate_item("Properties", prop())
+        self.assertEqual(p["Customer"], {"id": 7, "key": "C1001"})
+        w = C.validate_item("WorkHistory", work())
+        self.assertEqual(w["Property"], {"id": 3, "key": "B0001"})
+        self.assertIsNone(w["CompletedOn"])
+
+    def test_page_minimal_and_verbose(self):
+        nxt = "/_api/web/lists/getbyurl('Lists/CustomersV1')/items?$skiptoken=Paged%3dTRUE"
+        a = C.parse_page("CustomersV1", {"value": [customer(1), customer(2)], "odata.nextLink": nxt}, top=2)
+        b = C.parse_page("CustomersV1", {"d": {"results": [customer(1), customer(2)], "__next": nxt}}, top=2)
+        self.assertEqual(a, b)
+        self.assertEqual(len(a["items"]), 2)
+        self.assertEqual(a["next"], nxt)
+        self.assertIsNone(C.parse_page("CustomersV1", {"value": []})["next"])
+
+    def test_extra_unknown_fields_are_tolerated(self):
+        C.validate_item("CustomersV1", customer(**{"odata.etag": "x", "Whatever": 1}))
+
+    def assertFails(self, name, item, code, **kw):
+        with self.assertRaises(CE) as cm:
+            C.validate_item(name, item, **kw)
+        self.assertEqual(str(cm.exception), code)
+
+    def test_lying_fixtures_fail_with_fixed_codes(self):
+        self.assertFails("CustomersV1", "x", "ITEM_NOT_OBJECT")
+        self.assertFails("CustomersV1", customer(Id="1"), "ITEM_ID")
+        self.assertFails("CustomersV1", customer(Id=True), "ITEM_ID")
+        self.assertFails("CustomersV1", customer(Title=5), "FIELD_TYPE")
+        self.assertFails("CustomersV1", customer(CustomerId=None), "REQUIRED_MISSING")
+        self.assertFails("CustomersV1", customer(CustomerId="X1001"), "KEY_FORMAT")
+        self.assertFails("CustomersV1", customer(CustomerType="不明"), "CHOICE_UNKNOWN")
+        self.assertFails("CustomersV1", customer(RegisteredOn="yesterday"), "FIELD_TYPE")
+        self.assertFails("CustomersV1", customer(DedupState=3), "FIELD_TYPE")
+        self.assertFails("Properties", prop(BuiltYear="2011"), "FIELD_TYPE")
+        self.assertFails("Properties", prop(BuiltYear=True), "FIELD_TYPE")
+        self.assertFails("Properties", prop(BuiltYear=float("nan")), "FIELD_TYPE")
+        self.assertFails("Properties", prop(Customer=None), "REQUIRED_MISSING")
+        self.assertFails("Properties", prop(Customer=5), "LOOKUP_SHAPE")
+        self.assertFails("Properties", prop(Customer={"CustomerId": "C1001"}), "LOOKUP_SHAPE")
+        self.assertFails("Properties", prop(Customer={"Id": 7, "CustomerId": "bad"}), "LOOKUP_KEY")
+        self.assertFails("Properties", prop(CustomerCode="C9999"), "LOOKUP_INCONSISTENT")
+        self.assertFails("Properties", prop(City=""), "REQUIRED_MISSING")
+        self.assertFails("WorkHistory", work(Property={"Id": 3, "PropertyId": "C0001"}), "LOOKUP_KEY")
+        self.assertFails("WorkHistory", work(PropertyCode="B0099"), "LOOKUP_INCONSISTENT")
+        self.assertFails("WorkHistory", work(Amount="1"), "FIELD_TYPE")
+        self.assertFails("WorkHistory", work(WorkId="B00001"), "KEY_FORMAT")
+
+    def test_flat_lookup_id_is_not_accepted_as_the_business_key(self):
+        # REST also exposes a flat integer `CustomerId`/`PropertyId`-style property for lookups: not a key
+        bad = prop(Customer=7)
+        self.assertFails("Properties", bad, "LOOKUP_SHAPE")
+
+    def test_choice_strictness_is_switchable(self):
+        C.validate_item("CustomersV1", customer(CustomerType="新区分"), strict_choices=False)
+
+    def test_unknown_list(self):
+        with self.assertRaises(CE):
+            C.validate_item("Nope", {})
+
+    def test_page_rules(self):
+        def fails(body, code, top=50, name="CustomersV1"):
+            with self.assertRaises(CE) as cm:
+                C.parse_page(name, body, top=top)
+            self.assertEqual(str(cm.exception), code)
+        fails([], "PAGE_SHAPE")
+        fails({"value": "x"}, "PAGE_SHAPE")
+        fails({"value": [customer(1), customer(2)]}, "PAGE_SHAPE", top=1)
+        fails({"value": [customer(1), customer(1)]}, "KEY_DUPLICATE")
+        fails({"value": [], "odata.nextLink": "https://evil.example/_api/web/lists/getbyurl('Lists/CustomersV1')/items"}, "NEXT_LINK")
+        fails({"value": [], "odata.nextLink": "//evil.example/x"}, "NEXT_LINK")
+        fails({"value": [], "odata.nextLink": "/_api/web/lists/getbyurl('Lists/Properties')/items?$skiptoken=1"}, "NEXT_LINK")
+        fails({"value": [], "odata.nextLink": "/_api/web/lists/getbyurl('Lists/CustomersV1')/items/../../x"}, "NEXT_LINK")
+        fails({"value": [], "odata.nextLink": 5}, "NEXT_LINK")
+        fails({"value": []}, "QUERY_TOP", top=0)
+        fails({"value": []}, "QUERY_TOP", top=101)
+
+    def test_errors_never_echo_values(self):
+        secret = "SECRET-VALUE-XYZ"
+        for item in (customer(CustomerType=secret), customer(RegisteredOn=secret), customer(CustomerId=secret)):
+            with self.assertRaises(CE) as cm:
+                C.validate_item("CustomersV1", item)
+            self.assertNotIn(secret, str(cm.exception))
+
+
+class QueryTests(unittest.TestCase):
+    def test_every_query_filters_and_sorts_on_indexed_columns_only(self):
+        qs = [C.customer_search_prefix("abc"), C.customer_by_id("C1001"), C.customers_page(), C.properties_by_customer("C1001"),
+              C.work_by_customer("C1001")]
+        names = ["CustomersV1", "CustomersV1", "CustomersV1", "Properties", "WorkHistory"]
+        for q, name in zip(qs, names):
+            dec = unquote(q)
+            self.assertTrue(q.startswith("/_api/web/lists/getbyurl('Lists/%s')/items?" % name))
+            order = dec.split("$orderby=")[1].split("&")[0]
+            for col in order.split(","):
+                col = col.split(" ")[0]
+                self.assertTrue(col == "Id" or C.SCHEMA[name]["fields"][col]["indexed"], (name, col))
+            if "$filter=" in dec:
+                flt = dec.split("$filter=")[1].split("&")[0]
+                col = flt.replace("startswith(", "").split(",")[0].split(" ")[0]
+                self.assertTrue(C.SCHEMA[name]["fields"][col]["indexed"], (name, col))
+        self.assertNotIn("$filter", C.customers_page())
+
+    def test_exact_shapes(self):
+        q = unquote(C.properties_by_customer("C1001", top=10))
+        self.assertIn("$filter=CustomerCode eq 'C1001'", q)
+        self.assertIn("$orderby=PropertyId", q)
+        self.assertIn("$top=10", q)
+        self.assertIn("$expand=Customer", q)
+        self.assertIn("Customer/Id,Customer/CustomerId", q)
+        w = unquote(C.work_by_customer("C1001"))
+        self.assertIn("$orderby=CompletedOn desc,Id", w)
+        self.assertIn("$expand=Customer,Property", w)
+
+    def test_never_filters_on_the_lookup_column(self):
+        for q in (C.properties_by_customer("C1001"), C.work_by_customer("C1001")):
+            self.assertNotIn("$filter=Customer ", unquote(q))
+            self.assertNotIn("Customer/", unquote(q).split("$select")[0])
+
+    def test_odata_escape(self):
+        self.assertEqual(C.odata_quote("o'brien"), "'o''brien'")
+        self.assertEqual(C.odata_quote("a''b"), "'a''''b'")
+        q = C.customer_search_prefix("x' or 1 eq 1 or 'y")
+        self.assertIn("x''%20or%201%20eq%201%20or%20''y", q)
+        self.assertNotIn(" ", q)
+        self.assertNotIn("&", q.split("?")[1].split("$filter=")[1].split("&$orderby")[0])
+        amp = C.customer_search_prefix("a&b#c+d%e")
+        self.assertEqual(amp.count("$filter="), 1)
+        self.assertIn("a%26b%23c%2Bd%25e", amp)
+
+    def test_hostile_values_refused(self):
+        for v in ("", "x" * 61, "a\nb", "a\x00b", "a\x7fb", None, 5, b"x"):
+            with self.assertRaises(CE):
+                C.customer_search_prefix(v)
+        for v in ("c1001", "C1001'", "C10", "B0001", "", None, "C1001 or 1 eq 1"):
+            for fn in (C.customer_by_id, C.properties_by_customer, C.work_by_customer):
+                with self.assertRaises(CE):
+                    fn(v)
+        for top in (0, -1, 101, "5", None, True, 2.5):
+            with self.assertRaises(CE):
+                C.customers_page(top)
+
+    def test_unindexed_column_is_refused(self):
+        saved = C.SCHEMA["Properties"]["fields"]["CustomerCode"]["indexed"]
+        C.SCHEMA["Properties"]["fields"]["CustomerCode"]["indexed"] = False
+        try:
+            with self.assertRaises(CE) as cm:
+                C.properties_by_customer("C1001")
+            self.assertEqual(str(cm.exception), "NOT_INDEXED")
+        finally:
+            C.SCHEMA["Properties"]["fields"]["CustomerCode"]["indexed"] = saved
+
+    def test_schema_invariants_the_contract_relies_on(self):
+        for name, key in C.KEY_FIELD.items():
+            f = C.SCHEMA[name]["fields"][key]
+            self.assertTrue(f["unique"] and f["indexed"] and f["required"] and f["type"] == "Text", name)
+        for name in ("Properties", "WorkHistory"):
+            self.assertTrue(C.SCHEMA[name]["fields"]["CustomerCode"]["indexed"])
+            self.assertEqual(C.SCHEMA[name]["fields"]["Customer"]["lookupList"], "CustomersV1")
+        self.assertTrue(C.SCHEMA["CustomersV1"]["fields"]["NameNormalized"]["indexed"])
+        self.assertTrue(C.SCHEMA["WorkHistory"]["fields"]["CompletedOn"]["indexed"])
+
+    def test_next_link_accepts_the_encoded_quote_form(self):
+        C.validate_next_link("Properties", "/_api/web/lists/getbyurl(%27Lists/Properties%27)/items?$skiptoken=Paged%3dTRUE")
+
+
+class ContractFileTests(unittest.TestCase):
+    def test_committed_contract_json_is_current(self):
+        self.assertEqual(C.CONTRACT_JSON.read_text(encoding="utf-8"), json.dumps(C.build_contract(), ensure_ascii=False, indent=2) + "\n")
+        self.assertEqual(C.main(["--check"]), 0)
+
+    def test_contract_covers_every_schema_column(self):
+        c = C.build_contract()
+        for name, l in C.SCHEMA.items():
+            self.assertEqual({f["name"] for f in c["lists"][name]["fields"]}, set(l["fields"]))
+
+    def test_contract_agrees_with_the_loader_fixture_schema_names(self):
+        loader = json.loads((C.ROOT / "tools" / "loader" / "tests" / "fixtures" / "lists.json").read_text(encoding="utf-8"))
+        for l in loader["lists"]:
+            self.assertEqual({f["internalName"] for f in l["fields"]}, set(C.SCHEMA[l["internalName"]]["fields"]))
+
+
+class PolicyTests(unittest.TestCase):
+    def test_no_network_or_process_imports(self):
+        tree = ast.parse(TOOL.read_text(encoding="utf-8"))
+        banned = {"socket", "http", "urllib3", "requests", "subprocess", "ssl", "ftplib", "smtplib", "os", "shutil", "ctypes", "asyncio"}
+        for n in ast.walk(tree):
+            mods = [a.name for a in n.names] if isinstance(n, ast.Import) else [n.module] if isinstance(n, ast.ImportFrom) else []
+            for m in mods:
+                self.assertNotIn(m.split(".")[0], banned)
+                if m.split(".")[0] == "urllib":
+                    self.assertEqual(m, "urllib.parse")
+            if isinstance(n, ast.Call) and getattr(n.func, "id", "") in ("eval", "exec", "compile", "open", "__import__"):
+                self.fail("dynamic call")
+
+
+class MutantTests(unittest.TestCase):
+    """Each mutant is a modified copy of contract.py; the suite's assertions must catch it."""
+
+    def mutant(self, pair):
+        text = TOOL.read_text(encoding="utf-8")
+        old, new = pair
+        self.assertIn(old, text, "mutation target moved: %r" % old[:50])
+        d = tempfile.mkdtemp()
+        p = Path(d) / "contract_mut.py"
+        p.write_text(text.replace(old, new, 1).replace("Path(__file__).resolve().parents[2]", "Path(%r)" % str(C.ROOT)), encoding="utf-8")
+        spec = importlib.util.spec_from_file_location("contract_mut", p)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+
+    def killed(self, pair, probe):
+        mod = self.mutant(pair)
+        self.assertFalse(probe(mod), "mutant survived (correct behaviour still holds): %r" % pair[1][:50])
+
+    @staticmethod
+    def raises(fn, code=None):
+        try:
+            fn()
+        except CE as e:
+            return code is None or str(e) == code
+        except Exception:  # noqa: BLE001
+            return False
+        return False
+
+    def test_mutants(self):
+        cases = [
+            (("if type(iid) is not int or iid < 1:", "if False:"), lambda m: self.raises(lambda: m.validate_item("CustomersV1", customer(Id="1")), "ITEM_ID")),
+            (("if f[\"required\"]:\n                raise ContractError(\"REQUIRED_MISSING\")", "if False:\n                raise ContractError(\"REQUIRED_MISSING\")"),
+             lambda m: self.raises(lambda: m.validate_item("CustomersV1", customer(CustomerId=None)), "REQUIRED_MISSING")),
+            (("if code is not None and code != key:", "if False:"),
+             lambda m: self.raises(lambda: m.validate_item("Properties", prop(CustomerCode="C9999")), "LOOKUP_INCONSISTENT")),
+            (("if not is_key(f[\"lookupList\"], key):", "if False:"),
+             lambda m: self.raises(lambda: m.validate_item("Properties", prop(Customer={"Id": 7, "CustomerId": "bad"})), "LOOKUP_KEY")),
+            (("if strict_choices and v not in f[\"choices\"]:", "if False:"),
+             lambda m: self.raises(lambda: m.validate_item("CustomersV1", customer(CustomerType="不明")), "CHOICE_UNKNOWN")),
+            (("return type(v) in (int, float) and v == v and v not in (float(\"inf\"), float(\"-inf\"))", "return type(v) in (int, float, bool, str)"),
+             lambda m: self.raises(lambda: m.validate_item("Properties", prop(BuiltYear="2011")), "FIELD_TYPE")),
+            (("if not is_key(name, dto[key_field(name)]):", "if False:"),
+             lambda m: self.raises(lambda: m.validate_item("WorkHistory", work(WorkId="B00001")), "KEY_FORMAT")),
+            (("value.replace(\"'\", \"''\")", "value"),
+             lambda m: m.odata_quote("a'b") != "'a'b'"),
+            (("if any(ord(c) < 32 or ord(c) == 127 for c in value):", "if False:"),
+             lambda m: self.raises(lambda: m.odata_quote("a\nb"), "QUERY_VALUE")),
+            (("    if f is None or not f[\"indexed\"]:", "    if False:"),
+             lambda m: self.raises(lambda: m._indexed("CustomersV1", "Nope"), "NOT_INDEXED")),
+            (("_indexed(name, \"CustomerCode\")", "pass"),
+             lambda m: self._unindexed_survives(m)),
+            (("parts.scheme or parts.netloc or parts.path not in want", "False"),
+             lambda m: self.raises(lambda: m.validate_next_link("CustomersV1", "https://evil.example/x"), "NEXT_LINK")),
+            (("or \"..\" in link", "or False"),
+             lambda m: self.raises(lambda: m.validate_next_link("CustomersV1", "/_api/web/lists/getbyurl('Lists/CustomersV1')/items/../../x"), "NEXT_LINK")),
+        ]
+        for pair, probe in cases:
+            with self.subTest(mutant=pair[1][:40]):
+                self.assertTrue(probe(C), "probe must hold on the real module")
+                self.killed(pair, probe)
+
+    def _unindexed_survives(self, m):
+        saved = m.SCHEMA["Properties"]["fields"]["CustomerCode"]["indexed"]
+        m.SCHEMA["Properties"]["fields"]["CustomerCode"]["indexed"] = False
+        try:
+            return self.raises(lambda: m.properties_by_customer("C1001"), "NOT_INDEXED")
+        finally:
+            m.SCHEMA["Properties"]["fields"]["CustomerCode"]["indexed"] = saved
+
+    def test_mutant_duplicate_keys_and_top(self):
+        self.killed(("        if k in seen:\n            raise ContractError(\"KEY_DUPLICATE\")\n", "        pass\n"),
+                    lambda m: self.raises(lambda: m.parse_page("CustomersV1", {"value": [customer(1), customer(1)]}), "KEY_DUPLICATE"))
+        self.killed(("or len(rows) > top:", "or False:"),
+                    lambda m: self.raises(lambda: m.parse_page("CustomersV1", {"value": [customer(1), customer(2)]}, top=1), "PAGE_SHAPE"))
+        self.killed(("top < 1 or top > MAX_TOP", "top < 1"), lambda m: self.raises(lambda: m.customers_page(101), "QUERY_TOP"))
+
+    def test_mutant_filter_encoding_and_lookup_expand(self):
+        self.killed(("quote(flt, safe=\"(),'\")", "flt"),
+                    lambda m: "&" not in m.customer_search_prefix("a&b").split("$filter=")[1].split("&$orderby")[0])
+        self.killed(("sel += [\"%s/Id\" % f[\"internalName\"], \"%s/%s\" % (f[\"internalName\"], f[\"lookupField\"])]", "sel += [f[\"internalName\"]]"),
+                    lambda m: "Customer/Id" in unquote(m.properties_by_customer("C1001")))
+        self.killed(("\"CustomerCode eq %s\" % odata_quote(customer_id)", "\"Customer eq %s\" % odata_quote(customer_id)"),
+                    lambda m: "CustomerCode eq" in unquote(m.properties_by_customer("C1001")))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)
