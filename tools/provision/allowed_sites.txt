@@ -4,6 +4,5 @@
 # The demo/production site and the tenant root are hard-denied in code
 # regardless of what is written here.
 #
-# PLACEHOLDER ONLY. Replace <tenant> with the real tenant name ONLY after the
-# PO has approved a dedicated sandbox site (see docs/impl/PROVISIONING_RUNBOOK.md).
-https://<tenant>.sharepoint.com/sites/nojima-crm-sandbox
+# Populated 2026-11-18 per CTO instruction: PO created and verified this site (external sharing OFF, synthetic data only).
+https://nojimak.sharepoint.com/sites/nojima-crm-sandbox
