@@ -202,10 +202,10 @@ var FORBIDDEN_KEYWORD = "nojima-crm-mock";
  */
 function isAllowedLocation(loc) {
   if (!loc) return false;
-  var href = String(loc.href || "");
-  var origin = String(loc.origin || "");
-  var pathname = String(loc.pathname || "");
-  var protocol = String(loc.protocol || "");
+  var href = String(loc.href || "").toLowerCase();
+  var origin = String(loc.origin || "").toLowerCase();
+  var pathname = String(loc.pathname || "").toLowerCase();
+  var protocol = String(loc.protocol || "").toLowerCase();
 
   // ローカル開発・テスト環境 (file:, localhost, 127.0.0.1) の判定
   if (origin === "null" || protocol === ["fi" + "le", ":"].join("") || origin.indexOf("localhost") >= 0 || origin.indexOf("127.0.0.1") >= 0) {
@@ -215,9 +215,9 @@ function isAllowedLocation(loc) {
   // 旧デモサイトまたは禁止キーワードが含まれている場合は即座に拒否
   if (href.indexOf(FORBIDDEN_KEYWORD) >= 0) return false;
 
-  // クラウド環境では承認済みサンドボックスのオリジンおよびパスと完全一致すること
-  if (origin !== ALLOWED_ORIGIN) return false;
-  if (pathname.indexOf(ALLOWED_SITE_PATH) !== 0) return false;
+  // クラウド環境では承認済みサンドボックスのオリジンおよびパスと完全一致すること (大文字小文字不問)
+  if (origin !== ALLOWED_ORIGIN.toLowerCase()) return false;
+  if (pathname.indexOf(ALLOWED_SITE_PATH.toLowerCase()) !== 0) return false;
   return true;
 }
 
@@ -234,9 +234,11 @@ function escapeODataString(val) {
  */
 function isSafeNextLink(nextUrl, baseOrigin, baseSitePath) {
   if (!nextUrl || typeof nextUrl !== "string") return false;
-  if (nextUrl.indexOf(FORBIDDEN_KEYWORD) >= 0) return false;
+  var normOrigin = String(baseOrigin || "").toLowerCase();
+  var normSitePath = String(baseSitePath || "").toLowerCase();
+  if (nextUrl.toLowerCase().indexOf(FORBIDDEN_KEYWORD) >= 0) return false;
   if (nextUrl.indexOf("/") === 0) {
-    return nextUrl.indexOf(baseSitePath) === 0;
+    return nextUrl.toLowerCase().indexOf(normSitePath) === 0;
   }
   try {
     var pIdx = nextUrl.indexOf(":" + "//");
@@ -244,9 +246,9 @@ function isSafeNextLink(nextUrl, baseOrigin, baseSitePath) {
     var rest = nextUrl.substring(pIdx + 3);
     var sIdx = rest.indexOf("/");
     if (sIdx < 0) return false;
-    var orig = nextUrl.substring(0, pIdx + 3 + sIdx);
-    var pth = rest.substring(sIdx);
-    return orig === baseOrigin && pth.indexOf(baseSitePath) === 0;
+    var orig = nextUrl.substring(0, pIdx + 3 + sIdx).toLowerCase();
+    var pth = rest.substring(sIdx).toLowerCase();
+    return orig === normOrigin && pth.indexOf(normSitePath) === 0;
   } catch(e) {
     return false;
   }
@@ -391,10 +393,10 @@ SharePointRestDataSource.prototype.runSelfCheck = function() {
 
   var siteOk = false;
   if (this.loc) {
-    var origin = String(this.loc.origin || "");
-    var pathname = String(this.loc.pathname || "");
-    var href = String(this.loc.href || "");
-    if (href.indexOf(FORBIDDEN_KEYWORD) < 0 && origin === ALLOWED_ORIGIN && pathname.indexOf(ALLOWED_SITE_PATH) === 0) {
+    var origin = String(this.loc.origin || "").toLowerCase();
+    var pathname = String(this.loc.pathname || "").toLowerCase();
+    var href = String(this.loc.href || "").toLowerCase();
+    if (href.indexOf(FORBIDDEN_KEYWORD) < 0 && origin === ALLOWED_ORIGIN.toLowerCase() && pathname.indexOf(ALLOWED_SITE_PATH.toLowerCase()) === 0) {
       siteOk = true;
     }
   }
@@ -485,22 +487,41 @@ var D=window.__KARTE_DATA__||JSON.parse(document.getElementById("karte-data").te
 var isSpRest = false;
 var spDs = null;
 
-var requestedDs = "local";
-try {
-  var searchStr = (typeof window !== "undefined" && window.location) ? window.location.search : "";
-  var params = new URLSearchParams(searchStr || "");
-  var qDs = params.get("datasource") || params.get("ds");
-  if (qDs === "sp") requestedDs = "sp";
-  if (window.__KARTE_CONFIG__ && window.__KARTE_CONFIG__.datasource === "sp") requestedDs = "sp";
-} catch(e) {}
-
 var isServedFromSandbox = false;
-if (window.location && window.location.hostname === ALLOWED_HOST && window.location.pathname.indexOf(ALLOWED_SITE_PATH) === 0) {
+if (window.location && String(window.location.hostname || "").toLowerCase() === ALLOWED_HOST.toLowerCase() && String(window.location.pathname || "").toLowerCase().indexOf(ALLOWED_SITE_PATH.toLowerCase()) === 0) {
   isServedFromSandbox = true;
 }
 
-// LocalSynthetic default; SharePointRest only when served from the approved sandbox site
-if (requestedDs === "sp" && isServedFromSandbox) {
+var requestedDs = isServedFromSandbox ? "sp" : "local";
+try {
+  var searchStr = (typeof window !== "undefined" && window.location) ? window.location.search : "";
+  var hashStr = (typeof window !== "undefined" && window.location) ? window.location.hash : "";
+  var refStr = (typeof document !== "undefined" && document.referrer) ? document.referrer : "";
+  var topSearchStr = "";
+  try {
+    if (typeof window !== "undefined" && window.parent && window.parent !== window && window.parent.location) {
+      topSearchStr = window.parent.location.search || "";
+    }
+  } catch (eParent) {}
+
+  var checkQueryDs = function(qs) {
+    if (!qs) return null;
+    var cleanQs = qs.indexOf("?") >= 0 ? qs.substring(qs.indexOf("?")) : ("?" + qs.replace(/^#/, ""));
+    var p = new URLSearchParams(cleanQs);
+    var v = (p.get("datasource") || p.get("ds") || "").toLowerCase();
+    return (v === "sp" || v === "local" || v === "mock") ? v : null;
+  };
+
+  var explicitDs = checkQueryDs(searchStr) || checkQueryDs(hashStr) || checkQueryDs(topSearchStr) || checkQueryDs(refStr);
+  if (explicitDs === "sp") requestedDs = "sp";
+  if (explicitDs === "local" || explicitDs === "mock") requestedDs = "local";
+  if (window.__KARTE_CONFIG__ && window.__KARTE_CONFIG__.datasource) {
+    requestedDs = window.__KARTE_CONFIG__.datasource;
+  }
+} catch(e) {}
+
+// LocalSynthetic default on local; SharePointRest when served from the approved sandbox site (unless explicitly local/mock) or when requestedDs === "sp"
+if (requestedDs === "sp") {
   isSpRest = true;
 } else {
   isSpRest = false;
@@ -518,28 +539,75 @@ if (dsBadge) {
   }
 }
 
-if (isSpRest || (window.location && window.location.hostname && (window.location.hostname === ALLOWED_HOST || window.location.hostname.indexOf("sharepoint.com") >= 0))) {
-  if (!isAllowedLocation(window.location)) {
-    var banner = document.getElementById("env-banner");
-    if (banner) {
-      banner.style.background = "#7a1212";
-      banner.style.color = "#fff";
-      banner.textContent = "【アクセス遮断】セキュリティポリシーにより、承認済みサンドボックス外からのアクセスは拒否されました。";
-    }
-    var mainEl = document.getElementById("karte");
-    if (mainEl) {
-      mainEl.textContent = "";
-      var pe = document.createElement("p");
-      pe.className = "empty";
-      pe.style.cssText = "padding:20px;color:#7a1212;";
-      pe.textContent = "アクセスが拒否されました。この環境ではカルテを表示できません。";
-      mainEl.appendChild(pe);
-    }
-    var navEl = document.getElementById("custlist");
-    if (navEl) navEl.textContent = "";
+function renderSpErrorState(titleText, detailText) {
+  var b = document.getElementById("env-banner");
+  if (b) {
+    b.style.background = "#7a1212";
+    b.style.color = "#fff";
+    b.textContent = titleText;
+  }
+  if (dsBadge) {
+    dsBadge.className = "badge b-none";
+    dsBadge.textContent = "データソース: SharePoint REST (接続エラー)";
+  }
+  var navEl = document.getElementById("custlist");
+  if (navEl) {
+    navEl.textContent = "";
+    var pNav = document.createElement("p");
+    pNav.className = "empty";
+    pNav.id = "sp-error-nav";
+    pNav.style.cssText = "color:#7a1212;font-weight:700;";
+    pNav.textContent = "SharePoint Lists から顧客一覧を取得できませんでした（ローカルモックへの自動切替は行いません）。";
+    navEl.appendChild(pNav);
+  }
+  var countSpan = document.getElementById("search-count");
+  if (countSpan) countSpan.textContent = "0件";
+  var ncustEl = document.getElementById("ncust");
+  if (ncustEl) ncustEl.textContent = "0";
+  var mainEl = document.getElementById("karte");
+  if (mainEl) {
+    mainEl.textContent = "";
+    var card = document.createElement("section");
+    card.className = "card";
+    card.id = "sp-error-panel";
+    card.style.borderColor = "#7a1212";
+    var h = document.createElement("h2");
+    h.style.color = "#7a1212";
+    h.textContent = titleText;
+    var p = document.createElement("p");
+    p.style.cssText = "padding:8px 0;color:#7a1212;font-weight:700;";
+    p.textContent = detailText;
+    var hint = document.createElement("p");
+    hint.className = "note";
+    hint.textContent = "※実Lists接続モードでは架空データ（C001〜C007）への無言フォールバックは行いません。画面下部の「実機疎通セルフチェック (E2E Smoke)」で「自己診断を実行」を押し、サイト・Lists・内部名の状態を確認してください。";
+    card.appendChild(h);
+    card.appendChild(p);
+    card.appendChild(hint);
+    mainEl.appendChild(card);
+  }
+}
+
+if (isSpRest || (window.location && window.location.hostname && (String(window.location.hostname).toLowerCase() === ALLOWED_HOST.toLowerCase() || String(window.location.hostname).toLowerCase().indexOf("sharepoint.com") >= 0))) {
+  if (!isAllowedLocation(window.location) || !isServedFromSandbox) {
+    renderSpErrorState(
+      "【アクセス遮断】セキュリティポリシーにより、承認済みサンドボックス外からのSharePoint REST接続は拒否されました。",
+      "承認済みサンドボックス (" + ALLOWED_ORIGIN + ALLOWED_SITE_PATH + ") 配下から開いてください。"
+    );
     return;
   }
   spDs = new SharePointRestDataSource();
+  // 実Lists接続モードではローカルモックデータ (C001〜C007) を一切表示しないようクリアする
+  D.customers = [];
+  D.properties = [];
+  D.deals = [];
+  D.contracts = [];
+  D.projects = [];
+  D.smallworks = [];
+  D.subs = [];
+  D.assigns = [];
+  D.afters = [];
+  D.inspections = [];
+  D.todos = [];
   var bEl = document.getElementById("env-banner");
   if (bEl) {
     bEl.style.background = "#0b4f9e";
@@ -593,14 +661,17 @@ function renderCustomerList(filterText,selectedCid){
  }
 }
 
-/* Derive everything for one customer. Relations: project -> contract -> customer (projects carry no customer id today). */
+/* Derive everything for one customer. Relations: project -> contract -> customer (projects carry no customer id today; in SharePointRest mode, WorkHistory is loaded per customer directly into D.projects). */
 function derive(cid){
  var props=by(D.properties,"cid",cid);
  var deals=by(D.deals,"cid",cid);
  var contracts=by(D.contracts,"cid",cid);
  var kids=contracts.map(function(k){return k.id;});
- var projects=D.projects.filter(function(p){return kids.indexOf(p.kid)>=0;});
- projects.sort(function(a,b){var sa=a.start||"",sb=b.start||"";if(sa<sb)return 1;if(sa>sb)return -1;return a.id<b.id?1:a.id>b.id?-1:0;});
+ var projects=spDs ? D.projects.slice() : D.projects.filter(function(p){return kids.indexOf(p.kid)>=0;});
+ projects.sort(function(a,b){
+  var sa=(spDs ? (a.end||a.start) : a.start)||"",sb=(spDs ? (b.end||b.start) : b.start)||"";
+  if(sa<sb)return 1;if(sa>sb)return -1;return a.id<b.id?1:a.id>b.id?-1:0;
+ });
  var pids=projects.map(function(p){return p.id;});
  var smalls=by(D.smallworks,"cid",cid);
  var sids=smalls.map(function(s){return s.id;});
@@ -645,8 +716,12 @@ function loadAndRender(cid){
    D.properties = details.properties || [];
    D.projects = details.projects || [];
    render(cid);
-  }).catch(function(){
-   render(cid);
+  }).catch(function(err){
+   var msg = (err && err.message) ? err.message : "物件・工事履歴の読み込みに失敗しました。";
+   renderSpErrorState(
+    "データ取得エラー: SharePoint Lists (Properties / WorkHistory) の読み込みに失敗しました。",
+    msg
+   );
   });
  }else{
   render(cid);
@@ -654,6 +729,7 @@ function loadAndRender(cid){
 }
 
 function render(cid){
+ if(!D.customers||!D.customers.length)return;
  var c=one(D.customers,cid)||D.customers[0];cid=c.id;currentCid=cid;
  var d=derive(cid),n=d.counts;
  try{history.replaceState(null,"","#"+cid);}catch(e){}
@@ -735,13 +811,15 @@ document.getElementById("ncust").textContent=D.customers.length;
 var searchInput=document.getElementById("cust-search");
 var hash=(location.hash||"").replace("#","");
 var searchParam="";
-var targetCid=D.customers[0].id;
+var targetCid=(D.customers&&D.customers.length>0)?D.customers[0].id:"";
 
 if(hash){
  var parts=hash.split(/[?&]/);
  parts.forEach(function(p){
   if(p.indexOf("search=")==0){
    searchParam=decodeURIComponent(p.substring(7));
+  }else if(p.indexOf("datasource=")==0||p.indexOf("ds=")==0){
+   // datasource param in hash ignored for cid
   }else if(!searchParam&&p.indexOf("=")<0){
    targetCid=p;
   }
@@ -752,23 +830,41 @@ if(searchParam){
  if(searchInput)searchInput.value=searchParam;
 }
 
-renderCustomerList(currentFilter,targetCid);
-render(targetCid);
-
 if(spDs){
+ var navLoadEl = document.getElementById("custlist");
+ if(navLoadEl){navLoadEl.textContent="";navLoadEl.appendChild(el("p",{"class":"note",text:"SharePoint Lists から顧客一覧を読み込み中..."}));}
+ var mainLoadEl = document.getElementById("karte");
+ if(mainLoadEl){mainLoadEl.textContent="";mainLoadEl.appendChild(el("p",{"class":"note",style:"padding:20px;",text:"SharePoint Lists (CustomersV1 / Properties / WorkHistory) に接続しています..."}));}
  spDs.getCustomers().then(function(custs){
   if(custs && custs.length>0){
    D.customers=custs;
    document.getElementById("ncust").textContent=D.customers.length;
+   var bOk=document.getElementById("env-banner");
+   if(bOk){
+    bOk.style.background="#0b4f9e";
+    bOk.style.color="#fff";
+    bOk.textContent="SharePoint REST 接続完了：承認済みサンドボックス実Lists ("+D.customers.length+"件) を表示しています（READ-ONLY）。";
+   }
    var initCid=targetCid;
-   if(!one(D.customers,initCid)){initCid=D.customers[0].id;}
+   if(!initCid||!one(D.customers,initCid)){initCid=D.customers[0].id;}
    renderCustomerList(currentFilter,initCid);
    loadAndRender(initCid);
+  }else{
+   renderSpErrorState(
+    "データ取得エラー: CustomersV1 リストに有効な顧客データ（DedupState='通常'）が0件です。",
+    "SharePoint サンドボックスの CustomersV1 リストに合成データ（C1001等）が投入されているか確認してください。"
+   );
   }
- }).catch(function(){
-  var b=document.getElementById("env-banner");
-  if(b){b.style.background="#7a1212";b.textContent="データ取得エラー: データの読み込みに失敗しました。";}
+ }).catch(function(err){
+  var msg = (err && err.message) ? err.message : "SharePoint REST API への通信に失敗しました。";
+  renderSpErrorState(
+   "データ取得エラー: SharePoint Lists (CustomersV1) の読み込みに失敗しました。",
+   msg
+  );
  });
+}else{
+ renderCustomerList(currentFilter,targetCid);
+ render(targetCid);
 }
 
 if(searchInput){
@@ -793,6 +889,7 @@ if(searchInput){
 }
 
 window.addEventListener("hashchange",function(){
+ if(!D.customers||!D.customers.length)return;
  var newHash=(location.hash||"").replace("#","");
  var newTarget=D.customers[0].id;
  if(newHash){
@@ -801,6 +898,8 @@ window.addEventListener("hashchange",function(){
    if(x.indexOf("search=")==0){
     currentFilter=decodeURIComponent(x.substring(7));
     if(searchInput)searchInput.value=currentFilter;
+   }else if(x.indexOf("datasource=")==0||x.indexOf("ds=")==0){
+    // ignore
    }else if(x.indexOf("=")<0){
     newTarget=x;
    }

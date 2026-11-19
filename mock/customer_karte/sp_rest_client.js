@@ -38,12 +38,13 @@
    */
   function isAllowedLocation(loc) {
     if (!loc) return false;
-    var href = String(loc.href || "");
-    var origin = String(loc.origin || "");
-    var pathname = String(loc.pathname || "");
+    var href = String(loc.href || "").toLowerCase();
+    var origin = String(loc.origin || "").toLowerCase();
+    var pathname = String(loc.pathname || "").toLowerCase();
+    var protocol = String(loc.protocol || "").toLowerCase();
 
     // ローカル開発・テスト環境 (file://, localhost, 127.0.0.1) の判定
-    if (origin === "null" || loc.protocol === "file:" || origin.indexOf("localhost") >= 0 || origin.indexOf("127.0.0.1") >= 0) {
+    if (origin === "null" || protocol === "file:" || origin.indexOf("localhost") >= 0 || origin.indexOf("127.0.0.1") >= 0) {
       return true;
     }
 
@@ -52,11 +53,11 @@
       return false;
     }
 
-    // クラウド環境では承認済みサンドボックスのオリジンおよびパスと完全一致すること
-    if (origin !== ALLOWED_ORIGIN) {
+    // クラウド環境では承認済みサンドボックスのオリジンおよびパスと完全一致すること (大文字小文字は区別しない)
+    if (origin !== ALLOWED_ORIGIN.toLowerCase()) {
       return false;
     }
-    if (pathname.indexOf(ALLOWED_SITE_PATH) !== 0) {
+    if (pathname.indexOf(ALLOWED_SITE_PATH.toLowerCase()) !== 0) {
       return false;
     }
 
@@ -77,13 +78,15 @@
    */
   function isSafeNextLink(nextUrl, baseOrigin, baseSitePath) {
     if (!nextUrl || typeof nextUrl !== "string") return false;
+    var normOrigin = String(baseOrigin || "").toLowerCase();
+    var normSitePath = String(baseSitePath || "").toLowerCase();
     
     // 禁止キーワードの検査
-    if (nextUrl.indexOf(FORBIDDEN_KEYWORD) >= 0) return false;
+    if (nextUrl.toLowerCase().indexOf(FORBIDDEN_KEYWORD) >= 0) return false;
 
     // 相対URLの場合
     if (nextUrl.indexOf("/") === 0) {
-      return nextUrl.indexOf(baseSitePath) === 0;
+      return nextUrl.toLowerCase().indexOf(normSitePath) === 0;
     }
 
     // 絶対URLの場合
@@ -94,11 +97,11 @@
       var rest = nextUrl.substring(protocolIdx + 3);
       var slashIdx = rest.indexOf("/");
       if (slashIdx < 0) return false;
-      var origin = nextUrl.substring(0, protocolIdx + 3 + slashIdx);
-      var pathname = rest.substring(slashIdx);
+      var origin = nextUrl.substring(0, protocolIdx + 3 + slashIdx).toLowerCase();
+      var pathname = rest.substring(slashIdx).toLowerCase();
 
-      if (origin !== baseOrigin) return false;
-      if (pathname.indexOf(baseSitePath) !== 0) return false;
+      if (origin !== normOrigin) return false;
+      if (pathname.indexOf(normSitePath) !== 0) return false;
       return true;
     } catch (e) {
       return false;
@@ -305,10 +308,10 @@
     // 1. Site Environment Check
     var siteOk = false;
     if (this.loc) {
-      var origin = String(this.loc.origin || "");
-      var pathname = String(this.loc.pathname || "");
-      var href = String(this.loc.href || "");
-      if (href.indexOf(FORBIDDEN_KEYWORD) < 0 && origin === ALLOWED_ORIGIN && pathname.indexOf(ALLOWED_SITE_PATH) === 0) {
+      var origin = String(this.loc.origin || "").toLowerCase();
+      var pathname = String(this.loc.pathname || "").toLowerCase();
+      var href = String(this.loc.href || "").toLowerCase();
+      if (href.indexOf(FORBIDDEN_KEYWORD) < 0 && origin === ALLOWED_ORIGIN.toLowerCase() && pathname.indexOf(ALLOWED_SITE_PATH.toLowerCase()) === 0) {
         siteOk = true;
       }
     }
