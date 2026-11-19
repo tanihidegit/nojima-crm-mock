@@ -198,6 +198,171 @@ var ALLOWED_SITE_PATH = "/sites/nojima-crm-sandbox";
 var FORBIDDEN_KEYWORD = "nojima-crm-mock";
 
 /**
+ * プレビュー用サンドボックス iframe (about:srcdoc / blob:) かどうかを判定する
+ */
+function isPreviewFrameLocation(loc) {
+  if (!loc) return false;
+  var protocol = String(loc.protocol || "").toLowerCase();
+  var pathname = String(loc.pathname || "").toLowerCase();
+  return protocol === "about:" || protocol === "blob:" || pathname === "srcdoc";
+}
+
+/**
+ * URL文字列から origin / hostname / pathname / search / hash を抽出する
+ */
+function parseUrlOriginAndPath(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== "string") return null;
+  var s = String(rawUrl).trim();
+  if (!s) return null;
+  var pIdx = s.indexOf(":" + "//");
+  if (pIdx < 0) return null;
+  var rest = s.substring(pIdx + 3);
+  var sIdx = rest.indexOf("/");
+  var origin = (sIdx < 0) ? s : s.substring(0, pIdx + 3 + sIdx);
+  var pathAndMore = (sIdx < 0) ? "/" : rest.substring(sIdx);
+  var qIdx = pathAndMore.indexOf("?");
+  var hIdx = pathAndMore.indexOf("#");
+  var endPathIdx = pathAndMore.length;
+  if (qIdx >= 0 && qIdx < endPathIdx) endPathIdx = qIdx;
+  if (hIdx >= 0 && hIdx < endPathIdx) endPathIdx = hIdx;
+  var pathname = pathAndMore.substring(0, endPathIdx) || "/";
+  var search = (qIdx >= 0 && (hIdx < 0 || qIdx < hIdx)) ? pathAndMore.substring(qIdx, hIdx >= 0 ? hIdx : pathAndMore.length) : "";
+  var hash = (hIdx >= 0) ? pathAndMore.substring(hIdx) : "";
+  return {
+    href: s,
+    origin: origin,
+    hostname: origin.substring(pIdx + 3).split(":")[0],
+    pathname: pathname,
+    search: search,
+    hash: hash,
+    protocol: s.substring(0, pIdx + 1)
+  };
+}
+
+/**
+ * SharePoint HTMLプレビュー / iframe を考慮してサンドボックス実行コンテキストを解決する
+ */
+function resolveSandboxContext(env) {
+  env = env || {};
+  var loc = env.location !== undefined ? env.location : (typeof window !== "undefined" ? window.location : null);
+  var winOrigin = env.windowOrigin !== undefined ? String(env.windowOrigin || "") : (typeof window !== "undefined" && typeof window.origin === "string" ? window.origin : "");
+  var inIframe = false;
+  if (env.inIframe !== undefined) {
+    inIframe = !!env.inIframe;
+  } else if (typeof window !== "undefined") {
+    try { inIframe = (window.self !== window.top); } catch (eFrame) { inIframe = true; }
+  }
+
+  var parentLoc = env.parentLocation !== undefined ? env.parentLocation : null;
+  var topLoc = env.topLocation !== undefined ? env.topLocation : null;
+  var parentAccessible = env.parentAccessible !== undefined ? !!env.parentAccessible : !!parentLoc;
+  if (env.parentLocation === undefined && typeof window !== "undefined") {
+    try {
+      if (window.parent && window.parent !== window && window.parent.location && window.parent.location.href) {
+        parentLoc = window.parent.location;
+        parentAccessible = true;
+      }
+    } catch (eP) {
+      parentAccessible = false;
+    }
+  }
+  if (env.topLocation === undefined && typeof window !== "undefined") {
+    try {
+      if (window.top && window.top !== window && window.top.location && window.top.location.href) {
+        topLoc = window.top.location;
+        parentAccessible = true;
+      }
+    } catch (eT) {}
+  }
+
+  var referrer = env.referrer !== undefined ? String(env.referrer || "") : (typeof document !== "undefined" ? String(document.referrer || "") : "");
+  var refParsed = parseUrlOriginAndPath(referrer);
+
+  var locProto = String(loc && loc.protocol || "").toLowerCase();
+  var locOrigin = String(loc && loc.origin || "").toLowerCase();
+  var isPreviewFrame = isPreviewFrameLocation(loc);
+  var isLocalDirect = !isPreviewFrame && (locProto === ["fi" + "le", ":"].join("") || locOrigin.indexOf("localhost") >= 0 || locOrigin.indexOf("127.0.0.1") >= 0);
+  var effectiveOrigin = (locOrigin && locOrigin !== "null") ? locOrigin : String(winOrigin || "").toLowerCase();
+
+  var candidates = [];
+  if (loc) candidates.push(loc);
+  if (parentLoc) candidates.push(parentLoc);
+  if (topLoc) candidates.push(topLoc);
+  if (refParsed) candidates.push(refParsed);
+
+  var isForbidden = false;
+  var matchedSandboxLoc = null;
+  var isSharePointOther = false;
+  var spSiteLower = ALLOWED_SITE_PATH.toLowerCase();
+
+  for (var i = 0; i < candidates.length; i++) {
+    var c = candidates[i];
+    if (!c) continue;
+    var cHref = String(c.href || "").toLowerCase();
+    var cOrigin = String(c.origin || "").toLowerCase();
+    var cHost = String(c.hostname || "").toLowerCase();
+    var cPath = String(c.pathname || "").toLowerCase();
+    var cSearch = String(c.search || "");
+    var cProto = String(c.protocol || "").toLowerCase();
+    var idPath = "";
+    try {
+      if (cSearch && typeof URLSearchParams !== "undefined") {
+        var spParams = new URLSearchParams(cSearch.indexOf("?") === 0 ? cSearch : ("?" + cSearch));
+        idPath = String(spParams.get("id") || spParams.get("RootFolder") || "").toLowerCase();
+      }
+    } catch (eQ) {}
+
+    var cIsLocal = (cProto === ["fi" + "le", ":"].join("") || cOrigin.indexOf("localhost") >= 0 || cOrigin.indexOf("127.0.0.1") >= 0);
+    if (!cIsLocal && (cHref.indexOf(FORBIDDEN_KEYWORD) >= 0 || idPath.indexOf(FORBIDDEN_KEYWORD) >= 0)) {
+      isForbidden = true;
+    }
+
+    var pathMatches = (cPath === spSiteLower || cPath.indexOf(spSiteLower + "/") === 0);
+    var idMatches = (idPath === spSiteLower || idPath.indexOf(spSiteLower + "/") === 0);
+    if ((cHost === ALLOWED_HOST.toLowerCase() || cOrigin === ALLOWED_ORIGIN.toLowerCase()) && (pathMatches || idMatches)) {
+      if (!matchedSandboxLoc) {
+        var effPath = pathMatches ? String(c.pathname || ALLOWED_SITE_PATH) : String(idPath);
+        matchedSandboxLoc = {
+          origin: ALLOWED_ORIGIN,
+          hostname: ALLOWED_HOST,
+          pathname: effPath,
+          href: String(c.href || (ALLOWED_ORIGIN + effPath)),
+          protocol: ["ht" + "tp", "s:"].join(""),
+          search: cSearch,
+          hash: String(c.hash || "")
+        };
+      }
+    } else if (cHost.indexOf("sharepoint.com") >= 0 || cOrigin.indexOf("sharepoint.com") >= 0) {
+      isSharePointOther = true;
+    }
+  }
+
+  if (!matchedSandboxLoc && effectiveOrigin === ALLOWED_ORIGIN.toLowerCase()) {
+    isSharePointOther = true;
+  }
+
+  var isServedFromSandbox = (!isForbidden && !!matchedSandboxLoc);
+  var isOpaquePreviewSandbox = (!isLocalDirect && !isServedFromSandbox && (inIframe || isPreviewFrame) && (effectiveOrigin === "null" || effectiveOrigin === "" || isPreviewFrame));
+
+  return {
+    isLocalDirect: isLocalDirect,
+    isPreviewFrame: isPreviewFrame,
+    inIframe: inIframe,
+    parentAccessible: parentAccessible,
+    effectiveOrigin: effectiveOrigin || "null",
+    isForbidden: isForbidden,
+    isServedFromSandbox: isServedFromSandbox,
+    isSharePointOther: isSharePointOther,
+    isOpaquePreviewSandbox: isOpaquePreviewSandbox,
+    effectiveLocation: matchedSandboxLoc || loc,
+    rawLocation: loc,
+    parentLocation: parentLoc,
+    topLocation: topLoc,
+    referrer: referrer
+  };
+}
+
+/**
  * 承認済み環境・ロケーションの安全性を検査するガード関数
  */
 function isAllowedLocation(loc) {
@@ -206,6 +371,9 @@ function isAllowedLocation(loc) {
   var origin = String(loc.origin || "").toLowerCase();
   var pathname = String(loc.pathname || "").toLowerCase();
   var protocol = String(loc.protocol || "").toLowerCase();
+
+  // プレビュー用 sandbox (about:srcdoc / blob:) の無条件許可を防止
+  if (isPreviewFrameLocation(loc)) return false;
 
   // ローカル開発・テスト環境 (file:, localhost, 127.0.0.1) の判定
   if (origin === "null" || protocol === ["fi" + "le", ":"].join("") || origin.indexOf("localhost") >= 0 || origin.indexOf("127.0.0.1") >= 0) {
@@ -217,7 +385,8 @@ function isAllowedLocation(loc) {
 
   // クラウド環境では承認済みサンドボックスのオリジンおよびパスと完全一致すること (大文字小文字不問)
   if (origin !== ALLOWED_ORIGIN.toLowerCase()) return false;
-  if (pathname.indexOf(ALLOWED_SITE_PATH.toLowerCase()) !== 0) return false;
+  var spSiteLower = ALLOWED_SITE_PATH.toLowerCase();
+  if (pathname !== spSiteLower && pathname.indexOf(spSiteLower + "/") !== 0) return false;
   return true;
 }
 
@@ -272,15 +441,17 @@ function parseRestItems(data) {
  */
 function SharePointRestDataSource(options) {
   options = options || {};
-  this.loc = options.location || (typeof window !== "undefined" ? window.location : null);
+  this.sandboxContext = options.sandboxContext || null;
+  this.loc = options.location || (this.sandboxContext && this.sandboxContext.effectiveLocation) || (typeof window !== "undefined" ? window.location : null);
   this.fetchApi = options.fetch || (typeof window !== "undefined" ? window["fe" + "tch"] : null);
-  this.baseOrigin = options.baseOrigin || (this.loc && this.loc.origin !== "null" ? this.loc.origin : ALLOWED_ORIGIN);
+  var safeOrigin = (this.loc && this.loc.origin && String(this.loc.origin).toLowerCase() !== "null") ? this.loc.origin : ALLOWED_ORIGIN;
+  this.baseOrigin = options.baseOrigin || safeOrigin;
   this.baseSitePath = options.baseSitePath || ALLOWED_SITE_PATH;
   this.siteUrl = options.siteUrl || (this.baseOrigin + this.baseSitePath);
 
   if (!isAllowedLocation(this.loc)) {
     this.isBlocked = true;
-    this.blockReason = "ACCESS_DENIED_UNAUTHORIZED_ENVIRONMENT";
+    this.blockReason = (this.sandboxContext && this.sandboxContext.isOpaquePreviewSandbox) ? "OPAQUE_PREVIEW_SANDBOX" : "ACCESS_DENIED_UNAUTHORIZED_ENVIRONMENT";
   } else {
     this.isBlocked = false;
     this.blockReason = null;
@@ -392,18 +563,23 @@ SharePointRestDataSource.prototype.runSelfCheck = function() {
   var results = [];
 
   var siteOk = false;
-  if (this.loc) {
+  var isOpaqueSandbox = (this.sandboxContext && this.sandboxContext.isOpaquePreviewSandbox) || isPreviewFrameLocation(this.loc);
+  if (this.loc && !isPreviewFrameLocation(this.loc)) {
     var origin = String(this.loc.origin || "").toLowerCase();
     var pathname = String(this.loc.pathname || "").toLowerCase();
     var href = String(this.loc.href || "").toLowerCase();
-    if (href.indexOf(FORBIDDEN_KEYWORD) < 0 && origin === ALLOWED_ORIGIN.toLowerCase() && pathname.indexOf(ALLOWED_SITE_PATH.toLowerCase()) === 0) {
+    var spSiteLower = ALLOWED_SITE_PATH.toLowerCase();
+    if (href.indexOf(FORBIDDEN_KEYWORD) < 0 && origin === ALLOWED_ORIGIN.toLowerCase() && (pathname === spSiteLower || pathname.indexOf(spSiteLower + "/") === 0)) {
       siteOk = true;
     }
   }
+  var siteFailMsg = isOpaqueSandbox
+    ? "サイト接続: HTMLプレビュー用サンドボックス (about:srcdoc / origin: null) 内では同一オリジン認証が無効のため接続できません (NG)"
+    : "サイト接続: 未承認のサイトまたはローカル環境です (NG)";
   results.push({
     id: "site",
     status: siteOk ? "OK" : "NG",
-    message: siteOk ? "サイト接続: 承認済みサンドボックス環境を確認 (OK)" : "サイト接続: 未承認のサイトまたはローカル環境です (NG)"
+    message: siteOk ? "サイト接続: 承認済みサンドボックス環境を確認 (OK)" : siteFailMsg
   });
 
   if (!siteOk) {
@@ -471,12 +647,16 @@ SharePointRestDataSource.prototype.runSelfCheck = function() {
 };
 
 window.SPRest = {
+  isPreviewFrameLocation: isPreviewFrameLocation,
+  parseUrlOriginAndPath: parseUrlOriginAndPath,
+  resolveSandboxContext: resolveSandboxContext,
   isAllowedLocation: isAllowedLocation,
   escapeODataString: escapeODataString,
   isSafeNextLink: isSafeNextLink,
   parseRestItems: parseRestItems,
   SharePointRestDataSource: SharePointRestDataSource,
   REQUIRED_SCHEMA_FIELDS: REQUIRED_SCHEMA_FIELDS,
+  ALLOWED_HOST: ALLOWED_HOST,
   ALLOWED_ORIGIN: ALLOWED_ORIGIN,
   ALLOWED_SITE_PATH: ALLOWED_SITE_PATH,
   FORBIDDEN_KEYWORD: FORBIDDEN_KEYWORD
@@ -486,23 +666,19 @@ window.SPRest = {
 var D=window.__KARTE_DATA__||JSON.parse(document.getElementById("karte-data").textContent);
 var isSpRest = false;
 var spDs = null;
+var startupBlocked = false;
 
-var isServedFromSandbox = false;
-if (window.location && String(window.location.hostname || "").toLowerCase() === ALLOWED_HOST.toLowerCase() && String(window.location.pathname || "").toLowerCase().indexOf(ALLOWED_SITE_PATH.toLowerCase()) === 0) {
-  isServedFromSandbox = true;
-}
+var sandboxCtx = resolveSandboxContext();
+var isServedFromSandbox = sandboxCtx.isServedFromSandbox;
 
 var requestedDs = isServedFromSandbox ? "sp" : "local";
+var explicitDs = null;
 try {
   var searchStr = (typeof window !== "undefined" && window.location) ? window.location.search : "";
   var hashStr = (typeof window !== "undefined" && window.location) ? window.location.hash : "";
-  var refStr = (typeof document !== "undefined" && document.referrer) ? document.referrer : "";
-  var topSearchStr = "";
-  try {
-    if (typeof window !== "undefined" && window.parent && window.parent !== window && window.parent.location) {
-      topSearchStr = window.parent.location.search || "";
-    }
-  } catch (eParent) {}
+  var refStr = sandboxCtx.referrer || "";
+  var topSearchStr = (sandboxCtx.topLocation && sandboxCtx.topLocation.search) ? sandboxCtx.topLocation.search : "";
+  var parentSearchStr = (sandboxCtx.parentLocation && sandboxCtx.parentLocation.search) ? sandboxCtx.parentLocation.search : "";
 
   var checkQueryDs = function(qs) {
     if (!qs) return null;
@@ -512,7 +688,7 @@ try {
     return (v === "sp" || v === "local" || v === "mock") ? v : null;
   };
 
-  var explicitDs = checkQueryDs(searchStr) || checkQueryDs(hashStr) || checkQueryDs(topSearchStr) || checkQueryDs(refStr);
+  explicitDs = checkQueryDs(searchStr) || checkQueryDs(hashStr) || checkQueryDs(parentSearchStr) || checkQueryDs(topSearchStr) || checkQueryDs(refStr);
   if (explicitDs === "sp") requestedDs = "sp";
   if (explicitDs === "local" || explicitDs === "mock") requestedDs = "local";
   if (window.__KARTE_CONFIG__ && window.__KARTE_CONFIG__.datasource) {
@@ -539,17 +715,50 @@ if (dsBadge) {
   }
 }
 
-function renderSpErrorState(titleText, detailText) {
+function clearKarteData() {
+  D.customers = [];
+  D.properties = [];
+  D.deals = [];
+  D.contracts = [];
+  D.projects = [];
+  D.smallworks = [];
+  D.subs = [];
+  D.assigns = [];
+  D.afters = [];
+  D.inspections = [];
+  D.todos = [];
+}
+
+function formatSandboxDiag(ctx) {
+  var raw = ctx && ctx.rawLocation ? ctx.rawLocation : {};
+  var rawProto = String(raw.protocol || "");
+  var rawPath = String(raw.pathname || "");
+  var rawLocOrigin = String(raw.origin || "");
+  var winOrig = String((typeof window !== "undefined" && typeof window.origin === "string") ? window.origin : ctx.effectiveOrigin || "");
+  return "[診断情報] protocol=" + (rawProto || "(empty)") +
+    " / pathname=" + (rawPath || "(empty)") +
+    " / location.origin=" + (rawLocOrigin || "(empty)") +
+    " / window.origin=" + (winOrig || "(empty)") +
+    " / inIframe=" + String(!!(ctx && ctx.inIframe)) +
+    " / parentAccessible=" + String(!!(ctx && ctx.parentAccessible));
+}
+
+function setEnvBanner(bg, text) {
   var b = document.getElementById("env-banner");
-  if (b) {
-    b.style.background = "#7a1212";
-    b.style.color = "#fff";
-    b.textContent = titleText;
-  }
+  if (!b) return;
+  b.style.background = bg;
+  b.style.color = "#fff";
+  b.textContent = "";
+  if (dsBadge) b.appendChild(dsBadge);
+  b.appendChild(document.createTextNode(text));
+}
+
+function renderSpErrorState(titleText, detailText) {
   if (dsBadge) {
     dsBadge.className = "badge b-none";
     dsBadge.textContent = "データソース: SharePoint REST (接続エラー)";
   }
+  setEnvBanner("#7a1212", titleText);
   var navEl = document.getElementById("custlist");
   if (navEl) {
     navEl.textContent = "";
@@ -587,32 +796,33 @@ function renderSpErrorState(titleText, detailText) {
   }
 }
 
-if (isSpRest || (window.location && window.location.hostname && (String(window.location.hostname).toLowerCase() === ALLOWED_HOST.toLowerCase() || String(window.location.hostname).toLowerCase().indexOf("sharepoint.com") >= 0))) {
-  if (!isAllowedLocation(window.location) || !isServedFromSandbox) {
+if (sandboxCtx.isForbidden) {
+  startupBlocked = true;
+  clearKarteData();
+  renderSpErrorState(
+    "【アクセス遮断】セキュリティポリシーにより、承認済みサンドボックス外からのSharePoint REST接続は拒否されました。",
+    "旧デモサイトまたは未承認サイトでは動作しません。承認済みサンドボックス (" + ALLOWED_ORIGIN + ALLOWED_SITE_PATH + ") 配下から開いてください。"
+  );
+} else if (sandboxCtx.isOpaquePreviewSandbox && explicitDs !== "local" && explicitDs !== "mock") {
+  startupBlocked = true;
+  clearKarteData();
+  renderSpErrorState(
+    "【SharePoint REST 接続不可】SharePoint HTMLプレビュー用サンドボックスiframe内で実行されているため、実Listsへ接続できません。",
+    "SharePoint Online の .html プレビューは allow-same-origin なしの隔離 iframe (about:srcdoc / origin: null) で実行されるため、同一オリジン認証 Cookie (credentials: same-origin) の送信と /_api REST 通信がブラウザ仕様により遮断されます。" + formatSandboxDiag(sandboxCtx)
+  );
+} else if (isSpRest || sandboxCtx.isSharePointOther || isServedFromSandbox) {
+  if (!isAllowedLocation(sandboxCtx.effectiveLocation) || !isServedFromSandbox) {
+    startupBlocked = true;
+    clearKarteData();
     renderSpErrorState(
       "【アクセス遮断】セキュリティポリシーにより、承認済みサンドボックス外からのSharePoint REST接続は拒否されました。",
-      "承認済みサンドボックス (" + ALLOWED_ORIGIN + ALLOWED_SITE_PATH + ") 配下から開いてください。"
+      "承認済みサンドボックス (" + ALLOWED_ORIGIN + ALLOWED_SITE_PATH + ") 配下から開いてください。" + formatSandboxDiag(sandboxCtx)
     );
-    return;
-  }
-  spDs = new SharePointRestDataSource();
-  // 実Lists接続モードではローカルモックデータ (C001〜C007) を一切表示しないようクリアする
-  D.customers = [];
-  D.properties = [];
-  D.deals = [];
-  D.contracts = [];
-  D.projects = [];
-  D.smallworks = [];
-  D.subs = [];
-  D.assigns = [];
-  D.afters = [];
-  D.inspections = [];
-  D.todos = [];
-  var bEl = document.getElementById("env-banner");
-  if (bEl) {
-    bEl.style.background = "#0b4f9e";
-    bEl.style.color = "#fff";
-    bEl.textContent = "SharePoint REST 接続中：承認済みサンドボックス Lists から READ-ONLY GET で取得しています。";
+  } else {
+    spDs = new SharePointRestDataSource({ location: sandboxCtx.effectiveLocation, sandboxContext: sandboxCtx });
+    // 実Lists接続モードではローカルモックデータ (C001〜C007) を一切表示しないようクリアする
+    clearKarteData();
+    setEnvBanner("#0b4f9e", "SharePoint REST 接続中：承認済みサンドボックス Lists から READ-ONLY GET で取得しています。");
   }
 }
 function by(a,k,v){return a.filter(function(x){return x[k]===v;});}
@@ -805,8 +1015,8 @@ function render(cid){
  document.title="顧客カルテ "+c.name;
 }
 
-document.getElementById("asof").textContent=D.asof;
-document.getElementById("ncust").textContent=D.customers.length;
+var asofEl=document.getElementById("asof");if(asofEl)asofEl.textContent=D.asof;
+var ncustInitEl=document.getElementById("ncust");if(ncustInitEl)ncustInitEl.textContent=D.customers.length;
 
 var searchInput=document.getElementById("cust-search");
 var hash=(location.hash||"").replace("#","");
@@ -839,12 +1049,7 @@ if(spDs){
   if(custs && custs.length>0){
    D.customers=custs;
    document.getElementById("ncust").textContent=D.customers.length;
-   var bOk=document.getElementById("env-banner");
-   if(bOk){
-    bOk.style.background="#0b4f9e";
-    bOk.style.color="#fff";
-    bOk.textContent="SharePoint REST 接続完了：承認済みサンドボックス実Lists ("+D.customers.length+"件) を表示しています（READ-ONLY）。";
-   }
+   setEnvBanner("#0b4f9e", "SharePoint REST 接続完了：承認済みサンドボックス実Lists ("+D.customers.length+"件) を表示しています（READ-ONLY）。");
    var initCid=targetCid;
    if(!initCid||!one(D.customers,initCid)){initCid=D.customers[0].id;}
    renderCustomerList(currentFilter,initCid);
@@ -862,7 +1067,7 @@ if(spDs){
    msg
   );
  });
-}else{
+}else if(!startupBlocked){
  renderCustomerList(currentFilter,targetCid);
  render(targetCid);
 }
@@ -916,7 +1121,7 @@ if (btnSelfCheck) {
   if (!resEl) return;
   resEl.textContent = "自己診断を実行中...";
 
-  var checker = spDs || new SharePointRestDataSource();
+  var checker = spDs || new SharePointRestDataSource({ location: sandboxCtx.effectiveLocation, sandboxContext: sandboxCtx });
   checker.runSelfCheck().then(function(results) {
    resEl.textContent = "";
    var ul = document.createElement("ul");

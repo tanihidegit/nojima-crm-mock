@@ -17,8 +17,10 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -505,6 +507,196 @@ class NodeUnitAndIntegrationTests(unittest.TestCase):
         assert.strictEqual(workFieldRes.status, "NG");
         """
         self.run_node_script(script)
+
+    def test_resolve_sandbox_context_preview_and_iframe_cases(self):
+        """SharePoint HTMLプレビュー (about:srcdoc / blob: / iframe) の判定とガード検証"""
+        script = r"""
+        // 1. about:srcdoc (allow-same-origin なし / opaque null origin) -> 無言のローカルフォールバック禁止フラグが立つこと
+        const ctxOpaque = SPRest.resolveSandboxContext({
+            location: { href: "about:srcdoc", origin: "null", protocol: "about:", hostname: "", pathname: "srcdoc", search: "", hash: "" },
+            windowOrigin: "null",
+            inIframe: true,
+            parentAccessible: false,
+            referrer: ""
+        });
+        assert.strictEqual(ctxOpaque.isLocalDirect, false);
+        assert.strictEqual(ctxOpaque.isServedFromSandbox, false);
+        assert.strictEqual(ctxOpaque.isOpaquePreviewSandbox, true);
+        assert.strictEqual(SPRest.isAllowedLocation(ctxOpaque.effectiveLocation), false);
+
+        // 2. about:srcdoc (allow-same-origin あり / parent が承認済み sandbox) -> sandbox 自動有効化
+        const ctxSameOriginSrcdoc = SPRest.resolveSandboxContext({
+            location: { href: "about:srcdoc", origin: "null", protocol: "about:", hostname: "", pathname: "srcdoc", search: "", hash: "" },
+            windowOrigin: "https://nojimak.sharepoint.com",
+            inIframe: true,
+            parentAccessible: true,
+            parentLocation: {
+                href: "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox/SiteAssets/crm_karte/index.html?datasource=sp",
+                origin: "https://nojimak.sharepoint.com",
+                hostname: "nojimak.sharepoint.com",
+                pathname: "/sites/nojima-crm-sandbox/SiteAssets/crm_karte/index.html",
+                protocol: "https:",
+                search: "?datasource=sp",
+                hash: ""
+            }
+        });
+        assert.strictEqual(ctxSameOriginSrcdoc.isServedFromSandbox, true);
+        assert.strictEqual(ctxSameOriginSrcdoc.isOpaquePreviewSandbox, false);
+        assert.strictEqual(ctxSameOriginSrcdoc.isForbidden, false);
+        assert.strictEqual(SPRest.isAllowedLocation(ctxSameOriginSrcdoc.effectiveLocation), true);
+
+        // 3. SharePoint OneDrive/AllItems ビューア URL (?id=/sites/nojima-crm-sandbox/...) 経由の iframe
+        const ctxViewerId = SPRest.resolveSandboxContext({
+            location: { href: "blob:https://nojimak.sharepoint.com/11111111-2222-3333-4444-555555555555", origin: "https://nojimak.sharepoint.com", protocol: "blob:", hostname: "", pathname: "/11111111-2222-3333-4444-555555555555", search: "", hash: "" },
+            windowOrigin: "https://nojimak.sharepoint.com",
+            inIframe: true,
+            parentAccessible: true,
+            parentLocation: {
+                href: "https://nojimak.sharepoint.com/_layouts/15/onedrive.aspx?id=%2Fsites%2Fnojima-crm-sandbox%2FSiteAssets%2Fcrm_karte%2Findex.html",
+                origin: "https://nojimak.sharepoint.com",
+                hostname: "nojimak.sharepoint.com",
+                pathname: "/_layouts/15/onedrive.aspx",
+                protocol: "https:",
+                search: "?id=%2Fsites%2Fnojima-crm-sandbox%2FSiteAssets%2Fcrm_karte%2Findex.html",
+                hash: ""
+            }
+        });
+        assert.strictEqual(ctxViewerId.isServedFromSandbox, true);
+        assert.strictEqual(SPRest.isAllowedLocation(ctxViewerId.effectiveLocation), true);
+
+        // 4. 旧デモサイト (nojima-crm-mock) が parent/referrer に含まれる場合は即座に拒否
+        const ctxForbiddenParent = SPRest.resolveSandboxContext({
+            location: { href: "about:srcdoc", origin: "null", protocol: "about:", hostname: "", pathname: "srcdoc", search: "", hash: "" },
+            windowOrigin: "https://nojimak.sharepoint.com",
+            inIframe: true,
+            parentAccessible: true,
+            parentLocation: {
+                href: "https://nojimak.sharepoint.com/sites/nojima-crm-mock/SiteAssets/index.html",
+                origin: "https://nojimak.sharepoint.com",
+                hostname: "nojimak.sharepoint.com",
+                pathname: "/sites/nojima-crm-mock/SiteAssets/index.html",
+                protocol: "https:",
+                search: "",
+                hash: ""
+            }
+        });
+        assert.strictEqual(ctxForbiddenParent.isForbidden, true);
+        assert.strictEqual(ctxForbiddenParent.isServedFromSandbox, false);
+
+        // 5. prefix 衝突 (/sites/nojima-crm-sandbox-evil) を拒否
+        assert.strictEqual(SPRest.isAllowedLocation({
+            origin: "https://nojimak.sharepoint.com",
+            pathname: "/sites/nojima-crm-sandbox-evil/SiteAssets/index.html",
+            href: "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox-evil/SiteAssets/index.html"
+        }), false);
+
+        // 6. about:srcdoc 時の runSelfCheck が明確にサンドボックス不可 NG を返すこと
+        let fetchCalled = false;
+        const dsOpaque = new SPRest.SharePointRestDataSource({
+            sandboxContext: ctxOpaque,
+            fetch: async () => { fetchCalled = true; return { ok: true, json: async () => ({}) }; }
+        });
+        const scRes = await dsOpaque.runSelfCheck();
+        assert.strictEqual(fetchCalled, false);
+        assert.strictEqual(scRes[0].status, "NG");
+        assert.match(scRes[0].message, /about:srcdoc \/ origin: null/);
+        """
+        self.run_node_script(script)
+
+
+def _find_browser():
+    env = os.environ.get("CRM_TEST_BROWSER")
+    if env and Path(env).exists():
+        return env
+    cands = [
+        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+        "/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser",
+    ]
+    for c in cands:
+        if Path(c).exists():
+            return c
+    for n in ("msedge", "google-chrome", "chromium", "chrome"):
+        p = shutil.which(n)
+        if p:
+            return p
+    return None
+
+
+@unittest.skipUnless(_find_browser(), "SKIP: Edge/Chrome が見つからないため実ブラウザ iframe テストをスキップ")
+class BrowserIframeSandboxTests(unittest.TestCase):
+    """実ブラウザ (Edge/Chrome headless) で SharePoint HTMLプレビュー相当の srcdoc iframe 挙動を検証"""
+
+    def test_opaque_srcdoc_iframe_blocks_silent_local_fallback(self):
+        browser = _find_browser()
+        html_src = INDEX_HTML.read_text(encoding="utf-8")
+        # テスト用プローブ: iframe 内スクリプト実行後の状態を親へ postMessage で通知
+        probe_script = (
+            "<script>"
+            "try {"
+            "var b = document.getElementById('ds-badge');"
+            "var ep = document.getElementById('sp-error-panel');"
+            "var cl = document.getElementById('custlist');"
+            "var btn = document.getElementById('btn-selfcheck');"
+            "if (btn) btn.click();"
+            "Promise.resolve().then(function(){"
+            "var sc = document.getElementById('selfcheck-results');"
+            "window.parent.postMessage({"
+            "badge: b ? b.textContent : '',"
+            "errorPanel: ep ? ep.textContent : '',"
+            "custlist: cl ? cl.textContent : '',"
+            "selfcheck: sc ? sc.textContent : ''"
+            "}, '*');"
+            "});"
+            "} catch (e) {"
+            "window.parent.postMessage({ err: String(e) }, '*');"
+            "}"
+            "</script></body>"
+        )
+        iframe_doc = html_src.replace("</body>", probe_script)
+        # HTML属性エスケープして sandbox="allow-scripts" (allow-same-origin なし) で読み込む
+        import html as html_mod
+        host_html = (
+            "<!doctype html><html><body>"
+            "<pre id='probe-out'>PENDING</pre>"
+            "<script>"
+            "window.addEventListener('message', function(ev){"
+            "document.getElementById('probe-out').textContent = JSON.stringify(ev.data);"
+            "});"
+            "</script>"
+            f"<iframe sandbox='allow-scripts' srcdoc=\"{html_mod.escape(iframe_doc, quote=True)}\"></iframe>"
+            "</body></html>"
+        )
+
+        prof = tempfile.mkdtemp(prefix="sp_rest_iframe_")
+        try:
+            host_path = Path(prof) / "host.html"
+            host_path.write_text(host_html, encoding="utf-8")
+            cmd = [
+                browser, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
+                "--user-data-dir=" + prof, "--virtual-time-budget=4000", "--dump-dom", host_path.as_uri()
+            ]
+            r = subprocess.run(cmd, capture_output=True, timeout=60)
+            dom = r.stdout.decode("utf-8", "replace")
+            m = re.search(r'<pre id="probe-out">(.*?)</pre>', dom, re.S)
+            self.assertIsNotNone(m, f"probe-out missing in DOM: {dom[:400]}")
+            raw_payload = html_mod.unescape(m.group(1))
+            self.assertNotEqual(raw_payload, "PENDING", f"iframe did not postMessage; dom={dom[:500]}")
+            payload = json.loads(raw_payload)
+            self.assertNotIn("err", payload)
+            # 無言の LocalSynthetic (C001 / 青山 恒一) 表示が行われないこと
+            self.assertNotIn("青山 恒一", payload["custlist"])
+            self.assertNotIn("C001", payload["custlist"])
+            self.assertIn("SharePoint REST (接続エラー)", payload["badge"])
+            self.assertIn("about:srcdoc", payload["errorPanel"])
+            self.assertIn("inIframe=true", payload["errorPanel"])
+            self.assertIn("parentAccessible=false", payload["errorPanel"])
+            # startupBlocked でも「自己診断を実行」ボタンが動作して NG 理由を出力すること
+            self.assertIn("about:srcdoc / origin: null", payload["selfcheck"])
+        finally:
+            shutil.rmtree(prof, ignore_errors=True)
 
 
 if __name__ == "__main__":
