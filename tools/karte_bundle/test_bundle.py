@@ -69,7 +69,7 @@ class KarteBundleTests(unittest.TestCase):
         test_env = os.environ.copy()
         test_env["CRM_KARTE_HTML"] = str(bundled_out.resolve())
 
-        # 1. sp_rest tests (15 tests)
+        # 1. sp_rest tests (17 tests)
         r_sp = subprocess.run(
             [sys.executable, "-I", str(TEST_SP_REST_PY)],
             capture_output=True, encoding="utf-8", errors="replace", env=test_env
@@ -78,7 +78,7 @@ class KarteBundleTests(unittest.TestCase):
             r_sp.returncode, 0,
             f"test_sp_rest.py failed against bundled HTML:\nSTDOUT:\n{r_sp.stdout}\nSTDERR:\n{r_sp.stderr}"
         )
-        self.assertIn("Ran 15 tests", r_sp.stderr)
+        self.assertIn("Ran 17 tests", r_sp.stderr)
         self.assertIn("OK", r_sp.stderr)
 
         # 2. karte tests (27 tests)

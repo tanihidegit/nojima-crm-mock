@@ -29,9 +29,175 @@
 }(typeof self !== 'undefined' ? self : this, function() {
   'use strict';
 
-  var ALLOWED_ORIGIN = "https://nojimak.sharepoint.com";
+  var ALLOWED_HOST = "nojimak.sharepoint.com";
+  var ALLOWED_ORIGIN = "https://" + ALLOWED_HOST;
   var ALLOWED_SITE_PATH = "/sites/nojima-crm-sandbox";
   var FORBIDDEN_KEYWORD = "nojima-crm-mock";
+
+  /**
+   * プレビュー用サンドボックス iframe (about:srcdoc / blob:) かどうかを判定する
+   */
+  function isPreviewFrameLocation(loc) {
+    if (!loc) return false;
+    var protocol = String(loc.protocol || "").toLowerCase();
+    var pathname = String(loc.pathname || "").toLowerCase();
+    return protocol === "about:" || protocol === "blob:" || pathname === "srcdoc";
+  }
+
+  /**
+   * URL文字列から origin / hostname / pathname / search / hash を抽出する
+   */
+  function parseUrlOriginAndPath(rawUrl) {
+    if (!rawUrl || typeof rawUrl !== "string") return null;
+    var s = String(rawUrl).trim();
+    if (!s) return null;
+    var pIdx = s.indexOf("://");
+    if (pIdx < 0) return null;
+    var rest = s.substring(pIdx + 3);
+    var sIdx = rest.indexOf("/");
+    var origin = (sIdx < 0) ? s : s.substring(0, pIdx + 3 + sIdx);
+    var pathAndMore = (sIdx < 0) ? "/" : rest.substring(sIdx);
+    var qIdx = pathAndMore.indexOf("?");
+    var hIdx = pathAndMore.indexOf("#");
+    var endPathIdx = pathAndMore.length;
+    if (qIdx >= 0 && qIdx < endPathIdx) endPathIdx = qIdx;
+    if (hIdx >= 0 && hIdx < endPathIdx) endPathIdx = hIdx;
+    var pathname = pathAndMore.substring(0, endPathIdx) || "/";
+    var search = (qIdx >= 0 && (hIdx < 0 || qIdx < hIdx)) ? pathAndMore.substring(qIdx, hIdx >= 0 ? hIdx : pathAndMore.length) : "";
+    var hash = (hIdx >= 0) ? pathAndMore.substring(hIdx) : "";
+    return {
+      href: s,
+      origin: origin,
+      hostname: origin.substring(pIdx + 3).split(":")[0],
+      pathname: pathname,
+      search: search,
+      hash: hash,
+      protocol: s.substring(0, pIdx + 1)
+    };
+  }
+
+  /**
+   * SharePoint HTMLプレビュー / iframe を考慮してサンドボックス実行コンテキストを解決する
+   */
+  function resolveSandboxContext(env) {
+    env = env || {};
+    var loc = env.location !== undefined ? env.location : (typeof window !== "undefined" ? window.location : null);
+    var winOrigin = env.windowOrigin !== undefined ? String(env.windowOrigin || "") : (typeof window !== "undefined" && typeof window.origin === "string" ? window.origin : "");
+    var inIframe = false;
+    if (env.inIframe !== undefined) {
+      inIframe = !!env.inIframe;
+    } else if (typeof window !== "undefined") {
+      try { inIframe = (window.self !== window.top); } catch (eFrame) { inIframe = true; }
+    }
+
+    var parentLoc = env.parentLocation !== undefined ? env.parentLocation : null;
+    var topLoc = env.topLocation !== undefined ? env.topLocation : null;
+    var parentAccessible = env.parentAccessible !== undefined ? !!env.parentAccessible : !!parentLoc;
+    if (env.parentLocation === undefined && typeof window !== "undefined") {
+      try {
+        if (window.parent && window.parent !== window && window.parent.location && window.parent.location.href) {
+          parentLoc = window.parent.location;
+          parentAccessible = true;
+        }
+      } catch (eP) {
+        parentAccessible = false;
+      }
+    }
+    if (env.topLocation === undefined && typeof window !== "undefined") {
+      try {
+        if (window.top && window.top !== window && window.top.location && window.top.location.href) {
+          topLoc = window.top.location;
+          parentAccessible = true;
+        }
+      } catch (eT) {}
+    }
+
+    var referrer = env.referrer !== undefined ? String(env.referrer || "") : (typeof document !== "undefined" ? String(document.referrer || "") : "");
+    var refParsed = parseUrlOriginAndPath(referrer);
+
+    var locProto = String(loc && loc.protocol || "").toLowerCase();
+    var locOrigin = String(loc && loc.origin || "").toLowerCase();
+    var isPreviewFrame = isPreviewFrameLocation(loc);
+    var isLocalDirect = !isPreviewFrame && (locProto === "file:" || locOrigin.indexOf("localhost") >= 0 || locOrigin.indexOf("127.0.0.1") >= 0);
+    var effectiveOrigin = (locOrigin && locOrigin !== "null") ? locOrigin : String(winOrigin || "").toLowerCase();
+
+    var candidates = [];
+    if (loc) candidates.push(loc);
+    if (parentLoc) candidates.push(parentLoc);
+    if (topLoc) candidates.push(topLoc);
+    if (refParsed) candidates.push(refParsed);
+
+    var isForbidden = false;
+    var matchedSandboxLoc = null;
+    var isSharePointOther = false;
+    var spSiteLower = ALLOWED_SITE_PATH.toLowerCase();
+
+    for (var i = 0; i < candidates.length; i++) {
+      var c = candidates[i];
+      if (!c) continue;
+      var cHref = String(c.href || "").toLowerCase();
+      var cOrigin = String(c.origin || "").toLowerCase();
+      var cHost = String(c.hostname || "").toLowerCase();
+      var cPath = String(c.pathname || "").toLowerCase();
+      var cSearch = String(c.search || "");
+      var cProto = String(c.protocol || "").toLowerCase();
+      var idPath = "";
+      try {
+        if (cSearch && typeof URLSearchParams !== "undefined") {
+          var spParams = new URLSearchParams(cSearch.indexOf("?") === 0 ? cSearch : ("?" + cSearch));
+          idPath = String(spParams.get("id") || spParams.get("RootFolder") || "").toLowerCase();
+        }
+      } catch (eQ) {}
+
+      var cIsLocal = (cProto === "file:" || cOrigin.indexOf("localhost") >= 0 || cOrigin.indexOf("127.0.0.1") >= 0);
+      if (!cIsLocal && (cHref.indexOf(FORBIDDEN_KEYWORD) >= 0 || idPath.indexOf(FORBIDDEN_KEYWORD) >= 0)) {
+        isForbidden = true;
+      }
+
+      var pathMatches = (cPath === spSiteLower || cPath.indexOf(spSiteLower + "/") === 0);
+      var idMatches = (idPath === spSiteLower || idPath.indexOf(spSiteLower + "/") === 0);
+      if ((cHost === ALLOWED_HOST.toLowerCase() || cOrigin === ALLOWED_ORIGIN.toLowerCase()) && (pathMatches || idMatches)) {
+        if (!matchedSandboxLoc) {
+          var effPath = pathMatches ? String(c.pathname || ALLOWED_SITE_PATH) : String(idPath);
+          matchedSandboxLoc = {
+            origin: ALLOWED_ORIGIN,
+            hostname: ALLOWED_HOST,
+            pathname: effPath,
+            href: String(c.href || (ALLOWED_ORIGIN + effPath)),
+            protocol: "https:",
+            search: cSearch,
+            hash: String(c.hash || "")
+          };
+        }
+      } else if (cHost.indexOf("sharepoint.com") >= 0 || cOrigin.indexOf("sharepoint.com") >= 0) {
+        isSharePointOther = true;
+      }
+    }
+
+    if (!matchedSandboxLoc && effectiveOrigin === ALLOWED_ORIGIN.toLowerCase()) {
+      isSharePointOther = true;
+    }
+
+    var isServedFromSandbox = (!isForbidden && !!matchedSandboxLoc);
+    var isOpaquePreviewSandbox = (!isLocalDirect && !isServedFromSandbox && (inIframe || isPreviewFrame) && (effectiveOrigin === "null" || effectiveOrigin === "" || isPreviewFrame));
+
+    return {
+      isLocalDirect: isLocalDirect,
+      isPreviewFrame: isPreviewFrame,
+      inIframe: inIframe,
+      parentAccessible: parentAccessible,
+      effectiveOrigin: effectiveOrigin || "null",
+      isForbidden: isForbidden,
+      isServedFromSandbox: isServedFromSandbox,
+      isSharePointOther: isSharePointOther,
+      isOpaquePreviewSandbox: isOpaquePreviewSandbox,
+      effectiveLocation: matchedSandboxLoc || loc,
+      rawLocation: loc,
+      parentLocation: parentLoc,
+      topLocation: topLoc,
+      referrer: referrer
+    };
+  }
 
   /**
    * 実行環境・ロケーションの安全性を検査するガード関数
@@ -42,6 +208,11 @@
     var origin = String(loc.origin || "").toLowerCase();
     var pathname = String(loc.pathname || "").toLowerCase();
     var protocol = String(loc.protocol || "").toLowerCase();
+
+    // プレビュー用 sandbox (about:srcdoc / blob:) の無条件許可を防止
+    if (isPreviewFrameLocation(loc)) {
+      return false;
+    }
 
     // ローカル開発・テスト環境 (file://, localhost, 127.0.0.1) の判定
     if (origin === "null" || protocol === "file:" || origin.indexOf("localhost") >= 0 || origin.indexOf("127.0.0.1") >= 0) {
@@ -57,7 +228,8 @@
     if (origin !== ALLOWED_ORIGIN.toLowerCase()) {
       return false;
     }
-    if (pathname.indexOf(ALLOWED_SITE_PATH.toLowerCase()) !== 0) {
+    var spSiteLower = ALLOWED_SITE_PATH.toLowerCase();
+    if (pathname !== spSiteLower && pathname.indexOf(spSiteLower + "/") !== 0) {
       return false;
     }
 
@@ -144,16 +316,18 @@
    */
   function SharePointRestDataSource(options) {
     options = options || {};
-    this.loc = options.location || (typeof window !== 'undefined' ? window.location : null);
-    this.fetchFn = options.fetch || (typeof window !== 'undefined' ? window.fetch.bind(window) : null);
-    this.siteUrl = options.siteUrl || (this.loc ? (this.loc.origin + ALLOWED_SITE_PATH) : (ALLOWED_ORIGIN + ALLOWED_SITE_PATH));
-    this.baseOrigin = options.baseOrigin || (this.loc ? this.loc.origin : ALLOWED_ORIGIN);
+    this.sandboxContext = options.sandboxContext || null;
+    this.loc = options.location || (this.sandboxContext && this.sandboxContext.effectiveLocation) || (typeof window !== 'undefined' ? window.location : null);
+    this.fetchFn = options.fetch || (typeof window !== 'undefined' && window.fetch ? window.fetch.bind(window) : null);
+    var safeOrigin = (this.loc && this.loc.origin && String(this.loc.origin).toLowerCase() !== "null") ? this.loc.origin : ALLOWED_ORIGIN;
+    this.siteUrl = options.siteUrl || (safeOrigin + ALLOWED_SITE_PATH);
+    this.baseOrigin = options.baseOrigin || safeOrigin;
     this.baseSitePath = options.baseSitePath || ALLOWED_SITE_PATH;
 
     // ガードチェック
     if (!isAllowedLocation(this.loc)) {
       this.isBlocked = true;
-      this.blockReason = "ACCESS_DENIED_UNAUTHORIZED_ENVIRONMENT";
+      this.blockReason = (this.sandboxContext && this.sandboxContext.isOpaquePreviewSandbox) ? "OPAQUE_PREVIEW_SANDBOX" : "ACCESS_DENIED_UNAUTHORIZED_ENVIRONMENT";
     } else {
       this.isBlocked = false;
       this.blockReason = null;
@@ -307,19 +481,24 @@
 
     // 1. Site Environment Check
     var siteOk = false;
-    if (this.loc) {
+    var isOpaqueSandbox = (this.sandboxContext && this.sandboxContext.isOpaquePreviewSandbox) || isPreviewFrameLocation(this.loc);
+    if (this.loc && !isPreviewFrameLocation(this.loc)) {
       var origin = String(this.loc.origin || "").toLowerCase();
       var pathname = String(this.loc.pathname || "").toLowerCase();
       var href = String(this.loc.href || "").toLowerCase();
-      if (href.indexOf(FORBIDDEN_KEYWORD) < 0 && origin === ALLOWED_ORIGIN.toLowerCase() && pathname.indexOf(ALLOWED_SITE_PATH.toLowerCase()) === 0) {
+      var spSiteLower = ALLOWED_SITE_PATH.toLowerCase();
+      if (href.indexOf(FORBIDDEN_KEYWORD) < 0 && origin === ALLOWED_ORIGIN.toLowerCase() && (pathname === spSiteLower || pathname.indexOf(spSiteLower + "/") === 0)) {
         siteOk = true;
       }
     }
+    var siteFailMsg = isOpaqueSandbox
+      ? "サイト接続: HTMLプレビュー用サンドボックス (about:srcdoc / origin: null) 内では同一オリジン認証が無効のため接続できません (NG)"
+      : "サイト接続: 未承認のサイトまたはローカル環境です (NG)";
     results.push({
       id: "site",
       target: "Site Environment",
       status: siteOk ? "OK" : "NG",
-      message: siteOk ? "サイト接続: 承認済みサンドボックス環境を確認 (OK)" : "サイト接続: 未承認のサイトまたはローカル環境です (NG)"
+      message: siteOk ? "サイト接続: 承認済みサンドボックス環境を確認 (OK)" : siteFailMsg
     });
 
     if (!siteOk) {
@@ -396,6 +575,9 @@
   };
 
   return {
+    isPreviewFrameLocation: isPreviewFrameLocation,
+    parseUrlOriginAndPath: parseUrlOriginAndPath,
+    resolveSandboxContext: resolveSandboxContext,
     isAllowedLocation: isAllowedLocation,
     escapeODataString: escapeODataString,
     isSafeNextLink: isSafeNextLink,
@@ -403,6 +585,7 @@
     parseNextLink: parseNextLink,
     SharePointRestDataSource: SharePointRestDataSource,
     REQUIRED_SCHEMA_FIELDS: REQUIRED_SCHEMA_FIELDS,
+    ALLOWED_HOST: ALLOWED_HOST,
     ALLOWED_ORIGIN: ALLOWED_ORIGIN,
     ALLOWED_SITE_PATH: ALLOWED_SITE_PATH,
     FORBIDDEN_KEYWORD: FORBIDDEN_KEYWORD
