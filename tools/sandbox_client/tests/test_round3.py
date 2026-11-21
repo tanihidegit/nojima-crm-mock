@@ -278,9 +278,10 @@ class LockTests(Mutator):
         self.graph.request = peek
         rc, out, _ = self.run_main()
         self.assertEqual(0, rc, out)
-        pid, stamp = seen["lock"].split()
+        pid, stamp, nonce = seen["lock"].split()
         self.assertEqual(str(os.getpid()), pid)
         self.assertRegex(stamp, r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+        self.assertRegex(nonce, r"^[0-9a-f]{32}$")
         self.assertFalse(seen["link"])
         self.assertFalse(self.lock.exists())
 
@@ -302,7 +303,7 @@ class LockTests(Mutator):
     # ---- mutants
     def test_mutant_without_the_lexists_and_nofollow_creates_the_link_target(self):
         mod = self.mutant("run_sandbox.py",
-                          ("            if os.path.lexists(str(self.path)):                 # existing file, directory, or (dangling) link\n                bad = True\n            else:\n                fd = os.open(str(self.path), os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, \"O_NOFOLLOW\", 0), 0o600)\n",
+                          ("            if os.path.lexists(str(self.path)):                 # existing file, directory, or (dangling) link\n                bad = True\n            else:\n                fd = os.open(str(self.path), os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, \"O_NOFOLLOW\", 0) | getattr(os, \"O_BINARY\", 0), 0o600)\n",
                            "            fd = os.open(str(self.path), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)\n"),
                           ("        if linked:                                              # never write through or delete a link\n", "        if False:\n"))
         target = self.tmp / "victim.txt"

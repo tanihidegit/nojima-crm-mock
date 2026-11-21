@@ -69,6 +69,7 @@ class RunLock:
 
     def __init__(self, path):
         self.path = path
+        self._token = None
 
     def __enter__(self):
         fd, bad = None, False
@@ -76,7 +77,7 @@ class RunLock:
             if os.path.lexists(str(self.path)):                 # existing file, directory, or (dangling) link
                 bad = True
             else:
-                fd = os.open(str(self.path), os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0), 0o600)
+                fd = os.open(str(self.path), os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0), 0o600)
         except OSError:
             bad = True
         if bad:
@@ -89,15 +90,18 @@ class RunLock:
         if linked:                                              # never write through or delete a link
             os.close(fd)
             raise ClientError("RUN_LOCKED")
+        self._token = ("%d\n%s\n%s\n" % (os.getpid(), time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                                         os.urandom(16).hex())).encode("ascii")     # PID, start time, nonce
         try:
-            os.write(fd, ("%d\n%s\n" % (os.getpid(), time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))).encode("ascii"))
+            os.write(fd, self._token)
         finally:
             os.close(fd)
         return self
 
     def __exit__(self, *exc):
         try:
-            os.unlink(str(self.path))
+            if not _link_like(self.path) and Path(self.path).read_bytes() == self._token:
+                os.unlink(str(self.path))           # only OUR lock: a replaced lock belongs to someone else
         except OSError:
             pass
         return False

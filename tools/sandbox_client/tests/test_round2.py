@@ -406,6 +406,20 @@ class RunLockTests(Mutator):
         rc, out = self.run_main(lock=self.tmp / "no" / "such" / "dir" / "run.lock")
         self.assertEqual((1, "FAIL: RUN_LOCKED\n"), (rc, out))
 
+    def test_a_replaced_lock_is_not_deleted_by_the_first_run(self):
+        real = self.graph.request
+        replaced = {}
+
+        def replace_lock(method, url, headers, body):
+            if not replaced:
+                self.lock.write_text("999\nother-operator\n", encoding="utf-8")     # someone else's lock now sits there
+                replaced["done"] = True
+            return real(method, url, headers, body)
+        self.graph.request = replace_lock
+        rc, out = self.run_main()
+        self.assertEqual(0, rc, out)
+        self.assertEqual("999\nother-operator\n", self.lock.read_text(encoding="utf-8"), "only our own lock is released")
+
     def test_dry_run_and_discover_do_not_need_the_lock(self):
         self.lock.write_text("1\n", encoding="utf-8")
         out = io.StringIO()
