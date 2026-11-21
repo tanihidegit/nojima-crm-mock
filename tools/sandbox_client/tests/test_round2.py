@@ -420,6 +420,55 @@ class RunLockTests(Mutator):
         self.assertEqual(0, rc, out)
         self.assertEqual("999\nother-operator\n", self.lock.read_text(encoding="utf-8"), "only our own lock is released")
 
+    FOREIGN = "999\nother-operator\nnonce\n"
+
+    def _release_with_swap_at(self, target, after):
+        """Enter a real RunLock, then release it while a foreign lock replaces ours at the chosen instant of
+        __exit__ (right before / right after one primitive). Forces every check-then-act gap to be hit."""
+        lock = rs.RunLock(self.lock).__enter__()
+        swapped = []
+        orig = target[0]
+        name = target[1]
+
+        def swap():
+            if not swapped:
+                swapped.append(True)
+                if self.lock.exists():
+                    self.lock.unlink()
+                self.lock.write_text(self.FOREIGN, encoding="utf-8")        # another operator's NEW lock
+
+        def wrapper(*a, **k):
+            if not after:
+                swap()
+            r = orig(*a, **k)
+            if after:
+                swap()
+            return r
+        with mock.patch.object(target[2], name, wrapper):
+            lock.__exit__(None, None, None)
+        self.assertTrue(swapped, "the replacement timing was actually forced")
+        return lock
+
+    def test_a_lock_replaced_at_any_instant_of_release_is_never_deleted(self):
+        for target, after, label in (((os.rename, "rename", os, ), False, "before rename"),
+                                     ((Path.read_bytes, "read_bytes", Path), True, "after the ownership read"),
+                                     ((os.unlink, "unlink", os), False, "right before unlink"),
+                                     ((os.unlink, "unlink", os), True, "right after unlink")):
+            with self.subTest(label):
+                if self.lock.exists():
+                    self.lock.unlink()
+                self._release_with_swap_at(target, after)
+                self.assertEqual(self.FOREIGN, self.lock.read_text(encoding="utf-8"), label)
+                self.assertEqual([], [p.name for p in self.tmp.iterdir() if ".rel." in p.name and p.read_text(encoding="utf-8") != self.FOREIGN],
+                                 "no stray private copy of OUR lock is left")
+                self.lock.unlink()
+                for p in self.tmp.glob("run.lock.rel.*"):
+                    p.unlink()
+
+    def test_release_of_our_own_unreplaced_lock_removes_it_and_leaves_nothing(self):
+        rs.RunLock(self.lock).__enter__().__exit__(None, None, None)
+        self.assertEqual([], [p.name for p in self.tmp.iterdir() if p.name.startswith("run.lock")])
+
     def test_dry_run_and_discover_do_not_need_the_lock(self):
         self.lock.write_text("1\n", encoding="utf-8")
         out = io.StringIO()

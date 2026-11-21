@@ -99,11 +99,27 @@ class RunLock:
         return self
 
     def __exit__(self, *exc):
+        # Ownership and removal must be ONE atomic step: check-then-unlink lets a replacement lock created in between
+        # be deleted. So rename the entry at the path to a private name first (atomic; from then on nobody else can
+        # reach it), and only then judge it. Ours -> delete the private name. Anything else -> put it back without
+        # clobbering (os.link fails if the path is taken again) and never delete it.
+        mine = "%s.rel.%s" % (self.path, os.urandom(8).hex())
         try:
-            if not _link_like(self.path) and Path(self.path).read_bytes() == self._token:
-                os.unlink(str(self.path))           # only OUR lock: a replaced lock belongs to someone else
+            os.rename(str(self.path), mine)
+        except OSError:
+            return False
+        try:
+            if not _link_like(mine) and Path(mine).read_bytes() == self._token:
+                os.unlink(mine)
+                return False
         except OSError:
             pass
+        try:
+            if not _link_like(mine):
+                os.link(mine, str(self.path))
+                os.unlink(mine)
+        except OSError:
+            pass                                    # path re-taken or link unsupported: leave the moved entry, never delete it
         return False
 
 
