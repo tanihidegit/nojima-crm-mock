@@ -259,7 +259,7 @@ class Mutants(unittest.TestCase):
         self.assertEqual(0, total(f2))
 
     def test_without_the_proxy_override_environment_proxies_are_used(self):
-        mod = self.mutant("urllib.request.build_opener(urllib.request.ProxyHandler({}), self._NoRedirect)", "urllib.request.build_opener(self._NoRedirect)")
+        mod = self.mutant("urllib.request.build_opener(urllib.request.ProxyHandler({}), self._NoRedirect,", "urllib.request.build_opener(self._NoRedirect,")
         env = {"HTTPS_PROXY": "http://proxy.invalid:3128", "https_proxy": "http://proxy.invalid:3128"}
         with mock.patch.dict(os.environ, env):
             t = mod.UrllibTransport(armed=mod.arm(dict(GATE)))
