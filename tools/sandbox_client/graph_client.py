@@ -17,7 +17,10 @@ form, filter on indexed text column, date format. Contract tests use a recorded-
 """
 import json
 import re
+import http.client
+import socket
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -79,6 +82,57 @@ class SiteExpectation:
         raise AttributeError("immutable")
 
 
+class _Watchdog:
+    """Shuts every tracked socket when the total deadline elapses (aborts a blocked connect/header/body read)."""
+
+    def __init__(self, deadline):
+        self.fired = False
+        self._socks, self._lock = [], threading.Lock()
+        self._timer = threading.Timer(deadline, self._fire)
+        self._timer.daemon = True
+        self._timer.start()
+
+    def track(self, sock):
+        with self._lock:
+            self._socks.append(sock)
+            if self.fired:
+                self._shut(sock)
+
+    def stop(self):
+        self._timer.cancel()
+
+    def _fire(self):
+        with self._lock:
+            self.fired = True
+            for sock in self._socks:
+                self._shut(sock)
+
+    @staticmethod
+    def _shut(sock):
+        try:
+            sock.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+
+
+class _WatchedHTTPSHandler(urllib.request.HTTPSHandler):
+    def __init__(self, get_watchdog):
+        super().__init__()
+        self._get_watchdog = get_watchdog
+
+    def https_open(self, req):
+        get_watchdog = self._get_watchdog
+
+        class Conn(http.client.HTTPSConnection):
+            def connect(self):
+                super().connect()
+                dog = get_watchdog()
+                if dog is not None:
+                    dog.track(self.sock)
+
+        return self.do_open(Conn, req)
+
+
 class UrllibTransport:
     """request(method, url, headers, body) -> (status, headers, body). No redirects, Graph host only.
 
@@ -99,8 +153,10 @@ class UrllibTransport:
         """Total time is bounded by `deadline` + at most ONE socket operation (`timeout`, capped by the deadline):
         the body is read with read1() (one recv per call) and the deadline is checked before and after every read.
         The connect/header phase is bounded by the same per-operation socket timeout and is checked right after
-        it returns; Python cannot interrupt a header trickle earlier than that."""
+        it returns; a watchdog timer additionally shuts the socket at the deadline, so a header trickle
+        (many reads, each under the socket timeout) is cut at the deadline too. DNS resolution is not covered."""
         start = self._clock()
+        self._watchdog = dog = _Watchdog(self._deadline)
         try:
             with self._opener.open(req, timeout=min(self._timeout, self._deadline)) as r:
                 read = getattr(r, "read1", None) or r.read        # read1: returns after a single recv
@@ -120,6 +176,9 @@ class UrllibTransport:
                 return r.status, dict(r.headers), b"".join(chunks)
         except urllib.error.HTTPError as e:     # 3xx/4xx/5xx: returned, never followed
             return e.code, dict(e.headers or {}), b""
+        finally:
+            dog.stop()
+            self._watchdog = None
 
     def request(self, method, url, headers, body):
         p = urllib.parse.urlsplit(url)
