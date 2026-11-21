@@ -83,7 +83,8 @@ class SiteExpectation:
 
 
 class _Watchdog:
-    """Shuts every tracked socket when the total deadline elapses (aborts a blocked connect/header/body read)."""
+    """Shuts every tracked socket when the total deadline elapses (aborts a blocked header/body read).
+    A socket is tracked only once connected, so a connect still in progress is bounded by the socket timeout."""
 
     def __init__(self, deadline):
         self.fired = False
@@ -144,10 +145,16 @@ class UrllibTransport:
 
     def __init__(self, timeout=30, armed=None, opener=None, deadline=120, clock=time.monotonic):
         self._clock, self._deadline = clock, deadline
+        self._local = threading.local()          # the watchdog is per request thread: concurrent requests never mix
         self._opener = opener if opener is not None else \
-            urllib.request.build_opener(urllib.request.ProxyHandler({}), self._NoRedirect)   # no env proxies
+            urllib.request.build_opener(urllib.request.ProxyHandler({}), self._NoRedirect,   # no env proxies
+                                        _WatchedHTTPSHandler(lambda: self._watchdog))
         self._timeout = timeout
         self._armed = armed
+
+    @property
+    def _watchdog(self):
+        return getattr(self._local, "dog", None)
 
     def _send(self, req):
         """Total time is bounded by `deadline` + at most ONE socket operation (`timeout`, capped by the deadline):
@@ -156,7 +163,7 @@ class UrllibTransport:
         it returns; a watchdog timer additionally shuts the socket at the deadline, so a header trickle
         (many reads, each under the socket timeout) is cut at the deadline too. DNS resolution is not covered."""
         start = self._clock()
-        self._watchdog = dog = _Watchdog(self._deadline)
+        self._local.dog = dog = _Watchdog(self._deadline)
         try:
             with self._opener.open(req, timeout=min(self._timeout, self._deadline)) as r:
                 read = getattr(r, "read1", None) or r.read        # read1: returns after a single recv
@@ -178,7 +185,7 @@ class UrllibTransport:
             return e.code, dict(e.headers or {}), b""
         finally:
             dog.stop()
-            self._watchdog = None
+            self._local.dog = None
 
     def request(self, method, url, headers, body):
         p = urllib.parse.urlsplit(url)
