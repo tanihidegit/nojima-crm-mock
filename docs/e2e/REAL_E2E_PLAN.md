@@ -152,7 +152,7 @@ SharePoint のリスト画面から、PR #45 の生成 JSON を直接貼り付�
 3. **pin ファイルの SHA-256 確定と Issue #22 記録**:
    - `pin.json` の SHA-256 を算出し、Issue #22 にコメント記録。
 4. **Live 実行 (単一運用者・ロック保護)**:
-   - 排他ロック `tools/sandbox_client/.sandbox_run.lock` が自動作成され、単一プロセスで実行されます。
+   - 排他ロック `tools/sandbox_client/.sandbox_run.lock`（nonce 名のファイルを含むディレクトリ。rename で一括公開）が作成され、単一プロセスで実行されます。残った場合の復旧手順は `docs/realclient/ACCESS_CHECKLIST.md` を参照してください。
    ```sh
    python -I tools/sandbox_client/run_sandbox.py load --pin pin.json --approval PO-APPROVED:#22-issuecomment-XXXXXX --execute --pin-sha256 <SHA256>
    ```
