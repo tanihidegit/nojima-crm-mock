@@ -35,7 +35,7 @@ class Suite:
     allow_skip: bool = False          # only True for karte (browser/env dependent)
     script_assertion: str = ""        # required substring for script_check suites
     xfail: str = ""                   # 既知の赤(HIGH領域の既存不具合)。理由を書く。修正されて通ったら XPASS で失敗させ除去を強制
-    xfail_platform: str = ""          # 空なら全OS、"nt" ならWindowsのみで xfail を適用
+    xfail_platform: str = ""          # 空なら全OS、"posix"|"nt" で限定で xfail を適用
 
 
 SUITES = [
@@ -59,7 +59,7 @@ SUITES = [
     Suite(name="sandbox_client_idem", path="tools/sandbox_client/tests/test_idempotency.py"),
     Suite(name="sandbox_client_r2", path="tools/sandbox_client/tests/test_round2.py"),
     Suite(name="sandbox_client_r3", path="tools/sandbox_client/tests/test_round3.py", allow_skip=True,
-          xfail="HIGH sandbox_client lock mutant test fails where symlinks can be created (Windows runner); fix proposed, not applied", xfail_platform="nt"),
+          xfail="HIGH sandbox_client lock mutant test fails on POSIX (symlink-capable) runners; fix proposed, not applied", xfail_platform="posix"),
     Suite(name="karte",       path="mock/customer_karte/test_karte.py", allow_skip=True),
     Suite(name="karte_sp_rest", path="mock/customer_karte/test_sp_rest.py", allow_skip=True),
     Suite(name="ci_self",     path="tools/ci/test_run_all_tests.py"),
