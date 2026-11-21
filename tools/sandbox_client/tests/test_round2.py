@@ -406,36 +406,53 @@ class RunLockTests(Mutator):
         rc, out = self.run_main(lock=self.tmp / "no" / "such" / "dir" / "run.lock")
         self.assertEqual((1, "FAIL: RUN_LOCKED\n"), (rc, out))
 
+    def _install_foreign(self, kind="dir"):
+        """Replace whatever sits at the lock path with another operator's NEW lock (a real lock is a non-empty directory)."""
+        if os.path.islink(str(self.lock)) or self.lock.is_file():
+            self.lock.unlink()
+        elif self.lock.exists():
+            shutil.rmtree(str(self.lock))
+        if kind == "file":
+            self.lock.write_text("999\nother-operator\n", encoding="utf-8")
+        elif kind == "dir":
+            self.lock.mkdir()
+            (self.lock / "foreign-nonce").write_text("999\nother-operator\n", encoding="utf-8")
+        else:                                                               # a link
+            tgt = self.tmp / "link-target"
+            tgt.mkdir(exist_ok=True)
+            os.symlink(str(tgt), str(self.lock), target_is_directory=True)
+
+    def _foreign_intact(self, kind):
+        if kind == "file":
+            return self.lock.is_file() and self.lock.read_text(encoding="utf-8") == "999\nother-operator\n"
+        if kind == "dir":
+            return self.lock.is_dir() and [p.name for p in self.lock.iterdir()] == ["foreign-nonce"]
+        return os.path.islink(str(self.lock)) and (self.tmp / "link-target").is_dir()
+
     def test_a_replaced_lock_is_not_deleted_by_the_first_run(self):
         real = self.graph.request
         replaced = {}
 
         def replace_lock(method, url, headers, body):
             if not replaced:
-                self.lock.write_text("999\nother-operator\n", encoding="utf-8")     # someone else's lock now sits there
+                self._install_foreign("dir")                 # someone else's lock now sits there
                 replaced["done"] = True
             return real(method, url, headers, body)
         self.graph.request = replace_lock
         rc, out = self.run_main()
         self.assertEqual(0, rc, out)
-        self.assertEqual("999\nother-operator\n", self.lock.read_text(encoding="utf-8"), "only our own lock is released")
+        self.assertTrue(self._foreign_intact("dir"), "only our own lock is released")
 
-    FOREIGN = "999\nother-operator\nnonce\n"
-
-    def _release_with_swap_at(self, target, after):
-        """Enter a real RunLock, then release it while a foreign lock replaces ours at the chosen instant of
-        __exit__ (right before / right after one primitive). Forces every check-then-act gap to be hit."""
-        lock = rs.RunLock(self.lock).__enter__()
+    def _release_with_swap_at(self, owner, name, after, kind):
+        """Enter a real RunLock, then release it while a foreign lock replaces ours right before/after one primitive of
+        __exit__ (os.unlink / os.rmdir). Forces every check-then-act gap to be hit."""
         swapped = []
-        orig = target[0]
-        name = target[1]
+        orig = getattr(os, name)
 
         def swap():
             if not swapped:
                 swapped.append(True)
-                if self.lock.exists():
-                    self.lock.unlink()
-                self.lock.write_text(self.FOREIGN, encoding="utf-8")        # another operator's NEW lock
+                self._install_foreign(kind)
 
         def wrapper(*a, **k):
             if not after:
@@ -444,30 +461,100 @@ class RunLockTests(Mutator):
             if after:
                 swap()
             return r
-        with mock.patch.object(target[2], name, wrapper):
-            lock.__exit__(None, None, None)
+        with mock.patch.object(os, name, wrapper):
+            owner.__exit__(None, None, None)
         self.assertTrue(swapped, "the replacement timing was actually forced")
-        return lock
+
+    def _cleanup_lock_dir(self):
+        for p in list(self.tmp.glob("run.lock*")) + list(self.tmp.glob("link-target")):
+            if os.path.islink(str(p)) or p.is_file():
+                p.unlink()
+            else:
+                shutil.rmtree(str(p))
 
     def test_a_lock_replaced_at_any_instant_of_release_is_never_deleted(self):
-        for target, after, label in (((os.rename, "rename", os, ), False, "before rename"),
-                                     ((Path.read_bytes, "read_bytes", Path), True, "after the ownership read"),
-                                     ((os.unlink, "unlink", os), False, "right before unlink"),
-                                     ((os.unlink, "unlink", os), True, "right after unlink")):
-            with self.subTest(label):
-                if self.lock.exists():
-                    self.lock.unlink()
-                self._release_with_swap_at(target, after)
-                self.assertEqual(self.FOREIGN, self.lock.read_text(encoding="utf-8"), label)
-                self.assertEqual([], [p.name for p in self.tmp.iterdir() if ".rel." in p.name and p.read_text(encoding="utf-8") != self.FOREIGN],
-                                 "no stray private copy of OUR lock is left")
-                self.lock.unlink()
-                for p in self.tmp.glob("run.lock.rel.*"):
-                    p.unlink()
+        kinds = ["dir", "file"]
+        for name, after in (("unlink", False), ("unlink", True), ("rmdir", False), ("rmdir", True)):
+            for kind in kinds:
+                label = "%s %s %s" % (kind, "after" if after else "before", name)
+                with self.subTest(label):
+                    self._cleanup_lock_dir()
+                    owner = rs.RunLock(self.lock).__enter__()
+                    self._release_with_swap_at(owner, name, after, kind)
+                    self.assertTrue(self._foreign_intact(kind), label)
+                    self.assertEqual([], [p.name for p in self.tmp.glob("run.lock.new.*")])
+        self._cleanup_lock_dir()
+
+    def test_a_link_swapped_in_during_release_is_neither_followed_nor_removed(self):
+        probe = self.tmp / "probe-link"
+        try:
+            os.symlink(str(self.tmp), str(probe), target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("SKIP (visible): this account cannot create symlinks; the simulated test below covers the logic")
+        probe.unlink()
+        owner = rs.RunLock(self.lock).__enter__()
+        self._release_with_swap_at(owner, "unlink", False, "link")
+        self.assertTrue(self._foreign_intact("link"), "the link and its target are left alone")
+
+    def test_a_link_like_path_at_rmdir_time_is_never_rmdir_ed(self):
+        owner = rs.RunLock(self.lock).__enter__()
+        calls = []
+        with mock.patch.object(rs, "_link_like", lambda p: True), mock.patch.object(os, "rmdir", lambda p: calls.append(p)):
+            owner.__exit__(None, None, None)
+        self.assertEqual([], calls)
+        self._cleanup_lock_dir()
+
+    def test_the_lock_path_is_never_vacant_while_we_release_so_a_third_run_cannot_slip_in(self):
+        """The old design emptied the path between 'move away' and 'restore'. Probe the path at every instant of release:
+        while our lock is being torn down a new acquire must be refused; it succeeds only after release completed."""
+        for name, after in (("unlink", False), ("unlink", True), ("rmdir", False)):
+            with self.subTest("%s %s" % (name, "after" if after else "before")):
+                self._cleanup_lock_dir()
+                owner = rs.RunLock(self.lock).__enter__()
+                orig, probes = getattr(os, name), []
+
+                def probe():
+                    try:
+                        rs.RunLock(self.lock).__enter__()
+                        probes.append("ACQUIRED")
+                    except ClientError as e:
+                        probes.append(str(e))
+
+                def wrapper(*a, **k):
+                    if not after:
+                        probe()
+                    r = orig(*a, **k)
+                    if after:
+                        probe()
+                    return r
+                with mock.patch.object(os, name, wrapper):
+                    owner.__exit__(None, None, None)
+                self.assertEqual(["RUN_LOCKED"], probes)
+        self._cleanup_lock_dir()
+        again = rs.RunLock(self.lock).__enter__()           # after a completed release the path is free again
+        again.__exit__(None, None, None)
+        self.assertEqual([], list(self.tmp.glob("run.lock*")))
 
     def test_release_of_our_own_unreplaced_lock_removes_it_and_leaves_nothing(self):
         rs.RunLock(self.lock).__enter__().__exit__(None, None, None)
         self.assertEqual([], [p.name for p in self.tmp.iterdir() if p.name.startswith("run.lock")])
+
+    def test_acquire_publishes_a_complete_lock_in_one_rename_and_cleans_up_when_refused(self):
+        self.lock.write_text("1\n", encoding="utf-8")
+        with self.assertRaises(ClientError):
+            rs.RunLock(self.lock).__enter__()
+        self.assertEqual(["run.lock"], [p.name for p in self.tmp.iterdir() if p.name.startswith("run.lock")], "no private leftovers")
+        self.lock.unlink()
+        real, seen = os.rename, []
+
+        def spy(src, dst):
+            seen.append(sorted(p.name for p in Path(src).iterdir()))        # what the rename publishes is already complete
+            return real(src, dst)
+        with mock.patch.object(os, "rename", spy):
+            rs.RunLock(self.lock).__enter__()
+        self.assertEqual(1, len(seen))
+        self.assertEqual(1, len(seen[0]))
+        self._cleanup_lock_dir()
 
     def test_dry_run_and_discover_do_not_need_the_lock(self):
         self.lock.write_text("1\n", encoding="utf-8")

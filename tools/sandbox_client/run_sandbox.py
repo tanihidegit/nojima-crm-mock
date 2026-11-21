@@ -61,70 +61,63 @@ def _link_like(path):
 
 
 class RunLock:
-    """One live run at a time. The lock is an exclusively-created REGULAR file next to this script (operator-owned,
-    git-ignored) holding the PID and the UTC start time. Fails CLOSED (RUN_LOCKED) when ANY entry already exists at
-    the path (including a dangling symlink, which O_EXCL alone would follow on Windows), when the exclusive create
-    fails, or when the created path turns out not to be a plain file. Released on every normal exit; after a hard
-    kill the operator deletes it only after the checks printed by RUN_LOCKED_HINT."""
+    """One live run at a time. The lock is a DIRECTORY next to this script (operator-owned, git-ignored) that holds
+    one file named by a random nonce (PID and UTC start time inside). It is published by ONE atomic rename of a
+    fully built private directory onto the lock path, so the path never exists half-made, and a lock directory is
+    never empty. Fails CLOSED (RUN_LOCKED) when ANY entry already exists at the path (file, directory, dangling or
+    live link), when the rename fails, or when anything goes wrong. Release never vacates the path for someone
+    else's lock: we unlink OUR nonce file (it exists only inside our own directory; through a replaced entry the
+    name does not resolve) and only then rmdir, which fails on a non-empty (foreign) directory and is skipped for a
+    link. After a hard kill the operator deletes the lock directory only after the checks printed by RUN_LOCKED_HINT."""
 
     def __init__(self, path):
         self.path = path
-        self._token = None
+        self._nonce = None
 
     def __enter__(self):
-        fd, bad = None, False
+        path = str(self.path)
+        nonce = os.urandom(16).hex()
+        tmp = "%s.new.%s" % (path, nonce)
+        made = False
         try:
-            if os.path.lexists(str(self.path)):                 # existing file, directory, or (dangling) link
-                bad = True
-            else:
-                fd = os.open(str(self.path), os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0), 0o600)
+            if os.path.lexists(path):                           # existing file, directory, or (dangling) link
+                raise OSError("exists")
+            os.mkdir(tmp, 0o700)
+            made = True
+            fd = os.open(os.path.join(tmp, nonce), os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_BINARY", 0), 0o600)
+            try:
+                os.write(fd, ("%d\n%s\n" % (os.getpid(), time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))).encode("ascii"))
+            finally:
+                os.close(fd)
+            os.rename(tmp, path)                                # atomic publish; fails if anything is there (Windows) or
+            made = False                                        # the dest is a non-empty directory / a non-directory (POSIX)
         except OSError:
-            bad = True
-        if bad:
+            if made:
+                try:
+                    os.unlink(os.path.join(tmp, nonce))
+                    os.rmdir(tmp)
+                except OSError:
+                    pass
             raise ClientError("RUN_LOCKED")
-        linked = True
-        try:
-            linked = _link_like(self.path) or not stat.S_ISREG(os.lstat(str(self.path)).st_mode)
-        except OSError:
-            linked = True
-        if linked:                                              # never write through or delete a link
-            os.close(fd)
-            raise ClientError("RUN_LOCKED")
-        self._token = ("%d\n%s\n%s\n" % (os.getpid(), time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-                                         os.urandom(16).hex())).encode("ascii")     # PID, start time, nonce
-        try:
-            os.write(fd, self._token)
-        finally:
-            os.close(fd)
+        self._nonce = nonce
         return self
 
     def __exit__(self, *exc):
-        # Ownership and removal must be ONE atomic step: check-then-unlink lets a replacement lock created in between
-        # be deleted. So rename the entry at the path to a private name first (atomic; from then on nobody else can
-        # reach it), and only then judge it. Ours -> delete the private name. Anything else -> put it back without
-        # clobbering (os.link fails if the path is taken again) and never delete it.
-        mine = "%s.rel.%s" % (self.path, os.urandom(8).hex())
+        mine = os.path.join(str(self.path), self._nonce)
         try:
-            os.rename(str(self.path), mine)
+            os.unlink(mine)                                     # resolves only inside OUR directory; a foreign entry has no such name
         except OSError:
-            return False
+            return False                                        # replaced or already gone: touch nothing
         try:
-            if not _link_like(mine) and Path(mine).read_bytes() == self._token:
-                os.unlink(mine)
-                return False
+            if not _link_like(self.path):
+                os.rmdir(str(self.path))                        # fails if not empty: never removes a foreign lock
         except OSError:
             pass
-        try:
-            if not _link_like(mine):
-                os.link(mine, str(self.path))
-                os.unlink(mine)
-        except OSError:
-            pass                                    # path re-taken or link unsupported: leave the moved entry, never delete it
         return False
 
 
 RUN_LOCKED_HINT = (".sandbox_run.lock exists: another live run holds it, or it is left over from a crash. "
-                   "The file holds the PID and the UTC start time. Delete it ONLY if no process with that PID is running "
+                   "The lock is a directory holding a file with the PID and the UTC start time. Delete it ONLY if no process with that PID is running "
                    "(Windows: tasklist /FI \"PID eq <pid>\"; POSIX: ps -p <pid>) and no other operator is running a seed. "
                    "See docs/realclient/ACCESS_CHECKLIST.md.")
 

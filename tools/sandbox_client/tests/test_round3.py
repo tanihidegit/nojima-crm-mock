@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import re
 import socket
 import sys
@@ -248,11 +249,14 @@ class LockTests(Mutator):
         self.assertEqual("RUN_LOCKED", str(e.exception))
         self.assertFalse(self.lock.exists(), "nothing was created")
 
-    def test_a_created_path_that_is_a_link_is_refused_and_never_deleted(self):
-        with mock.patch.object(rs, "_link_like", lambda p: True):
+    def test_a_failed_publish_rename_fails_closed_and_leaves_no_private_directory(self):
+        def refuse(src, dst):
+            raise OSError("exists")
+        with mock.patch("os.rename", refuse):
             with self.assertRaises(ClientError) as e:
                 rs.RunLock(self.lock).__enter__()
         self.assertEqual("RUN_LOCKED", str(e.exception))
+        self.assertEqual([], [p.name for p in self.tmp.iterdir() if p.name.startswith("run.lock")])
 
     def test_link_like_detects_symlinks_and_reparse_points(self):
         plain = self.tmp / "plain"
@@ -266,14 +270,15 @@ class LockTests(Mutator):
         with mock.patch("os.lstat", lambda p: Win()):
             self.assertTrue(rs._link_like("whatever"), "a Windows reparse point (junction/symlink)")
 
-    def test_a_normal_lock_is_a_plain_file_with_pid_and_utc_time_and_is_released(self):
+    def test_a_normal_lock_is_a_directory_with_one_nonce_file_with_pid_and_utc_time_and_is_released(self):
         seen = {}
         real = self.graph.request
 
         def peek(method, url, headers, body):
             if "lock" not in seen:
-                seen["lock"] = self.lock.read_text(encoding="ascii")
-                seen["link"] = os.path.islink(str(self.lock))
+                (f,) = list(self.lock.iterdir())
+                seen["lock"] = f.read_text(encoding="ascii") + f.name + "\n"
+                seen["link"] = os.path.islink(str(self.lock)) or not self.lock.is_dir()
             return real(method, url, headers, body)
         self.graph.request = peek
         rc, out, _ = self.run_main()
@@ -301,44 +306,31 @@ class LockTests(Mutator):
             self.assertIn(needle, text)
 
     # ---- mutants
-    def test_mutant_without_the_lexists_and_nofollow_creates_the_link_target(self):
-        mod = self.mutant("run_sandbox.py",
-                          ("            if os.path.lexists(str(self.path)):                 # existing file, directory, or (dangling) link\n                bad = True\n            else:\n                fd = os.open(str(self.path), os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, \"O_NOFOLLOW\", 0) | getattr(os, \"O_BINARY\", 0), 0o600)\n",
-                           "            fd = os.open(str(self.path), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)\n"),
-                          ("        if linked:                                              # never write through or delete a link\n", "        if False:\n"))
-        target = self.tmp / "victim.txt"
-        if self.symlink(target):
-            try:
-                with mod.RunLock(self.lock):
-                    pass
-            except ClientError:
-                pass
-            self.assertTrue(target.exists(), "the mutant wrote through the dangling symlink (the real code does not)")
-        else:
-            # no symlink privilege: show that the mutant ignores a pre-existing entry that the real lock respects
-            self.lock.write_text("x", encoding="ascii")
-            with self.assertRaises(ClientError):
-                rs.RunLock(self.lock).__enter__()
-            self.assertTrue(self.lock.exists())
+    def test_mutant_that_removes_the_whole_lock_tree_on_release_deletes_a_foreign_lock(self):
+        mod = self.mutant("run_sandbox.py", ("        mine = os.path.join(str(self.path), self._nonce)\n        try:\n            os.unlink(mine)",
+                                             "        mine = os.path.join(str(self.path), self._nonce)\n        try:\n            shutil.rmtree(str(self.path)); os.unlink(mine)"),
+                          ("import os\n", "import os\nimport shutil\n"))
+        lock = mod.RunLock(self.lock).__enter__()
+        shutil.rmtree(str(self.lock))                          # another operator's NEW lock replaces ours
+        self.lock.mkdir()
+        (self.lock / "foreign-nonce").write_text("999\n", encoding="ascii")
+        lock.__exit__(None, None, None)
+        self.assertFalse(self.lock.exists(), "the mutant deleted the foreign lock (the real code does not)")
+        real = rs.RunLock(self.lock).__enter__()
+        shutil.rmtree(str(self.lock))
+        self.lock.mkdir()
+        (self.lock / "foreign-nonce").write_text("999\n", encoding="ascii")
+        real.__exit__(None, None, None)
+        self.assertTrue((self.lock / "foreign-nonce").exists())
 
-    def test_mutant_without_the_lexists_check_ignores_an_existing_entry_on_systems_where_open_follows(self):
-        mod = self.mutant("run_sandbox.py", ("            if os.path.lexists(str(self.path)):                 # existing file, directory, or (dangling) link\n                bad = True\n            else:\n                fd = os.open(", "            if False:\n                bad = True\n            else:\n                fd = os.open("))
-        with mock.patch("os.path.lexists", lambda p: True):
-            self.assertFalse(self.lock.exists())
-            lock = mod.RunLock(self.lock).__enter__()          # the mutant creates the file although "an entry exists"
-            self.assertTrue(self.lock.exists())
+    def test_mutant_without_the_link_check_before_rmdir_removes_a_link(self):
+        mod = self.mutant("run_sandbox.py", ("            if not _link_like(self.path):\n                os.rmdir(str(self.path))",
+                                             "            if True:\n                os.rmdir(str(self.path))"))
+        lock = mod.RunLock(self.lock).__enter__()
+        calls = []
+        with mock.patch.object(mod, "_link_like", lambda p: True), mock.patch("os.rmdir", lambda p: calls.append(p)):
             lock.__exit__(None, None, None)
-            with self.assertRaises(ClientError):
-                rs.RunLock(self.lock).__enter__()              # the real code refuses and creates nothing
-        self.assertFalse(self.lock.exists())
-
-    def test_mutant_without_the_post_create_link_check_accepts_a_link(self):
-        mod = self.mutant("run_sandbox.py", ("        if linked:                                              # never write through or delete a link\n", "        if False:\n"))
-        with mock.patch.object(rs, "_link_like", lambda p: True), mock.patch.object(mod, "_link_like", lambda p: True):
-            self.assertIsNotNone(mod.RunLock(self.lock).__enter__())
-            self.lock.unlink()
-            with self.assertRaises(ClientError):
-                rs.RunLock(self.lock).__enter__()
+        self.assertEqual(1, len(calls), "the mutant rmdirs a link-like path (the real code skips it)")
 
     def test_mutant_without_the_hint_prints_nothing_on_stderr(self):
         mod = self.mutant("run_sandbox.py", ("            print(\"HINT: \" + RUN_LOCKED_HINT, file=sys.stderr)\n", "            pass\n"))
