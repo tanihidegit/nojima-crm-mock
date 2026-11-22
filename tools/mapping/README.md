@@ -43,3 +43,12 @@ python -m unittest tools/mapping/test_legacy_to_seed.py -v
 - `WorkId`: `W`+5桁。旧工事IDの数字部が10000以上、または桁違いで衝突する場合は停止。`--work-id-prefix P` は非対応。
 - convert 出力に旧ID↔新IDの対応表 `work_id_crosswalk.csv`（`LegacyWorkId, WorkId, ContractCode`）を追加。出力先の保管場所はPO/管理者承認後（§10-B）。
 - `売上計上日`≠`完成引渡日`（決定#6は暫定、会計責任者確認待ち。空欄を含め不一致。未完成工事の空欄を除外する扱いはPO/会計責任者確認事項で、既定はfail-closed）: 既定は停止。`--sales-date-mismatch exclude` で該当行を除外、`report` は check モード専用（convert は拒否）。報告は件数・行番号（row#N）・理由コードのみ。
+
+## 同梱データとテストfixtureの使い分け
+
+- **同梱の合成データ `data/*.csv`**: `P004`（施工中）の売上計上日が空欄。§6 は空欄も不一致とするため、既定の `--mode check` は次のとおり **fail-closed で停止する（意図どおり。PO決定#6・会計責任者確認待ち）**。
+  ```
+  legacy-map: FAIL code=SALES_DATE_MISMATCH dataset=projects label=row#5
+  ```
+  （終了コード1）。不一致の件数・行だけ見たい場合は `--mode check --sales-date-mismatch report`（`sales-date-mismatch: count=1 rows=row#5 code=SALES_DATE_MISMATCH`）。この停止は `TestBundledSyntheticData` が `data/` に対して直接検証する。`data/` は変更しない。
+- **テスト用fixture `tools/mapping/fixtures/consistent/`**: `data/` の複製で、`P004` の売上計上日のみ完成引渡日に揃えたもの。変換の正常系テストはこちらを使う（`data/` との差分が P004 の売上計上日だけであることもテストで固定）。

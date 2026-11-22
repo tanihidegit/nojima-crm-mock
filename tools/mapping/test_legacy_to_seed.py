@@ -17,6 +17,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+CONSISTENT_FIXTURE_DIR = Path(__file__).resolve().parent / "fixtures" / "consistent"
+
 # テスト対象モジュールのインポート
 import tools.mapping.legacy_to_seed as mapper_module
 from tools.mapping.legacy_to_seed import (
@@ -48,15 +50,13 @@ class TestLegacyToSeedBase(unittest.TestCase):
         shutil.rmtree(self.temp_dir, ignore_errors=True)
 
     def _copy_default_fixtures(self):
-        """デフォルトの架空CSV群をテスト用入力ディレクトリにコピーする。"""
-        for item in DEFAULT_INPUT_DIR.glob("*.csv"):
+        """値が揃った合成fixture（tools/mapping/fixtures/consistent）をテスト用入力ディレクトリにコピーする。
+
+        同梱の data/ は P004 の売上計上日が空欄で §6 の検査に停止するため、正常系には使わない
+        （停止そのものは TestBundledSyntheticData が data/ に対して直接検証する）。
+        """
+        for item in CONSISTENT_FIXTURE_DIR.glob("*.csv"):
             shutil.copy2(item, self.input_dir / item.name)
-        # 合成データの P004（施工中）は売上計上日が空欄。§6 は空欄も不一致とするため、
-        # 一致を前提とするテスト用に一時コピー側のみ売上計上日を完成引渡日に揃える。
-        projects = read_csv_file(self.input_dir / "projects.csv", "projects", "utf-8-sig")
-        for row in projects:
-            row["売上計上日"] = row["完成引渡日"]
-        self._write_csv("projects.csv", projects)
 
     def _write_csv(self, filename, rows, encoding="utf-8-sig"):
         """指定のファイル名・行データでCSVを書き出す。"""
@@ -66,6 +66,44 @@ class TestLegacyToSeedBase(unittest.TestCase):
             writer = csv.DictWriter(fh, fieldnames=fieldnames, lineterminator="\n")
             writer.writeheader()
             writer.writerows(rows)
+
+
+class TestBundledSyntheticData(unittest.TestCase):
+    """同梱の合成データ（data/）に対する直接検証。値の正規化はしない。"""
+
+    def test_bundled_data_stops_on_p004_blank_sales_date(self):
+        """P004（施工中）は売上計上日が空欄のため、既定 check は row#5 で fail-closed に停止する。"""
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(main(["--mode", "check"]), 1)
+        self.assertEqual(err.getvalue().strip(),
+                         "legacy-map: FAIL code=SALES_DATE_MISMATCH dataset=projects label=row#5")
+
+    def test_bundled_data_report_mode_lists_only_row_and_code(self):
+        """report 指定の check は終了コード 0 で、行番号と理由コードのみを報告する。"""
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            self.assertEqual(main(["--mode", "check", "--sales-date-mismatch", "report"]), 0)
+        self.assertIn("sales-date-mismatch: count=1 rows=row#5 code=SALES_DATE_MISMATCH", buf.getvalue())
+
+    def test_consistent_fixture_differs_from_bundled_only_in_p004_sales_date(self):
+        """正常系fixtureは data/ と P004 の売上計上日以外が同一（ドリフト防止）。"""
+        for item in DEFAULT_INPUT_DIR.glob("*.csv"):
+            fixture = CONSISTENT_FIXTURE_DIR / item.name
+            a = read_csv_file(item, item.stem, "auto")
+            b = read_csv_file(fixture, item.stem, "auto")
+            if item.name != "projects.csv":
+                self.assertEqual(a, b, item.name)
+                continue
+            self.assertEqual(len(a), len(b))
+            for ra, rb in zip(a, b):
+                diff = [k for k in ra if ra[k] != rb[k]]
+                if ra["工事ID"] == "P004":
+                    self.assertEqual(diff, ["売上計上日"])
+                    self.assertEqual(ra["売上計上日"], "")
+                    self.assertEqual(rb["売上計上日"], rb["完成引渡日"])
+                else:
+                    self.assertEqual(diff, [])
 
 
 class TestNormalCases(TestLegacyToSeedBase):
