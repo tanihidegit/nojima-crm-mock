@@ -17,7 +17,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-CONSISTENT_FIXTURE_DIR = Path(__file__).resolve().parent / "fixtures" / "consistent"
 
 # テスト対象モジュールのインポート
 import tools.mapping.legacy_to_seed as mapper_module
@@ -50,12 +49,8 @@ class TestLegacyToSeedBase(unittest.TestCase):
         shutil.rmtree(self.temp_dir, ignore_errors=True)
 
     def _copy_default_fixtures(self):
-        """値が揃った合成fixture（tools/mapping/fixtures/consistent）をテスト用入力ディレクトリにコピーする。
-
-        同梱の data/ は P004 の売上計上日が空欄で §6 の検査に停止するため、正常系には使わない
-        （停止そのものは TestBundledSyntheticData が data/ に対して直接検証する）。
-        """
-        for item in CONSISTENT_FIXTURE_DIR.glob("*.csv"):
+        """同梱の合成データ（data/）をテスト用入力ディレクトリにコピーする。"""
+        for item in DEFAULT_INPUT_DIR.glob("*.csv"):
             shutil.copy2(item, self.input_dir / item.name)
 
     def _write_csv(self, filename, rows, encoding="utf-8-sig"):
@@ -71,39 +66,20 @@ class TestLegacyToSeedBase(unittest.TestCase):
 class TestBundledSyntheticData(unittest.TestCase):
     """同梱の合成データ（data/）に対する直接検証。値の正規化はしない。"""
 
-    def test_bundled_data_stops_on_p004_blank_sales_date(self):
-        """P004（施工中）は売上計上日が空欄のため、既定 check は row#5 で fail-closed に停止する。"""
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err):
-            self.assertEqual(main(["--mode", "check"]), 1)
-        self.assertEqual(err.getvalue().strip(),
-                         "legacy-map: FAIL code=SALES_DATE_MISMATCH dataset=projects label=row#5")
-
-    def test_bundled_data_report_mode_lists_only_row_and_code(self):
-        """report 指定の check は終了コード 0 で、行番号と理由コードのみを報告する。"""
+    def test_bundled_data_check_passes_with_blank_sales_recorded_on(self):
+        """決定 #6: P004（施工中）の売上計上日が空欄でも check は停止しない（別項目。空欄はエラーにしない）。"""
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            self.assertEqual(main(["--mode", "check", "--sales-date-mismatch", "report"]), 0)
-        self.assertIn("sales-date-mismatch: count=1 rows=row#5 code=SALES_DATE_MISMATCH", buf.getvalue())
+            self.assertEqual(main(["--mode", "check"]), 0)
+        self.assertIn("legacy-check: PASS", buf.getvalue())
+        self.assertIn("sales-recorded-on: present=3 blank=1", buf.getvalue())
+        self.assertNotIn("SALES_DATE", buf.getvalue())
 
-    def test_consistent_fixture_differs_from_bundled_only_in_p004_sales_date(self):
-        """正常系fixtureは data/ と P004 の売上計上日以外が同一（ドリフト防止）。"""
-        for item in DEFAULT_INPUT_DIR.glob("*.csv"):
-            fixture = CONSISTENT_FIXTURE_DIR / item.name
-            a = read_csv_file(item, item.stem, "auto")
-            b = read_csv_file(fixture, item.stem, "auto")
-            if item.name != "projects.csv":
-                self.assertEqual(a, b, item.name)
-                continue
-            self.assertEqual(len(a), len(b))
-            for ra, rb in zip(a, b):
-                diff = [k for k in ra if ra[k] != rb[k]]
-                if ra["工事ID"] == "P004":
-                    self.assertEqual(diff, ["売上計上日"])
-                    self.assertEqual(ra["売上計上日"], "")
-                    self.assertEqual(rb["売上計上日"], rb["完成引渡日"])
-                else:
-                    self.assertEqual(diff, [])
+    def test_removed_mismatch_option_is_rejected(self):
+        """旧 `--sales-date-mismatch` は撤去済み（一致検査は行わない）。"""
+        with contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit):
+                main(["--mode", "check", "--sales-date-mismatch", "report"])
 
 
 class TestNormalCases(TestLegacyToSeedBase):
@@ -409,37 +385,45 @@ class TestSpecAlignment(TestLegacyToSeedBase):
         with self.assertRaises(SystemExit):
             main(["--input-dir", str(self.input_dir), "--i-confirm-synthetic", "--work-id-prefix", "P"])
 
-    def _make_sales_date_mismatch(self):
+
+    def test_sales_recorded_on_differing_from_completed_on_is_kept_separate(self):
+        """決定 #6: 売上計上日≠完成引渡日でも停止・除外しない。CompletedOn は完成引渡日のまま変えない。"""
         def edit(rows):
-            rows[1]["売上計上日"] = "2026-07-31"
+            rows[1]["売上計上日"] = "2026-07-31"  # P002（完成引渡日 2026-06-30）
         self._edit("projects.csv", "projects", edit)
-
-    def test_sales_date_mismatch_stops_by_default(self):
-        """§6: 売上計上日≠完成引渡日は既定で停止し、IDのみ報告（日付の値は出さない）。"""
-        self._make_sales_date_mismatch()
-        with self.assertRaises(MappingError) as ctx:
-            self._convert()
-        self.assertEqual(ctx.exception.code, "SALES_DATE_MISMATCH")
-        self.assertEqual(ctx.exception.label, "row#3")
-
-    def test_sales_date_mismatch_report_and_exclude(self):
-        """§6: report は件数報告のみで継続、exclude は該当行を除外（運用はPO/会計責任者判断）。"""
-        self._make_sales_date_mismatch()
-        _, counts = self._convert(sales_date_policy="report")
-        self.assertEqual(counts["SalesDateMismatch"], 1)
+        outputs, counts = self._convert()
         self.assertEqual(counts["WorkHistory"], 4)
-        outputs, counts = self._convert(sales_date_policy="exclude")
-        self.assertEqual(counts["WorkHistory"], 3)
-        self.assertNotIn("P002", [r["LegacyWorkId"] for r in outputs["WorkIdCrosswalk"]])
+        self.assertIn("P002", [r["LegacyWorkId"] for r in outputs["WorkIdCrosswalk"]])
+        work = {r["WorkId"]: r for r in outputs["WorkHistory"]}
+        self.assertEqual(work["W00002"]["CompletedOn"], "2026-06-30")
+        self.assertNotIn("2026-07-31", [v for r in outputs["WorkHistory"] for v in r.values()])
 
-    def test_sales_date_blank_on_completed_is_mismatch(self):
-        """§6: 完成引渡済で売上計上日が空欄なら不一致。未完成の空欄は未計上として不一致にしない。"""
+    def test_blank_sales_recorded_on_is_not_an_error_or_exclusion(self):
+        """決定 #6: 売上計上日が空欄（完成引渡済・施工中とも）でも不一致扱いせず、行を除外しない。"""
         def edit(rows):
-            rows[0]["売上計上日"] = ""
+            rows[0]["売上計上日"] = ""  # P001 完成引渡済
         self._edit("projects.csv", "projects", edit)
-        with self.assertRaises(MappingError) as ctx:
-            self._convert()
-        self.assertEqual(ctx.exception.label, "row#2")
+        outputs, counts = self._convert()
+        self.assertEqual(counts["WorkHistory"], 4)
+        self.assertEqual(counts["SalesRecordedOnBlank"], 2)  # P001 と P004
+        self.assertEqual(counts["SalesRecordedOnPresent"], 2)
+
+    def test_sales_recorded_on_not_in_seed_output(self):
+        """新スキーマに列がないため、売上計上日は seed 出力に含めない（列追加は別PR・提案）。"""
+        outputs, _ = self._convert()
+        for rows in outputs.values():
+            for r in rows:
+                self.assertNotIn("売上計上日", r)
+                self.assertNotIn("SalesRecordedOn", r)
+
+    def test_check_summary_reports_counts_only(self):
+        """check の報告は件数のみ。ID・日付・金額・名称を含まない。"""
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            self.assertEqual(main(["--input-dir", str(self.input_dir), "--i-confirm-synthetic"]), 0)
+        line = [l for l in buf.getvalue().splitlines() if l.startswith("sales-recorded-on")][0]
+        for leaked in ("P002", "2026-06-30", "2026-02-15", "外壁", "K002", "鈴木"):
+            self.assertNotIn(leaked, line)
 
     def test_building_type_blank_by_default_infer_opt_in(self):
         """§10-E（PO未決）: BuildingType は既定で推定せず空欄。推定は infer のオプトイン。"""
@@ -448,54 +432,17 @@ class TestSpecAlignment(TestLegacyToSeedBase):
         outputs, _ = self._convert(building_type="infer")
         self.assertEqual({r["BuildingType"] for r in outputs["Properties"]} - {""}, {"戸建", "事務所"})
 
-    def test_unfinished_work_blank_sales_date_is_mismatch(self):
-        """§6: 未完成工事で売上計上日が空欄・完成引渡日ありでも不一致（除外の根拠なし。fail-closed）。"""
-        def edit(rows):
-            rows[3]["売上計上日"] = ""  # P004 施工中
-        self._edit("projects.csv", "projects", edit)
-        with self.assertRaises(MappingError) as ctx:
-            self._convert()
-        self.assertEqual(ctx.exception.code, "SALES_DATE_MISMATCH")
-        self.assertEqual(ctx.exception.label, "row#5")
-
-    def test_mismatch_report_has_row_and_code_only(self):
-        """§6: 不一致の報告は行番号と理由コードのみ。ID・日付・金額・名称を含まない。"""
-        def edit(rows):
-            rows[1]["売上計上日"] = "2026-07-31"
-        self._edit("projects.csv", "projects", edit)
-        buf = io.StringIO()
-        with contextlib.redirect_stdout(buf):
-            self.assertEqual(main(["--input-dir", str(self.input_dir), "--i-confirm-synthetic",
-                                   "--sales-date-mismatch", "report"]), 0)
-        line = [l for l in buf.getvalue().splitlines() if l.startswith("sales-date-mismatch")][0]
-        self.assertEqual(line, "sales-date-mismatch: count=1 rows=row#3 code=SALES_DATE_MISMATCH")
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err):
-            self.assertEqual(main(["--input-dir", str(self.input_dir), "--i-confirm-synthetic"]), 1)
-        for leaked in ("P002", "2026-07-31", "2026-06-30", "外壁", "K002", "鈴木"):
-            self.assertNotIn(leaked, err.getvalue())
-            self.assertNotIn(leaked, line)
-
-    def test_report_is_check_only_convert_refuses(self):
-        """§6: report は check 専用。convert では不一致行入りの seed を出力させない。"""
-        def edit(rows):
-            rows[1]["売上計上日"] = "2026-07-31"
-        self._edit("projects.csv", "projects", edit)
-        out_dir = Path(self.temp_dir) / "refused"
-        code = main(["--input-dir", str(self.input_dir), "--i-confirm-synthetic", "--mode", "convert",
-                     "--out", str(out_dir), "--sales-date-mismatch", "report"])
-        self.assertEqual(code, 1)
-        self.assertFalse(out_dir.exists())
+    def test_unfinished_work_blank_sales_date_is_kept(self):
+        """決定 #6: 未完成工事（施工中）で売上計上日が空欄でも停止・除外しない（同梱 data/ の P004 と同じ状態）。"""
+        outputs, counts = self._convert()
+        self.assertEqual(counts["WorkHistory"], 4)
+        self.assertIn("P004", [r["LegacyWorkId"] for r in outputs["WorkIdCrosswalk"]])
 
     def test_cli_confirmation_guard_and_flags(self):
-        """CLI: 確認フラグ有無の挙動、未決項目のフラグ、不一致時の終了コード。"""
+        """CLI: 確認フラグ有無の挙動、未決項目のフラグ。"""
         self.assertEqual(main(["--input-dir", str(self.input_dir)]), 1)
         self.assertEqual(main(["--input-dir", str(self.input_dir), "--i-confirm-synthetic",
                                "--ordered-in-progress-status", "見込み", "--building-type", "infer"]), 0)
-        self._make_sales_date_mismatch()
-        args = ["--input-dir", str(self.input_dir), "--i-confirm-synthetic"]
-        self.assertEqual(main(args), 1)
-        self.assertEqual(main(args + ["--sales-date-mismatch", "report"]), 0)
 
 
 class TestMutationVerification(TestLegacyToSeedBase):
