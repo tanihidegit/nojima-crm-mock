@@ -1,15 +1,30 @@
 # SharePoint REST 顧客カルテ ビルド・デプロイ・実機E2E手順書
 
-- **文書バージョン**: 1.1.0
+- **文書バージョン**: 1.2.0（2026-11-22: 方式制約とPO決定を反映）
 - **関連Issue**: Issue #60 (Master Issue #22, Lane B, MEDIUM)
 - **対象環境**: `https://nojimak.sharepoint.com/sites/nojima-crm-sandbox`
 - **対象読者**: 技術オペレーター / PO / E2E検証担当者
+
+> [!IMPORTANT]
+> **本書の位置づけ変更（PO決定 2026-11-22）**
+> - **11/30 限定利用の MVP は「標準のリストWebパーツ版」**（公開済み「顧客カルテ（検証用）.aspx」）とする。確認項目は [標準Webパーツ版 QAチェックリスト](STANDARD_WEBPART_KARTE_QA.md) を参照。
+> - 本書が扱う **Site Assets の `.html` 方式は MVP 対象外（参考扱い）**。実機確認で、この方式は実Lists に接続できないことが判明した（下記「方式上の制約」）。
+> - 本書の手順（第3〜5節）は、将来 PO が別方式（SharePoint ページの Embed/スクリプト許可方式、SPFx、Power Apps 等）を承認した場合の**参考資料**として残す。現時点で実施・配置してはならない。
+
+### 方式上の制約（実機確認済み・2026-11-22）
+- 出典: Issue #60 issuecomment-7072230243（通常 Chrome・READ-ONLY・編集/公開/アップロード/権限変更なし）。
+- 事象: `SiteAssets/crm_karte/index.html?datasource=sp` を開くと、赤バナー「SharePoint REST 接続不可」となり、顧客一覧は 0 件（モックへの暗黙フォールバックは無し＝設計どおり）。
+- 診断値: `protocol=about:` / `pathname=srcdoc` / `location.origin=null` / `inIframe=true` / `parentAccessible=false`。
+- 原因: SharePoint Online は Site Assets の `.html` を `allow-same-origin` なしの隔離 iframe（`about:srcdoc`、origin=null）で表示する。そのため same-origin の cookie 認証による `_api` REST 呼び出しがブラウザ仕様で遮断される。
+- **バンドルの版・SHA-256 を更新しても解消しない**（バンドルの不具合ではなく方式の問題）。
+- 付随事実: 同パスには既に `index.html` が存在していた（更新者: 谷口、確認時点で3日前）。上書きはしていない。第4節の手順を実施する場合も、既存ファイルの上書きは PO 承認なしに行わない。
+- 「自己診断を実行」は、同じ制約で失敗するため未実行（第5.2節の7項目は未確認のまま）。
 
 ---
 
 ## 1. 概要と目的
 
-本手順書は、SharePoint サンドボックス環境の実 Lists (`CustomersV1`, `Properties`, `WorkHistory`) から READ-ONLY GET でデータを取得・表示する顧客カルテUIの決定論的ビルド（バンドル）、Site Assets への配置（デプロイ）、および 1 クリック実機疎通セルフチェック（E2E Smoke）の手順を定めたものです。
+本手順書は（**参考扱い**。MVP 対象外）、SharePoint サンドボックス環境の実 Lists (`CustomersV1`, `Properties`, `WorkHistory`) から READ-ONLY GET でデータを取得・表示する顧客カルテUIの決定論的ビルド（バンドル）、Site Assets への配置（デプロイ）、および 1 クリック実機疎通セルフチェック（E2E Smoke）の手順を定めたものです。
 
 本機能は、SharePoint の同一オリジン認証 (`credentials: same-origin`) を利用してブラウザ内で直接 REST API (`/_api/web/lists/...`) を呼び出すため、外部サーバーや個別の認証トークン、バックエンドプロキシを一切必要としません。
 
@@ -48,8 +63,9 @@ python tools/karte_bundle/build.py --out dist/index.html
 - 成功すると、以下のように SHA-256 チェックサムが表示されます：
   ```
   Bundled HTML successfully written to: dist\index.html
-  SHA-256: 0689bc71781b42969b286d0d4255f114752cd2fcc00c7126fc2720758e265ddb
+  SHA-256: <64桁の16進数>
   ```
+  - 旧版に記載していた SHA-256 例（`0689bc71…`）は古いため削除した。直近の検証済みバンドル（main `c913ac8` 時点）は `eac1d3a0…0163`（Issue #60 issuecomment-7072199972 の記録。全桁は同コメントを正とする）。実際の値は**ビルド時の出力を毎回記録**し、コメントの値と照合すること。
 
 ### 手順 3.2: E2E エビデンスへの SHA-256 記録
 - ビルド時に出力された `SHA-256: <64桁の16進数>` を、E2E 実行記録や検証報告書（Issue #60 / E2E Evidence JSON）に転記・記録してください。
@@ -57,7 +73,9 @@ python tools/karte_bundle/build.py --out dist/index.html
 
 ---
 
-## 4. デプロイ手順（Site Assets 配置）
+## 4. デプロイ手順（Site Assets 配置）— MVP 対象外・実施禁止（PO 承認まで）
+
+> 上記「方式上の制約」のとおり、この配置では実Lists に接続できない。配置作業そのものが SharePoint サイトへの書込みでもあるため、別方式の PO 承認前に実施しない。
 
 ### 手順 4.1: Site Assets (サイト資産) への配置
 1. 承認済みサンドボックスサイトへブラウザでアクセスします:
@@ -72,7 +90,9 @@ python tools/karte_bundle/build.py --out dist/index.html
 
 ---
 
-## 5. 動作確認手順 (実機 E2E Smoke Test)
+## 5. 動作確認手順 (実機 E2E Smoke Test) — 参考（Site Assets 方式では実施不可）
+
+> 標準Webパーツ版の確認は [STANDARD_WEBPART_KARTE_QA.md](STANDARD_WEBPART_KARTE_QA.md) を使う。以下は別方式が承認され、REST 接続が成立した場合の参考手順。
 
 ### 手順 5.1: カルテ画面の起動とデータソースバッジ確認
 ブラウザで以下のURLを開きます：
@@ -136,5 +156,6 @@ https://nojimak.sharepoint.com/sites/nojima-crm-sandbox/SiteAssets/crm_karte/ind
 | 症状 | 主な原因 | 対処方法 |
 |---|---|---|
 | 赤色バナー「アクセス遮断」が表示される | 承認済みオリジン・パス以外で実行されている | アクセス先URLが `https://nojimak.sharepoint.com/sites/nojima-crm-sandbox/...` であることを確認してください。 |
+| 赤色バナー「SharePoint REST 接続不可」が表示される（`origin=null` / `inIframe=true`） | `.html` が SharePoint の隔離 iframe で表示されている（方式上の制約） | バンドルの更新では解消しない。MVP は標準Webパーツ版を使う（冒頭の決定を参照）。 |
 | 赤色バナー「データ取得エラー」が表示される | 対象 Lists が未作成、またはリスト権限不足 | リストがプロビジョニングされており、アクセス中ユーザーに閲覧権限が付与されているか確認してください。 |
 | 顧客リストが0件と表示される | 合成データが未投入、または `DedupState` が '通常' 以外のデータのみ | `CustomersV1` に検証用の合成データ（`DedupState` = '通常'）が投入されているか確認してください。 |
