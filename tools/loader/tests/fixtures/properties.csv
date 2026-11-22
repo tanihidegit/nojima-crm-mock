@@ -1,3 +1,3 @@
-Title,PropertyId,Customer,CustomerCode,City,BuildingType,BuiltYear
-C1001 物件1(架空),B0001,C1001,C1001,草加市,その他,2011
-C1002 物件1(架空),B0002,C1002,C1002,川越市,マンション,1978
+Title,PropertyId,Customer,CustomerCode,City,BuildingType,BuiltYear,RunId
+C1001 物件1(架空),B0001,C1001,C1001,草加市,その他,2011,
+C1002 物件1(架空),B0002,C1002,C1002,川越市,マンション,1978,

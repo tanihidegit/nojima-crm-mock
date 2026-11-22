@@ -43,11 +43,11 @@ EDGE_CASE_CORP_NAMES = [
 
 HEADERS = {
     "customers": ["Title", "CustomerId", "CustomerType", "CustomerStatus", "SalesRep", "Area",
-                  "RegisteredOn", "LastContactOn", "NameNormalized", "DedupState", "MergedIntoId"],
-    "properties": ["Title", "PropertyId", "Customer", "CustomerCode", "City", "BuildingType", "BuiltYear"],
+                  "RegisteredOn", "LastContactOn", "NameNormalized", "DedupState", "MergedIntoId", "RunId"],
+    "properties": ["Title", "PropertyId", "Customer", "CustomerCode", "City", "BuildingType", "BuiltYear", "RunId"],
     "work_history": ["Title", "WorkId", "Customer", "CustomerCode", "Property", "PropertyCode", "ContractCode",
                      "WorkClass", "WorkType", "StartDate", "CompletedOn", "WorkStatus", "Amount",
-                     "AssignedTo", "Source"],
+                     "AssignedTo", "Source", "SalesRecordedOn", "RunId"],
 }
 
 

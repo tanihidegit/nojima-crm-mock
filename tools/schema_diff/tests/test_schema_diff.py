@@ -186,7 +186,22 @@ class CleanMatchTests(Base):
     def test_the_committed_schema_has_the_expected_shape(self):
         m = model()
         self.assertEqual(["CustomersV1", "Properties", "WorkHistory"], [l["name"] for l in m])
-        self.assertEqual(30, sum(len(l["columns"]) for l in m))
+        self.assertEqual(34, sum(len(l["columns"]) for l in m))
+
+    def test_pre_run_id_snapshot_gets_an_additive_only_fix_plan(self):
+        # live Lists made before the RunId / SalesRecordedOn columns (PO decisions 2026-11-22): add only, never delete/recreate
+        added = {("CustomersV1", "RunId"), ("Properties", "RunId"), ("WorkHistory", "RunId"), ("WorkHistory", "SalesRecordedOn")}
+        m = model()
+        for l in m:
+            l["columns"] = [c for c in l["columns"] if (l["name"], c["internal"]) not in added]
+        plan_path = self.tmp / "fix.json"
+        code, _ = self.run_tool(self.write(render_simple(m)), "--fix-plan", str(plan_path))
+        self.assertEqual(1, code)
+        plan = json.loads(plan_path.read_text(encoding="utf-8"))
+        self.assertEqual(added, {(a["list"], a["column"]) for a in plan["actions"]})
+        self.assertEqual({"add_column"}, {a["action"] for a in plan["actions"]})
+        self.assertFalse(plan["destructive"] or any(a["destructive"] for a in plan["actions"]))
+        self.assertEqual([], plan["manual"])
 
     def test_a_utf8_bom_is_accepted(self):
         p = self.tmp / "bom.json"

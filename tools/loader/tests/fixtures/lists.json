@@ -128,6 +128,17 @@
           "choices": [],
           "lookupList": null,
           "lookupField": null
+        },
+        {
+          "internalName": "RunId",
+          "displayName": "実行ID",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
         }
       ],
       "views": [
@@ -232,6 +243,17 @@
           "type": "Number",
           "required": false,
           "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "RunId",
+          "displayName": "実行ID",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
           "unique": false,
           "choices": [],
           "lookupList": null,
@@ -428,6 +450,28 @@
             "システム入力",
             "過去取込"
           ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "SalesRecordedOn",
+          "displayName": "売上計上日",
+          "type": "DateTime",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "RunId",
+          "displayName": "実行ID",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
           "lookupList": null,
           "lookupField": null
         }
