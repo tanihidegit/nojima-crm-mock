@@ -5,7 +5,7 @@
 ## CI
 - `.github/workflows/tests.yml` + `tools/ci/run_all_tests.py`: main に実在する 22 スイートを ubuntu/windows で実行 (ネットワーク・secrets 無し)。
 - 既知の赤は握りつぶさず `XFAIL` として表示し、直って通ったら XPASS で失敗させる。現在の XFAIL:
-  1. `provision` — `tools/provision/Invoke-Provision.ps1:190` が PowerShell 7 で JSON 整数 (Int64) の `planVersion` を `-isnot [int]` で拒否 (`PLAN_UNSUPPORTED_VERSION`)。PS 5.1 では通る。**HIGH 領域のため未修正。** 提案: `-isnot [int] -and -isnot [long]` に緩和し独立レビュー。
+  1. (解消済) `provision` の PowerShell 7 Int64 `planVersion` 拒否は、`Invoke-Provision.ps1` で `[int]`/`[long]` 両方を許容する修正で解消し XFAIL から除去した(HIGH 領域・独立レビュー必須)。以降は残りの XFAIL のみ。
   2. `sandbox_client_r3` (POSIX のみ) — dangling symlink ロックの mutant テストが POSIX で失敗。**HIGH 領域のため未修正。** 実コードかテスト前提の差かを独立レビューで確認する。
 - `karte` 系はブラウザ依存で skip され得る (SKIP として可視化)。
 

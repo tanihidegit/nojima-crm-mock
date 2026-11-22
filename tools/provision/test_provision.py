@@ -1001,5 +1001,85 @@ class LoadPR30SchemaTests(unittest.TestCase):
             )
 
 
+class PlanIntegerTypeTests(unittest.TestCase):
+    """PowerShell 7 は JSON 整数を Int64 で読む(5.1 は Int32)。両方を許容し、他の検証は緩めない。"""
+
+    SANDBOX_URL = "https://contoso.sharepoint.com/sites/nojima-crm-sandbox"
+
+    @classmethod
+    def setUpClass(cls):
+        import shutil
+        cls.shells = [c for c in (shutil.which("pwsh"), shutil.which("powershell")) if c]
+        if not cls.shells:
+            raise unittest.SkipTest("Neither pwsh nor powershell found")
+
+    def _dry_run(self, shell, plan_text):
+        ps_script = os.path.join(HERE, "Invoke-Provision.ps1")
+        with tempfile.TemporaryDirectory() as d:
+            allow_fp = os.path.join(d, "allow.txt")
+            with open(allow_fp, "w", encoding="utf-8") as f:
+                f.write(self.SANDBOX_URL + "\n")
+            plan_fp = os.path.join(d, "plan.json")
+            with open(plan_fp, "w", encoding="utf-8") as f:
+                f.write(plan_text)
+            res = subprocess.run(
+                [shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps_script,
+                 "-PlanPath", plan_fp, "-TargetSiteUrl", self.SANDBOX_URL, "-AllowlistPath", allow_fp],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            return res.returncode, decode_ps_output(res.stdout), decode_ps_output(res.stderr)
+
+    def _plan(self, **override):
+        plan = p.build_plan(schema())
+        plan.update(override)
+        return plan
+
+    def test_real_plan_dry_run_passes_on_every_available_shell(self):
+        text = json.dumps(self._plan(), ensure_ascii=False)
+        for shell in self.shells:
+            with self.subTest(shell=os.path.basename(shell)):
+                rc, out, err = self._dry_run(shell, text)
+                self.assertEqual(rc, 0, err)
+                self.assertIn("DRY-RUN", out)
+
+    def test_pwsh_really_parses_json_integers_as_int64(self):
+        # 回帰テストの前提確認: PS7 で Int64 になる環境でも、ここで型を固定して検証する
+        import shutil
+        pwsh = shutil.which("pwsh")
+        if not pwsh:
+            self.skipTest("pwsh not found")
+        res = subprocess.run(
+            [pwsh, "-NoProfile", "-Command", "('{\"v\":1}' | ConvertFrom-Json).v.GetType().Name"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.assertEqual(decode_ps_output(res.stdout).strip(), "Int64")
+
+    def test_non_integer_or_wrong_values_stay_rejected(self):
+        # fail-closed 維持: 許容するのは整数型(Int32/Int64)の 1 / 連番のみ
+        base = p.build_plan(schema())
+        cases = {
+            "version_float": ('"planVersion": 1.0', "PLAN_UNSUPPORTED_VERSION"),
+            "version_string": ('"planVersion": "1"', "PLAN_UNSUPPORTED_VERSION"),
+            "version_two": ('"planVersion": 2', "PLAN_UNSUPPORTED_VERSION"),
+            "version_bool": ('"planVersion": true', "PLAN_UNSUPPORTED_VERSION"),
+            "version_huge": ('"planVersion": 9999999999', "PLAN_UNSUPPORTED_VERSION"),
+        }
+        for shell in self.shells:
+            for name, (frag, code) in cases.items():
+                with self.subTest(shell=os.path.basename(shell), case=name):
+                    text = json.dumps(base, ensure_ascii=False).replace('"planVersion": 1', frag, 1)
+                    self.assertIn(frag, text)
+                    rc, out, err = self._dry_run(shell, text)
+                    self.assertNotEqual(rc, 0)
+                    self.assertIn(code, err)
+                    self.assertNotIn("DRY-RUN", out)
+            for name, seq in (("seq_float", "1.0"), ("seq_string", '"1"'), ("seq_gap", "3")):
+                with self.subTest(shell=os.path.basename(shell), case=name):
+                    text = json.dumps(base, ensure_ascii=False).replace('"seq": 1,', '"seq": %s,' % seq, 1)
+                    self.assertIn('"seq": %s,' % seq, text)
+                    rc, out, err = self._dry_run(shell, text)
+                    self.assertNotEqual(rc, 0)
+                    self.assertIn("contiguous sequence", err)
+                    self.assertNotIn("DRY-RUN", out)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -187,7 +187,7 @@ function Assert-PlanShape {
     foreach ($name in @('planVersion', 'destructive', 'steps')) {
         if (-not $Plan.PSObject.Properties[$name]) { throw "Plan is missing required property: $name" }
     }
-    if ($Plan.planVersion -isnot [int] -or $Plan.planVersion -ne 1) { throw 'PLAN_UNSUPPORTED_VERSION' }
+    if (($Plan.planVersion -isnot [int] -and $Plan.planVersion -isnot [long]) -or $Plan.planVersion -ne 1) { throw 'PLAN_UNSUPPORTED_VERSION' }
     if ($Plan.destructive -isnot [bool] -or $Plan.destructive -ne $false) { throw 'PLAN_DESTRUCTIVE_OR_INVALID' }
     if ($null -eq $Plan.steps -or -not ($Plan.steps -is [System.Collections.IEnumerable]) -or $Plan.steps -is [string]) {
         throw 'Plan steps must be a non-empty array'
@@ -200,7 +200,7 @@ function Assert-PlanShape {
         foreach ($name in @('seq', 'action', 'list')) {
             if (-not $s.PSObject.Properties[$name]) { throw "Plan step is missing required property: $name" }
         }
-        if ($s.seq -isnot [int] -or $s.seq -ne $expectedSeq) { throw 'Plan steps must have contiguous sequence numbers' }
+        if (($s.seq -isnot [int] -and $s.seq -isnot [long]) -or $s.seq -ne $expectedSeq) { throw 'Plan steps must have contiguous sequence numbers' }
         $expectedSeq++
         if ($script:AllowedActions -notcontains $s.action) { throw 'PLAN_UNKNOWN_ACTION' }
         switch ($s.action) {

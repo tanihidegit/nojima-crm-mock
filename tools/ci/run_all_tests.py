@@ -39,8 +39,7 @@ class Suite:
 
 
 SUITES = [
-    Suite(name="provision", path="tools/provision/test_provision.py",
-          xfail="HIGH tools/provision/Invoke-Provision.ps1:190 rejects int64 planVersion on PowerShell 7 (PLAN_UNSUPPORTED_VERSION); fix proposed, not applied"),
+    Suite(name="provision", path="tools/provision/test_provision.py"),
     Suite(name="seed", path="tools/seed/test_seed.py"),
     Suite(name="e2e_record", path="tools/e2e_record/test_record.py"),
     Suite(name="dq", path="tools/dq/test_validate_seed.py"),
