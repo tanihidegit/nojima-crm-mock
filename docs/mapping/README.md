@@ -13,5 +13,8 @@
    - 旧デモサイトのスキーマ確認（READ-ONLY原則および PR #59 `tools/schema_diff` による検証手順）
    - PO確認事項一覧（未決事項・確認チェックリスト）
 
-2. **[PRE_MIGRATION_CHECKLIST.md](../../tools/mapping/PRE_MIGRATION_CHECKLIST.md)**
+2. **[MIGRATION_SEED_SPEC.md](MIGRATION_SEED_SPEC.md)**
+   - PO決定 #1〜#8（2026-11-22確定）に基づく移行・seed変換仕様（#6は会計責任者確認待ちの暫定）、`tools/mapping` との整合確認結果、PO確認が必要な残件
+
+3. **[PRE_MIGRATION_CHECKLIST.md](../../tools/mapping/PRE_MIGRATION_CHECKLIST.md)**
    - 実データ投入前確認チェックリスト（台帳の出所・重複・項目検証）
