@@ -18,7 +18,7 @@
       "urlName": "Lists/CustomersV1",
       "keyField": "CustomerId",
       "keyPattern": "^C[0-9]{4,}$",
-      "select": "Id,Title,CustomerId,CustomerType,CustomerStatus,SalesRep,Area,RegisteredOn,LastContactOn,NameNormalized,DedupState,MergedIntoId",
+      "select": "Id,Title,CustomerId,CustomerType,CustomerStatus,SalesRep,Area,RegisteredOn,LastContactOn,NameNormalized,DedupState,MergedIntoId,RunId",
       "expand": "",
       "fields": [
         {
@@ -132,6 +132,16 @@
           "choices": [],
           "lookupList": null,
           "lookupField": null
+        },
+        {
+          "name": "RunId",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
         }
       ]
     },
@@ -139,7 +149,7 @@
       "urlName": "Lists/Properties",
       "keyField": "PropertyId",
       "keyPattern": "^B[0-9]{4,}$",
-      "select": "Id,Title,PropertyId,Customer/Id,Customer/CustomerId,CustomerCode,City,BuildingType,BuiltYear",
+      "select": "Id,Title,PropertyId,Customer/Id,Customer/CustomerId,CustomerCode,City,BuildingType,BuiltYear,RunId",
       "expand": "Customer",
       "fields": [
         {
@@ -209,6 +219,16 @@
           "choices": [],
           "lookupList": null,
           "lookupField": null
+        },
+        {
+          "name": "RunId",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
         }
       ]
     },
@@ -216,7 +236,7 @@
       "urlName": "Lists/WorkHistory",
       "keyField": "WorkId",
       "keyPattern": "^W[0-9]{4,}$",
-      "select": "Id,Title,WorkId,Customer/Id,Customer/CustomerId,CustomerCode,Property/Id,Property/PropertyId,PropertyCode,ContractCode,WorkClass,WorkType,StartDate,CompletedOn,WorkStatus,Amount,AssignedTo,Source",
+      "select": "Id,Title,WorkId,Customer/Id,Customer/CustomerId,CustomerCode,Property/Id,Property/PropertyId,PropertyCode,ContractCode,WorkClass,WorkType,StartDate,CompletedOn,WorkStatus,Amount,AssignedTo,Source,SalesRecordedOn,RunId",
       "expand": "Customer,Property",
       "fields": [
         {
@@ -374,6 +394,26 @@
             "システム入力",
             "過去取込"
           ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "SalesRecordedOn",
+          "type": "DateTime",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "RunId",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
           "lookupList": null,
           "lookupField": null
         }
