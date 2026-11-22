@@ -39,7 +39,7 @@ python -m unittest tools/mapping/test_legacy_to_seed.py -v
 
 - `CustomerStatus`: 完成引渡済の工事→`OB` / 未決着商談（`見積`）→`商談中` / その他→`見込み`。`deals.csv` の `フェーズ` が語彙外（受注・失注・見積以外）なら停止し手動判定へ。
 - 受注済み・工事中のみの顧客（仕様§10-A、PO未決）: 既定は空欄（未決）。`--ordered-in-progress-status 商談中|見込み` で明示指定。
-- `WorkType`: 推測せず空欄。`BuildingType`（§10-E、PO未決）: 既定は現行の暫定推定、`--building-type blank` で空欄。
+- `WorkType`: 推測せず空欄。`BuildingType`（§10-E、PO未決）: 既定は空欄。`--building-type infer` で暫定推定（個人→戸建/法人→事務所）をオプトイン。
 - `WorkId`: `W`+5桁。旧工事IDの数字部が10000以上、または桁違いで衝突する場合は停止。`--work-id-prefix P` は非対応。
 - convert 出力に旧ID↔新IDの対応表 `work_id_crosswalk.csv`（`LegacyWorkId, WorkId, ContractCode`）を追加。出力先の保管場所はPO/管理者承認後（§10-B）。
-- `売上計上日`≠`完成引渡日`（決定#6は暫定、会計責任者確認待ち）: 既定は停止しIDのみ報告。`--sales-date-mismatch report|exclude` で明示指定。未完成工事の空欄は未計上として扱う。
+- `売上計上日`≠`完成引渡日`（決定#6は暫定、会計責任者確認待ち。空欄を含め不一致。未完成工事の空欄を除外する扱いはPO/会計責任者確認事項で、既定はfail-closed）: 既定は停止。`--sales-date-mismatch exclude` で該当行を除外、`report` は check モード専用（convert は拒否）。報告は件数・行番号（row#N）・理由コードのみ。

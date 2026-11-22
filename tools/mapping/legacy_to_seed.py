@@ -61,7 +61,7 @@ WORK_ID_LEGACY_MAX = 9999
 
 # PO未決項目の設定値（仕様 §10-A / §10-E / §6）。既定値は「決め打ちしない」側に倒す。
 ORDERED_IN_PROGRESS_CHOICES = ("undecided", "商談中", "見込み")
-BUILDING_TYPE_CHOICES = ("provisional", "blank")
+BUILDING_TYPE_CHOICES = ("blank", "infer")
 SALES_DATE_POLICY_CHOICES = ("stop", "report", "exclude")
 
 ID_PATTERNS = {
@@ -276,20 +276,20 @@ def derive_customer_statuses(raw_data, ordered_in_progress="undecided"):
 
 
 def find_sales_date_mismatches(raw_data):
-    """売上計上日と完成引渡日が一致しない工事の旧工事IDを返す（仕様 §6。件数・IDのみ）。"""
+    """売上計上日と完成引渡日が一致しない工事の行ラベル（row#N）を返す（仕様 §6。値・IDは返さない）。
+
+    空欄を含め文字列が一致しなければ不一致とする。未完成工事の空欄を「未計上」として除外する扱いは、
+    仕様・PO決定に根拠がない（会計責任者確認待ち）ため実装しない。
+    """
     mismatched = []
-    for row in raw_data["projects"]:
-        sales_on = (row.get("売上計上日") or "").strip()
-        # 未完成の工事で売上計上日が空欄なのは「未計上」であり不一致とみなさない
-        if not sales_on and (row.get("工事状況") or "").strip() != COMPLETED_WORK_STATUS:
-            continue
-        if sales_on != (row.get("完成引渡日") or "").strip():
-            mismatched.append(row["工事ID"].strip())
+    for idx, row in enumerate(raw_data["projects"]):
+        if (row.get("売上計上日") or "").strip() != (row.get("完成引渡日") or "").strip():
+            mismatched.append(f"row#{idx + 2}")
     return mismatched
 
 
 def transform_to_v1_seed(raw_data, work_id_prefix="W", ordered_in_progress="undecided",
-                         building_type="provisional", sales_date_policy="stop"):
+                         building_type="blank", sales_date_policy="stop"):
     """旧5 Listsデータから新3 Lists seed用データ行を生成する。"""
     customers_raw = raw_data["customers"]
     contracts_raw = raw_data["contracts"]
@@ -304,7 +304,7 @@ def transform_to_v1_seed(raw_data, work_id_prefix="W", ordered_in_progress="unde
         raise MappingError("SALES_DATE_POLICY_INVALID", "cli")
     mismatched = find_sales_date_mismatches(raw_data)
     if mismatched and sales_date_policy == "stop":
-        # 決定 #6 は会計責任者確認待ちの暫定。同一扱いが成り立たない行は黙って通さない
+        # 決定 #6 は会計責任者確認待ちの暫定。同一扱いが成り立たない行は黙って通さない（fail-closed）
         raise MappingError("SALES_DATE_MISMATCH", "projects", ",".join(mismatched))
     excluded = set(mismatched) if sales_date_policy == "exclude" else set()
     statuses = derive_customer_statuses(raw_data, ordered_in_progress)
@@ -349,11 +349,11 @@ def transform_to_v1_seed(raw_data, work_id_prefix="W", ordered_in_progress="unde
         area = row.get("所在地", "").strip()
         pid = customer_property_map[cid]
 
-        # 推定は PO決定の対象外（§10-E）。blank 指定で空欄許容にできる
-        if building_type == "blank":
-            bldg_type = ""
-        else:
+        # 推定は PO決定の対象外（§10-E）。既定は空欄、infer 指定時のみ暫定推定（オプトイン）
+        if building_type == "infer":
             bldg_type = "戸建" if ctype == "個人" else "事務所"
+        else:
+            bldg_type = ""
 
         properties.append({
             "Title": f"{name} 物件1(架空)",
@@ -371,7 +371,7 @@ def transform_to_v1_seed(raw_data, work_id_prefix="W", ordered_in_progress="unde
     seen_work_ids = set()
     for idx, row in enumerate(projects_raw):
         legacy_pid = row["工事ID"].strip()
-        if legacy_pid in excluded:
+        if f"row#{idx + 2}" in excluded:
             continue
         contract_id = row["契約ID"].strip()
         contract = contracts_by_id[contract_id]
@@ -419,6 +419,7 @@ def transform_to_v1_seed(raw_data, work_id_prefix="W", ordered_in_progress="unde
     counts = {k: len(v) for k, v in outputs.items()}
     counts["CustomerStatus"] = dict(Counter(statuses.values()))
     counts["SalesDateMismatch"] = len(mismatched)
+    counts["SalesDateMismatchRows"] = mismatched
     return outputs, counts
 
 
@@ -485,7 +486,8 @@ def print_check_summary(raw_data, counts):
           f"Properties={counts['Properties']} WorkHistory={counts['WorkHistory']}")
     status = counts["CustomerStatus"]
     print("customer-status: " + " ".join(f"{k or '未決'}={status[k]}" for k in sorted(status)))
-    print(f"sales-date-mismatch: {counts['SalesDateMismatch']}")
+    print(f"sales-date-mismatch: count={counts['SalesDateMismatch']} rows={','.join(counts['SalesDateMismatchRows']) or '-'}"
+          f"{' code=SALES_DATE_MISMATCH' if counts['SalesDateMismatch'] else ''}")
     print("unmapped-entities: deals(商談)=6 todos(ToDo)=5 (方式Aにより旧ListsをREAD-ONLY維持推奨)")
 
 
@@ -506,10 +508,10 @@ def main(argv=None):
                         help="工事履歴IDのプレフィックス (W固定。旧ID維持は決定#3と矛盾するため非対応)")
     parser.add_argument("--ordered-in-progress-status", choices=ORDERED_IN_PROGRESS_CHOICES, default="undecided",
                         help="受注済み・工事中の顧客のStatus。PO未決(§10-A)のため既定は空欄(undecided)")
-    parser.add_argument("--building-type", choices=BUILDING_TYPE_CHOICES, default="provisional",
-                        help="BuildingType: provisional(現行の暫定推定) / blank(空欄許容)。PO未決(§10-E)")
+    parser.add_argument("--building-type", choices=BUILDING_TYPE_CHOICES, default="blank",
+                        help="BuildingType: blank(空欄、既定) / infer(暫定推定、オプトイン)。PO未決(§10-E)")
     parser.add_argument("--sales-date-mismatch", choices=SALES_DATE_POLICY_CHOICES, default="stop",
-                        help="売上計上日≠完成引渡日の扱い: stop(停止) / report(報告のみ) / exclude(該当行を除外)。決定#6は暫定")
+                        help="売上計上日≠完成引渡日の扱い: stop(停止) / report(報告のみ・checkモード専用) / exclude(該当行を除外)。決定#6は暫定")
     parser.add_argument("--i-confirm-synthetic", action="store_true",
                         help="合成データであることを明示確認する安全フラグ")
 
@@ -520,6 +522,10 @@ def main(argv=None):
         is_default = (args.input_dir.resolve() == DEFAULT_INPUT_DIR.resolve())
         if not is_default and not args.i_confirm_synthetic:
             raise MappingError("SYNTHETIC_CONFIRMATION_REQUIRED", "-", str(args.input_dir))
+
+        if args.mode == "convert" and args.sales_date_mismatch == "report":
+            # §6: 不一致行は確認まで移行対象外。不一致行を含む seed を出力させない
+            raise MappingError("SALES_DATE_REPORT_CHECK_ONLY", "cli")
 
         raw_data = validate_legacy_inputs(args.input_dir, args.encoding)
         rows_by_list, counts = transform_to_v1_seed(
