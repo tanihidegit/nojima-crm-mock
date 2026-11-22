@@ -252,6 +252,168 @@ class TestErrorCases(TestLegacyToSeedBase):
         self.assertEqual(exit_code, 1)
 
 
+class TestSpecAlignment(TestLegacyToSeedBase):
+    """Issue #80: docs/mapping/MIGRATION_SEED_SPEC.md（PR #81）との不一致の回帰テスト（合成データのみ）。"""
+
+    def _convert(self, **kwargs):
+        raw_data = validate_legacy_inputs(self.input_dir)
+        return transform_to_v1_seed(raw_data, **kwargs)
+
+    def _edit(self, filename, dataset, edit):
+        rows = read_csv_file(self.input_dir / filename, dataset, "utf-8-sig")
+        edit(rows)
+        self._write_csv(filename, rows)
+
+    def _statuses(self, **kwargs):
+        outputs, _ = self._convert(**kwargs)
+        return {r["CustomerId"]: r["CustomerStatus"] for r in outputs["CustomersV1"]}
+
+    def test_customer_status_derived_not_fixed_ob(self):
+        """§4: 完成引渡済→OB、未決着商談→商談中、その他→見込み。全件OB固定ではないこと。"""
+        status = self._statuses()
+        self.assertEqual(status["C001"], "OB")
+        self.assertEqual(status["C003"], "OB")
+        self.assertEqual(status["C005"], "商談中")  # 見積のみ
+        self.assertGreater(len(set(status.values())), 1)
+
+    def test_customer_status_prospect_when_only_lost_deal(self):
+        """§4 順3: 工事・契約・未決着商談がなく失注のみの顧客は見込み。"""
+        def edit(rows):
+            for r in rows:
+                if r["商談ID"] == "D005":
+                    r["フェーズ"] = "失注"
+        self._edit("deals.csv", "deals", edit)
+        self.assertEqual(self._statuses()["C005"], "見込み")
+
+    def test_ordered_in_progress_is_undecided_by_default(self):
+        """§10-A（PO未決）: 受注済み・工事中のみの顧客は既定で決め打ちせず空欄、設定値で指定可能。"""
+        _, counts = self._convert()
+        self.assertEqual(self._statuses()["C004"], "")
+        self.assertEqual(counts["CustomerStatus"].get(""), 1)
+        for choice in ("商談中", "見込み"):
+            self.assertEqual(self._statuses(ordered_in_progress=choice)["C004"], choice)
+
+    def test_open_deal_beats_ordered_in_progress(self):
+        """§4 順2: 工事中でも未決着商談があれば商談中。"""
+        def edit(rows):
+            rows.append({"商談ID": "D007", "商談名": "追加(架空)", "顧客ID": "C004", "フェーズ": "見積",
+                         "見込金額": "100000", "担当営業": "佐藤一郎", "受注予定日": "2026-12-31"})
+        self._edit("deals.csv", "deals", edit)
+        self.assertEqual(self._statuses()["C004"], "商談中")
+
+    def test_deal_phase_unknown_stops(self):
+        """§11 #9: 語彙外のフェーズは導出せず停止（手動判定へ）。"""
+        def edit(rows):
+            rows[0]["フェーズ"] = "検討中"
+        self._edit("deals.csv", "deals", edit)
+        with self.assertRaises(MappingError) as ctx:
+            validate_legacy_inputs(self.input_dir)
+        self.assertEqual(ctx.exception.code, "DEAL_PHASE_UNKNOWN")
+        self.assertEqual(ctx.exception.label, "D001")
+
+    def test_work_type_not_inferred(self):
+        """§5: 工事名にキーワードがあっても WorkType は空欄（推測しない）。"""
+        outputs, _ = self._convert()
+        titles = [r["Title"] for r in outputs["WorkHistory"]]
+        self.assertTrue(any("リフォーム" in t or "外壁" in t for t in titles))
+        self.assertTrue(all(r["WorkType"] == "" for r in outputs["WorkHistory"]))
+
+    def test_crosswalk_generated_and_written(self):
+        """§3: 旧ID↔新ID対応表を生成し、convert出力に work_id_crosswalk.csv が含まれること。"""
+        outputs, counts = self._convert()
+        self.assertEqual(counts["WorkIdCrosswalk"], 4)
+        self.assertEqual(outputs["WorkIdCrosswalk"][0],
+                         {"LegacyWorkId": "P001", "WorkId": "W00001", "ContractCode": "K001"})
+        out_dir = Path(self.temp_dir) / "xwalk"
+        commit_seed_output(outputs, out_dir, DEFAULT_SCHEMA)
+        with (out_dir / "work_id_crosswalk.csv").open(encoding="utf-8-sig") as fh:
+            reader = csv.DictReader(fh)
+            self.assertEqual(reader.fieldnames, ["LegacyWorkId", "WorkId", "ContractCode"])
+            self.assertEqual(len(list(reader)), 4)
+
+    def test_work_id_overflow_stops(self):
+        """§3: 旧工事IDの数字部が10000以上なら WORK_ID_OVERFLOW で停止。9999は許容。"""
+        def edit(rows):
+            rows[0]["工事ID"] = "P10000"
+        self._edit("projects.csv", "projects", edit)
+        with self.assertRaises(MappingError) as ctx:
+            self._convert()
+        self.assertEqual(ctx.exception.code, "WORK_ID_OVERFLOW")
+        self.assertEqual(ctx.exception.label, "P10000")
+
+        def edit_ok(rows):
+            rows[0]["工事ID"] = "P9999"
+        self._edit("projects.csv", "projects", edit_ok)
+        outputs, _ = self._convert()
+        self.assertEqual(outputs["WorkHistory"][0]["WorkId"], "W09999")
+
+    def test_work_id_collision_stops(self):
+        """§3: 桁数違いの旧ID（P001 と P0001）が同じ WorkId になる場合は停止。"""
+        def edit(rows):
+            rows[1]["工事ID"] = "P0001"
+        self._edit("projects.csv", "projects", edit)
+        with self.assertRaises(MappingError) as ctx:
+            self._convert()
+        self.assertEqual(ctx.exception.code, "WORK_ID_COLLISION")
+
+    def test_work_id_prefix_p_unsupported(self):
+        """決定 #3: 旧ID維持（P）は非対応。API・CLIとも拒否される。"""
+        with self.assertRaises(MappingError) as ctx:
+            self._convert(work_id_prefix="P")
+        self.assertEqual(ctx.exception.code, "WORK_ID_PREFIX_UNSUPPORTED")
+        with self.assertRaises(SystemExit):
+            main(["--input-dir", str(self.input_dir), "--i-confirm-synthetic", "--work-id-prefix", "P"])
+
+    def _make_sales_date_mismatch(self):
+        def edit(rows):
+            rows[1]["売上計上日"] = "2026-07-31"
+        self._edit("projects.csv", "projects", edit)
+
+    def test_sales_date_mismatch_stops_by_default(self):
+        """§6: 売上計上日≠完成引渡日は既定で停止し、IDのみ報告（日付の値は出さない）。"""
+        self._make_sales_date_mismatch()
+        with self.assertRaises(MappingError) as ctx:
+            self._convert()
+        self.assertEqual(ctx.exception.code, "SALES_DATE_MISMATCH")
+        self.assertEqual(ctx.exception.label, "P002")
+
+    def test_sales_date_mismatch_report_and_exclude(self):
+        """§6: report は件数報告のみで継続、exclude は該当行を除外（運用はPO/会計責任者判断）。"""
+        self._make_sales_date_mismatch()
+        _, counts = self._convert(sales_date_policy="report")
+        self.assertEqual(counts["SalesDateMismatch"], 1)
+        self.assertEqual(counts["WorkHistory"], 4)
+        outputs, counts = self._convert(sales_date_policy="exclude")
+        self.assertEqual(counts["WorkHistory"], 3)
+        self.assertNotIn("P002", [r["LegacyWorkId"] for r in outputs["WorkIdCrosswalk"]])
+
+    def test_sales_date_blank_on_completed_is_mismatch(self):
+        """§6: 完成引渡済で売上計上日が空欄なら不一致。未完成の空欄は未計上として不一致にしない。"""
+        def edit(rows):
+            rows[0]["売上計上日"] = ""
+        self._edit("projects.csv", "projects", edit)
+        with self.assertRaises(MappingError) as ctx:
+            self._convert()
+        self.assertEqual(ctx.exception.label, "P001")
+
+    def test_building_type_inference_is_configurable(self):
+        """§10-E（PO未決）: BuildingType は現行の暫定値を既定維持し、blank で空欄許容にできる。"""
+        outputs, _ = self._convert()
+        self.assertTrue(any(r["BuildingType"] for r in outputs["Properties"]))
+        outputs, _ = self._convert(building_type="blank")
+        self.assertTrue(all(r["BuildingType"] == "" for r in outputs["Properties"]))
+
+    def test_cli_confirmation_guard_and_flags(self):
+        """CLI: 確認フラグ有無の挙動、未決項目のフラグ、不一致時の終了コード。"""
+        self.assertEqual(main(["--input-dir", str(self.input_dir)]), 1)
+        self.assertEqual(main(["--input-dir", str(self.input_dir), "--i-confirm-synthetic",
+                               "--ordered-in-progress-status", "見込み", "--building-type", "blank"]), 0)
+        self._make_sales_date_mismatch()
+        args = ["--input-dir", str(self.input_dir), "--i-confirm-synthetic"]
+        self.assertEqual(main(args), 1)
+        self.assertEqual(main(args + ["--sales-date-mismatch", "report"]), 0)
+
+
 class TestMutationVerification(TestLegacyToSeedBase):
     """変異テスト（Mutation Verification）: 欠陥注入された変異体が確実にテストで排除（KILLED）されることを実証。"""
 
