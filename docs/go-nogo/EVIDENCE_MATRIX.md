@@ -5,6 +5,7 @@
 - **基準**: `origin/main` = `6d21d73`（#89 merge 時点）と Issue #60 のコメント（〜2026-11-22 の記録）。初版は `8f65703`（#74 merge 時点）基準、2回目更新は `c913ac8` 基準。
 - **更新（2026-11-22・3回目）**: PO決定 #1〜#9 確定、MVP は標準Webパーツ版、#73/#74/#83/#84/#85/#86/#87/#88/#89 が main に merge 済みであることを反映。`SalesRecordedOn`（WorkHistory）と `RunId`（3 List）は `provisioning/schema/lists.json` に**定義済み（#89）だが実機未適用**。残作業の担当・期限は [CRITICAL_PATH_1127.md](CRITICAL_PATH_1127.md) に分離した。
 - **更新（PO決定 2026-11-22）**: カルテUI の方式は「標準のリストWebパーツ版（公開済み「顧客カルテ（検証用）.aspx」）」を MVP とする。Site Assets の `.html` 方式は、SharePoint が隔離 iframe（`origin=null`）で表示するため REST 接続不可と実機確認済み（Issue #60 issuecomment-7072230243）のため **MVP 対象外（方式変更）**。該当行（1-d / 1-e / 4 章の該当項目）を置換した。
+- **更新（PO決定 2026-11-22・最小路線）**: 11/30 の GO 必須項目は live なしの最小路線（標準Webパーツ版 QA A〜F・旧デモ無変更・未解決 HIGH の棚卸し・PO決定）に絞られ、V1〜V24 等の live 系は限定利用後（[GO_NOGO_1127.md](../go_nogo/GO_NOGO_1127.md) §2.1・§2.1-B、[Issue #60 コメント](https://github.com/tanihidegit/nojima-crm-mock/issues/60#issuecomment-7075615112)）。本表の live 系の行が「未着手」「人の作業待ち」「承認待ち」でも、それだけでは NO-GO 要因ではない。
 - **安全境界**: 合成データのみ・承認済み sandbox（`nojima-crm-sandbox`）のみ・旧デモ（`nojima-crm-mock`）は READ-ONLY
 - **位置づけ**: [GO_NOGO_1127.md](../go_nogo/GO_NOGO_1127.md)（2026-11-18 時点の判定基準・PO決定事項11件）を**置き換えない**。同書の項目に「いま証跡があるか」を突き合わせた現況表。判定しきい値・PO決定事項の中身は同書を正とする。
 - **ルール**: 証跡が無いものを PASS にしない。「やっていない」と「確認できていない」は別に書く。

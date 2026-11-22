@@ -1,11 +1,13 @@
 # 段階 A 実行ランブック: PnP 対話サインインで sandbox に Lists を作る（PO 自身が実行）— Issue #60 / #22
 
+> **【PO決定（2026-11-22）: 11/30 前は実施しない】** 段階 A・seed・Graph・列の実機適用（PO決定 #10・#11、`SalesRecordedOn`／`RunId`）は **11/30 後**とする（[Issue #60 コメント『PO決定 (2026-11-22, はい・おすすめで)』](https://github.com/tanihidegit/nojima-crm-mock/issues/60#issuecomment-7075615112)）。11/30 前は live を行わず、必要なら手動UIでの判断とする。本書は **11/30 後に PO が段階 A を行う場合の手順書**として残す（前提: 実機の既存合成データが限定利用に足りること。足りなければ撤回）。
+
 > **最初の live 実行はこのドキュメントでは行わない。PO 承認後のみ。**
 > この文書は PO が自分で実行するための手順書で、作成者（AI）はテナントに接続していない。`-Execute` と、その直前の事前接続確認（§5 の「停止点」を満たした後にだけ実施）は、**初回 live GO（[PO 決定 #11](../go-nogo/PO_DECISIONS_2026-11-22.md)）の個別承認が出るまで実行しない**。2026-11-22 時点で #11 の承認は**未付与**。
 
 - 位置づけ: [ACCESS_CHECKLIST](ACCESS_CHECKLIST.md)（必要なもの）と [PROVISIONING_RUNBOOK](../impl/PROVISIONING_RUNBOOK.md)（ツール仕様）を**再掲せず**、PO の実行順序と停止点だけをまとめる。
 - PO 決定（2026-11-22）: sandbox 資格情報の経路は **PnP 対話サインイン**（PO 決定 #9 の推奨 A）。実行は PO 自身。
-- 確認した基準: `origin/main` = `c913ac8`。「確認済み」はこの SHA のソースを読む／オフラインでドライランを実行して得た事実のみ。テナントの状態・同意・権限・ライセンスは**すべて未確認**。
+- 確認した基準: `origin/main` = `6d21d73`（2026-11-22 に更新。初版は `c913ac8`）。「確認済み」はこの SHA のソースを読む／オフラインでドライランを実行して得た事実のみ。テナントの状態・同意・権限・ライセンスは**すべて未確認**。
 - 禁止（変更しない）: 実顧客データ、旧デモ `nojima-crm-mock`、テナントルート、権限・資格情報の付与変更、`tools/`・`schema/` のコード。**資格情報・トークン・ClientId の値は、コマンド履歴・Issue・チャット・ログ・このリポジトリのどこにも書かない**（ClientId は秘密ではないが、記録しない運用に統一）。
 
 ---
@@ -14,11 +16,12 @@
 
 | # | 事実 | 状態 | PO への影響 |
 |---|---|---|---|
-| K1 | `Invoke-Provision.ps1` は計画の検証で `planVersion` / `seq` を `-isnot [int]` で判定する（`tools/provision/Invoke-Provision.ps1` の `Assert-PlanShape`）。**PowerShell 7.7.0 では `ConvertFrom-Json` が整数を Int64 で返すため、ドライランが `PLAN_UNSUPPORTED_VERSION` で停止する**（2026-11-22、作成者のローカルで再現。接続前に止まるので**安全側の失敗**）。Windows PowerShell 5.1（`powershell.exe`）では同じ計画でドライランが通る。 | **確認済み（ローカル再現）** | **PowerShell 7.7.0 では `-Execute` も接続前に同じ理由で止まる**（`Assert-PlanShape` は接続より前）。PnP.PowerShell は PowerShell 7 が前提のため、**`-Execute` は未修正のままでは実行できない見込み**。7.7.0 以外の 7.x の挙動は**未確認**。修正は `tools/`（HIGH 領域・要独立レビュー）で、別 PR が必要。CI の既知失敗（xfail）として `tools/ci/run_all_tests.py` に「fix proposed, not applied」と記録済みで、**修正は main に未適用**（修正 PR の所在は**未確認**）。 |
+| K1 | `Invoke-Provision.ps1` が PowerShell 7 の `ConvertFrom-Json`（整数を Int64 で返す）で `planVersion`／`seq` の検証に失敗し、ドライラン・`-Execute` が `PLAN_UNSUPPORTED_VERSION` で停止していた件。**#85（`77624a6`）で `origin/main` では解消**（Int32／Int64 のみ許容、他の検証は維持。`tools/` の HIGH 変更）。#85 の独立レビューが `pwsh 7.7.0` と `powershell.exe 5.1` の双方でドライランが通ることを確認（PASS、記録は PR #85）。 | **解消（main）。作成者の環境での再確認は未実施** | 実行前に、**PO が自分の PowerShell 7 で §3 の 3) を実行して通ることを確認する**（S9）。通らなければ停止。7.7.0 以外の 7.x の挙動は**未確認**。 |
 | K2 | sandbox の 3 リストは CTO 報告で「作成済み」。**当チームは未検証**（[REAL_E2E_PLAN](../e2e/REAL_E2E_PLAN.md)）。 | **未確認** | 既にあるなら、`-Execute` は全ステップが `skipped-exists`（作成なし）になる。**インデックスは「同じ実行で作った列」にだけ付く**（`set_index` は既存列なら `skipped-preexisting-field`）。つまり**既存リストにはインデックス・一意制約・ビューが後から付かない**。段階 A の `-Execute` で何を達成したいかを §2-C で先に決める。 |
 | K3 | `-Execute` は接続前に対象サイトへ **HEAD リクエストを 1 回送る**（リダイレクト検査。`Assert-NoRedirectBeforeConnect`）。ドライランでは送らない。 | 確認済み（ソース） | 「実通信なし」はドライラン（`-Execute` 無し）にだけ当てはまる。 |
 | K4 | Entra アプリの管理者同意が済んでいるか、同意主体は誰か。 | **未確認**（リポジトリに証跡なし） | §1-B で確認。取れない場合は PO 決定 #9 の B（手動 UI で作成）に切り替える。 |
 
+| K5 | `provisioning/schema/lists.json` に `SalesRecordedOn`（WorkHistory、任意列）と `RunId`（3 List）が**定義済み**（#89、`main` に merge 済み）。計画にはこれらの `add_field`／`set_index` が含まれる（66 ステップ）。 | 定義は確認済み。**実機への適用は未実施・未確認** | 実機への列適用は **11/30 後**で、**初回 live 承認（#11）・RunId（#8）と同時承認**まで行わない（PO決定）。既存リストに対して `-Execute` が新しい列を追加できるか、追加された列にインデックスが付くかは**未確認**（K2 の既存列の挙動のみソースで確認）。手動UI での追加の可否・手順も未確認。 |
 ---
 
 ## 1. 事前チェック（読み取り・ローカルのみ。テナントを変更しない）
@@ -37,8 +40,8 @@
 ### 1-C. ローカル環境
 - [ ] リポジトリが `origin/main` の最新で、作業ツリーが clean（`git fetch` → `git status`）。
 - [ ] Python 3 が使える（`python -I` を使う）。
-- [ ] ドライラン用: `pwsh`（PowerShell 7）または `powershell.exe`（5.1）。**K1 により、7.7.0 ではドライランが止まる。5.1 では通る（確認済み）**。
-- [ ] `-Execute` 用（承認後のみ）: PowerShell 7 と PnP.PowerShell 7.x（G8）。導入の可否・バージョンは**未確認**（作成者の環境には未導入）。K1 が解消されるまで `-Execute` は実行しない。
+- [ ] ドライラン用: `pwsh`（PowerShell 7）または `powershell.exe`（5.1）。K1 は main で解消済み（#85）で、どちらでも通る想定。
+- [ ] `-Execute` 用（承認後のみ）: PowerShell 7 と PnP.PowerShell 7.x（G8）。導入の可否・バージョンは**未確認**（作成者の環境には未導入）。K1 は main で解消済みだが、S9 の確認（自分の PowerShell 7 でドライランが通る）が済むまで `-Execute` は実行しない。
 
 ---
 
@@ -53,7 +56,7 @@
 
 ## 3. ドライランだけで確認する手順（ネットワークなし）
 
-リポジトリのルートで実行する。以下はすべてローカル処理で、テナントには接続しない（`-Execute` を付けない）。コマンドは `main` = `c913ac8` のソース・`--help` 相当の引数定義で確認した。
+リポジトリのルートで実行する。以下はすべてローカル処理で、テナントには接続しない（`-Execute` を付けない）。コマンドは `main` = `6d21d73` のソース・`--help` 相当の引数定義で確認した。
 
 ```powershell
 # 1) 計画の生成（検証あり。出力先は Git 管理外）
@@ -67,16 +70,16 @@ python -I tools/provision/provision.py --schema provisioning/schema/lists.json -
 powershell.exe -NoProfile -File tools/provision/Invoke-Provision.ps1 -PlanPath tools/provision/out/plan.out.json -TargetSiteUrl <sandbox-url>
 ```
 
-- 3) で `pwsh`（7.7.0）を使うと K1 で止まる。**`powershell.exe`（5.1）を使う**（ドライランのみ。`-Execute` には使わない）。他の 7.x は**未確認**。
+- 3) は `pwsh`（7）でも `powershell.exe`（5.1）でも通る想定（K1 は #85 で解消。#85 の独立レビューが `pwsh 7.7.0`／5.1 で確認）。`-Execute` は PnP.PowerShell の前提で **PowerShell 7（`pwsh`）**を使うため、ドライランも `pwsh` で通ることを S9 で確認する。他の 7.x は**未確認**。
 - `<sandbox-url>` は `https://<tenant>.sharepoint.com/sites/nojima-crm-sandbox` の形（2-A の行と同一）。
 
-### 期待される出力（`c913ac8`、作成者のローカルで確認）
+### 期待される出力（`6d21d73`。手順 1) は作成者のローカルで再実行して確認、2)・3) は初版（`c913ac8`）での確認結果）
 
 | 手順 | 期待 | 異常のとき |
 |---|---|---|
-| 1) | 終了コード 0。`plan.out.json` に `planVersion: 1` / `destructive: false` / `dryRun: true` / `schemaSha256`（観測値 `8a6826b0…bc612c96`）、`steps` 58 件（`create_list` 3 / `add_field` 30 / `set_index` 20 / `create_view` 5）。リスト順は `CustomersV1`, `Properties`, `WorkHistory` | `REFUSED: …`（終了コード 2）。スキーマ不備。中止して報告 |
+| 1) | 終了コード 0。`plan.out.json` に `planVersion: 1` / `destructive: false` / `dryRun: true` / `schemaSha256`（観測値 `2221ca07…bd85c3`、`6d21d73` の `lists.json` に対する値。値が違えば `lists.json` が変わっている）、`steps` **66** 件（`create_list` 3 / `add_field` 34 / `set_index` 24 / `create_view` 5。初版の 58 件は `SalesRecordedOn`・`RunId` の定義追加（#89）前の値）。リスト順は `CustomersV1`, `Properties`, `WorkHistory` | `REFUSED: …`（終了コード 2）。スキーマ不備。中止して報告 |
 | 2) | 標準エラーに `GATE: dry-run:<sandbox-url>`、終了コード 0 | `REFUSED: …`（終了コード 2）。allowlist 不一致・デモ/ルート拒否など。**回避せず中止** |
-| 3) | `DRY-RUN (no connection, no changes). Target accepted by guard: <sandbox-url>` と `[1] create_list CustomersV1` … `[58] create_view …` の 58 行。Choice 既定値は `(default=[REDACTED])` と表示 | `GUARD: …` / `PLAN_*` で例外終了。`PLAN_UNSUPPORTED_VERSION` は K1（`pwsh` 7.7.0）。いずれも**接続前**の拒否 |
+| 3) | `DRY-RUN (no connection, no changes). Target accepted by guard: <sandbox-url>` と `[1] create_list CustomersV1` … `[66] create_view …` の 66 行。Choice 既定値は `(default=[REDACTED])` と表示 | `GUARD: …` / `PLAN_*` で例外終了。`PLAN_UNSUPPORTED_VERSION` は K1 の再発（#85 で解消済みのはずなので、`tools/provision` の版を確認して報告）。いずれも**接続前**の拒否 |
 
 - 3) のビュー名（日本語）は、コンソールの文字コード次第で文字化けして見える。ドライランの合否には影響しない（表示のみ。**実際の端末では未確認**）。
 - 拒否の確認（任意・ネットワークなし）: `--check-site` に旧デモ URL を渡すと `REFUSED: demo/production site is hard-denied`（終了コード 2）、`--execute` に承認参照が無いと `REFUSED: approval ref must look like …`（終了コード 2）になる（確認済み）。
@@ -110,7 +113,7 @@ PO が自分で埋める表。**1 つでも空欄・未確認なら `-Execute` �
 | S6 | **実行者 1 名**（氏名ではなく役割で記録）。他の実行者・ジョブなし | | ☐ |
 | S7 | **撤去期限と削除承認者（EG9）**が決まっている。期限内に Entra アプリの同意・登録の失効または削除も行う | | ☐ |
 | S8 | **管理者同意**（§1-B）が「同意済み」と Issue #22 に記録済み。未同意・不明なら PO 決定 #9 の B（手動 UI）へ | | ☐ |
-| S9 | **K1 が解消済み**（`-Execute` に使う PowerShell 7 で §3 の 3) のドライランが通る）。未解消なら停止 | | ☐ |
+| S9 | **K1 が解消済み**（main では #85 で解消。**`-Execute` に使う自分の PowerShell 7 で §3 の 3) のドライランが通る**ことを確認）。通らなければ停止 | | ☐ |
 | S10 | **K2 の判断**（2-C）が Issue #60 に記録済み | | ☐ |
 | S11 | §3 のドライランを同じ作業ツリー・同じ計画で実行済みで、期待出力と一致 | | ☐ |
 
@@ -157,7 +160,7 @@ pwsh tools/provision/Invoke-Provision.ps1 -PlanPath tools/provision/out/plan.out
 - 基準: origin/main = <SHA>
 - 実行者の役割: sandbox 所有者（1名）／対話サインイン: できる・できない・未確認
 - 管理者同意: 同意済み・未同意・不明（確認者の役割: <役割>）
-- ドライラン: PowerShell <バージョン> / 結果 <成功|失敗(エラーコード)> / 58 ステップ一致: はい・いいえ / schemaSha256: <値>
+- ドライラン: PowerShell <バージョン> / 結果 <成功|失敗(エラーコード)> / 66 ステップ一致: はい・いいえ / schemaSha256: <値>
 - sandbox の 3 リスト既存: はい・いいえ・未確認（2-C の判断: <実施する|実施しない|手動UI>）
 - ClientId・資格情報の値: 記録しない
 ```
@@ -195,6 +198,7 @@ pwsh tools/provision/Invoke-Provision.ps1 -PlanPath tools/provision/out/plan.out
 
 - sandbox の存在・外部共有 OFF・3 リストの実在と内容（CTO 報告のみ）。
 - Entra アプリの有無・ClientId・同意状況・必要な委任権限の一覧。
-- PnP.PowerShell の導入、PowerShell 7.7.0 以外の 7.x での K1 の挙動。
+- PnP.PowerShell の導入、作成者の環境での PowerShell 7 の再確認（K1 は #85 のレビュー記録による）、PowerShell 7.7.0 以外の 7.x の挙動。
+- 既存リストへの `SalesRecordedOn`／`RunId` の追加可否（K5）。
 - `-Execute` 時の事前 HEAD・リダイレクト・接続後検証の実機挙動（PROVISIONING_RUNBOOK も未検証と記載）。
 - 日本語ビュー名のコンソール表示。
