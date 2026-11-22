@@ -225,7 +225,7 @@ erDiagram
 | 工事状況 | Choice | `WorkStatus` | 工事状況 | Choice | ○ | 1:1マッピング | 選択肢: `計画`, `施工中`, `完成引渡済`（旧値と完全一致） |
 | 最終売上計上額 | Currency | `Amount` | 売上計上額 | Currency | - | 1:1マッピング | 金額数値。施工中は空欄 |
 | 実績担当者 | Text (User) | `AssignedTo` | 実績担当者 | Text | - | 1:1マッピング | 担当者氏名（例: `佐藤一郎`） |
-| 売上計上日 | Date | (なし) | - | - | - | 対応先なし | 新スキーマに列なし（`CompletedOn` と同日運用。PO確認事項 #6・**限定利用の暫定**、会計責任者の確認待ち） |
+| 売上計上日 | Date | (なし) | - | - | - | 対応先なし（別項目） | 新スキーマに列なし。**`CompletedOn` とは別の項目**（PO決定 #6、2026-11-22 変更確定）。`SalesRecordedOn` 相当の独立列を追加する設計方針（列追加は `lists.json`=HIGH・独立レビュー・初回live前のPO/管理者承認が必要な別PR・提案）。それまで seed へは出力しない |
 | (なし) | - | `Source` | 登録元 | Choice | - | 新設補完 | 選択肢: `システム入力`, `過去取込`。<br>旧データ移行時は `過去取込` を設定 |
 
 ---
@@ -446,7 +446,7 @@ python -I tools/schema_diff/schema_diff.py --snapshot evidence/snapshots/actual_
 
 > **2026-11-22 更新（PO決定 #1〜#8 確定）**: PO が「推奨案で確定」と回答した（[Issue #60 コメント](https://github.com/tanihidegit/nojima-crm-mock/issues/60) 「PO決定 #1〜#8 確定」、台帳: [PO_DECISIONS_2026-11-22.md](../go-nogo/PO_DECISIONS_2026-11-22.md)）。
 > 本表の No.1〜6 は台帳 #1, #2, #3, #4, #5, #6 に対応する（台帳 #7 旧Listsの閲覧範囲、#8 RunId・名寄せビューは本表になく、下の「追加確定事項」に記載）。
-> **No.6（売上計上日=`CompletedOn`）は限定利用の暫定であり、会計責任者の確認待ち**。確認が取れなければ B/C に変更し、同一扱いを本決定にしない。
+> **2026-11-22 追加確定**: No.6 は「売上計上日と `CompletedOn` は**別の項目**」へ変更（暫定案Aの破棄。会計責任者確認は不要）。独立列を保持し一致検査はしない。列追加は別PR・提案（HIGH・独立レビュー・初回live前承認）。[MIGRATION_SEED_SPEC §10](MIGRATION_SEED_SPEC.md) A〜F も推奨案で確定。
 > 確定内容に基づく変換手順は [MIGRATION_SEED_SPEC.md](MIGRATION_SEED_SPEC.md) を正とする。
 
 | No | 確認項目 / 論点 | 選択肢 | 暫定ルール（本設計） / 推奨 | 影響範囲 | PO判断 |
@@ -456,7 +456,7 @@ python -I tools/schema_diff/schema_diff.py --snapshot evidence/snapshots/actual_
 | 3 | **工事履歴IDの採番体系**<br>旧工事ID（`P001`〜）を新工事履歴ID（`WorkId`）へどう引き継ぐか？ | A: 旧IDをそのまま維持（`P001`）<br>B: 新プレフィックス＋ゼロ埋め（`W00001`）へ変換し、旧IDは別名保持<br>C: 契約ID＋枝番 | **確定: B（2026-11-22）**<br>（新スキーマのフォーマット整合性と将来の連番管理を統一） | WorkHistory, 検索UI | [x] 確定 |
 | 4 | **工事区分（WorkClass）および工種（WorkType）の初期値**<br>旧工事データに存在しない必須列 `WorkClass`（通常/小口）の判定基準は？ | A: 金額基準（例: 500万円以上は通常、未満は小口）<br>B: 旧データ移行分は一律「通常」とし、備考等で管理<br>C: 手動で分類台帳を作成 | **確定: B。工種は推測せず空欄許容（2026-11-22）**<br>（架空データは全件大型工事のため一律「通常」で問題なし） | WorkHistory | [x] 確定 |
 | 5 | **顧客ステータス（CustomerStatus）の算出ルール**<br>新設列 `CustomerStatus`（OB/商談中/見込み/小口のみ）の初期判定基準は？ | A: 工事実績あり→`OB`、商談中あり→`商談中`、その他→`見込み`<br>B: 一律「見込み」<br>C: 手動判定 | **確定: A。旧値を実機照合できない場合は C（手動判定）へ切替（2026-11-22）**<br>（旧工事・商談のステータスから論理的に導出可能） | CustomersV1, カルテ表示 | [x] 確定 |
-| 6 | **売上計上日と完成引渡日（CompletedOn）の同期**<br>新スキーマに「売上計上日」列がないが、`CompletedOn` と同一扱いで良いか？ | A: 同一扱いとする（引渡し＝売上計上）<br>B: WorkHistory に `SalesRecordedOn` 列を追加<br>C: Power Query側でのみ管理 | **暫定: A（限定利用のみ・会計責任者の確認待ち。未確認なら B/C へ変更。2026-11-22）**<br>（野島建設の「完成引渡し時に一括計上」という会計方針に合致） | WorkHistory, Power Query | [x] 確定（暫定） |
+| 6 | **売上計上日と完成引渡日（CompletedOn）の同期**<br>新スキーマに「売上計上日」列がないが、`CompletedOn` と同一扱いで良いか？ | A: 同一扱いとする（引渡し＝売上計上）<br>B: WorkHistory に `SalesRecordedOn` 列を追加<br>C: Power Query側でのみ管理 | **変更確定: 別項目として保持（B/C 相当。A 同一扱いは破棄、2026-11-22）**<br>売上計上日を独立列（`SalesRecordedOn` 相当）として保持し、`CompletedOn` との一致検査はしない。列追加は `lists.json`（HIGH）の別PR・提案で、独立レビューと初回live前のPO/管理者承認が必要 | WorkHistory, Power Query | [x] 確定（変更） |
 
 ### 追加確定事項（PO決定台帳 #7・#8、2026-11-22）
 
