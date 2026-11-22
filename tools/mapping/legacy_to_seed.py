@@ -40,11 +40,29 @@ OUTPUT_FILES = {
     "WorkHistory": "work_history.csv",
 }
 
+CROSSWALK_FILE = "work_id_crosswalk.csv"
+CROSSWALK_HEADERS = ["LegacyWorkId", "WorkId", "ContractCode"]
+
 PHONE_PATTERN = re.compile(r"(?<![0-9０-９])0[0-9０-９]{1,4}[-－ー−]?[0-9０-９]{1,4}[-－ー−]?[0-9０-９]{3,4}(?![0-9０-９])")
 POSTCODE_PATTERN = re.compile(r"(?:〒\s*)?[0-9０-９]{3}[-－ー−]?[0-9０-９]{4}")
 EMAIL_PATTERN = re.compile(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", re.IGNORECASE)
 LONG_NUMBER_PATTERN = re.compile(r"(?<![0-9０-９])[0-9０-９]{10,}(?![0-9０-９])")
 STREET_PATTERN = re.compile(r"(?:都|道|府|県).{0,24}(?:市|区|町|村).{0,24}(?:丁目|番地|号)")
+
+# 旧商談フェーズの語彙（合成データで確認できた値のみ。仕様 §4 / §10-A）。
+# これ以外の語彙は実機照合できていないため、導出せず停止して手動判定（決定 #5 の C）へ切り替える。
+SETTLED_DEAL_PHASES = ("受注", "失注")
+OPEN_DEAL_PHASES = ("見積",)
+ORDERED_PHASE = "受注"
+COMPLETED_WORK_STATUS = "完成引渡済"
+
+# 新規登録工事は W10000 以降（仕様 §3）。旧工事IDの数字部がこれ以上なら停止する。
+WORK_ID_LEGACY_MAX = 9999
+
+# PO未決項目の設定値（仕様 §10-A / §10-E / §6）。既定値は「決め打ちしない」側に倒す。
+ORDERED_IN_PROGRESS_CHOICES = ("undecided", "商談中", "見込み")
+BUILDING_TYPE_CHOICES = ("blank", "infer")
+SALES_DATE_POLICY_CHOICES = ("stop", "report", "exclude")
 
 ID_PATTERNS = {
     "CustomerId": re.compile(r"^C[0-9]{3,}$"),
@@ -180,12 +198,15 @@ def validate_legacy_inputs(input_dir, encoding="auto"):
     deal_ids = {r["商談ID"].strip() for r in raw_data["deals"]}
     contract_ids = {r["契約ID"].strip() for r in raw_data["contracts"]}
 
-    # 商談の顧客ID参照
+    # 商談の顧客ID参照・フェーズ語彙（仕様 §4 の導出に必要）
+    known_phases = SETTLED_DEAL_PHASES + OPEN_DEAL_PHASES
     for idx, row in enumerate(raw_data["deals"]):
         cust_id = (row.get("顧客ID") or "").strip()
+        label = safe_id_label(row.get("商談ID"), "D", idx)
         if cust_id not in customer_ids:
-            label = safe_id_label(row.get("商談ID"), "D", idx)
             raise MappingError("DANGLING_CUSTOMER", "deals", label)
+        if (row.get("フェーズ") or "").strip() not in known_phases:
+            raise MappingError("DEAL_PHASE_UNKNOWN", "deals", label)
 
     # 契約の商談ID・顧客ID参照
     for idx, row in enumerate(raw_data["contracts"]):
@@ -208,13 +229,85 @@ def validate_legacy_inputs(input_dir, encoding="auto"):
     return raw_data
 
 
-def transform_to_v1_seed(raw_data, work_id_prefix="W"):
+def legacy_work_id_number(legacy_id, label="-"):
+    """旧工事IDの数字部を返す。上限（仕様 §3）を超える場合は変換を停止する。"""
+    num = int(legacy_id[1:])
+    if num > WORK_ID_LEGACY_MAX:
+        raise MappingError("WORK_ID_OVERFLOW", "projects", label)
+    return num
+
+
+def derive_customer_statuses(raw_data, ordered_in_progress="undecided"):
+    """仕様 §4 の優先順位で CustomerStatus を導出する。
+
+    1. 完成引渡済の工事あり -> OB / 2. 未決着の商談あり -> 商談中 / 3. 上記以外 -> 見込み。
+    受注済みだが完成引渡済の工事がなく未決着商談もない顧客はPO未決（§10-A）のため、
+    ordered_in_progress が undecided の間は空欄（未決）とし、値を推測しない。
+    """
+    contracts_by_id = {r["契約ID"].strip(): r for r in raw_data["contracts"]}
+    completed, open_deal, ordered = set(), set(), set()
+    for row in raw_data["projects"]:
+        cid = contracts_by_id[row["契約ID"].strip()]["顧客ID"].strip()
+        ordered.add(cid)
+        if (row.get("工事状況") or "").strip() == COMPLETED_WORK_STATUS:
+            completed.add(cid)
+    for row in raw_data["contracts"]:
+        ordered.add(row["顧客ID"].strip())
+    for row in raw_data["deals"]:
+        cid = row["顧客ID"].strip()
+        phase = (row.get("フェーズ") or "").strip()
+        if phase in OPEN_DEAL_PHASES:
+            open_deal.add(cid)
+        elif phase == ORDERED_PHASE:
+            ordered.add(cid)
+
+    statuses = {}
+    for row in raw_data["customers"]:
+        cid = row["顧客ID"].strip()
+        if cid in completed:
+            statuses[cid] = "OB"
+        elif cid in open_deal:
+            statuses[cid] = "商談中"
+        elif cid in ordered:
+            statuses[cid] = "" if ordered_in_progress == "undecided" else ordered_in_progress
+        else:
+            statuses[cid] = "見込み"
+    return statuses
+
+
+def find_sales_date_mismatches(raw_data):
+    """売上計上日と完成引渡日が一致しない工事の行ラベル（row#N）を返す（仕様 §6。値・IDは返さない）。
+
+    空欄を含め文字列が一致しなければ不一致とする。未完成工事の空欄を「未計上」として除外する扱いは、
+    仕様・PO決定に根拠がない（会計責任者確認待ち）ため実装しない。
+    """
+    mismatched = []
+    for idx, row in enumerate(raw_data["projects"]):
+        if (row.get("売上計上日") or "").strip() != (row.get("完成引渡日") or "").strip():
+            mismatched.append(f"row#{idx + 2}")
+    return mismatched
+
+
+def transform_to_v1_seed(raw_data, work_id_prefix="W", ordered_in_progress="undecided",
+                         building_type="blank", sales_date_policy="stop"):
     """旧5 Listsデータから新3 Lists seed用データ行を生成する。"""
     customers_raw = raw_data["customers"]
     contracts_raw = raw_data["contracts"]
     projects_raw = raw_data["projects"]
 
     contracts_by_id = {r["契約ID"].strip(): r for r in contracts_raw}
+
+    if work_id_prefix != "W":
+        # 旧ID維持（P）は決定 #3（W+5桁に標準化し旧IDは別名保持）と矛盾するため非対応
+        raise MappingError("WORK_ID_PREFIX_UNSUPPORTED", "cli", work_id_prefix)
+    if sales_date_policy not in SALES_DATE_POLICY_CHOICES:
+        raise MappingError("SALES_DATE_POLICY_INVALID", "cli")
+    mismatched = find_sales_date_mismatches(raw_data)
+    if mismatched and sales_date_policy == "stop":
+        # 決定 #6 は会計責任者確認待ちの暫定。同一扱いが成り立たない行は黙って通さない（fail-closed）
+        raise MappingError("SALES_DATE_MISMATCH", "projects", ",".join(mismatched))
+    excluded = set(mismatched) if sales_date_policy == "exclude" else set()
+    statuses = derive_customer_statuses(raw_data, ordered_in_progress)
 
     # 1. CustomersV1 の生成
     customers_v1 = []
@@ -237,7 +330,7 @@ def transform_to_v1_seed(raw_data, work_id_prefix="W"):
             "Title": name,
             "CustomerId": cid,
             "CustomerType": ctype,
-            "CustomerStatus": "OB",  # プロビジョナル初期値（PO確認事項 #5）
+            "CustomerStatus": statuses[cid],  # 仕様 §4 の導出。受注済み工事中は未決(§10-A)
             "SalesRep": srep,
             "Area": area,
             "RegisteredOn": reg_on,
@@ -256,7 +349,11 @@ def transform_to_v1_seed(raw_data, work_id_prefix="W"):
         area = row.get("所在地", "").strip()
         pid = customer_property_map[cid]
 
-        bldg_type = "戸建" if ctype == "個人" else "事務所"
+        # 推定は PO決定の対象外（§10-E）。既定は空欄、infer 指定時のみ暫定推定（オプトイン）
+        if building_type == "infer":
+            bldg_type = "戸建" if ctype == "個人" else "事務所"
+        else:
+            bldg_type = ""
 
         properties.append({
             "Title": f"{name} 物件1(架空)",
@@ -270,19 +367,23 @@ def transform_to_v1_seed(raw_data, work_id_prefix="W"):
 
     # 3. WorkHistory の生成
     work_history = []
+    crosswalk = []
+    seen_work_ids = set()
     for idx, row in enumerate(projects_raw):
         legacy_pid = row["工事ID"].strip()
+        if f"row#{idx + 2}" in excluded:
+            continue
         contract_id = row["契約ID"].strip()
         contract = contracts_by_id[contract_id]
         cid = contract["顧客ID"].strip()
         pid = customer_property_map.get(cid, "")
 
-        # 工事履歴IDの生成ルール
-        if work_id_prefix == "W":
-            num_part = legacy_pid.lstrip("P")
-            wid = f"W{int(num_part):05d}" if num_part.isdigit() else f"W{idx + 1:05d}"
-        else:
-            wid = legacy_pid
+        # 工事履歴IDの生成ルール（決定 #3: W+5桁。上限超・衝突は停止）
+        wid = f"W{legacy_work_id_number(legacy_pid, legacy_pid):05d}"
+        if wid in seen_work_ids:
+            raise MappingError("WORK_ID_COLLISION", "projects", legacy_pid)
+        seen_work_ids.add(wid)
+        crosswalk.append({"LegacyWorkId": legacy_pid, "WorkId": wid, "ContractCode": contract_id})
 
         title = row.get("工事名", "").strip()
         start_date = row.get("着工日", "").strip()
@@ -290,17 +391,6 @@ def transform_to_v1_seed(raw_data, work_id_prefix="W"):
         work_status = row.get("工事状況", "計画").strip()
         assigned_to = row.get("実績担当者", "").strip()
         amount = row.get("最終売上計上額", "").strip()
-
-        # 工種の簡易判定
-        work_type = "その他"
-        if "リフォーム" in title:
-            work_type = "内装リフォーム"
-        elif "外壁" in title:
-            work_type = "外壁・屋根"
-        elif "水回り" in title:
-            work_type = "水回り"
-        elif "増築" in title:
-            work_type = "増改築"
 
         work_history.append({
             "Title": title,
@@ -311,7 +401,7 @@ def transform_to_v1_seed(raw_data, work_id_prefix="W"):
             "PropertyCode": pid,
             "ContractCode": contract_id,
             "WorkClass": "通常",  # プロビジョナル初期値（PO確認事項 #4）
-            "WorkType": work_type,
+            "WorkType": "",  # 決定 #4: 工種は推測せず空欄許容
             "StartDate": start_date,
             "CompletedOn": completed_on,
             "WorkStatus": work_status,
@@ -324,8 +414,12 @@ def transform_to_v1_seed(raw_data, work_id_prefix="W"):
         "CustomersV1": customers_v1,
         "Properties": properties,
         "WorkHistory": work_history,
+        "WorkIdCrosswalk": crosswalk,
     }
     counts = {k: len(v) for k, v in outputs.items()}
+    counts["CustomerStatus"] = dict(Counter(statuses.values()))
+    counts["SalesDateMismatch"] = len(mismatched)
+    counts["SalesDateMismatchRows"] = mismatched
     return outputs, counts
 
 
@@ -351,6 +445,13 @@ def write_seed_files(rows_by_list, target_dir, schema_path=DEFAULT_SCHEMA):
             writer = csv.DictWriter(fh, fieldnames=headers, lineterminator="\n")
             writer.writeheader()
             writer.writerows(rows_by_list[list_name])
+
+    # 旧工事ID↔新WorkIdの対応表（オフライン保持。ID・件数のみ。スキーマ変更なし）
+    if "WorkIdCrosswalk" in rows_by_list:
+        with (target_path / CROSSWALK_FILE).open("w", encoding="utf-8-sig", newline="") as fh:
+            writer = csv.DictWriter(fh, fieldnames=CROSSWALK_HEADERS, lineterminator="\n")
+            writer.writeheader()
+            writer.writerows(rows_by_list["WorkIdCrosswalk"])
 
 
 def commit_seed_output(rows_by_list, output_dir, schema_path):
@@ -383,6 +484,10 @@ def print_check_summary(raw_data, counts):
           f"contracts={len(raw_data['contracts'])} projects={len(raw_data['projects'])} todos={len(raw_data['todos'])}")
     print(f"v1-seed-output-preview: CustomersV1={counts['CustomersV1']} "
           f"Properties={counts['Properties']} WorkHistory={counts['WorkHistory']}")
+    status = counts["CustomerStatus"]
+    print("customer-status: " + " ".join(f"{k or '未決'}={status[k]}" for k in sorted(status)))
+    print(f"sales-date-mismatch: count={counts['SalesDateMismatch']} rows={','.join(counts['SalesDateMismatchRows']) or '-'}"
+          f"{' code=SALES_DATE_MISMATCH' if counts['SalesDateMismatch'] else ''}")
     print("unmapped-entities: deals(商談)=6 todos(ToDo)=5 (方式Aにより旧ListsをREAD-ONLY維持推奨)")
 
 
@@ -399,8 +504,14 @@ def main(argv=None):
                         help="出力先ディレクトリ (convertモード時必須)")
     parser.add_argument("--encoding", choices=("auto", "utf-8", "utf-8-sig", "cp932"), default="auto",
                         help="CSV文字コード (デフォルト: auto)")
-    parser.add_argument("--work-id-prefix", choices=("W", "P"), default="W",
-                        help="工事履歴IDのプレフィックス (デフォルト: W)")
+    parser.add_argument("--work-id-prefix", choices=("W",), default="W",
+                        help="工事履歴IDのプレフィックス (W固定。旧ID維持は決定#3と矛盾するため非対応)")
+    parser.add_argument("--ordered-in-progress-status", choices=ORDERED_IN_PROGRESS_CHOICES, default="undecided",
+                        help="受注済み・工事中の顧客のStatus。PO未決(§10-A)のため既定は空欄(undecided)")
+    parser.add_argument("--building-type", choices=BUILDING_TYPE_CHOICES, default="blank",
+                        help="BuildingType: blank(空欄、既定) / infer(暫定推定、オプトイン)。PO未決(§10-E)")
+    parser.add_argument("--sales-date-mismatch", choices=SALES_DATE_POLICY_CHOICES, default="stop",
+                        help="売上計上日≠完成引渡日の扱い: stop(停止) / report(報告のみ・checkモード専用) / exclude(該当行を除外)。決定#6は暫定")
     parser.add_argument("--i-confirm-synthetic", action="store_true",
                         help="合成データであることを明示確認する安全フラグ")
 
@@ -409,11 +520,17 @@ def main(argv=None):
     try:
         # 入力ディレクトリの安全性境界チェック
         is_default = (args.input_dir.resolve() == DEFAULT_INPUT_DIR.resolve())
-        if not is_default and not args.i_confirm-synthetic if hasattr(args, "i_confirm-synthetic") else not is_default and not args.i_confirm_synthetic:
+        if not is_default and not args.i_confirm_synthetic:
             raise MappingError("SYNTHETIC_CONFIRMATION_REQUIRED", "-", str(args.input_dir))
 
+        if args.mode == "convert" and args.sales_date_mismatch == "report":
+            # §6: 不一致行は確認まで移行対象外。不一致行を含む seed を出力させない
+            raise MappingError("SALES_DATE_REPORT_CHECK_ONLY", "cli")
+
         raw_data = validate_legacy_inputs(args.input_dir, args.encoding)
-        rows_by_list, counts = transform_to_v1_seed(raw_data, args.work_id_prefix)
+        rows_by_list, counts = transform_to_v1_seed(
+            raw_data, args.work_id_prefix, args.ordered_in_progress_status,
+            args.building_type, args.sales_date_mismatch)
 
         if args.mode == "check":
             print_check_summary(raw_data, counts)
