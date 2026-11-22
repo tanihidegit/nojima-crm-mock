@@ -481,7 +481,7 @@ class ChoiceDefaultTests(unittest.TestCase):
             self.assertNotIn("cascade", str(s).lower())
 
 
-def decode_ps_output(data):
+def decode_ps_output(data, fallback_encodings=None):
     """PowerShell プロセスからのバイト出力を適切にデコードする。
 
     厳格な UTF-8 デコードを最優先で試行し、失敗した場合は Windows ANSI コードページ
@@ -490,6 +490,10 @@ def decode_ps_output(data):
     どちらでもデコードできない無効なバイト列の場合は、例外を発生させずに
     errors='replace' でデコードした文字列に未デコードのバイト列の repr を含めて返し、
     テストのアサーションで明示的に失敗するようにする。
+
+    fallback_encodings を渡すと、ロケール/mbcs の推定を使わずその順序で試行する
+    (Windows の ANSI CP が cp1252 の環境では mbcs が任意のバイト列をデコードできてしまい、
+    実行環境により結果が変わるため、単体テストでは明示的に固定する)。
     """
     if data is None:
         return ""
@@ -503,15 +507,18 @@ def decode_ps_output(data):
         pass
 
     # 2. Windows ANSI コードページ (locale.getpreferredencoding(False) および Windows の mbcs / cp932) で厳格にデコード
-    encodings = []
-    preferred = locale.getpreferredencoding(False)
-    if preferred and preferred.lower() not in ("utf-8", "utf8"):
-        encodings.append(preferred)
-    if sys.platform == "win32":
-        if "mbcs" not in encodings:
-            encodings.append("mbcs")
-    if "cp932" not in encodings:
-        encodings.append("cp932")
+    if fallback_encodings is not None:
+        encodings = list(fallback_encodings)
+    else:
+        encodings = []
+        preferred = locale.getpreferredencoding(False)
+        if preferred and preferred.lower() not in ("utf-8", "utf8"):
+            encodings.append(preferred)
+        if sys.platform == "win32":
+            if "mbcs" not in encodings:
+                encodings.append("mbcs")
+        if "cp932" not in encodings:
+            encodings.append("cp932")
 
     for enc in encodings:
         try:
@@ -542,12 +549,13 @@ class DecodePsOutputTests(unittest.TestCase):
         # CP932 でエンコードされた日本語テキストが任意の PC で正しくデコードされることを検証
         text = "名寄せ状態: 重複候補"
         data = text.encode("cp932")
-        self.assertEqual(decode_ps_output(data), text)
+        self.assertEqual(decode_ps_output(data, fallback_encodings=["cp932"]), text)
 
     def test_invalid_bytes_in_both_encodings_do_not_raise_and_reported_with_repr(self):
         # UTF-8 / CP932 いずれでも無効なバイト列が例外を発生させず、バイト列の repr が含まれることを検証
         invalid_bytes = b"\x81 \xf5\xff\x81"
-        out = decode_ps_output(invalid_bytes)
+        # cp1252 の Windows ランナーでは mbcs が全バイトをデコードできるため、cp932 に固定する
+        out = decode_ps_output(invalid_bytes, fallback_encodings=["cp932"])
         self.assertIsInstance(out, str)
         self.assertIn(repr(invalid_bytes), out)
 
