@@ -90,4 +90,6 @@ DoD（Issue #60 本文。①の「カルテ」は PO決定 2026-11-22 により�
 3. **QA 実施者**: [STANDARD_WEBPART_KARTE_QA.md](../qa/STANDARD_WEBPART_KARTE_QA.md) の実施と Issue #60 への結果記録（通常の閲覧権限・READ-ONLY）。
 4. **AI**: 上記の記録が出た時点で本表を更新する docs PR。`GO_NOGO_1127.md` の PR 状況表・PO決定欄、PNP_STAGE_A_RUNBOOK の古い記述（K1・基準 SHA・プラン件数）の更新。
 
+5. **11/30後（GO判定の対象外）**: Salesforce廃止の移行計画（商談・契約・設計担当列・アフターのスキーマ追加と既存データ退避）は [Issue #95](https://github.com/tanihidegit/nojima-crm-mock/issues/95) で別追跡。役割別ダッシュボード（営業／工事／設計）の11/30後項目の受け皿でもある（[ROLE_DASHBOARDS_PROPOSAL.md](../dashboard/ROLE_DASHBOARDS_PROPOSAL.md)）。本表のDoD・しきい値には含めない。
+
 > 本表は「今ある証跡」だけを根拠にしている。実施主体が確認していないものを PASS に格上げしない。状態が変わった行は、根拠となる Issue コメント / PR 番号を添えて更新すること。

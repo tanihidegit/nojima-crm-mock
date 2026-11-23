@@ -1,0 +1,24 @@
+PASS xlsx exists: CRM_役割別ダッシュボードv1_架空.xlsx
+PASS tabs == ['営業', '工事', '設計', 'データ'] (got ['営業', '工事', '設計', 'データ'])
+PASS [営業] header marks fictional + 'separate from v2'
+PASS [営業] A2 notes 11/30-after items (Issue #95)
+PASS [営業] charts >= 2 (got 2)
+PASS [工事] header marks fictional + 'separate from v2'
+PASS [工事] A2 notes 11/30-after items (Issue #95)
+PASS [工事] charts >= 2 (got 3)
+PASS [設計] header marks fictional + 'separate from v2'
+PASS [設計] A2 notes 11/30-after items (Issue #95)
+PASS [設計] charts >= 2 (got 2)
+PASS [データ] header marks fictional + 'separate from v2'
+PASS データ: customers == 30 rows
+PASS データ: works == 30 rows
+PASS データ: every Title/PropertyName/work title carries '(架空)' []
+PASS formulas evaluated without error: 191
+PASS consistency-check cells: 4
+PASS all consistency checks recompute to OK
+PASS 営業!B5 customers == 30
+PASS 営業!B6 商談中 == 7 (mock distribution)
+PASS 工事 KPI == 12/7/18 (計画+施工中/施工中/完成)
+PASS v2 xlsx unchanged vs origin/main
+
+ALL PASS

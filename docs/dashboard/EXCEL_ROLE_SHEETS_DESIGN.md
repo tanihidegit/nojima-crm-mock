@@ -2,6 +2,7 @@
 
 - 対象: 既存 `野島建設CRM_売上ダッシュボード_v2.xlsx`（旧5 Lists由来）を**拡張する案**。本書は設計のみ。xlsxの実物追加・Power Query接続の作成は**別PR**（本PRはxlsxを変更しない）。
 - 上位: [ROLE_DASHBOARDS_PROPOSAL.md](ROLE_DASHBOARDS_PROPOSAL.md)。見た目: [mock/](mock/)。
+- **実物（雛形）**: 架空30件の別ブック `dist/dashboard/CRM_役割別ダッシュボードv1_架空.xlsx`（タブ `営業`/`工事`/`設計`/`データ`）を追加済み。生成・確認は `excel_build/`、SharePointへのアップロード手順（要PO承認・未実行）は [EXCEL_APPLY_PROCEDURE_PO_APPROVAL.md](EXCEL_APPLY_PROCEDURE_PO_APPROVAL.md)。雛形は設計§3〜5の構成に従うが、v2とは別ブックのため§1方針の「複製に追加」ではなく**独立ブック**（PO確認6は引き続き有効。本番ではv2複製への移植を別PRで）。
 - 注意: Excelの挙動（ピボット更新・ブラウザ版Excel）は実機未確認。v2の既知の制約（Excel デスクトップ版で「すべて更新」・ブラウザ版/複数ユーザー未検証・`POWERQUERY_SETUP_v2.md`）を継承する。
 
 ## 1. 既存v2との重複・不整合を避ける方針
