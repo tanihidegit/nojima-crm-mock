@@ -2,7 +2,8 @@
 
 - **対象**: Issue #60（11/30限定利用MVP）の DoD、および 11/27 PO 最終 GO/NO-GO に必要な証跡
 - **記録日**: 2026-11-22
-- **基準**: `origin/main` = `6d21d73`（#89 merge 時点）と Issue #60 のコメント（〜2026-11-22 の記録）。初版は `8f65703`（#74 merge 時点）基準、2回目更新は `c913ac8` 基準。
+- **基準（2026-11-24 更新）**: `origin/main` = `cb22bca`（#96 merge 時点）。以下の旧基準は履歴。
+- **旧基準**: `origin/main` = `6d21d73`（#89 merge 時点）と Issue #60 のコメント（〜2026-11-22 の記録）。初版は `8f65703`（#74 merge 時点）基準、2回目更新は `c913ac8` 基準。
 - **更新（2026-11-22・3回目）**: PO決定 #1〜#9 確定、MVP は標準Webパーツ版、#73/#74/#83/#84/#85/#86/#87/#88/#89 が main に merge 済みであることを反映。`SalesRecordedOn`（WorkHistory）と `RunId`（3 List）は `provisioning/schema/lists.json` に**定義済み（#89）だが実機未適用**。残作業の担当・期限は [CRITICAL_PATH_1127.md](CRITICAL_PATH_1127.md) に分離した。
 - **更新（PO決定 2026-11-22）**: カルテUI の方式は「標準のリストWebパーツ版（公開済み「顧客カルテ（検証用）.aspx」）」を MVP とする。Site Assets の `.html` 方式は、SharePoint が隔離 iframe（`origin=null`）で表示するため REST 接続不可と実機確認済み（Issue #60 issuecomment-7072230243）のため **MVP 対象外（方式変更）**。該当行（1-d / 1-e / 4 章の該当項目）を置換した。
 - **更新（PO決定 2026-11-22・最小路線）**: 11/30 の GO 必須項目は live なしの最小路線（標準Webパーツ版 QA A〜F・旧デモ無変更・未解決 HIGH の棚卸し・PO決定）に絞られ、V1〜V24 等の live 系は限定利用後（[GO_NOGO_1127.md](../go_nogo/GO_NOGO_1127.md) §2.1・§2.1-B、[Issue #60 コメント](https://github.com/tanihidegit/nojima-crm-mock/issues/60#issuecomment-7075615112)）。本表の live 系の行が「未着手」「人の作業待ち」「承認待ち」でも、それだけでは NO-GO 要因ではない。
@@ -25,6 +26,32 @@
 | **AI可** | 資格情報なし・PO決裁なしで AI が docs / 既存ツールの範囲で実施できる |
 | **PO必須** | PO の判断・承認（Issue #22 / #60 への明示コメント）が必要 |
 | **資格情報必須** | テナント管理者・sandbox 所有者のサインインや権限が必要（AI は不可） |
+
+## 0. 2026-11-24 更新: 実機状況の反映（main = `cb22bca`）
+
+根拠: Issue #60 コメント「ボードビュー適用 進捗／完了（2026-11-24）」「ダッシュボード適用 進捗と引継ぎ（2026-11-24）」。実施者は PO（sandbox 所有者）の手動UI。AI は SharePoint へ書込みしていない。
+
+| # | 項目 | 現状 | 根拠・備考 |
+|---|---|---|---|
+| U1 | 顧客V1『顧客ステータス別ボード』 | **PASS** | OB(1)/見込み(1)、他列0。既存ビュー維持・同名上書きなし |
+| U2 | 工事履歴『工事状況別ボード』 | **PASS** | 計画(1)/施工中(0)/完成引渡済(1)。既存ビュー維持・同名上書きなし |
+| U3 | カルテのデータ紐付け（C1001/C1002・B0001/B0002・W00001/W00002） | **PASS** | 1-a と同旨。合成データのみ |
+| U4 | ダッシュボードページ下書き | **部分完了・要PO手仕上げ** | 3つのListWebパーツ（顧客V1・工事履歴・物件）を縦積みで配置。タイトル『Page』のまま（未入力）、WebパーツのビューがボードかはUI上未確認、セクション未分離、注記テキスト未追加。手順は [FINAL_SETUP_STEPS_FOR_PO.md](../dashboard/FINAL_SETUP_STEPS_FOR_PO.md) |
+| U5 | Excel雛形のアップロード | **未アップロード（人の作業待ち）** | ローカルのみ。ネイティブのファイル選択は AI 代行不可。手順は [EXCEL_APPLY_PROCEDURE_PO_APPROVAL.md](../dashboard/EXCEL_APPLY_PROCEDURE_PO_APPROVAL.md) |
+| U6 | 閲覧者権限の確認（ボードのドラッグ編集不可、E1/F2） | **未了（人の作業待ち）** | **未了のうちは幹部に公開しない**（#60 記載）。未確認を PASS にしない |
+| U7 | ページ公開 | **未実施（PO個別承認）** | U4・U6 完了後。公開は別承認 |
+
+### 確定済み PO 決定の反映（2026-11-24 時点）
+
+- **#1〜#8（台帳 [PO_DECISIONS](PO_DECISIONS_2026-11-22.md)）・§10 A〜F・#6（売上計上日と CompletedOn は別項目）: 確定**。
+- **#9**: 経路確定（PnP 対話サイン→不可なら手動UI）。11/30 前は実行しない。
+- **#10・#11**: **11/30後に持ち越し（PO決定による確定。承認は未付与）**。したがって `SalesRecordedOn`／`RunId` の実機適用も 11/30 後。
+- **最小路線**: 11/30 の GO 必須は live なし（QA A〜F・旧デモ無変更・未解決 HIGH 棚卸し・PO決定）。live 系は限定利用後。
+- **Salesforce 廃止方針（2026-11-23）**: 11/30 MVP は SharePoint ボードビュー＋役割別 Excel。商談・契約・設計担当・アフター・粗利は 11/30 後（[Issue #95](https://github.com/tanihidegit/nojima-crm-mock/issues/95)、[SCHEMA_ADDITIONS_PLAN](../migration/SCHEMA_ADDITIONS_PLAN.md)）。Power BI は 11/30 後に検討。
+- **古い Draft PR 19 本**: 11/30 後に PO が一括 close を判断（PO決定）。11/27 の判定対象外。
+- 11/26 提示物・11/27 当日: [JUDGMENT_PACKET_1126.md](JUDGMENT_PACKET_1126.md)、[GO_NOGO_1127_RUN_OF_SHOW.md](GO_NOGO_1127_RUN_OF_SHOW.md)。
+
+> 下の 1〜4 章は 2026-11-22 時点の記述を残している。上の U1〜U7 と食い違う場合は **本 0 章を優先**する（特に 1-c: ビューのうちボード2本は適用済み PASS。ただし「顧客検索」ビューによる検索操作の確認は依然 UNVERIFIED）。
 
 ---
 
