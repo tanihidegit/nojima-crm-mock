@@ -14,7 +14,7 @@ import unittest
 PROTO = Path(__file__).resolve().parents[1]
 DATA = PROTO / "data"
 HTML = PROTO / "karte_v2_local.html"
-V2_MOCK = PROTO.parent / "mocks" / "karte_v2_proposal.html"
+SAMPLE = PROTO.parents[2] / "provisioning" / "sample"
 
 CUSTOMER_STATUS = {"見込み", "商談中", "OB", "小口のみ"}
 WORK_STATUS = {"計画", "施工中", "完成引渡済"}
@@ -62,9 +62,11 @@ class DataIntegrity(unittest.TestCase):
             self.assertEqual(self.prop_by_id[w["PropertyId"]]["CustomerId"], w["CustomerId"],
                              f'{w["WorkId"]}: 物件の顧客と工事の顧客が不一致')
 
-    def test_every_customer_has_property(self):
+    def test_property_owners_are_customers(self):
+        """SSOT(provisioning/sample)では物件を持たない顧客もいる。物件の持ち主は必ず顧客に存在すること。"""
         owners = {p["CustomerId"] for p in self.properties}
-        self.assertEqual(owners, self.cust_ids)
+        self.assertTrue(owners <= self.cust_ids)
+        self.assertGreater(len(owners), 0)
 
     def test_choice_values(self):
         for c in self.customers:
@@ -91,17 +93,16 @@ class DataIntegrity(unittest.TestCase):
         for w in self.works:
             self.assertIn("(架空)", w["Title"])
 
-    def test_matches_v2_proposal_mock(self):
-        """PR #102 の v2 モック(karte_v2_proposal.html)と同一の顧客・物件・工事であること。"""
-        if not V2_MOCK.exists():
-            self.skipTest("v2 モックが無い")
-        m = re.search(r"const D=(\{.*?\});\n", V2_MOCK.read_text(encoding="utf-8"), re.S)
-        self.assertIsNotNone(m)
-        d = json.loads(m.group(1))
-        self.assertEqual([c["id"] for c in d["customers"]], [c["CustomerId"] for c in self.customers])
-        self.assertEqual([c["name"] for c in d["customers"]], [c["Title"] for c in self.customers])
-        self.assertEqual([p["id"] for p in d["properties"]], [p["PropertyId"] for p in self.properties])
-        self.assertEqual([(w["id"], w["cid"], w["pid"], w["status"]) for w in d["works"]],
+    def test_matches_provisioning_sample_ssot(self):
+        """provisioning/sample/*.csv (SSOT) と ID・順序・名称・ステータスが一致すること(再生成: tools/sync_from_sample.py)。"""
+        def rows(name):
+            with open(SAMPLE / f"{name}.csv", encoding="utf-8-sig", newline="") as f:
+                return list(csv.DictReader(f))
+        self.assertEqual([(c["CustomerId"], c["Title"], c["CustomerStatus"]) for c in rows("customers")],
+                         [(c["CustomerId"], c["Title"], c["CustomerStatus"]) for c in self.customers])
+        self.assertEqual([(p["PropertyId"], p["Customer"], p["Title"]) for p in rows("properties")],
+                         [(p["PropertyId"], p["CustomerId"], p["Title"]) for p in self.properties])
+        self.assertEqual([(w["WorkId"], w["Customer"], w["Property"], w["WorkStatus"]) for w in rows("work_history")],
                          [(w["WorkId"], w["CustomerId"], w["PropertyId"], w["WorkStatus"]) for w in self.works])
 
 
