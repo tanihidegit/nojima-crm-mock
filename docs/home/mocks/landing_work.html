@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>工事担当向けランディング（ローカルモック・架空データ）</title>
+<style>
+:root{--bg:#faf9f8;--card:#fff;--ink:#323130;--sub:#605e5c;--line:#e1dfdd;--pri:#0078d4;--pri-d:#005a9e;--acc:#107c10;
+--ok-bg:#dff3e3;--ok:#0b4d1a;--wip-bg:#fff4ce;--wip:#5c4300;--plan-bg:#e1ecf7;--plan:#0b3c6f;--ob-bg:#efe6f7;--ob:#4b2a73;--gr-bg:#edebe9;--gr:#3b3a39;
+--live:#0b4d1a;--manual:#7a3e00;--later:#6b6b6b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Segoe UI","Yu Gothic UI","Meiryo UI",sans-serif}
+a{color:var(--pri-d)}a:focus-visible{outline:3px solid #323130;outline-offset:2px}
+.suite{background:#0078d4;color:#fff;padding:8px 16px;font-weight:600;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.suite small{font-weight:400}.suite nav{margin-left:auto;display:flex;gap:12px}.suite nav a{color:#fff;font-weight:400;text-decoration:underline}
+.banner{background:#fff4ce;border-bottom:1px solid #e8d79a;color:#5c4300;padding:6px 16px;font-size:12.5px}
+.dashtag{border:1px dashed #6b6b6b;padding:0 4px;color:#444;background:#f3f2f1}
+main{max-width:1200px;margin:0 auto;padding:16px}
+h1{font-size:24px;margin:8px 0 2px;font-weight:600}
+.meta{color:var(--sub);font-size:12.5px}
+.hero{background:linear-gradient(135deg,#deecf9,#f3f9fd);border:1px solid var(--line);border-top:4px solid var(--acc);padding:14px 16px;margin-top:8px}
+.hero h1{margin-top:0}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(12,1fr);margin:16px 0}
+.card{background:var(--card);border:1px solid var(--line);padding:12px 16px;position:relative;min-width:0}
+.card.ph{border:2px dashed #b3b0ad;background:#f6f5f4;opacity:.8}
+.c3{grid-column:span 3}.c4{grid-column:span 4}.c8{grid-column:span 8}.c12{grid-column:span 12}
+@media(max-width:900px){.c3,.c4,.c8{grid-column:span 12}}
+@media(max-width:900px) and (min-width:560px){.c3{grid-column:span 6}}
+h2{font-size:15px;margin:0 0 8px;font-weight:600;padding-right:8em}
+.tag{position:absolute;top:8px;right:10px;font-size:11px;padding:1px 6px;border:1px dashed;border-radius:8px;background:#fff;white-space:nowrap}
+.tag.live{color:var(--live);border-color:var(--live)}.tag.man{color:var(--manual);border-color:var(--manual)}.tag.later{color:var(--later);border-color:var(--later)}
+.tag.inl{position:static;margin-right:6px}
+.big{font-size:36px;font-weight:600;line-height:1.1}.unit{font-size:14px;color:var(--sub);margin-left:4px}
+.note{font-size:12px;color:var(--sub);margin-top:6px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--sub);font-size:12px;background:#faf9f8}
+.badge{display:inline-block;padding:0 8px;border-radius:9px;font-size:12px;white-space:nowrap}
+.b-ok{background:var(--ok-bg);color:var(--ok)}.b-wip{background:var(--wip-bg);color:var(--wip)}.b-plan{background:var(--plan-bg);color:var(--plan)}.b-ob{background:var(--ob-bg);color:var(--ob)}.b-gr{background:var(--gr-bg);color:var(--gr)}
+.cols{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.cols4{grid-template-columns:repeat(4,1fr)}
+@media(max-width:900px){.cols,.cols4{grid-template-columns:1fr}}
+.col{background:#faf9f8;border:1px solid var(--line);padding:8px 10px;min-width:0}
+.col h3{font-size:13px;margin:0 0 6px;display:flex;justify-content:space-between}
+.chip{background:#fff;border:1px solid var(--line);border-left:4px solid var(--acc);padding:5px 8px;margin-top:6px;font-size:12.5px}
+.cta{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.cta a.btn{display:inline-block;background:var(--pri);color:#fff;text-decoration:none;font-weight:600;padding:9px 18px}
+.cta a.btn:hover{background:var(--pri-d)}
+.ph-row{border:1px dashed #b3b0ad;background:#f6f5f4;opacity:.9;padding:6px 8px;margin-top:8px;font-size:12.5px}
+footer{margin-top:20px;border-top:1px solid var(--line);background:#fff;padding:14px 16px;font-size:13px}
+footer .in{max-width:1200px;margin:0 auto;display:flex;gap:24px;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<header class="suite"><span>野島建設CRM</span><small>検証用サイト（sandbox）</small>
+<nav aria-label="移動"><a href="home_v2.html">← ホーム</a><a href="../../dashboard/mock/dashboard_work.html">工事ダッシュボード</a></nav></header>
+<div class="banner">合成データ（架空）のみ。個人名・数値は実在しません。モックのため実機へは適用しません。<b>実線の枠＝新Listsの列で今すぐ可能</b>／<span class="dashtag">破線の淡色枠＝列が無く 11/30後に反映予定（Issue #95。見た目のダミー値）</span>／ラベル＝実現方法（リスト自動／Excel手入力／11/30後）。</div>
+<main>
+<section class="hero"><h1>工事担当向けランディング</h1><div class="meta">施工中の工事と今週の完成予定を一目で（2026-11-25 水 時点・見本）</div></section>
+<div class="grid">
+<section class="card c3"><h2>進行中工事</h2><span class="tag live">リスト自動</span><div><span class="big">7</span><span class="unit">件</span></div><div class="note">WorkStatus＝施工中</div></section>
+<section class="card c3"><h2>今週の完成予定</h2><span class="tag man">Excel手入力</span><div><span class="big">2</span><span class="unit">件</span></div><div class="note">11/23〜11/29・ダミー</div></section>
+<section class="card c3"><h2>着工前（計画）</h2><span class="tag live">リスト自動</span><div><span class="big">6</span><span class="unit">件</span></div><div class="note">WorkStatus＝計画</div></section>
+<section class="card c3"><h2>完成引渡済</h2><span class="tag live">リスト自動</span><div><span class="big">17</span><span class="unit">件</span></div><div class="note">累計</div></section>
+<section class="card c8"><h2>進行中工事（施工中 7件）</h2><span class="tag live">リスト自動</span>
+<table><thead><tr><th>ID</th><th>工事</th><th>顧客</th><th>現場</th><th>着工</th><th>完成予定</th><th>営業</th></tr></thead><tbody><tr><td><b>W00013</b></td><td>建替え工事(架空)</td><td>柏木沢 修 様(架空)</td><td>黒部市</td><td>2026-07-06</td><td>2026-11-26</td><td>小川美咲</td></tr><tr><td><b>W00028</b></td><td>新築工事(架空)</td><td>雨宮野 亮 様(架空)</td><td>富山市</td><td>2026-08-31</td><td>2026-11-28</td><td>小川美咲</td></tr><tr><td><b>W00003</b></td><td>新築工事(架空)</td><td>緒方沢 俊樹 様(架空)</td><td>魚津市</td><td>2026-08-24</td><td>2026-12-05</td><td>佐藤一郎</td></tr><tr><td><b>W00016</b></td><td>新築工事(架空)</td><td>水無月 隼 様(架空)</td><td>下新川郡入善町</td><td>2026-10-05</td><td>2026-12-12</td><td>佐藤一郎</td></tr><tr><td><b>W00011</b></td><td>新築工事(架空)</td><td>蓮見沢 彩 様(架空)</td><td>黒部市</td><td>2026-09-14</td><td>2026-12-18</td><td>鈴木花子</td></tr><tr><td><b>W00024</b></td><td>新築工事(架空)</td><td>磯貝野 満 様(架空)</td><td>射水市</td><td>2026-10-19</td><td>2026-12-22</td><td>田村誠</td></tr><tr><td><b>W00022</b></td><td>外壁改修(架空)</td><td>小笠野 光男 様(架空)</td><td>滑川市</td><td>2026-11-02</td><td>2027-01-15</td><td>鈴木花子</td></tr></tbody></table>
+<div class="note">完成予定は手入力のダミー（工事履歴リストに完成予定列が無いため。#95で列追加を検討）。</div></section>
+<section class="card c4"><h2>今週の完成予定</h2><span class="tag man">Excel手入力</span>
+<table><thead><tr><th>日付</th><th>工事</th><th>顧客</th><th>現場</th></tr></thead><tbody><tr><td>11/26</td><td><b>W00013</b> 建替え工事(架空)</td><td>柏木沢 修 様(架空)</td><td>黒部市</td></tr><tr><td>11/28</td><td><b>W00028</b> 新築工事(架空)</td><td>雨宮野 亮 様(架空)</td><td>富山市</td></tr></tbody></table>
+<div class="ph-row"><span class="tag later inl">11/30後（#95）</span>引渡し後のアフター点検予約（AfterServiceStatus）を表示予定。</div></section>
+<section class="card c12"><h2>工事状況別ボード（プレビュー）</h2><span class="tag live">リスト自動</span>
+<div class="cols"><div class="col"><h3><span class="badge b-plan">計画</span><span>6件</span></h3><div class="chip"><b>W00002</b> 設備更新(架空)<br><span class="meta">株式会社ＡＢＣ住建(架空)</span></div><div class="chip"><b>W00005</b> 店舗新築(架空)<br><span class="meta">株式会社みなと食品(架空)</span></div><div class="note">他 4 件</div></div><div class="col"><h3><span class="badge b-wip">施工中</span><span>7件</span></h3><div class="chip"><b>W00003</b> 新築工事(架空)<br><span class="meta">緒方沢 俊樹 様(架空)</span></div><div class="chip"><b>W00011</b> 新築工事(架空)<br><span class="meta">蓮見沢 彩 様(架空)</span></div><div class="chip"><b>W00013</b> 建替え工事(架空)<br><span class="meta">柏木沢 修 様(架空)</span></div><div class="note">他 4 件</div></div><div class="col"><h3><span class="badge b-ok">完成引渡済</span><span>17件</span></h3><div class="chip"><b>W00001</b> 浴室改修(架空)<br><span class="meta">株式会社ＡＢＣ住建(架空)</span></div><div class="chip"><b>W00004</b> 平屋新築(架空)<br><span class="meta">灘波 恵子 様(架空)</span></div><div class="note">他 15 件</div></div></div>
+<div class="note">実装: 工事履歴リストの「ボード」ビュー（WorkStatus でグループ化）。プレビューは各列の先頭のみ。</div></section>
+</div>
+<div class="grid"><section class="card c12"><h2>ダッシュボードへ</h2><div class="cta"><a class="btn" data-nav="dash" href="../../dashboard/mock/dashboard_work.html">工事ダッシュボードを開く →</a><span class="meta">ステータス別件数・完成予定はダッシュボードで確認</span></div></section></div>
+</main>
+<footer><div class="in"><span>架空データ30件（docs/karte/prototype/data/*.json）と整合</span><a href="home_v2.html">← ホームへ戻る</a><a href="../LANDING_PAGES_DESIGN.md">ランディング設計書</a></div></footer>
+</body>
+</html>
