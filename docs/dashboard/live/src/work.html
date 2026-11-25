@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>工事ダッシュボード(実データ連動プロトタイプ)</title>
+<style>/*@STYLE@*/</style>
+</head>
+<body>
+<header>
+  <h1>工事ダッシュボード<span class="badge">プロトタイプ・架空データ30件</span></h1>
+  <div class="sub">WorkStatus別・WorkType別・担当別</div>
+  <!--@NAV:dash_live_work.html@-->
+</header>
+<main id="main"></main>
+<footer>docs/dashboard/live ・ 完全ローカル(外部通信なし)・ SharePoint 実機には未適用</footer>
+<script id="live-data" type="application/json">/*@DATA@*/</script>
+<script>/*@COMMON@*/</script>
+<script>
+(function () {
+  var d = Live.load(), k = Live.kpis(d, Live.baseMonth(d.customers, location.search));
+  var works = Live.worksWithCustomer(d);
+  var h = '<div class="kpis">' + Live.kpiTile("工事件数", k.works) +
+    Live.kpiTile("計画", k.planned) + Live.kpiTile("施工中", k.inProgress) + Live.kpiTile("完成引渡済", k.completed) + '</div>' +
+    '<div class="grid">' +
+    Live.card("WorkStatus別", Live.donut(Live.countBy(works, "WorkStatus"), { label: "WorkStatus別" })) +
+    Live.card("WorkType別", Live.barChart(Live.countBy(works, "WorkType"), { label: "WorkType別" })) +
+    Live.card("担当別 工事件数(SalesRep)", Live.barChart(Live.countBy(works, "SalesRep"), { label: "担当別" })) +
+    Live.card("契約・アフター状況", '<p class="warn">#95適用後に反映 — ContractStatus / AfterServiceStatus / 設計・計画担当は現状 空欄</p>',
+      Live.P95_NOTE) + '</div>';
+  var order = { "施工中": 0, "計画": 1, "完成引渡済": 2 };
+  works.sort(function (a, b) { return order[a.WorkStatus] - order[b.WorkStatus] || (a.StartDate < b.StartDate ? -1 : 1); });
+  h += '<div style="margin-top:14px">' + Live.card("工事一覧(" + works.length + "件)",
+    Live.table(["WorkId", "工事名", "顧客", "工種", "状況", "着工", "完成", "担当"],
+      works.map(function (w) { return [w.WorkId, w.Title, w.CustomerTitle, w.WorkType, w.WorkStatus, w.StartDate, w.CompletedOn, w.SalesRep]; }))) + '</div>';
+  document.getElementById("main").innerHTML = h;
+})();
+</script>
+</body>
+</html>

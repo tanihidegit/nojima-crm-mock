@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>会社全体ダッシュボード(実データ連動プロトタイプ)</title>
+<style>/*@STYLE@*/</style>
+</head>
+<body>
+<header>
+  <h1>会社全体ダッシュボード<span class="badge">プロトタイプ・架空データ30件</span></h1>
+  <div class="sub" id="sub"></div>
+  <!--@NAV:dash_live_company.html@-->
+</header>
+<main id="main"></main>
+<footer>docs/dashboard/live ・ 完全ローカル(外部通信なし)・ SharePoint 実機には未適用</footer>
+<script id="live-data" type="application/json">/*@DATA@*/</script>
+<script>/*@COMMON@*/</script>
+<script>
+(function () {
+  var d = Live.load(), month = Live.baseMonth(d.customers, location.search), k = Live.kpis(d, month);
+  var works = Live.worksWithCustomer(d);
+  document.getElementById("sub").textContent = "基準月 " + month + "(?month=YYYY-MM で変更可)";
+  var h = '<div class="kpis">' +
+    Live.kpiTile("顧客数", k.customers, "customers.json") +
+    Live.kpiTile("今月の新規顧客", k.newThisMonth, "※LastContactOn で代替(ダミー)") +
+    Live.kpiTile("進行中工事", k.inProgress, "WorkStatus=施工中") +
+    Live.kpiTile("完成工事", k.completed, "WorkStatus=完成引渡済") +
+    Live.kpiTile("計画中工事", k.planned, "WorkStatus=計画") + '</div><div class="grid">';
+  var st = Live.countBy(d.customers, "CustomerStatus");
+  h += Live.card("顧客ステータス別", Live.donut(st, { label: "顧客ステータス別" }));
+  h += Live.card("工事ステータス別", Live.donut(Live.countBy(d.work_history, "WorkStatus"), { label: "工事ステータス別" }));
+  h += Live.card("工種別(件数)", Live.barChart(Live.countBy(d.work_history, "WorkType"), { label: "工種別" }));
+  h += Live.card("地域別 顧客数", Live.barChart(Live.countBy(d.customers, "Area"), { label: "地域別", left: 120 }));
+  h += Live.card("商談フェーズ別(OpportunityPhase)",
+    '<p class="warn">#95適用後に反映 — 現在の値あり件数: ' + k.oppPhaseFilled + ' / ' + k.works + '</p>' +
+    Live.barChart([["受注", 0], ["見積提示", 0], ["(未設定)", k.works]], { label: "商談フェーズ" }), Live.P95_NOTE);
+  var recent = d.customers.filter(function (c) { return c.LastContactOn.slice(0, 7) === month; });
+  h += Live.card("今月の新規顧客(" + month + ")", Live.table(["ID", "顧客名", "ステータス", "担当", "LastContactOn"],
+    recent.map(function (c) { return [c.CustomerId, c.Title, c.CustomerStatus, c.SalesRep, c.LastContactOn]; })),
+    "登録日が無いため LastContactOn が当月の顧客を表示(ダミー)", true);
+  var prog = works.filter(function (w) { return w.WorkStatus === "施工中"; });
+  h += Live.card("進行中工事一覧", Live.table(["WorkId", "工事名", "顧客", "地域", "工種"],
+    prog.map(function (w) { return [w.WorkId, w.Title, w.CustomerTitle, w.Area, w.WorkType]; })), null, true);
+  document.getElementById("main").innerHTML = h + '</div>';
+})();
+</script>
+</body>
+</html>

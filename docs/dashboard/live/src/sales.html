@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>営業ダッシュボード(実データ連動プロトタイプ)</title>
+<style>/*@STYLE@*/</style>
+</head>
+<body>
+<header>
+  <h1>営業ダッシュボード<span class="badge">プロトタイプ・架空データ30件</span></h1>
+  <div class="sub">SalesRep別・CustomerStatus別・顧客リスト</div>
+  <!--@NAV:dash_live_sales.html@-->
+</header>
+<main id="main"></main>
+<footer>docs/dashboard/live ・ 完全ローカル(外部通信なし)・ SharePoint 実機には未適用</footer>
+<script id="live-data" type="application/json">/*@DATA@*/</script>
+<script>/*@COMMON@*/</script>
+<script>
+(function () {
+  var d = Live.load();
+  var reps = Live.countBy(d.customers, "SalesRep");
+  var statuses = Live.countBy(d.customers, "CustomerStatus");
+  var main = document.getElementById("main");
+  var h = '<div class="kpis">' + Live.kpiTile("顧客数", d.customers.length) +
+    Live.kpiTile("担当者数", reps.length) +
+    Live.kpiTile("商談中", (statuses.filter(function (s) { return s[0] === "商談中"; })[0] || [0, 0])[1]) +
+    Live.kpiTile("見込み", (statuses.filter(function (s) { return s[0] === "見込み"; })[0] || [0, 0])[1]) + '</div>';
+  h += '<div class="grid">' +
+    Live.card("SalesRep別 顧客件数", Live.barChart(reps, { label: "SalesRep別" })) +
+    Live.card("CustomerStatus別", Live.donut(statuses, { label: "CustomerStatus別" })) +
+    Live.card("商談フェーズ別(受注見込)", '<p class="warn">#95適用後に反映 — OpportunityPhase は現状 0件</p>',
+      Live.P95_NOTE) + '</div>';
+  h += '<div class="tools" style="margin-top:14px">担当: <select id="rep"><option value="">すべて</option>' +
+    reps.map(function (r) { return '<option>' + Live.esc(r[0]) + '</option>'; }).join("") +
+    '</select> ステータス: <select id="st"><option value="">すべて</option>' +
+    statuses.map(function (r) { return '<option>' + Live.esc(r[0]) + '</option>'; }).join("") + '</select></div>' +
+    '<div id="list"></div>';
+  main.innerHTML = h;
+  function render() {
+    var rep = document.getElementById("rep").value, st = document.getElementById("st").value;
+    var rows = d.customers.filter(function (c) { return (!rep || c.SalesRep === rep) && (!st || c.CustomerStatus === st); });
+    document.getElementById("list").innerHTML = Live.card("顧客リスト(" + rows.length + "件)",
+      Live.table(["ID", "顧客名", "種別", "ステータス", "担当", "地域", "最終接触"],
+        rows.map(function (c) { return [c.CustomerId, c.Title, c.CustomerType, c.CustomerStatus, c.SalesRep, c.Area, c.LastContactOn]; })));
+  }
+  document.getElementById("rep").onchange = render;
+  document.getElementById("st").onchange = render;
+  render();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+:root{--bg:#f4f6f9;--fg:#1f2937;--mut:#6b7280;--card:#fff;--bd:#e5e7eb;--ac:#2563eb}
+@media (prefers-color-scheme:dark){:root{--bg:#111827;--fg:#e5e7eb;--mut:#9ca3af;--card:#1f2937;--bd:#374151;--ac:#60a5fa}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 "Yu Gothic UI","Meiryo",sans-serif}
+header{padding:14px 20px;background:var(--card);border-bottom:1px solid var(--bd)}
+header h1{margin:0;font-size:18px}header .sub{color:var(--mut);font-size:12px}
+.badge{display:inline-block;background:#fef3c7;color:#92400e;border-radius:4px;padding:1px 8px;font-size:12px;margin-left:8px}
+nav{display:flex;gap:6px;margin-top:8px}nav a{padding:3px 12px;border:1px solid var(--bd);border-radius:14px;color:var(--fg);text-decoration:none;font-size:13px}
+nav a.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+main{padding:16px 20px;max-width:1200px;margin:0 auto}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.kpi{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:10px 14px}
+.kpi-l{color:var(--mut);font-size:12px}.kpi-v{font-size:28px;font-weight:700}.kpi-s{color:var(--mut);font-size:11px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:12px 14px}
+.card h2{margin:0 0 8px;font-size:14px}.note{color:var(--mut);font-size:11px;margin:6px 0 0}
+svg{width:100%;height:auto;display:block}svg .ax{font-size:12px;fill:var(--fg)}svg .val{font-size:12px;fill:var(--mut)}svg .tot{font-size:26px;font-weight:700;fill:var(--fg)}
+.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:12px}th,td{padding:4px 8px;border-bottom:1px solid var(--bd);text-align:left;white-space:nowrap}
+th{color:var(--mut);font-weight:600}
+.tools{margin-bottom:10px}.tools select{padding:4px 8px;border:1px solid var(--bd);border-radius:4px;background:var(--card);color:var(--fg)}
+.warn{background:#fef3c7;color:#92400e;border-radius:6px;padding:6px 12px;font-size:12px;margin-bottom:12px}
+footer{color:var(--mut);font-size:11px;padding:12px 20px;text-align:center}
+.card.wide{grid-column:1/-1}
