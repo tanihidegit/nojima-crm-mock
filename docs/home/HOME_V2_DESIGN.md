@@ -4,6 +4,38 @@
 - **モック**（外部通信・外部CDNなし・架空データ。配色・フォントは PR #92〜#94/#96/#103 のモックと同一）: [mocks/home_v2.html](mocks/home_v2.html)（PC）/ [mocks/home_v2_mobile.html](mocks/home_v2_mobile.html)（スマホ縦）。スクリーンショット: [screenshots/home_v2_1366.png](screenshots/home_v2_1366.png) / [screenshots/home_v2_mobile_375.png](screenshots/home_v2_mobile_375.png)。
 - **前提**: 既存ホーム下書き（アイテム4。内容は [../CRM_HOME_RECORD.md](../CRM_HOME_RECORD.md)）、役割別ダッシュボード（[../dashboard/ROLE_DASHBOARDS_PROPOSAL.md](../dashboard/ROLE_DASHBOARDS_PROPOSAL.md)）、追加ダッシュボード（[../dashboard/ADDITIONAL_DASHBOARDS_PROPOSAL.md](../dashboard/ADDITIONAL_DASHBOARDS_PROPOSAL.md)）、カルテ（[../karte/KARTE_V2_DESIGN.md](../karte/KARTE_V2_DESIGN.md)）。これらの定義は複製せず、ホームは**入り口**に徹する。
 
+## 受入基準と現状（2026-11-25、Issue #12/#60、PR #92-#94/#103/#108/#116）
+
+この画面群の受入基準は、POが提示した4画面（ホーム＋営業・工事・設計ランディング）とする。リポジトリ内の対応資料はホームの [1366px screenshot](screenshots/home_v2_1366.png) と [各ランディング画面](LANDING_PAGES_DESIGN.md#2-役割別の情報設計と要求)（PR #108/#116）。画面は実装完了の証拠ではなく、SharePoint適用前の見た目・情報構成の基準である。
+
+| 受入画面 | 主要コンポーネント | 正本・データ源 | 画面内の扱い | 現在の実装状態 |
+|---|---|---|---|---|
+| ホーム v2 | KPI 4枚、役割/追加ダッシュボード入口、顧客リスト入口、活動、お知らせ | 顧客V1・工事履歴 Lists。完成予定はExcel/手入力。アフターは11/30後 | List由来表示と手入力をラベル・基準日で区別。アフターはプレースホルダー | **設計済み・SharePoint未実装**。sandboxにこのホームの適用を確認した記録なし |
+| 営業ランディング | 顧客ステータス別一覧、商談中顧客、訪問予定、活動数、営業ダッシュボード入口 | 顧客V1 List（CustomerStatus、SalesRep、Area、LastContactOn/Note）。訪問予定・一部活動数はExcel/手入力または架空値 | 商談フェーズ・成約は11/30後（OpportunityPhase/ContractStatus） | **設計済み・SharePoint未実装**。既存の顧客ステータス別ボードビューは別成果として適用済み |
+| 工事ランディング | 進行中工事、今週完成予定、工事状況ボード、点検入口 | 工事履歴 List（WorkStatus、StartDate、AssignedTo等）＋物件 List（City）。完成予定はExcel/手入力 | アフター点検は11/30後（AfterServiceStatus） | **設計済み・SharePoint未実装**。既存の工事状況別ボードビューは別成果として適用済み |
+| 設計ランディング | 担当物件、設計中案件、設計ダッシュボード入口 | 物件 List（BuildingType、BuiltYear等）＋工事履歴（WorkStatus=計画の代用） | 設計担当/設計段階は未整備のため11/30後プレースホルダー | **設計済み・SharePoint未実装**。担当者・設計フェーズList列なし |
+
+**数値の読み方**: 上記4画面のローカルHTML/PNGに表示される件数・氏名・日付はすべて架空サンプルです。モックの「List自動」は実装時に参照する予定のList列を指すラベルで、ライブ接続・実測値・適用済み機能ではありません。実Listsの現行記録は顧客/物件/工事が各2件の合成データです。
+
+### SharePoint 実機との差（最新の記録）
+
+- Issue #60 の2026-11-24記録では、sandboxの `顧客V1(検証用)` に「顧客ステータス別ボード」、`工事履歴` に「工事状況別ボード」が作成済みで、既存2件の合成データで表示確認済み。これは**Listビューの実装済み**を示すが、ランディング画面やホームの公開を示さない。
+- 同記録のダッシュボードページは新規 `Page` の下書きで、顧客V1・工事履歴・物件の3つのList Webパーツが1セクションに縦積み。タイトル入力、各Webパーツのビュー指定確認、架空/時点注記、Excel雛形配置、閲覧者 E1/F2 確認が未完了として記録されている。POは11/30向けに縦積みを維持し、分割は後回しと決定。4画面モックとは別物であり、ランディング3ページは含まれない。
+- [CRM_HOME_RECORD.md](../CRM_HOME_RECORD.md) の `nojima-crm-mock` は別サイトの `CollabHome.aspx` 公開2.0の履歴。#12の当初案にある `CollabHome_UX_draft.aspx` と、この文書が対象とする sandbox 下書きは同一ページではない。旧デモを編集・受入対象にしない。実機の現況はこのタスクで再接続していないため、上記はIssueの最新記録時点の状態。
+- Issue #12 の2026-11-24 Power Apps 計画は設計のみ。そこでは11/30 MVP本線を標準Webパーツ版のままとし、Power Appsはsandboxプロトタイプを並行検討・GO/NO-GO判定対象外としている。Power Appsを4画面の実装済み要件や追加費用不要の確約として扱わない。
+
+### Business Standard 標準機能での実装選択肢と限界
+
+| 選択肢 | 画面に使える内容 | 制約/状態 |
+|---|---|---|
+| SharePointモダンページ＋標準Webパーツ | Quick Linksで入口、List WebパーツでList/ビュー、Textで注記、ページはレスポンシブ | 今回の標準実装案。動的なKPIカード、複数Listを顧客選択に連動させた統合カルテ、ログイン役割による自動切替は標準ページのみでは実現困難。未適用部分は個別にsandbox検証が必要 |
+| Excel Online (Business) | 手入力指標、旧売上ダッシュボードの別資料リンク/ファイル | ExcelはSharePoint Listsの正本ではない。更新者・基準日を表示し、List自動値と混在させない。11/30前の列追加や実顧客データ移行に使わない |
+| Power Appsキャンバス＋SharePoint標準コネクタ | 検索・フォーム・関連リストを一画面に配置し、SharePointモダンページへ埋め込み可能 | Business Standardには限定Power Apps利用権が含まれるが、テナントの割当/環境ポリシー/共有と利用者条件は管理者確認が必要。Premium/カスタムコネクタやTeams向け限定権利を超えるDataverse機能は別ライセンス条件。委任できない式は既定500件、設定上限10,000件で結果欠落が起きるため、1,000顧客でも式・件数の検証が必要。11/30 MVPの受入対象外。 |
+| SPFx/カスタムWebパーツ | 自由なKPI・検索・関連データ連動 | 標準Webパーツでは不足する範囲をコード実装する選択肢。開発・保守、テナント管理者のアプリカタログ/展開承認が必要。Business Standard標準UIだけの実装ではない |
+| Power BI | 高度な集計/グラフ | 今回は対象外。表示・共有に必要なライセンスとテナント設定を別途確認する |
+
+ライセンス判断は公式資料を参照し、テナント側の割当とポリシーを実装前に確認する: [Microsoft Power Platform licensing guidance](https://www.microsoft.com/licensing/guidance/Power-Platform), [Power Apps licensing overview](https://learn.microsoft.com/powerapps/pricing-billing-skus), [Power Apps delegation overview](https://learn.microsoft.com/power-apps/maker/canvas-apps/delegation-overview), [SharePoint list view threshold](https://learn.microsoft.com/en-us/troubleshoot/sharepoint/lists-and-libraries/items-exceeds-list-view-threshold), [Power Apps web part](https://learn.microsoft.com/en-us/power-apps/user/powerapps-web-part)。Business Standardの一般的な利用権はテナント実装可否や追加ライセンス不要の保証ではない。
+
 ## 1. 情報設計（IA）: 3階層
 
 ```

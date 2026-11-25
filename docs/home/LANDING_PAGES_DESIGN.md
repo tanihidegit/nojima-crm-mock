@@ -1,10 +1,12 @@
 # 役割別ランディングページ 設計（案）
 
-- **状態**: 提案のみ（docs / ローカルHTMLモック）。SharePoint へは何も適用していない（実機適用・権限変更・サイト変更なし）。ホーム設計は [HOME_V2_DESIGN.md](HOME_V2_DESIGN.md)。
+- **状態（2026-11-25）**: 3画面は提案/モックのみで、ランディングページとしてのSharePoint適用・公開は未実施。例外として、画面内で再利用する基礎Listビュー2本（顧客ステータス別、工事状況別）は、Issue #60 の2026-11-24記録でsandboxへ適用・合成データ表示PASS。ホーム設計は [HOME_V2_DESIGN.md](HOME_V2_DESIGN.md)。
 - **モック**（外部通信・外部CDNなし・架空データ。配色・フォントは [home_v2.html](mocks/home_v2.html) と同一）:
   [営業](mocks/landing_sales.html) / [工事](mocks/landing_work.html) / [設計](mocks/landing_design.html)
 - **スクリーンショット**（モックHTMLから Edge ヘッドレスで出力）: [営業](screenshots/landing_sales.png) / [工事](screenshots/landing_work.png) / [設計](screenshots/landing_design.png)
 - **データ**: 架空30件（[customers](../karte/prototype/data/customers.json) / [properties](../karte/prototype/data/properties.json) / [work_history](../karte/prototype/data/work_history.json)）の実値を使用。件数: 商談中7・見込み6・小口のみ2・OB15／施工中7・計画6・完成引渡済17。
+- **受入基準**: PO提示の4画面のうち営業・工事・設計の3画面を構成・情報密度の基準にする。スクリーンショットはHTMLモック由来であり、SharePointの実装状態を表さない。
+- **データ区分**: `顧客V1` / `工事履歴` / `物件` はsandboxの実Lists（合成データ2件ずつがIssue #60の最新実機記録）。訪問予定、活動数、完成予定など列のない値はモック内の架空値または運用時にExcel/手入力で補う案。商談フェーズ、契約、アフター、設計担当/段階は11/30後の列追加・判断待ちで、実ページに置かない。
 
 ## 1. 動線
 
@@ -67,6 +69,7 @@
 
 - 役割別の自動振り分けは標準ではできない。ホームに3リンクを並べ、各自が選ぶ方式（HOME_V2_DESIGN §2 と同じ）。
 - 本書の適用（ページ作成・ホームのリンク追加）は **未実施**。実機適用は PO 承認後（[HOME_V2_APPLY_PROCEDURE_PO_APPROVAL.md](HOME_V2_APPLY_PROCEDURE_PO_APPROVAL.md) の手順に追加する）。
+- Issue #60 の最新記録では `Page` というタイトル未設定のダッシュボード下書きに顧客V1・工事履歴・物件のList Webパーツを1セクション縦積みで配置。POは11/30向けにこの構成を維持する判断をしているが、これは本書のランディングページではない。ページ名・表示ビュー・注記・Excel配置・閲覧者権限確認は未完了記録であり、実機の再確認はしていない。
 - 閲覧者権限は変更しない。権限不足でリストが空になる場合は、ページ上の案内テキストで対処する。
 
 ## 4. Issue #95 の新列の活用タイミング
