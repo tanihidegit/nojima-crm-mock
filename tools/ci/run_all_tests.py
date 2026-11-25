@@ -63,6 +63,7 @@ SUITES = [
     Suite(name="karte",       path="mock/customer_karte/test_karte.py", allow_skip=True),
     Suite(name="karte_sp_rest", path="mock/customer_karte/test_sp_rest.py", allow_skip=True),
     Suite(name="sanity_preflight", path="tools/sanity/tests/test_preflight.py"),
+    Suite(name="e2e_integration", path="tools/e2e/tests/test_integration.py"),
     Suite(name="ci_self",     path="tools/ci/test_run_all_tests.py"),
 ]
 
