@@ -1,0 +1,13 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/sp/v2/column-formatting.schema.json",
+  "elmType": "div",
+  "txtContent": "@currentField",
+  "style": {
+    "display": "inline-block",
+    "padding": "2px 10px",
+    "border-radius": "12px",
+    "font-weight": "600",
+    "background-color": "=if(@currentField == '見込み', '#E3EEF9', if(@currentField == '提案中', '#BBD6F2', if(@currentField == '商談中', '#FDE7C8', if(@currentField == '成約', '#1E7B34', if(@currentField == '失注', '#E7E7E7', '#E7E7E7')))))",
+    "color": "=if(@currentField == '見込み', '#0A3D73', if(@currentField == '提案中', '#0A3D73', if(@currentField == '商談中', '#6B3300', if(@currentField == '成約', '#FFFFFF', if(@currentField == '失注', '#333333', '#333333')))))"
+  }
+}

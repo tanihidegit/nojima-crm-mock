@@ -45,6 +45,7 @@ SUITES = [
     Suite(name="dq", path="tools/dq/test_validate_seed.py"),
     Suite(name="loader_impl", path="tools/loader/tests/test_loader.py"),
     Suite(name="views_gen", path="tools/views_gen/tests/test_views_gen.py", allow_skip=True),
+    Suite(name="views_formatters", path="tools/views/tests/test_formatters.py"),
     Suite(name="migrate", path="tools/migrate/test_excel_v2_to_seed.py"),
     Suite(name="mapping", path="tools/mapping/test_legacy_to_seed.py"),
     Suite(name="legacy_link", path="tools/legacy_link/test_legacy_panel_builder.py"),

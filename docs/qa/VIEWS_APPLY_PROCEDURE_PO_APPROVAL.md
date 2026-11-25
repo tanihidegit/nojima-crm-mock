@@ -39,6 +39,9 @@ python -I tools/views_gen/tests/test_views_gen.py
 3. `CustomersV1`: 「顧客検索」（`DedupState = 通常`）を必要に応じて。
 4. 列書式: `Properties.Customer` / `Properties.PropertyId` / `WorkHistory.Customer` / `CustomersV1.Title`。**Title 列への書式は未確認**のため、まず 1 リストで確認する。
 - 1 ビューごとに、既定ビューを変えない・既存ビューを上書きしない。
+5. 追加の列書式（Choice 列のバッジ表示。未適用・要PO承認。`views.json` には含まれない別管理）: [`tools/views/formatters/`](../../tools/views/formatters/README.md)
+   - `customer_status.json` → `CustomersV1.CustomerStatus` / `work_status.json` → `WorkHistory.WorkStatus` / `opportunity_phase.json` → `WorkHistory.OpportunityPhase`
+   - 検証（オフライン）: `python -I tools/views/tests/test_formatters.py`。実機表示は未確認のため、1 リストで確認してから他へ。
 
 ### 4. 適用後の確認
 - [STANDARD_WEBPART_KARTE_QA.md](STANDARD_WEBPART_KARTE_QA.md) の C 章（ビューの挙動）と G 章（フィルター/検索の運用）を実施し、結果を Issue #60 に記録。

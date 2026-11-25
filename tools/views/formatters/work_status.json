@@ -1,0 +1,13 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/sp/v2/column-formatting.schema.json",
+  "elmType": "div",
+  "txtContent": "@currentField",
+  "style": {
+    "display": "inline-block",
+    "padding": "2px 10px",
+    "border-radius": "12px",
+    "font-weight": "600",
+    "background-color": "=if(@currentField == '計画', '#E7E7E7', if(@currentField == '施工中', '#FDE7C8', if(@currentField == '完成引渡済', '#DAF0DC', '#E7E7E7')))",
+    "color": "=if(@currentField == '計画', '#333333', if(@currentField == '施工中', '#6B3300', if(@currentField == '完成引渡済', '#0B4A1A', '#333333')))"
+  }
+}

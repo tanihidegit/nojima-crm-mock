@@ -1,0 +1,22 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "SharePoint column formatting (v2) — 本リポジトリで使う部分集合",
+  "description": "公式スキーマ(developer.microsoft.com/json-schemas/sp/v2/column-formatting.schema.json)の全体ではなく、本PRの書式が使う要素だけを手元で検証するための部分集合。公式スキーマでの検証は未実施。",
+  "type": "object",
+  "required": ["$schema", "elmType", "txtContent", "style"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {"const": "https://developer.microsoft.com/json-schemas/sp/v2/column-formatting.schema.json"},
+    "elmType": {"enum": ["div", "span"]},
+    "txtContent": {"type": "string", "pattern": "^@currentField$"},
+    "style": {
+      "type": "object",
+      "required": ["background-color", "color"],
+      "additionalProperties": {"type": "string"},
+      "properties": {
+        "background-color": {"type": "string", "pattern": "^=if\\(.*\\)$"},
+        "color": {"type": "string", "pattern": "^=if\\(.*\\)$"}
+      }
+    }
+  }
+}
