@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>顧客セグメント分析（ローカルモック・架空データ30件）</title>
+<style>
+:root{--bg:#faf9f8;--card:#fff;--ink:#323130;--sub:#605e5c;--line:#e1dfdd;--pri:#0078d4;--later:#6b6b6b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Segoe UI","Yu Gothic UI","Meiryo UI",sans-serif}
+.suite{background:#0078d4;color:#fff;padding:8px 16px;font-weight:600;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.suite small{font-weight:400}
+.suite nav{margin-left:auto;display:flex;gap:12px}.suite nav a{color:#fff;font-weight:400;text-decoration:underline}
+.banner{background:#fff4ce;border-bottom:1px solid #e8d79a;color:#5c4300;padding:6px 16px;font-size:12.5px}
+main{max-width:1280px;margin:0 auto;padding:16px}
+h1{font-size:24px;margin:8px 0 4px;font-weight:600}
+h2{font-size:15px;margin:0 0 2px}
+.meta{color:var(--sub);font-size:12.5px;margin-bottom:12px}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(2,1fr);margin-bottom:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:2px;padding:12px 16px;min-width:0}
+.card.wide{grid-column:1/-1}
+.note{color:var(--sub);font-size:12px;margin:0 0 6px}
+svg{display:block;width:100%;height:auto}
+svg text{font-family:inherit;fill:#323130}
+.later{border:1px dashed var(--later);color:var(--later);background:#f3f2f1;padding:0 4px;font-size:11px}
+.filters{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;align-items:center}
+.filters button{border:1px solid var(--line);background:#fff;padding:3px 12px;cursor:pointer;font:inherit}
+.filters button[aria-pressed=true]{background:var(--pri);color:#fff;border-color:var(--pri)}
+@media(max-width:900px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="suite">野島 CRM モック <small>分析ビュー（セグメント）</small>
+<nav><a href="monthly_kpi.html">月次KPI推移</a><a href="../../dashboard/mocks/dash_area.html">既存: 地域別</a></nav></div>
+<div class="banner">ローカルHTMLのモック。全データは架空(provisioning/sample 30件)。外部通信なし。<span class="later">点線淡色</span>＝現状列なし(#95 後続)</div>
+<main>
+<h1>顧客セグメント分析</h1>
+<div class="meta">対象: 工事履歴30件(架空)を顧客マスタに結合 ／ 想定利用者: 経営・営業マネージャー ／ 契約金額は完成引渡済のみ(Amount列)</div>
+<div class="filters" id="flt" role="group" aria-label="地域フィルタ"></div>
+<div class="grid">
+ <section class="card"><h2>地域 × 工事状況(ヒートマップ)</h2><p class="note">セル＝工事件数。色が濃いほど多い。</p><div id="c1"></div></section>
+ <section class="card"><h2>工種 × 工事状況(分布)</h2><p class="note">工種ごとの件数を状況別に積み上げ。</p><div id="c2"></div></section>
+ <section class="card"><h2>営業担当 × 顧客ステータス(分布)</h2><p class="note">工事に紐づく顧客のステータス別件数。</p><div id="c3"></div></section>
+ <section class="card"><h2>粒度の補完(現状不足)</h2><p class="note">下記は #95 で列追加後に表示予定。</p><div id="c5"></div></section>
+ <section class="card wide"><h2>契約金額(ダミー) × 完工時期(散布図)</h2><p class="note">1点＝1工事(完成引渡済)。縦軸は対数目盛(小口〜数千万円)。色＝工種。</p><div id="c4"></div></section>
+</div>
+</main>
+<script>
+// 架空データ: [WorkId,CustomerId,Area,CustomerStatus,SalesRep,WorkType,WorkStatus,StartDate,CompletedOn,Amount]
+const ROWS=[["W00001","C1001","草加市","OB","小川美咲","水回り","完成引渡済","2026-05-19","2026-07-19",28060000],
+["W00002","C1001","草加市","OB","小川美咲","設備","計画","2026-12-01","",null],
+["W00003","C1003","越谷市","OB","小川美咲","増改築","完成引渡済","2026-05-23","2026-07-11",24330000],
+["W00004","C1004","春日部市","小口のみ","田村誠","設備","完成引渡済","2026-09-28","2026-10-06",146000],
+["W00005","C1005","草加市","小口のみ","田村誠","補修・点検","完成引渡済","2023-11-13","2023-11-16",135000],
+["W00006","C1007","熊谷市","小口のみ","小川美咲","補修・点検","完成引渡済","2021-06-17","2021-06-21",162000],
+["W00036","C1030","狭山市","OB","森本健太","水回り","完成引渡済","2024-09-05","2024-12-21",13480000],
+["W00037","C1030","狭山市","OB","森本健太","設備","完成引渡済","2026-08-01","2026-08-03",39000],
+["W00038","C1030","狭山市","OB","森本健太","設備","施工中","2026-10-18","",null],
+["W00086","C1059","所沢市","OB","小川美咲","水回り","完成引渡済","2025-04-03","2025-06-17",25150000],
+["W00087","C1059","所沢市","OB","小川美咲","補修・点検","完成引渡済","2024-01-10","2024-01-13",138000],
+["W00088","C1059","所沢市","OB","小川美咲","設備","計画","2026-12-28","",null],
+["W00234","C1175","川越市","OB","鈴木花子","外壁・屋根","完成引渡済","2026-01-13","2026-04-22",5680000],
+["W00235","C1175","川越市","OB","鈴木花子","外壁・屋根","完成引渡済","2026-02-27","2026-04-24",3610000],
+["W00236","C1175","川越市","OB","鈴木花子","設備","計画","2026-12-20","",null],
+["W00516","C1378","草加市","OB","鈴木花子","内装リフォーム","完成引渡済","2026-07-17","2026-11-12",14360000],
+["W00517","C1378","草加市","OB","鈴木花子","設備","施工中","2026-10-30","",null],
+["W00582","C1436","朝霞市","OB","佐藤一郎","水回り","完成引渡済","2024-06-20","2024-07-24",24980000],
+["W00583","C1436","朝霞市","OB","佐藤一郎","設備","完成引渡済","2024-04-12","2024-04-13",183000],
+["W00584","C1436","朝霞市","OB","佐藤一郎","設備","施工中","2026-11-01","",null],
+["W00007","C1006","魚津市","OB","森本健太","外壁・屋根","完成引渡済","2026-06-02","2026-09-24",12400000],
+["W00008","C1008","黒部市","OB","佐藤一郎","内装リフォーム","完成引渡済","2026-06-20","2026-08-30",6820000],
+["W00009","C1009","滑川市","OB","小川美咲","水回り","完成引渡済","2026-08-10","2026-10-02",3640000],
+["W00010","C1010","入善町","OB","鈴木花子","外壁・屋根","施工中","2026-10-26","",null],
+["W00011","C1011","富山市","OB","田村誠","設備","施工中","2026-11-02","",null],
+["W00012","C1012","上市町","OB","谷口和夫","水回り","計画","2027-01-12","",null],
+["W00013","C1013","立山町","小口のみ","田村誠","水回り","完成引渡済","2026-10-05","2026-10-07",78000],
+["W00014","C1014","朝日町","小口のみ","森本健太","補修・点検","完成引渡済","2026-07-13","2026-07-15",64000],
+["W00015","C1016","黒部市","小口のみ","小川美咲","設備","完成引渡済","2026-09-07","2026-09-09",152000],
+["W00016","C1017","魚津市","小口のみ","鈴木花子","補修・点検","完成引渡済","2026-11-10","2026-11-12",49000]];
+const EAST=["魚津市","黒部市","滑川市","入善町","朝日町","富山市","上市町","立山町"]; // 富山東部(モック上の定義)
+const NS="http://www.w3.org/2000/svg";
+const STAT=["計画","施工中","完成引渡済"];
+const PAL=["#0078d4","#107c10","#d83b01","#8764b8","#c19c00","#008272","#767676"];
+let scope="all";
+function el(n,a,t){const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);if(t!=null)e.textContent=t;return e}
+function svg(w,h){return el("svg",{viewBox:"0 0 "+w+" "+h,role:"img"})}
+function data(){return ROWS.filter(r=>scope==="all"||(scope==="east"?EAST.includes(r[2]):!EAST.includes(r[2])))}
+function uniq(a){return [...new Set(a)]}
+function cross(rows,ri,ci){const m={};rows.forEach(r=>{const o=(m[r[ri]]=m[r[ri]]||{});o[r[ci]]=(o[r[ci]]||0)+1});return m}
+function heat(){
+ const rows=data(),m=cross(rows,2,6);
+ const areas=uniq(rows.map(r=>r[2])).sort((a,b)=>(EAST.includes(b)-EAST.includes(a))||a.localeCompare(b,"ja"));
+ const W=560,L=90,cw=(W-L-10)/3,rh=24,H=40+areas.length*rh,s=svg(W,H);
+ STAT.forEach((t,i)=>s.append(el("text",{x:L+cw*i+cw/2,y:18,"text-anchor":"middle","font-size":12},t)));
+ areas.forEach((a,j)=>{
+  s.append(el("text",{x:L-8,y:30+j*rh+16,"text-anchor":"end","font-size":12},a));
+  STAT.forEach((t,i)=>{const v=(m[a]||{})[t]||0;
+   s.append(el("rect",{x:L+cw*i+1,y:30+j*rh+1,width:cw-2,height:rh-2,fill:v?"rgb("+(225-v*45)+","+(236-v*28)+",247)":"#f3f2f1"}));
+   s.append(el("text",{x:L+cw*i+cw/2,y:30+j*rh+16,"text-anchor":"middle","font-size":12},v||"·"));});
+ });
+ return s}
+function stack(rowIdx,colIdx,cats){
+ const rows=data(),m=cross(rows,rowIdx,colIdx);
+ const keys=uniq(rows.map(r=>r[rowIdx])).sort((a,b)=>a.localeCompare(b,"ja"));
+ const W=560,L=100,rh=26,H=10+keys.length*rh+28,s=svg(W,H);
+ const tot=k=>cats.reduce((x,c)=>x+((m[k]||{})[c]||0),0);
+ const max=Math.max(1,...keys.map(tot)),sc=(W-L-40)/max;
+ keys.forEach((k,j)=>{let x=L;const y=6+j*rh;
+  s.append(el("text",{x:L-8,y:y+16,"text-anchor":"end","font-size":12},k));
+  cats.forEach((c,i)=>{const v=(m[k]||{})[c]||0;if(!v)return;
+   s.append(el("rect",{x,y:y+2,width:v*sc,height:rh-6,fill:PAL[i%PAL.length]}));
+   if(v*sc>14)s.append(el("text",{x:x+v*sc/2,y:y+16,"text-anchor":"middle","font-size":11,style:"fill:#fff"},v));x+=v*sc});
+  s.append(el("text",{x:x+4,y:y+16,"font-size":11,style:"fill:#605e5c"},tot(k)));});
+ cats.forEach((c,i)=>{s.append(el("rect",{x:L+i*96,y:H-16,width:10,height:10,fill:PAL[i%PAL.length]}));s.append(el("text",{x:L+i*96+14,y:H-7,"font-size":11},c))});
+ return s}
+function scatter(){
+ const rows=data().filter(r=>r[9]&&r[8]);
+ const W=1180,H=300,L=70,R=20,T=14,B=40,s=svg(W,H);
+ const t0=Date.parse("2021-01-01"),t1=Date.parse("2027-01-01"),lo=Math.log10(30000),hi=Math.log10(50000000);
+ const X=d=>L+(Date.parse(d)-t0)/(t1-t0)*(W-L-R),Y=v=>T+(1-(Math.log10(v)-lo)/(hi-lo))*(H-T-B);
+ [50000,100000,1000000,10000000,30000000].forEach(v=>{s.append(el("line",{x1:L,x2:W-R,y1:Y(v),y2:Y(v),stroke:"#e1dfdd"}));
+  s.append(el("text",{x:L-6,y:Y(v)+4,"text-anchor":"end","font-size":11},v>=1e6?(v/1e6)+"百万":(v/1e4)+"万"))});
+ for(let y=2021;y<=2026;y++){const x=X(y+"-01-01");s.append(el("line",{x1:x,x2:x,y1:T,y2:H-B,stroke:"#f0eeec"}));s.append(el("text",{x,y:H-B+16,"text-anchor":"middle","font-size":11},y))}
+ const types=uniq(ROWS.map(r=>r[5]));
+ rows.forEach(r=>{const c=el("circle",{cx:X(r[8]),cy:Y(r[9]),r:6,fill:PAL[types.indexOf(r[5])%PAL.length],"fill-opacity":.8,stroke:"#fff"});
+  c.append(el("title",{},r[0]+" "+r[2]+" "+r[5]+" "+r[8]+" ¥"+r[9].toLocaleString()));s.append(c)});
+ types.forEach((t,i)=>{s.append(el("circle",{cx:L+i*110+6,cy:H-8,r:5,fill:PAL[i%PAL.length]}));s.append(el("text",{x:L+i*110+16,y:H-4,"font-size":11},t))});
+ return s}
+function later(){
+ const s=svg(560,190),items=[["顧客別 契約金額の根拠(契約テーブル)","#95: 契約金額列"],["見込み金額・受注確度","#95: 商談金額/確度列"],["粗利・原価","#95: 原価列(未定義)"],["町丁目・校区などの細粒度地域","#95: 住所正規化列"],["流入経路(紹介/チラシ/Web)","#95: 流入経路列"]];
+ items.forEach((it,i)=>{s.append(el("rect",{x:4,y:6+i*36,width:552,height:30,fill:"#f8f7f6",stroke:"#9a9a9a","stroke-dasharray":"5 3"}));
+  s.append(el("text",{x:14,y:26+i*36,"font-size":12,style:"fill:#8a8886"},it[0]));
+  s.append(el("text",{x:548,y:26+i*36,"font-size":11,"text-anchor":"end",style:"fill:#8a8886"},it[1]))});
+ return s}
+function render(){
+ [["c1",heat],["c2",()=>stack(5,6,STAT)],["c3",()=>stack(4,3,uniq(ROWS.map(r=>r[3])))],["c4",scatter],["c5",later]].forEach(([id,f])=>{document.getElementById(id).replaceChildren(f())});
+}
+const fl=document.getElementById("flt");
+[["all","全30件"],["east","富山東部のみ"],["other","その他地域"]].forEach(([k,t])=>{const b=document.createElement("button");b.textContent=t;b.setAttribute("aria-pressed",k===scope);
+ b.onclick=()=>{scope=k;[...fl.children].forEach(x=>x.setAttribute("aria-pressed",x===b));render()};fl.append(b)});
+render();
+</script>
+</body>
+</html>
