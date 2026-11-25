@@ -1,0 +1,76 @@
+# tools/migration — Salesforce → 新CRM 移行ツール（dry-run 専用プロトタイプ）
+
+Issue #95（Salesforce 退避計画）の実装準備。SF 由来 CSV を新3 Lists（`CustomersV1`／`Properties`／`WorkHistory`）の
+形へ**ローカルファイルとして**変換し、不整合を `migration_report.json` に記録する。対応表は
+[LEGACY_FIELD_MAPPING_SF.md](../../docs/migration/LEGACY_FIELD_MAPPING_SF.md)（案）に従う。
+
+## dry-run の意味
+
+- 入力 CSV を読み、出力 CSV 3本＋レポート JSON を**指定したローカルディレクトリへ書くだけ**。
+- ネットワーク接続・Salesforce／SharePoint／M365 への読み書き・認証・トークンは**一切行わない**（標準ライブラリのみ）。
+- 本ツールに「投入（apply）」機能は無い。出力 CSV を Lists へ入れる工程は別 PR・PO／管理者承認・#11 承認後。
+- `provisioning/schema/lists.json` は**読み取りのみ**（出力列の順序と読替え表の変換先検査に使用）。
+
+## 使い方
+
+```sh
+python tools/migration/sf_to_crm.py \
+  --input tools/migration/samples/dummy_sf_export.csv \
+  --out-dir ./out_dryrun \
+  --value-map tools/migration/samples/sample_value_map.json   # 省略可
+```
+
+| オプション | 説明 |
+|---|---|
+| `--input` | SF 由来 CSV（UTF-8／BOM 付き／CP932）。必須列は `Account.Id`・`Account.Name` |
+| `--out-dir` | 出力先。既存の出力があると停止（`--overwrite` で上書き） |
+| `--value-map` | PO 承認済みの読替え表 JSON。省略時は Phase／契約状態／アフター状態を**空欄**にして手動突合へ回す |
+| `--run-id` | 全 List の `RunId`（既定 `SF-DRYRUN-001`、英数・`-`・`_` のみ） |
+| `--i-confirm-synthetic` | `samples/` 配下以外の入力を使うときに必須（架空データの確認） |
+
+終了コード: `0` 成功／`2` 入力・引数エラー／`3` 個人情報らしき値（電話・メール・郵便番号）を検出し**出力せず中止**。
+
+### 入力列（SF 標準項目名の仮置き。実項目の提供後に突合）
+
+`Account.Id, Account.Name, Account.BillingCity, Account.Type, Account.Owner, Account.CreatedDate, LastActivityDate,
+LastActivitySubject, Opportunity.Id, Opportunity.Name, Opportunity.StageName, Opportunity.CloseDate,
+Contract.ContractNumber, Contract.Status, Contract.CustomerSignedDate, Contract.ContractEndDate, Planner__c,
+Designer__c, AfterService_Status__c, AfterService_Completed__c, OrderDate__c`。
+1 行 = 1 件の商談／契約（同一 Account が複数行になり得る）。無い列は空欄扱い。
+
+### 出力
+
+`new_customers_v1.csv`・`new_properties.csv`・`new_work_history.csv`（UTF-8・LF、先頭列 `Title` ＋ schema の列順。PR #101 の
+WorkHistory 8 列・`LastContactNote`、PR #89 の `SalesRecordedOn`・`RunId` を含む）と `migration_report.json`。
+
+## 変換の要点
+
+- 顧客は `Account.Id` ごとに 1 件、`C001…` を採番（旧 ID は `id_crosswalk` に保持）。物件は顧客ごとに代表 1 件（`B0001…`、City が空なら生成せず記録）。
+- 既定値: `WorkClass=通常`／`WorkStatus=計画`（契約が『完了』に読み替えられた場合のみ `完成引渡済`）／`Source=過去取込`。
+- **自動設定しない**: `CustomerStatus`、`Amount`（`Opportunity.Amount` は流用しない）、`WorkType`、`BuildingType`。
+- `Contract.ContractEndDate` は `ContractSignedOn` に**入れない**（意味不一致）。`Contract.CustomerSignedDate` のみ使用。
+- 読替え表の変換先が `lists.json` の既存選択肢に無い場合は中止（新選択肢の追加は別 PR・HIGH）。
+
+## レポート（`migration_report.json`）
+
+件数・行番号・ID・コードのみ（顧客名・住所は載せない）。`manual_reconcile_required` は常に `true`
+（`CustomerId` 採番・`CustomerStatus` は人の確定が必須。`always_manual` 参照）。`issues[].kind` は
+`manual_reconcile`（手動突合必須）／`warning`／`error`（行を取込対象外）。主なコード:
+`DUPLICATE_ROW`、`DUPLICATE_OPPORTUNITY_ID`、`DUPLICATE_NAME_CANDIDATE`（`DedupState=重複候補`）、`ACCOUNT_ID_NAME_CONFLICT`、
+`VALUE_MAP_NOT_APPROVED`／`VALUE_UNMAPPED`、`SIGNED_ON_MEANING_MISMATCH`、`CLOSE_DATE_MAY_BE_ACTUAL`、
+`CUSTOMER_TYPE_UNRESOLVED`、`AREA_MIXED_ADDRESS`、`PROPERTY_CITY_MISSING`、`INVALID_DATE`、`UNVERIFIED_CUSTOM_FIELD`。
+
+## 実行禁止事項
+
+- **実顧客データ（SF のエクスポート実物）の入力・コミット・チャット／Issue への貼付禁止。** サンプルは完全架空のみ。実データを扱う実行は都度 PO・管理者承認が必要（[SF_EXPORT_PLAN](../../docs/migration/SF_EXPORT_PLAN.md)）。
+- 出力 CSV の SharePoint／Lists／Dataverse への投入、本番・検証環境への適用、権限変更は本ツールの範囲外。
+- 読替え表（`sample_value_map.json`）は**架空のサンプル**。実際の読替え表は PO 承認後に別途用意する。
+- `schema/lists.json` の変更は別 PR（HIGH・独立レビュー）。
+
+## テスト
+
+```sh
+PYTHONPATH=. python tools/migration/tests/test_sf_to_crm.py      # または python tools/ci/run_all_tests.py
+```
+
+`samples/expected_outputs/` はサンプル入力＋`sample_value_map.json` の期待出力（入力や変換規則を変えたら再生成して差分をレビューする）。

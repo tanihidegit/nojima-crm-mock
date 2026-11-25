@@ -1,0 +1,11 @@
+Account.Id,Account.Name,Account.BillingCity,Account.Type,Account.Owner,Account.CreatedDate,LastActivityDate,LastActivitySubject,Opportunity.Id,Opportunity.Name,Opportunity.StageName,Opportunity.CloseDate,Contract.ContractNumber,Contract.Status,Contract.CustomerSignedDate,Contract.ContractEndDate,Planner__c,Designer__c,AfterService_Status__c,AfterService_Completed__c,OrderDate__c
+ACC-0001,青空 太郎(架空),さいたま市,Individual,佐藤一郎,2024-04-01T09:00:00.000+0000,2025-10-01,外壁点検の連絡,OPP-0001,青空邸 外壁塗装(架空),Closed Won,2025-06-30,CT-0001,Activated,2025-06-01,2026-06-01,計画 花子,設計 次郎,Done,2025-09-15,2025-06-05
+ACC-0002,株式会社みどり不動産(架空),川越市,Corporate,鈴木花子,2023/11/20,2025-11-10,見積提出,OPP-0002,みどりビル 改修(架空),Negotiation,2026-01-31,,,,,計画 花子,,,,
+ACC-0003,山川 花(架空),所沢市,Individual,佐藤一郎,2025-02-14,,,OPP-0003,山川邸 水回り(架空),Prospecting,2026-03-31,,,,,,,,,
+ACC-0004,海野 建(架空),,Individual,,2025-03-01,2025-08-20,初回ヒアリング,,,,,,,,,,,,,
+ACC-0005,株式会社 みどり不動産(架空),川越市,Corporate,鈴木花子,2024-01-10,2025-05-02,定期連絡,OPP-0005,みどり倉庫 補修(架空),Lost,2025-05-01,,,,,,,,,
+ACC-0006,川村 光(架空),東京都新宿区1-2,Other,高橋三郎,2024-08-08,2025-09-09,見積相談,OPP-0006,川村邸 増築(架空),Unknown Stage,2026-02-28,CT-0006,Draft,,2027-03-31,,,,,
+ACC-0007,森田 空(架空),鴻巣市,Individual,高橋三郎,2024-13-45,2025-07-07,引渡し後フォロー,OPP-0007,森田邸 内装(架空),Closed Won,2025-04-10,CT-0007,Activated,2025-04-01,,,設計 次郎,In Progress,,2025-04-05
+ACC-0007,森田 空(架空),鴻巣市,Individual,高橋三郎,2024-13-45,2025-07-07,引渡し後フォロー,OPP-0007,森田邸 内装(架空),Closed Won,2025-04-10,CT-0007,Activated,2025-04-01,,,設計 次郎,In Progress,,2025-04-05
+ACC-0008,石川 渚(架空),上尾市,Corporate,鈴木花子,2025-01-05,2025-12-01,契約書送付,OPP-0008,石川商店 店舗改装(架空),Closed Won,2025-12-20,CT-0008,Activated,2025-12-10,,,,Pending,,2025-12-12
+,名無し 行(架空),川越市,Individual,佐藤一郎,2025-01-01,,,,,,,,,,,,,,,
