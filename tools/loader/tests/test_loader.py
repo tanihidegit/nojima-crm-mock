@@ -71,8 +71,9 @@ class DryRunTests(Workspace):
         self.assertEqual("dry-run", plan["mode"])
         self.assertEqual(["CustomersV1", "Properties", "WorkHistory"], [l["list"] for l in plan["lists"]])
         self.assertEqual([1, 2, 3], [l["order"] for l in plan["lists"]])
-        self.assertEqual([2, 2, 2], [l["rows"] for l in plan["lists"]])
-        self.assertEqual(["C1001", "C1002"], plan["lists"][0]["ids"])
+        self.assertEqual([30, 30, 30], [l["rows"] for l in plan["lists"]])
+        self.assertEqual(30, len(plan["lists"][0]["ids"]))
+        self.assertEqual(["C1001", "C1002", "C1003"], plan["lists"][0]["ids"][:3])
 
     def test_plan_is_deterministic_and_value_free(self):
         rows, manifest = self.loaded()
@@ -265,8 +266,8 @@ class ExecuteTests(Workspace):
         c = FakeClient()
         summary = self.run_exec(c)
         creates = [x[1] for x in c.calls if x[0] == "create"]
-        self.assertEqual(["CustomersV1"] * 2 + ["Properties"] * 2 + ["WorkHistory"] * 2, creates)
-        self.assertEqual([2, 2, 2], [summary[n]["created"] for n in ("CustomersV1", "Properties", "WorkHistory")])
+        self.assertEqual(["CustomersV1"] * 30 + ["Properties"] * 30 + ["WorkHistory"] * 30, creates)
+        self.assertEqual([30, 30, 30], [summary[n]["created"] for n in ("CustomersV1", "Properties", "WorkHistory")])
 
     def test_rerun_is_idempotent(self):
         c = FakeClient()
@@ -274,8 +275,8 @@ class ExecuteTests(Workspace):
         before = c.writes()
         second = self.run_exec(c)
         self.assertEqual(before, c.writes())
-        self.assertEqual(6, sum(v["skippedIdentical"] for v in second.values()))
-        self.assertEqual(6, len(c.items))
+        self.assertEqual(90, sum(v["skippedIdentical"] for v in second.values()))
+        self.assertEqual(90, len(c.items))
 
     def test_partial_existing_state_creates_only_missing(self):
         c = FakeClient()
@@ -283,7 +284,7 @@ class ExecuteTests(Workspace):
         first = rows["CustomersV1"][0]
         c.items[("CustomersV1", first["key"])] = first["hash"]
         summary = self.run_exec(c)
-        self.assertEqual(1, summary["CustomersV1"]["created"])
+        self.assertEqual(29, summary["CustomersV1"]["created"])
         self.assertEqual(1, summary["CustomersV1"]["skippedIdentical"])
 
     def test_conflict_aborts_before_any_write(self):
@@ -546,7 +547,7 @@ class PostConnectVerificationTests(Workspace):
             with self.subTest(url=url):
                 c = FakeClient(connected_url=url)
                 loader.execute(c, SITE, APPROVAL)
-                self.assertEqual(6, c.writes())
+                self.assertEqual(90, c.writes())
 
     def test_call_order_and_disconnect_always(self):
         c = FakeClient()
@@ -622,7 +623,7 @@ class MutationResistanceTests(Workspace):
         mut = self.mutant("        if not same:\n", "        if False:\n")
         bad = FakeClient(connected_url="https://other.sharepoint.com/sites/nojima-crm-sandbox")
         mut.execute(bad, SITE, APPROVAL)
-        self.assertEqual(6, bad.writes(), "mutant writes after a redirect; the real code must not")
+        self.assertEqual(90, bad.writes(), "mutant writes after a redirect; the real code must not")
         good = FakeClient(connected_url="https://other.sharepoint.com/sites/nojima-crm-sandbox")
         with self.assertRaises(loader.LoaderError):
             loader.execute(good, SITE, APPROVAL)
@@ -661,7 +662,7 @@ class MutationResistanceTests(Workspace):
         mut = self.mutant("    ok, _ = _attempt(site_guard.check_approval, approval_ref)\n    if not ok:\n        raise LoaderError(\"approval refused\", [(\"APPROVAL_REFUSED\", \"-\", \"-\")])\n")
         c = FakeClient()
         mut.execute(c, SITE, None)
-        self.assertEqual(6, c.writes())
+        self.assertEqual(90, c.writes())
         real = FakeClient()
         with self.assertRaises(loader.LoaderError):
             loader.execute(real, SITE, None)
@@ -701,7 +702,7 @@ class MutationResistanceTests(Workspace):
 class RepoSampleTests(unittest.TestCase):
     def test_real_sample_validates_and_loads_into_fake(self):
         rows, manifest = loader.validate()  # also runs tools/dq/validate_seed.py when present
-        self.assertEqual({"CustomersV1": 13, "Properties": 20, "WorkHistory": 20}, manifest["rowCounts"])
+        self.assertEqual({"CustomersV1": 30, "Properties": 30, "WorkHistory": 30}, manifest["rowCounts"])
         d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, d, True)
         allow = Path(d) / "allow.txt"
@@ -711,7 +712,7 @@ class RepoSampleTests(unittest.TestCase):
         self.addCleanup(setattr, site_guard, "ALLOWLIST_PATH", old)
         c = FakeClient()
         loader.execute(c, SITE, APPROVAL)  # committed schema + sample, DQ gate included
-        self.assertEqual(53, c.writes())
+        self.assertEqual(90, c.writes())
         self.assertEqual(0, sum(v["created"] for v in loader.execute(c, SITE, APPROVAL).values()))
 
 

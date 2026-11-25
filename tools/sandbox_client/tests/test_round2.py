@@ -372,7 +372,7 @@ class RunLockTests(Mutator):
     def test_a_run_takes_and_releases_the_lock(self):
         rc, out = self.run_main()
         self.assertEqual(0, rc, out)
-        self.assertEqual(53, total(self.graph))
+        self.assertEqual(90, total(self.graph))
         self.assertFalse(self.lock.exists(), "released after a normal run")
 
     def test_a_held_lock_blocks_the_run_before_any_service_call(self):
@@ -395,7 +395,7 @@ class RunLockTests(Mutator):
         rc, out = self.run_main()
         self.assertEqual(0, rc, out)
         self.assertEqual((1, "FAIL: RUN_LOCKED\n"), seen["second"])
-        self.assertEqual(53, total(self.graph), "exactly one run seeded")
+        self.assertEqual(90, total(self.graph), "exactly one run seeded")
         self.assertFalse(self.lock.exists())
 
     def test_the_lock_is_released_after_a_failed_run_and_a_missing_directory_fails_closed(self):
@@ -589,7 +589,7 @@ class PreferHeaderTests(unittest.TestCase):
         f.request = spy
         c, _ = make(f)
         loader_summary = loader.execute(c, SITE, APPROVAL)
-        self.assertEqual(53, sum(v["created"] for v in loader_summary.values()))
+        self.assertEqual(90, sum(v["created"] for v in loader_summary.values()))
         self.assertTrue(seen)
         self.assertFalse([h for h in seen if "prefer" in h], "a non-indexed filter must fail loudly, not return a partial answer")
         self.assertNotIn("HonorNonIndexed", (PKG / "graph_client.py").read_text(encoding="utf-8").split("# No ")[0])

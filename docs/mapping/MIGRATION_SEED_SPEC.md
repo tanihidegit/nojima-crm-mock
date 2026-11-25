@@ -140,3 +140,20 @@
 
 - 上記 1〜4・8・9 を 1 本のIssueにまとめ、`[HIGH] 要独立レビュー` として起票する（`tools/` は HIGH 領域）。範囲は `legacy_to_seed.py` と `test_legacy_to_seed.py` に限定し、`schema/`、`provisioning/` は変更しない。
 - 変更後は、合成データでの `--mode check` / `--mode convert` と `python -m unittest tools/mapping/test_legacy_to_seed.py` を独立レビュー環境で実行する。
+
+## 12. 既定30件 (2026-11-25) — `provisioning/sample` の拡張記録
+
+`provisioning/sample/*.csv` を、実機サンドボックス(dist/seed/sandbox)と同じ「既定30件」に揃えた（`tools/sanity/preflight_1130.py` C2 の期待値と一致）。
+
+| ファイル | 変更前 | 変更後 | 追加 |
+|---|:---:|:---:|---|
+| customers.csv | 13 | **30** | 17件（C1006, C1008〜C1014, C1016〜C1019, C1021〜C1025。富山県東部中心。9件に `LastContactNote`） |
+| properties.csv | 20 | **30** | 10件（B0009, B0010, B0014〜B0021） |
+| work_history.csv | 20 | **30** | 10件（W00007〜W00016） |
+
+- 既存の 13/20/20 行は無変更（追加のみ。削除・改名なし）。新規IDは既存の欠番（C1001〜C1030 / B0001〜B0030 / W00001〜W00030 の範囲内）に採番した。既存行が範囲外の飛び番ID（C1059 等）を持つため、範囲内の全連番にはならない。
+- `CustomerStatus`（30件）: OB 13 / 小口のみ 7 / 商談中 3 / 見込み 7。`WorkStatus`（30件）: 完成引渡済 21 / 施工中 5 / 計画 4。
+- 状態規則（OB=通常工事あり、小口のみ=小口工事のみ、商談中・見込み=工事なし）は `tools/seed/test_seed.py` の `_check_status_rules` で検証される。
+- `tools/loader/tests/fixtures/*.csv` は同一データ（BOMなし）。loader / sandbox_client のテストの期待件数（53 → 90 書込）を更新。
+- 架空データのみ。電話番号・番地・メールの形式は0件。`schema/lists.json` は変更なし（既存列のみ）。
+- 注意: `tools/seed/gen_seed.py` を再実行すると `pick_sample(limit=20)` が sample を上書きする。30件版を維持するため、sample の再生成には使わないこと。
