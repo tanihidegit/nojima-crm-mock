@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>11/27 幹部ミーティング: 野島建設CRM MVP（モック統合版）</title>
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--ink:#1f2933;--sub:#5b6770;--acc:#1f5f8b;--ok:#1b7a43;--warn:#b45309;--ng:#a12626;--line:#d5dbe0}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:"Yu Gothic","Meiryo",system-ui,sans-serif}
+.deck{height:100vh;display:flex;flex-direction:column}
+.stage{flex:1;position:relative;overflow:hidden}
+section.slide{position:absolute;inset:0;padding:4vh 6vw;overflow:auto;display:none;background:var(--card)}
+section.slide.on{display:block}
+h1{font-size:clamp(26px,4vw,44px);margin:0 0 .4em;color:var(--acc)}
+h2{font-size:clamp(20px,2.8vw,32px);margin:0 0 .6em;color:var(--acc);border-bottom:3px solid var(--acc);padding-bottom:.2em}
+ul{font-size:clamp(14px,1.7vw,21px);line-height:1.7;margin:.4em 0;padding-left:1.3em}
+table{border-collapse:collapse;width:100%;font-size:clamp(12px,1.45vw,18px);margin:.6em 0}
+th,td{border:1px solid var(--line);padding:.45em .7em;text-align:left;vertical-align:top}
+th{background:#e8eef3}
+.ok{color:var(--ok);font-weight:700}.warn{color:var(--warn);font-weight:700}.ng{color:var(--ng);font-weight:700}
+.cards{display:flex;gap:1.2vw;flex-wrap:wrap;margin:1em 0}
+.card{flex:1 1 150px;border:2px solid var(--acc);border-radius:10px;padding:.8em;text-align:center}
+.card b{display:block;font-size:clamp(26px,4vw,48px);color:var(--acc)}
+.note{background:#fff7e6;border-left:5px solid var(--warn);padding:.6em 1em;margin:.8em 0;font-size:clamp(12px,1.4vw,17px)}
+.cover{text-align:center;padding-top:14vh}
+a{color:var(--acc)}
+nav{display:flex;align-items:center;gap:.6em;padding:.5em 1em;background:#fff;border-top:1px solid var(--line);font-size:14px}
+nav button{font:inherit;padding:.35em 1em;border:1px solid var(--acc);background:#fff;color:var(--acc);border-radius:6px;cursor:pointer}
+nav button:hover{background:var(--acc);color:#fff}
+nav .pos{margin-left:auto;color:var(--sub)}
+nav .tag{color:var(--sub)}
+.shots{display:flex;gap:1vw;margin:.4em 0}
+.shot{flex:1 1 0;min-width:0;display:flex;flex-direction:column}
+.shot iframe{width:100%;height:56vh;border:1px solid var(--line);border-radius:6px;background:#fff}
+.shot.mob{flex:0 0 22vw}
+.shot.one{flex:1 1 100%}
+.shot.one iframe{height:62vh}
+.shot figcaption{font-size:clamp(11px,1.2vw,15px);color:var(--sub);padding:.3em 0}
+.shot figcaption code{font-size:.92em}
+@media print{.deck{height:auto;display:block}.stage{overflow:visible}section.slide{position:static;display:block;page-break-after:always;height:auto}nav{display:none}}
+</style>
+</head>
+<body>
+<div class="deck">
+<div class="stage">
+
+<section class="slide on cover" data-t="表紙">
+<h1>野島建設 CRM MVP 概要</h1>
+<ul style="list-style:none;padding:0">
+<li>2026年11月27日 幹部ミーティング</li>
+<li>発表: PM</li>
+<li>本日お願いしたいこと: 11/30 限定利用の <b>GO/NO-GO 判定の判断材料の確認</b></li>
+</ul>
+<div class="note" style="display:inline-block;text-align:left">基準: 2026-11-25 時点の main（f769974）。データはすべて架空の合成データ。未実施は「未実施(予定)」、記録なしは「未確認」と表記。</div>
+</section>
+
+<section class="slide" data-t="1 方針">
+<h2>1. Salesforce 廃止方針と代替構成</h2>
+<ul>
+<li><b>方針（2026-11-23 決定）</b>: Salesforce は廃止し、M365 の範囲内で代替</li>
+<li><b>代替構成</b>: SharePoint サイト ＋ SharePoint Lists（顧客V1・物件・工事履歴）＋ 役割別 Excel ダッシュボード</li>
+<li><b>MVP</b>: 標準ボードビュー ＋ 役割別 Excel ＋ 標準 Web パーツ版カルテ</li>
+<li><b>11/30 後</b>: 商談・契約・設計担当・アフター・粗利、Power BI（Issue #95）</li>
+<li><b>旧環境</b>: 旧 5 Lists ＋ Excel v2 売上ダッシュボードは無変更で継続（売上の正本）</li>
+</ul>
+</section>
+
+<section class="slide" data-t="2 範囲">
+<h2>2. 11/30 限定利用の範囲</h2>
+<table>
+<tr><th>項目</th><th>範囲</th></tr>
+<tr><td>対象者</td><td>指名された 3〜5 名（営業・工事・設計の 3 役割）</td></tr>
+<tr><td>環境</td><td>承認済み sandbox（nojima-crm-sandbox）のみ</td></tr>
+<tr><td>データ</td><td>架空 30 件（実顧客データなし）</td></tr>
+<tr><td>使い方</td><td>閲覧中心。ボードのカードはドラッグしない</td></tr>
+<tr><td>行わないこと</td><td>実顧客データ投入・権限/資格情報の変更・外部公開・初回 live・列の実機適用（いずれも PO の個別承認が別途必要）</td></tr>
+</table>
+<ul><li>live 系の検証は<b>限定利用の後</b>に、実施できた分のみ記録</li></ul>
+</section>
+
+<section class="slide" data-t="3 データ">
+<h2>3. データ状況（実機証跡・2026-11-25）</h2>
+<div class="cards">
+<div class="card"><b>30件</b>各リスト（顧客V1／物件／工事履歴）</div>
+<div class="card"><b>30/30</b>参照（Lookup）解決</div>
+<div class="card"><b>PASS 4/4</b>E2E（C1003・READ ONLY）</div>
+<div class="card"><b>PASS</b>ボード2本（各30件カード）</div>
+</div>
+<div class="note">E2E は顧客検索の実機結果。<b>QA A〜F の公式記録（GO 必須(1)）は別</b>で、Issue #60 への転記状況は<span class="warn">未確認</span>。実機E2E V1〜V24・一意制約・権限3区分・復元・監査ログ・スキーマ差分は<span class="warn">未実施(予定・限定利用後)</span>。</div>
+</section>
+
+<section class="slide" data-t="4 役割別">
+<h2>4. 役割別ダッシュボード（営業・工事・設計）モック</h2>
+<table>
+<tr><th>役割</th><th>主な画面要素</th><th>11/30 の実現</th><th>11/30 後</th></tr>
+<tr><td>営業</td><td>顧客ステータス別ボード、担当別件数</td><td>新3 Lists ＋ Excel 手入力</td><td>商談フェーズ・粗利率（#95）</td></tr>
+<tr><td>工事</td><td>工事状況別ボード、担当別件数、完成件数</td><td>同上</td><td>年度別売上の自動化・粗利率（#95）</td></tr>
+<tr><td>設計</td><td>物件一覧、築年数別件数</td><td>同上</td><td>設計担当別（列追加後）</td></tr>
+</table>
+<ul>
+<li>モック: <a href="../dashboard/mock/dashboard_sales.html">営業</a> / <a href="../dashboard/mock/dashboard_work.html">工事</a> / <a href="../dashboard/mock/dashboard_design.html">設計</a>（ローカルHTML・架空30件）</li>
+<li>実機: ダッシュボードページは<b>下書き v0.1（未公開）</b>。Excel 雛形は<span class="warn">sandbox 未アップロード</span></li>
+<li>幹部への公開は<b>閲覧者権限の確認（E1/F2）が PASS してから</b>。現時点<span class="warn">未了</span></li>
+</ul>
+</section>
+
+<section class="slide" data-t="5 追加案">
+<h2>5. 追加ダッシュボード案（全社KPI・月次売上・地域別）</h2>
+<ul>
+<li><b>案（要PO承認）</b>。モックのみで SharePoint・Excel 実物には未反映（<span class="warn">未実施(予定)</span>）</li>
+<li><b>全社KPI</b>: 顧客総数・進行中工事は新Listsから。アクティブ顧客数・年初来完成は Excel 手入力（基準日つき）。商談・成約率は 11/30 後</li>
+<li><b>月次売上</b>: 完成件数・平均工期は完成日で代替。月次契約額は 11/30 後（#95）</li>
+<li><b>地域別</b>: Area 列による顧客の地域別分布</li>
+<li>売上の数値は<b>見本</b>。売上の正本は旧 Lists ＋ Excel v2</li>
+<li>モック: <a href="../dashboard/mocks/dash_company.html">全社KPI</a> / <a href="../dashboard/mocks/dash_monthly.html">月次売上</a> / <a href="../dashboard/mocks/dash_area.html">地域別</a></li>
+</ul>
+</section>
+
+<section class="slide" data-t="6 カルテ">
+<h2>6. カルテUI方針（標準Webパーツ MVP → v2）</h2>
+<table>
+<tr><th>項目</th><th>11/30 MVP（標準Webパーツ）</th><th>v2（11/30後・案）</th></tr>
+<tr><td>顧客検索（C番号・氏名）</td><td class="ok">○ E2E PASS 4/4（READ ONLY）</td><td>○</td></tr>
+<tr><td>顧客選択で物件・工事が連動</td><td class="ng">✕ 各リストで同じ C番号をフィルタ（運用回避策）</td><td>○</td></tr>
+<tr><td>選択解除</td><td class="warn">△ フィルタクリアで代替</td><td>○</td></tr>
+<tr><td>商談・契約・アフター状況</td><td class="ng">✕ 列なし（#95 後）</td><td>○（#95 の列追加後）</td></tr>
+<tr><td>実機検証</td><td>一部実施（READ ONLY）</td><td class="warn">未実施(予定)（モックのみ）</td></tr>
+</table>
+<ul><li>v2 の方式は<b>PO 判断待ち</b>。第一候補は Power Apps キャンバス（標準コネクタのみ）。ライセンス・保守体制は要確認</li>
+<li>資料: <a href="../karte/KARTE_MVP_WORKAROUND.md">運用回避策</a> / <a href="../karte/KARTE_V2_DESIGN.md">v2 設計案</a> / <a href="../karte/mocks/karte_v2_proposal.html">v2 モック</a></li></ul>
+</section>
+
+<section class="slide" data-t="7 運用">
+<h2>7. 運用面（操作マニュアル・ロールアウト・サポート）</h2>
+<ul>
+<li><b>操作マニュアル</b>: <a href="../ops/ROLE_USAGE_GUIDE.md">ROLE_USAGE_GUIDE</a>（営業・工事・設計。スクリーンショットなし）</li>
+<li><b>ロールアウト</b>: <a href="../go-nogo/ROLLOUT_CHECKLIST_1130.md">ROLLOUT_CHECKLIST_1130</a>。11/29 アカウント確認・状態の凍結 → 11/30 午前 権限最終確認・開始可否記録 → 告知 → 午後 初期ログイン支援。<b>GO の場合のみ実行</b></li>
+<li><b>サポート</b>: PO が管理者・一次判断（遮断・ロールバック含む）。問い合わせ窓口・受付時間・代理は<span class="warn">要PO確認（未確定）</span></li>
+<li>SharePoint 操作はすべて PO／sandbox 所有者が手動UIで実施。AI は関与しない</li>
+<li>記録先: Issue #60 のコメント（日時・実施者・結果）</li>
+</ul>
+</section>
+
+<section class="slide" data-t="8 ロードマップ">
+<h2>8. 11/30 後ロードマップ</h2>
+<table>
+<tr><th>区分</th><th>内容</th></tr>
+<tr><td>Issue #95</td><td>Salesforce 廃止移行: 商談・契約・設計担当・アフター・粗利の列拡張と既存データ退避（HIGH・独立レビュー必須）。第1弾の列定義は追加済み、<span class="warn">実機適用は未実施(予定)</span></td></tr>
+<tr><td>列適用</td><td>SalesRecordedOn／RunId の実機適用（承認後）</td></tr>
+<tr><td>live 検証</td><td>実機E2E・一意制約・権限3区分・復元・監査ログ・スキーマ差分</td></tr>
+<tr><td>カルテ v2</td><td>方式決定・実装・保守体制</td></tr>
+<tr><td>ダッシュボード</td><td>追加3案の承認と実機配置、Power BI 評価（ライセンス未確認）</td></tr>
+<tr><td>整理</td><td>古い Draft PR 19 本の一括 close 判断</td></tr>
+</table>
+<ul><li>時期は未定。各項目は PO の個別承認後に着手</li></ul>
+</section>
+
+<section class="slide" data-t="9 リスク">
+<h2>9. リスクと対策</h2>
+<table>
+<tr><th>リスク</th><th>影響</th><th>対策</th></tr>
+<tr><td><span class="ng">HIGH</span> 閲覧者権限が未確認のままボードを見せる</td><td>ドラッグでステータス書き換え</td><td>E1/F2 PASS まで幹部公開しない</td></tr>
+<tr><td><span class="ng">HIGH</span> 未解決 HIGH の棚卸し未記録</td><td>GO 必須(3) 未達</td><td>Issue #60 に記録、残件は PO が許容可否を記録</td></tr>
+<tr><td><span class="ng">HIGH</span> 旧デモ基準値が未記録</td><td>無変更の証明不可</td><td>管理者が READ-ONLY で 5/6/4/4/5・更新日時を記録</td></tr>
+<tr><td><span class="warn">MEDIUM</span> QA A〜F 未記録</td><td>GO 必須(1) 未達</td><td>閲覧権限で実施。A・B・E は全 PASS 必要</td></tr>
+<tr><td><span class="warn">MEDIUM</span> 顧客連動なし（未選択＝全件表示）</td><td>過剰表示</td><td>合成データのみのため許容（PO 承認済み）</td></tr>
+<tr><td>実データでの動作・性能は不明</td><td>実移行時の想定外</td><td>実データ移行は禁止のまま</td></tr>
+</table>
+<div class="note">停止条件: 想定外のサイト・実顧客データらしき値・権限昇格の要求・件数/更新日時の不一致 → 直ちに停止し「未確認＝NO-GO 側」。</div>
+</section>
+
+<section class="slide" data-t="10 判定">
+<h2>10. GO/NO-GO 判定基準と今後の判断材料</h2>
+<p><b>推奨: 最小路線での条件付き GO</b>（合成データのみ・限定3〜5名・閲覧中心）。判定は PO が当日行う。</p>
+<table>
+<tr><th>必須項目</th><th>満たす条件</th><th>2026-11-25 時点</th></tr>
+<tr><td>(1) QA A〜F</td><td>A・B・E 全 PASS（C は適用済みなら PASS、D・F は内容記録＋PO許容）</td><td class="warn">未記録</td></tr>
+<tr><td>(2) 旧環境保全</td><td>5/6/4/4/5・更新日時が基準値と不変</td><td class="warn">未確認（基準値の記録なし）</td></tr>
+<tr><td>(3) HIGH 棚卸し</td><td>0件、または PO が許容と記録</td><td class="warn">未記録</td></tr>
+<tr><td>(4) PO 決定</td><td>すべて「確定」または「11/30後に持ち越し」</td><td class="ok">確定</td></tr>
+</table>
+<ul>
+<li><b>4項目すべて満たす → GO</b>。1つでも未達、または未確認を確認済み扱いにする必要 → <b>NO-GO</b></li>
+<li>NO-GO 時: 新カルテ利用開始を 12月中旬以降へ延期。旧 Lists ＋ Excel v2 を無変更で継続</li>
+<li>GO 時: 幹部公開は E1/F2 PASS 後。判定は Issue #60 に 1 コメントで記録</li>
+</ul>
+<div class="note">本表は 11/25 時点。11/26 の更新があれば 11/26 の判定パケットと当日の記録を優先。</div>
+</section>
+
+<section class="slide" data-t="11 役割別DB">
+<h2>11. 役割別ダッシュボード 3画面（営業・工事・設計）</h2>
+<div class="shots">
+<figure class="shot " style="margin:0"><iframe src="../dashboard/mocks/dash_sales.html" title="営業" loading="lazy"></iframe><figcaption>営業<br><code>../dashboard/mocks/dash_sales.html</code></figcaption></figure>
+<figure class="shot " style="margin:0"><iframe src="../dashboard/mocks/dash_work.html" title="工事" loading="lazy"></iframe><figcaption>工事<br><code>../dashboard/mocks/dash_work.html</code></figcaption></figure>
+<figure class="shot " style="margin:0"><iframe src="../dashboard/mocks/dash_design.html" title="設計" loading="lazy"></iframe><figcaption>設計<br><code>../dashboard/mocks/dash_design.html</code></figcaption></figure>
+</div>
+<div class="note">モックは架空データ・見本。売上の正本は旧環境のまま。</div>
+</section>
+
+<section class="slide" data-t="12 追加DB">
+<h2>12. 追加ダッシュボード 3画面（会社KPI・月次・エリア）</h2>
+<div class="shots">
+<figure class="shot " style="margin:0"><iframe src="../dashboard/mocks/dash_company.html" title="会社KPI" loading="lazy"></iframe><figcaption>会社KPI<br><code>../dashboard/mocks/dash_company.html</code></figcaption></figure>
+<figure class="shot " style="margin:0"><iframe src="../dashboard/mocks/dash_monthly.html" title="月次売上" loading="lazy"></iframe><figcaption>月次売上<br><code>../dashboard/mocks/dash_monthly.html</code></figcaption></figure>
+<figure class="shot " style="margin:0"><iframe src="../dashboard/mocks/dash_area.html" title="エリア" loading="lazy"></iframe><figcaption>エリア<br><code>../dashboard/mocks/dash_area.html</code></figcaption></figure>
+</div>
+<div class="note">11/30 後の追加案（Issue #95）。11/30 の範囲外。</div>
+</section>
+
+<section class="slide" data-t="13 カルテv2">
+<h2>13. カルテ v2 プロトタイプ</h2>
+<div class="shots">
+<figure class="shot one" style="margin:0"><iframe src="../karte/prototype/karte_v2_local.html" title="カルテ v2 ローカルプロトタイプ（架空データ）" loading="lazy"></iframe><figcaption>カルテ v2 ローカルプロトタイプ（架空データ）<br><code>../karte/prototype/karte_v2_local.html</code></figcaption></figure>
+</div>
+<div class="note">標準 Web パーツ版カルテの見本。実機は標準ビューで構成。</div>
+</section>
+
+<section class="slide" data-t="14 ホームv2">
+<h2>14. ホーム v2 デスクトップ・モバイル</h2>
+<div class="shots">
+<figure class="shot " style="margin:0"><iframe src="../home/mocks/home_v2.html" title="デスクトップ" loading="lazy"></iframe><figcaption>デスクトップ<br><code>../home/mocks/home_v2.html</code></figcaption></figure>
+<figure class="shot mob" style="margin:0"><iframe src="../home/mocks/home_v2_mobile.html" title="モバイル" loading="lazy"></iframe><figcaption>モバイル<br><code>../home/mocks/home_v2_mobile.html</code></figcaption></figure>
+</div>
+<div class="note">情報優先度を整理したホーム案。</div>
+</section>
+
+<section class="slide" data-t="15 ランディング">
+<h2>15. 役割別ランディング 3画面</h2>
+<div class="shots">
+<figure class="shot " style="margin:0"><iframe src="../home/mocks/landing_sales.html" title="営業" loading="lazy"></iframe><figcaption>営業<br><code>../home/mocks/landing_sales.html</code></figcaption></figure>
+<figure class="shot " style="margin:0"><iframe src="../home/mocks/landing_work.html" title="工事" loading="lazy"></iframe><figcaption>工事<br><code>../home/mocks/landing_work.html</code></figcaption></figure>
+<figure class="shot " style="margin:0"><iframe src="../home/mocks/landing_design.html" title="設計" loading="lazy"></iframe><figcaption>設計<br><code>../home/mocks/landing_design.html</code></figcaption></figure>
+</div>
+<div class="note">別 PR のランディング 3 本を参照する想定。パスは暫定で、未マージの間は枠が空白になる。</div>
+</section>
+
+</div>
+<nav>
+<button id="prev" type="button">← 前へ</button>
+<button id="next" type="button">次へ →</button>
+<span class="tag" id="title"></span>
+<span class="pos" id="pos"></span>
+</nav>
+</div>
+<script>
+(function(){
+  var s=[].slice.call(document.querySelectorAll('section.slide')),i=0;
+  function show(n){
+    i=Math.max(0,Math.min(s.length-1,n));
+    s.forEach(function(e,k){e.classList.toggle('on',k===i)});
+    document.getElementById('pos').textContent=i+' / '+(s.length-1);
+    document.getElementById('title').textContent=s[i].getAttribute('data-t');
+    try{history.replaceState(null,'','#'+i)}catch(e){}
+  }
+  document.getElementById('prev').onclick=function(){show(i-1)};
+  document.getElementById('next').onclick=function(){show(i+1)};
+  document.addEventListener('keydown',function(e){
+    if(e.key==='ArrowRight'||e.key==='PageDown'||e.key===' ')show(i+1);
+    else if(e.key==='ArrowLeft'||e.key==='PageUp')show(i-1);
+    else if(e.key==='Home')show(0);else if(e.key==='End')show(s.length-1);
+  });
+  show(parseInt(location.hash.slice(1),10)||0);
+})();
+</script>
+</body>
+</html>
