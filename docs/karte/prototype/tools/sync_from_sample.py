@@ -46,12 +46,11 @@ def main(argv):
     new_html = EMBED.sub(lambda m: m.group(1) + json.dumps(data, ensure_ascii=False, separators=(",", ":"))
                          + m.group(3), html, count=1)
     if "--check" in argv:
-        ok = new_html == html.replace("
+        norm = lambda t: t.replace("
 ", "
-") and all((DATA / f"{k}.json").read_text(encoding="utf-8").replace("
-", "
-") == dump(v)
-                                      for k, v in data.items())
+")
+        ok = new_html == norm(html) and all(norm((DATA / f"{k}.json").read_text(encoding="utf-8")) == dump(v)
+                                            for k, v in data.items())
         print("OK: SSOT と一致" if ok else "NG: SSOT と不一致(再生成が必要)")
         return 0 if ok else 1
     for k, v in data.items():
