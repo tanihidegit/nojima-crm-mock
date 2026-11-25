@@ -1,0 +1,14 @@
+# docs/go-nogo — 11/27 GO/NO-GO・11/30 ロールアウトの証跡と判定資料
+
+- **課題**: Master Issue #22 / Issue #60
+- 判定基準（しきい値）の正本は [../go_nogo/GO_NOGO_1127.md](../go_nogo/GO_NOGO_1127.md)（アンダースコアの別ディレクトリ）。本ディレクトリは現況・証跡・当日資料。
+
+| doc | 内容 |
+|---|---|
+| [FINAL_SUMMARY_1127.md](FINAL_SUMMARY_1127.md) | **最終総括（1ページ）**: DoD 対応、実機検証結果、PR 一覧、HIGH レビュー、未解決事項、PO判断履歴、ロードマップ |
+| [EVIDENCE_MATRIX.md](EVIDENCE_MATRIX.md) | DoD・しきい値ごとの証跡対応表（§0-A が 11/25 の実機結果） |
+| [CRITICAL_PATH_1127.md](CRITICAL_PATH_1127.md) | 11/27 までのクリティカルパスと担当・完了チェック |
+| [PO_DECISIONS_2026-11-22.md](PO_DECISIONS_2026-11-22.md) | PO決定差分台帳 |
+| [JUDGMENT_PACKET_1126.md](JUDGMENT_PACKET_1126.md) | 11/26 判定パケット |
+| [GO_NOGO_1127_RUN_OF_SHOW.md](GO_NOGO_1127_RUN_OF_SHOW.md) | 11/27 当日の進行表 |
+| [ROLLOUT_CHECKLIST_1130.md](ROLLOUT_CHECKLIST_1130.md) | 11/30 ロールアウトのチェックリスト |
