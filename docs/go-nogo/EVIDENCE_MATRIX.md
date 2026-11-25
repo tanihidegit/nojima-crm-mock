@@ -58,6 +58,15 @@
 - **1-f 実機E2E V1〜V24 全体、旧デモ無変更（DoD 4）**: 本日の記録に含まれない。UNVERIFIED／未着手のまま。
 - **QA A〜F の公式記録（Issue #60 への転記）**: V2 は E2E 4/4 の記録であり、[STANDARD_WEBPART_KARTE_QA.md](../qa/STANDARD_WEBPART_KARTE_QA.md) A〜F の記録とは別。転記状況は別途確認する。
 
+### 0-A-1. 2026-11-25 READ-ONLY 状況報告の反映
+
+Issue #60 の [11/22 QA記録](https://github.com/tanihidegit/nojima-crm-mock/issues/60#issuecomment-7075626688) と [11/22 #80クローズ記録](https://github.com/tanihidegit/nojima-crm-mock/issues/60#issuecomment-7075854739) に照らし、上記の 0-A は次のとおり補足する。sandbox Shared Documents の配置状況は 2026-11-25 の READ-ONLY 報告によるもので、ここでは独立確認済みとは扱わない。
+
+- **U5 Excel 雛形**: `CRM_役割別ダッシュボードv1_架空.xlsx` は sandbox の Shared Documents に配置済みとの報告あり。従前の「未アップロード」は更新する。ただしこの配置報告は独立確認されていないため **UNVERIFIED** とし、配置の PASS にはしない。ブラウザ版での計算・グラフ表示も未確認。
+- **QA A〜D・E3/E4**: 11/22 の Issue #60 コメントに記録あり。A〜D の記録と E3（オーナー画面の新規ボタン表示）・E4（件数不変 PASS）を「未実施」としない。E3 は記録であり PASS 判定ではない。
+- **QA 30件版 A〜F・E1/F**: 30件環境での A〜F 全項目再転記は未確認。E1/F（閲覧者権限・編集不可）の確認も未完了であり、幹部公開条件を PASS にしない。
+- **Issue #80**: 2026-11-22 に CLOSED。コメントでは旧データ8項目の個別突合せは 11/30 後に実施と記録されているため、クローズ状態と個別突合せ完了を混同しない。
+
 ### 既存行への対応（追記のみ・元の記述は変更しない）
 
 - 1-a（データ整合）: 2件→30件に拡大。参照解決 30/30 で PASS を補強（V1）。
@@ -130,7 +139,7 @@ DoD（Issue #60 本文。①の「カルテ」は PO決定 2026-11-22 により�
 | バックアップ復元 | ごみ箱からの復元成功 100% | 同計画書 | **未着手** | 復元ログ | 資格情報必須 |
 | 監査ログ | `tools/verify/audit_verifier.py` が exit 0 | main: `tools/verify/`。入力となる live 実行ログは存在しない | **未着手**（検証ツールのみ。live 実行が無いため検証対象が無い） | live 実行ログ（JSONL）とその検証出力 | 資格情報必須＋PO必須（初回 live 実行は PO の GO が前提） |
 | スキーマ整合 | `tools/schema_diff/schema_diff.py` が exit 0 | main: `tools/schema_diff/`、`docs/schema_diff/` | **人の作業待ち**（ツールは main にある。実機スナップショットを取得した記録が無い。`--snapshot` 自動取得サブコマンドは未実装（Issue #57 コメント）で、取得は管理者の手動。#89 以降の期待スキーマは `SalesRecordedOn`・`RunId` を含むため、列未適用の実機とは差分が出る） | `evidence/snapshots/actual_schema.json` 相当の READ-ONLY スナップショットと差分レポート | 資格情報必須: 管理者がスナップショット取得。AI可: 取得後の差分実行・結果の docs 化 |
-| 未解決 HIGH 指摘 | 0 件 | Issue #57（sandbox_client 後続改善、OPEN）。#73 / #74 は main に merge 済み | **UNVERIFIED**（棚卸し記録が無い。確認できた範囲: open の HIGH 表記 Issue は #75（RunLock 空ロックdir・フェイルクローズ）と #80（#83・#87 で対応済みの可能性があるが close 未確認）。#57 は MINOR1・2 を #74・#73 で対応済み、MINOR3 と #25 / #45 の MINOR は未対応。#83・#87・#88・#89 の独立レビュー成立は未確認） | open HIGH 指摘の一覧と「0 件」の確認 | AI可: Issue / PR を棚卸しして docs 化。PO必須: 残件の許容判断 |
+| 未解決 HIGH 指摘 | 0 件 | Issue #57（sandbox_client 後続改善、OPEN）。#73 / #74 は main に merge 済み | **UNVERIFIED**（棚卸し記録が無い。#75 は OPEN。#80 は CLOSED（11/22）で #83/#87 の対応後にクローズ。旧データ8項目の個別突合せは11/30後の追跡事項。#57 は MINOR1・2 を #74・#73 で対応済み、MINOR3 と #25 / #45 の MINOR は未対応。#83・#87・#88・#89 の独立レビュー成立は未確認） | open HIGH 指摘の一覧と「0 件」の確認 | AI可: Issue / PR を棚卸しして docs 化。PO必須: 残件の許容判断 |
 | 旧環境保全 | 件数 5/6/4/4/5 とスキーマが不変 | DoD 4 に同じ | **UNVERIFIED** | DoD 4 に同じ | 資格情報必須（管理者） |
 | PO 決定事項 | 全 11 項目クローズ | `GO_NOGO_1127.md` §2.2（11 項目の推奨案） | **人の作業待ち**（Issue #60 に #1〜#8・§10 A〜F・#6 変更・#9（PnP対話サインイン）・#12/#13 相当の確定記録あり。**未決: #10（`Sites.Selected` / Graph seed）、#11（初回live GO）、`SalesRecordedOn`/RunId の実機適用**。GO_NOGO_1127.md §2.2 の 11 項目チェック欄は未更新で、Issue #22 への承認参照の転記も未確認） | 残項目の承認コメントと Issue #22 への転記 | PO必須: #10・#11 の承認 / 修正。AI可: 決裁用の一覧化（[PO_DECISIONS_2026-11-22.md](PO_DECISIONS_2026-11-22.md) が差分台帳。#44 は再実装しない） |
 | 実データ移行 | 未承認のまま投入しない | `docs/mapping/LEGACY_TO_V1_MAPPING.md` 第10章チェックリスト | **未着手**（今回の範囲外。投入は禁止のまま） | 11/30 利用結果を踏まえた PO の明示 GO | PO必須 |
@@ -146,7 +155,7 @@ DoD（Issue #60 本文。①の「カルテ」は PO決定 2026-11-22 により�
 | #83 / #86 / #87 / #89 | merge 済み（mapping 変換ロジック、PO追加確定の docs、売上計上日検査の撤去、スキーマ列追加） | DoD 2。独立レビューの成立は未確認 |
 | #71 Orca 自律運用方針 | open（非 draft）。最終更新 2026-11-19 | 例外承認の運用ルール。merge 判断は PO / CTO（本タスクは触らない） |
 | open の draft PR（#5〜#54 の 29 件） | 最終更新 2026-11-10〜11-18 で停止。#44（PO決定パケット）は [PO_DECISIONS](PO_DECISIONS_2026-11-22.md) に置換、#53 は superseded、#47 は #53 に置換、#54 は dry-run 証跡の draft | 11/30 の MVP に不要と判断した根拠は [CRITICAL_PATH_1127.md](CRITICAL_PATH_1127.md) §4 |
-| Issue #75 / #80 / #57 | open。#75: docs のみ対応でコード未変更。#80: #83・#87 で対応した可能性（close 未確認）。#57: 上表 | 「未解決 HIGH」の棚卸し対象 |
+| Issue #75 / #80 / #57 | #75 / #57 は open。#75: docs のみ対応でコード未変更。#80: CLOSED（11/22）、旧データ8項目の個別突合せは11/30後に実施。#57: 上表 | 「未解決 HIGH」の棚卸し対象 |
 
 ## 4. 次に埋めるべき順（人の作業が先行する）
 
