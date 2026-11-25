@@ -1,0 +1,61 @@
+"""provisioning/sample/*.csv (SSOT) から docs/karte/prototype/data/*.json と HTML 埋め込みを再生成する。
+
+標準ライブラリのみ・通信なし。実行: python -I docs/karte/prototype/tools/sync_from_sample.py [--check]
+--check は書き込まず、現在の data/*.json と埋め込みが SSOT と一致するかだけ検証する(不一致なら終了コード1)。
+"""
+import csv
+import json
+from pathlib import Path
+import re
+import sys
+
+ROOT = Path(__file__).resolve().parents[4]
+SAMPLE = ROOT / "provisioning" / "sample"
+PROTO = ROOT / "docs" / "karte" / "prototype"
+DATA = PROTO / "data"
+HTML = PROTO / "karte_v2_local.html"
+EMBED = re.compile(r'(<script id="karte-data" type="application/json">)(.*?)(</script>)', re.S)
+
+
+def read(name):
+    with open(SAMPLE / f"{name}.csv", encoding="utf-8-sig", newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def build():
+    customers = [{k: r[k] for k in ("CustomerId", "Title", "CustomerType", "CustomerStatus", "SalesRep",
+                                    "Area", "LastContactOn", "LastContactNote")} for r in read("customers")]
+    properties = [{"PropertyId": r["PropertyId"], "CustomerId": r["Customer"], "Title": r["Title"],
+                   "City": r["City"], "BuildingType": r["BuildingType"], "BuiltYear": r["BuiltYear"]}
+                  for r in read("properties")]
+    works = [{"WorkId": r["WorkId"], "CustomerId": r["Customer"], "PropertyId": r["Property"],
+              "Title": r["Title"], "WorkType": r["WorkType"], "StartDate": r["StartDate"],
+              "CompletedOn": r["CompletedOn"], "WorkStatus": r["WorkStatus"], "SalesRep": r["AssignedTo"],
+              "OpportunityPhase": r["OpportunityPhase"], "ContractStatus": r["ContractStatus"],
+              "AfterServiceStatus": r["AfterServiceStatus"]} for r in read("work_history")]
+    return {"customers": customers, "properties": properties, "work_history": works}
+
+
+def dump(obj):
+    return json.dumps(obj, ensure_ascii=False, indent=1) + "\n"
+
+
+def main(argv):
+    data = build()
+    html = HTML.read_text(encoding="utf-8")
+    new_html = EMBED.sub(lambda m: m.group(1) + json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+                         + m.group(3), html, count=1)
+    if "--check" in argv:
+        ok = new_html == html and all((DATA / f"{k}.json").read_text(encoding="utf-8") == dump(v)
+                                      for k, v in data.items())
+        print("OK: SSOT と一致" if ok else "NG: SSOT と不一致(再生成が必要)")
+        return 0 if ok else 1
+    for k, v in data.items():
+        (DATA / f"{k}.json").write_text(dump(v), encoding="utf-8", newline="\n")
+    HTML.write_text(new_html, encoding="utf-8", newline="\n")
+    print({k: len(v) for k, v in data.items()})
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

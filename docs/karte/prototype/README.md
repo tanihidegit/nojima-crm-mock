@@ -41,7 +41,7 @@ python3 -m http.server 8765 --bind 127.0.0.1
 | パス | 内容 |
 |---|---|
 | `karte_v2_local.html` | 本体（外部CDN・通信なし。データは `<script type="application/json">` に埋め込み） |
-| `data/customers.json` `properties.json` `work_history.json` | 架空30件×3。元は v2 モックのデータ（顧客・物件・工事のIDと名称は同一）。列名は `provisioning/schema` の内部名に寄せた |
+| `data/customers.json` `properties.json` `work_history.json` | 架空30件×3。**SSOT は `provisioning/sample/*.csv`**（`tools/sync_from_sample.py` で再生成。詳細は `data/README.md`）。列名は `provisioning/schema` の内部名に寄せた |
 | `tests/test_data_integrity.py` | データ整合性テスト |
 | `screenshots/` | PC(1366px)・スマホ幅(420px)・未選択・URLパラメータ・エクスポート・一括選択 |
 
