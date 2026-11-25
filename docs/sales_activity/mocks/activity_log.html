@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>営業活動ログ入力 UI 案(ローカルモック・架空データ)</title>
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--ink:#1f2933;--sub:#5f6c7b;--line:#d5dbe1;--acc:#1f6feb;--ok:#1a7f4b;--dash:#8a94a0}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.6 "Yu Gothic UI","Meiryo",sans-serif;background:var(--bg);color:var(--ink)}
+header{background:#12304f;color:#fff;padding:10px 16px;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+header h1{font-size:16px;margin:0}
+header a{color:#cfe3ff}
+.badge{background:#ffd54a;color:#4a3800;border-radius:3px;padding:1px 8px;font-size:12px;font-weight:bold}
+main{display:grid;grid-template-columns:minmax(300px,420px) 1fr;gap:12px;padding:12px;max-width:1280px;margin:0 auto}
+@media(max-width:820px){main{grid-template-columns:1fr}}
+section{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:12px 14px}
+h2{font-size:15px;margin:0 0 8px;border-left:4px solid var(--acc);padding-left:8px}
+label{display:block;font-weight:bold;font-size:12px;color:var(--sub);margin:8px 0 2px}
+input,select,textarea,button{font:inherit}
+input,select,textarea{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:4px;background:#fff;color:var(--ink)}
+textarea{min-height:70px;resize:vertical}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.types{display:flex;flex-wrap:wrap;gap:6px}
+.types label{display:inline-flex;align-items:center;gap:4px;margin:0;padding:4px 10px;border:1px solid var(--line);border-radius:14px;font-weight:normal;color:var(--ink);cursor:pointer}
+.types input{width:auto;margin:0}
+.types label:has(input:checked){background:var(--acc);color:#fff;border-color:var(--acc)}
+fieldset{border:1px dashed var(--dash);border-radius:4px;margin:10px 0 0;padding:4px 10px 10px}
+legend{font-size:12px;color:var(--sub);padding:0 4px}
+.actions{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+button{padding:7px 16px;border-radius:4px;border:1px solid var(--acc);background:var(--acc);color:#fff;cursor:pointer}
+button.sec{background:#fff;color:var(--acc)}
+.err{color:#b42318;font-size:12px;min-height:18px;margin-top:6px}
+.msg{color:var(--ok);font-size:12px;min-height:18px}
+.note{font-size:12px;color:var(--sub);margin-top:8px}
+.cinfo{font-size:12px;color:var(--sub);margin:4px 0}
+.tl{list-style:none;margin:0;padding:0 0 0 14px;border-left:2px solid var(--line)}
+.tl li{position:relative;padding:4px 0 10px 12px}
+.tl li::before{content:"";position:absolute;left:-21px;top:9px;width:10px;height:10px;border-radius:50%;background:var(--acc)}
+.tl li.src-work::before{background:#6b7785}
+.tl li.src-new::before{background:var(--ok)}
+.tl li.src-ph::before{background:#fff;border:2px dashed var(--dash)}
+.tl .h{font-weight:bold}
+.tl .m{font-size:12px;color:var(--sub)}
+.tag{display:inline-block;font-size:11px;border-radius:3px;padding:0 6px;margin-left:6px;background:#e8eef7;color:#2a4a7a;font-weight:normal}
+.tag.work{background:#e9ecef;color:#555}
+.tag.new{background:#dff3e8;color:var(--ok)}
+.tag.ph{background:#fff;border:1px dashed var(--dash);color:var(--sub)}
+.legend{font-size:12px;color:var(--sub);margin-bottom:6px}
+</style>
+</head>
+<body>
+<header>
+  <h1>営業活動ログ入力 UI 案</h1>
+  <span class="badge">ローカルモック・架空データ</span>
+  <span>SharePoint/実機に接続しません。保存先はこのブラウザの localStorage のみ</span>
+  <a href="activity_report.html">→ 週次・月次レポート</a>
+</header>
+<main>
+<section aria-labelledby="h-in">
+  <h2 id="h-in">活動を記録</h2>
+  <form id="f" novalidate>
+    <label for="cust">顧客(架空30件)</label>
+    <select id="cust"></select>
+    <div class="cinfo" id="cinfo"></div>
+    <label>活動タイプ</label>
+    <div class="types" id="types"></div>
+    <div class="row">
+      <div><label for="dt">日時</label><input type="datetime-local" id="dt"></div>
+      <div><label for="dur">所要時間(分)</label><input type="number" id="dur" min="1" max="600" step="5" value="30"></div>
+    </div>
+    <div class="row">
+      <div><label for="who">相手(先方担当)</label><input id="who" maxlength="40" placeholder="例: 先方担当者(架空)"></div>
+      <div><label for="rep">担当営業</label><select id="rep"></select></div>
+    </div>
+    <label for="sum">概要</label>
+    <textarea id="sum" maxlength="500" placeholder="打合せ内容・結果(架空の内容のみ入力)"></textarea>
+    <fieldset>
+      <legend>次アクション予定</legend>
+      <div class="row">
+        <div><label for="nad">日付</label><input type="date" id="nad"></div>
+        <div><label for="nan">内容</label><input id="nan" maxlength="100"></div>
+      </div>
+    </fieldset>
+    <div class="err" id="err" role="alert"></div>
+    <div class="actions">
+      <button type="submit">保存(localStorage)</button>
+      <button type="button" class="sec" id="clear">入力クリア</button>
+      <button type="button" class="sec" id="wipe">保存済みを全削除</button>
+    </div>
+    <div class="msg" id="msg" aria-live="polite"></div>
+    <p class="note">実機化の際の保存先は SharePoint Lists(ActivityLogs・提案)。詳細は <code>ACTIVITY_LOG_DESIGN.md</code>。本モックは実通信なし・永続化方針は後続。</p>
+  </form>
+</section>
+<section aria-labelledby="h-tl">
+  <h2 id="h-tl">この顧客の活動タイムライン</h2>
+  <div class="legend"><span class="tag new">今回入力</span> ブラウザ保存分 / <span class="tag work">工事履歴</span> WorkHistory 由来 / <span class="tag ph">顧客</span> CustomersV1.LastContactOn 由来 / <span class="tag ph">商談・契約</span> #95 列(WorkHistory)由来(破線=スキーマ適用後に確定)</div>
+  <ul class="tl" id="tl"></ul>
+</section>
+</main>
+<script>
+const CUSTOMERS=[["C1001","株式会社ＡＢＣ住建(架空)","小川美咲","OB","2026-07-19","定期点検の案内済み(架空)"],["C1002","株式会社ｱｵﾊﾞ住建(架空)","谷口和夫","見込み","2025-11-13","初回ヒアリング予定(架空)"],["C1003","緒方沢 俊樹 様(架空)","佐藤一郎","商談中","2026-08-24","見積の再提示待ち(架空)"],["C1004","灘波 恵子 様(架空)","小川美咲","OB","2026-06-26","定期点検の案内済み(架空)"],["C1005","株式会社みなと食品(架空)","森本健太","見込み","2026-11-10","初回ヒアリング予定(架空)"],["C1006","桐生野 正 様(架空)","鈴木花子","OB","2025-10-30","定期点検の案内済み(架空)"],["C1007","梅田原 敏子 様(架空)","佐藤一郎","OB","2026-10-30","定期点検の案内済み(架空)"],["C1008","岩渕田 浩二 様(架空)","小川美咲","見込み","2026-10-18","初回ヒアリング予定(架空)"],["C1009","椎葉野 美代 様(架空)","田村誠","小口のみ","2026-10-07","小口工事の相談あり(架空)"],["C1010","戸出浦 健 様(架空)","森本健太","OB","2026-08-28","定期点検の案内済み(架空)"],["C1011","蓮見沢 彩 様(架空)","鈴木花子","商談中","2026-09-14","見積の再提示待ち(架空)"],["C1012","大栗 雅彦 様(架空)","佐藤一郎","OB","2026-08-07","定期点検の案内済み(架空)"],["C1013","柏木沢 修 様(架空)","小川美咲","商談中","2026-07-06","見積の再提示待ち(架空)"],["C1014","株式会社つばさ住建(架空)","田村誠","OB","2026-05-29","定期点検の案内済み(架空)"],["C1015","笹倉 弘子 様(架空)","森本健太","OB","2026-01-30","定期点検の案内済み(架空)"],["C1016","水無月 隼 様(架空)","佐藤一郎","商談中","2026-10-05","見積の再提示待ち(架空)"],["C1017","唐沢田 照子 様(架空)","鈴木花子","小口のみ","2026-11-12","小口工事の相談あり(架空)"],["C1018","星合 拓海 様(架空)","小川美咲","見込み","2026-10-13","初回ヒアリング予定(架空)"],["C1019","森戸 沙織 様(架空)","田村誠","OB","2025-09-26","定期点検の案内済み(架空)"],["C1020","浅葉 慎一 様(架空)","森本健太","OB","2026-10-16","定期点検の案内済み(架空)"],["C1021","株式会社あすなろ商事(架空)","佐藤一郎","OB","2026-08-21","定期点検の案内済み(架空)"],["C1022","小笠野 光男 様(架空)","鈴木花子","商談中","2026-11-02","見積の再提示待ち(架空)"],["C1023","日下部川 莉子 様(架空)","小川美咲","OB","2026-09-25","定期点検の案内済み(架空)"],["C1024","磯貝野 満 様(架空)","田村誠","商談中","2026-10-19","見積の再提示待ち(架空)"],["C1025","結城坂 美穂 様(架空)","森本健太","OB","2026-06-12","定期点検の案内済み(架空)"],["C1026","三輪野 大地 様(架空)","鈴木花子","見込み","2026-10-21","初回ヒアリング予定(架空)"],["C1027","平松原 由紀 様(架空)","佐藤一郎","OB","2026-03-13","定期点検の案内済み(架空)"],["C1028","雨宮野 亮 様(架空)","小川美咲","商談中","2026-08-31","見積の再提示待ち(架空)"],["C1029","株式会社さくら不動産(架空)","田村誠","OB","2026-04-24","定期点検の案内済み(架空)"],["C1030","宇都木 千恵 様(架空)","森本健太","見込み","2026-10-10","初回ヒアリング予定(架空)"]];
+const WORKS=[["C1001","W00001","浴室改修(架空)","2026-05-19","2026-07-19","完成引渡済","受注","契約済","1年点検待ち"],["C1001","W00002","設備更新(架空)","2026-12-01","","計画","見積提示","契約準備中","対象外(工事前後)"],["C1003","W00003","新築工事(架空)","2026-08-24","","施工中","受注","契約済","対象外(工事前後)"],["C1004","W00004","平屋新築(架空)","2025-12-01","2026-06-26","完成引渡済","受注","契約済","1年点検待ち"],["C1005","W00005","店舗新築(架空)","2027-02-15","","計画","見積提示","契約準備中","対象外(工事前後)"],["C1006","W00006","新築工事(架空)","2025-05-12","2025-10-30","完成引渡済","受注","契約済","点検済"],["C1007","W00007","外壁改修(架空)","2026-09-01","2026-10-30","完成引渡済","受注","契約済","1年点検待ち"],["C1008","W00008","新築工事(架空)","2027-01-18","","計画","見積提示","契約準備中","対象外(工事前後)"],["C1009","W00009","エコキュート交換(架空)","2026-10-05","2026-10-07","完成引渡済","受注","契約済","1年点検待ち"],["C1010","W00010","新築工事(架空)","2026-02-02","2026-08-28","完成引渡済","受注","契約済","1年点検待ち"],["C1011","W00011","新築工事(架空)","2026-09-14","","施工中","受注","契約済","対象外(工事前後)"],["C1012","W00012","屋根改修(架空)","2026-06-15","2026-08-07","完成引渡済","受注","契約済","1年点検待ち"],["C1013","W00013","建替え工事(架空)","2026-07-06","","施工中","受注","契約済","対象外(工事前後)"],["C1014","W00014","共同住宅改修(架空)","2026-03-09","2026-05-29","完成引渡済","受注","契約済","点検済"],["C1015","W00015","新築工事(架空)","2025-07-14","2026-01-30","完成引渡済","受注","契約済","点検済"],["C1016","W00016","新築工事(架空)","2026-10-05","","施工中","受注","契約済","対象外(工事前後)"],["C1017","W00017","水栓交換(架空)","2026-11-10","2026-11-12","完成引渡済","受注","契約済","1年点検待ち"],["C1018","W00018","新築工事(架空)","2027-03-01","","計画","見積提示","契約準備中","対象外(工事前後)"],["C1019","W00019","新築工事(架空)","2025-03-03","2025-09-26","完成引渡済","受注","契約済","点検済"],["C1020","W00020","新築工事(架空)","2026-04-13","2026-10-16","完成引渡済","受注","契約済","1年点検待ち"],["C1021","W00021","事務所改修(架空)","2026-05-18","2026-08-21","完成引渡済","受注","契約済","1年点検待ち"],["C1022","W00022","外壁改修(架空)","2026-11-02","","施工中","受注","契約済","対象外(工事前後)"],["C1023","W00023","新築工事(架空)","2026-03-23","2026-09-25","完成引渡済","受注","契約済","1年点検待ち"],["C1024","W00024","新築工事(架空)","2026-10-19","","施工中","受注","契約済","対象外(工事前後)"],["C1025","W00025","新築工事(架空)","2025-11-05","2026-06-12","完成引渡済","受注","契約済","1年点検待ち"],["C1026","W00026","新築工事(架空)","2027-02-01","","計画","見積提示","契約準備中","対象外(工事前後)"],["C1027","W00027","新築工事(架空)","2025-08-18","2026-03-13","完成引渡済","受注","契約済","点検済"],["C1028","W00028","新築工事(架空)","2026-08-31","","施工中","受注","契約済","対象外(工事前後)"],["C1029","W00029","専有部改修(架空)","2026-01-26","2026-04-24","完成引渡済","受注","契約済","点検済"],["C1030","W00030","給湯器交換(架空)","2026-12-10","","計画","見積提示","契約準備中","対象外(工事前後)"]];
+const TYPES=['訪問','電話','メール','商談','契約'];
+const KEY='nojima_activity_log_mock_v1';
+const $=id=>document.getElementById(id);
+const reps=[...new Set(CUSTOMERS.map(c=>c[2]))];
+let mem=[];
+function load(){try{const v=JSON.parse(localStorage.getItem(KEY)||'[]');return Array.isArray(v)?v:[]}catch(e){return mem}}
+function store(a){mem=a;try{localStorage.setItem(KEY,JSON.stringify(a));return true}catch(e){return false}}
+function pad(n){return String(n).padStart(2,'0')}
+function nowLocal(){const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'T'+pad(d.getHours())+':'+pad(d.getMinutes())}
+function cust(id){return CUSTOMERS.find(c=>c[0]===id)}
+function resetForm(){
+  $('dt').value=nowLocal();$('dur').value=30;$('who').value='';$('sum').value='';$('nad').value='';$('nan').value='';$('err').textContent='';
+  document.querySelector('input[name=atype]').checked=true;
+}
+function init(){
+  CUSTOMERS.forEach(c=>{const o=document.createElement('option');o.value=c[0];o.textContent=c[0]+' '+c[1];$('cust').appendChild(o)});
+  reps.forEach(r=>{const o=document.createElement('option');o.value=r;o.textContent=r;$('rep').appendChild(o)});
+  TYPES.forEach((t,i)=>{
+    const l=document.createElement('label');const r=document.createElement('input');
+    r.type='radio';r.name='atype';r.value=t;if(i===0)r.checked=true;
+    l.appendChild(r);l.appendChild(document.createTextNode(t));$('types').appendChild(l);
+  });
+  const p=new URLSearchParams(location.search).get('customer');
+  if(p&&cust(p))$('cust').value=p;
+  resetForm();syncCust();
+}
+function syncCust(){
+  const c=cust($('cust').value);
+  $('rep').value=c[2];
+  $('cinfo').textContent='状態: '+c[3]+' / 担当: '+c[2]+' / 最終接触: '+c[4];
+  renderTl();
+}
+function events(id){
+  const c=cust(id),ev=[];
+  if(c[4])ev.push({d:c[4],h:'最終接触',m:c[5]||'',src:'ph',tag:'顧客'});
+  WORKS.filter(w=>w[0]===id).forEach(w=>{
+    if(w[3])ev.push({d:w[3],h:'着工: '+w[2],m:w[1]+' / '+w[5],src:'work',tag:'工事履歴'});
+    if(w[4])ev.push({d:w[4],h:'完了: '+w[2],m:w[1]+' / アフター: '+w[8],src:'work',tag:'工事履歴'});
+    if(w[6]||w[7])ev.push({d:w[3]||c[4],h:'商談/契約: '+(w[6]||'-')+' → '+(w[7]||'-'),m:w[1]+' ('+w[2]+')',src:'ph',tag:'商談・契約(#95列)'});
+  });
+  load().filter(a=>a.customerId===id).forEach(a=>{
+    ev.push({d:a.dateTime.replace('T',' '),h:a.type+' / '+a.assignedTo+(a.counterpart?' / 相手: '+a.counterpart:'')+' ('+a.durationMin+'分)',
+      m:a.summary+(a.nextActionDate?' → 次: '+a.nextActionDate+' '+a.nextActionNote:''),src:'new',tag:'今回入力'});
+  });
+  ev.sort((a,b)=>b.d.localeCompare(a.d));
+  return ev;
+}
+function renderTl(){
+  const ul=$('tl');ul.innerHTML='';
+  events($('cust').value).forEach(e=>{
+    const li=document.createElement('li');li.className='src-'+e.src;
+    const h=document.createElement('div');h.className='h';h.textContent=e.d+'  '+e.h;
+    const tg=document.createElement('span');tg.className='tag '+(e.src==='new'?'new':e.src==='work'?'work':'ph');tg.textContent=e.tag;h.appendChild(tg);
+    const m=document.createElement('div');m.className='m';m.textContent=e.m;
+    li.appendChild(h);li.appendChild(m);ul.appendChild(li);
+  });
+}
+$('cust').addEventListener('change',syncCust);
+$('clear').addEventListener('click',()=>{resetForm();$('msg').textContent=''});
+$('wipe').addEventListener('click',()=>{store([]);$('msg').textContent='保存済みの活動ログを削除しました';renderTl()});
+$('f').addEventListener('submit',ev=>{
+  ev.preventDefault();$('msg').textContent='';
+  const type=document.querySelector('input[name=atype]:checked').value;
+  const dur=Number($('dur').value),sum=$('sum').value.trim(),nad=$('nad').value,nan=$('nan').value.trim();
+  let e='';
+  if(!$('dt').value)e='日時を入力してください';
+  else if(!(dur>=1&&dur<=600))e='所要時間は1〜600分で入力してください';
+  else if(!sum)e='概要を入力してください';
+  else if(nad&&!nan)e='次アクションの日付を入れる場合は内容も入力してください';
+  else if(nan&&!nad)e='次アクションの内容を入れる場合は日付も入力してください';
+  else if(nad&&nad<$('dt').value.slice(0,10))e='次アクション日は活動日以降にしてください';
+  $('err').textContent=e;if(e)return;
+  const a=load();
+  a.push({id:'L'+Date.now(),customerId:$('cust').value,type,dateTime:$('dt').value,durationMin:dur,counterpart:$('who').value.trim(),
+    assignedTo:$('rep').value,summary:sum,nextActionDate:nad,nextActionNote:nan});
+  const ok=store(a);
+  $('msg').textContent=ok?'保存しました(localStorage)':'localStorage が使えないため、このページを閉じるまでのメモリ保持のみです';
+  resetForm();renderTl();
+});
+init();
+</script>
+</body>
+</html>
