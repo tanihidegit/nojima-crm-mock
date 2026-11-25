@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>野島建設CRM 11/30限定利用MVP 判定サマリー（11/27 幹部ミーティング）</title>
+<link rel="stylesheet" href="1127_ONE_PAGER_PRINT.css">
+</head>
+<body>
+<div class="page">
+
+<header>
+  <h1>野島建設CRM 11/30限定利用MVP 判定サマリー</h1>
+  <div class="sub">11/27 幹部ミーティング用 1ページ ／ 基準: main（実機検証は 2026-11-25 記録）／ 合成データ・承認済みsandboxのみ ／ 数値の出典: <code>docs/go-nogo/FINAL_SUMMARY_1127.md</code>・<code>JUDGMENT_PACKET_1126.md</code></div>
+</header>
+
+<div class="verdict">
+  現状判定: 条件付きGO（推奨・最小路線）／ 条件未達なら NO-GO
+  <small>合成データのみ・限定3〜5名・閲覧中心。最終判断はPO。本紙は判定そのものではなく現況の整理と推奨。</small>
+</div>
+
+<div class="cols">
+  <section class="left">
+    <h2>現状 PASS 項目（証跡あり）</h2>
+    <div class="kpis">
+      <div class="kpi"><b>30件 × 3</b><span>CustomersV1 / Properties / WorkHistory 合成データ</span></div>
+      <div class="kpi"><b>4 / 4</b><span>E2E PASS（検索→詳細→工事履歴→物件）</span></div>
+      <div class="kpi"><b>2本</b><span>ボードビュー PASS（各30件カード）</span></div>
+      <div class="kpi"><b>9本</b><span>Codex独立レビュー記録のあるHIGH PR</span></div>
+    </div>
+    <table>
+      <tr><th>項目</th><th>結果</th></tr>
+      <tr><td>参照（Lookup）解決</td><td class="pass">30/30</td></tr>
+      <tr><td>E2E（C1003・READ ONLY）</td><td class="pass">PASS 4/4</td></tr>
+      <tr><td>ボード: 顧客ステータス別／工事状況別</td><td class="pass">PASS（READ ONLY・既存ビュー維持）</td></tr>
+      <tr><td>DoD② 旧CRM統合計画・対応表</td><td class="pass">PASS（GitHub、実機未適用）</td></tr>
+      <tr><td>DoD④ 実データ未投入</td><td class="pass">PASS（確認行は全て「(架空)」）</td></tr>
+      <tr><td>HIGH PR 独立レビュー</td><td class="pass">#74 #83 #84 #85 #87 #88 #89 #101 #106（FINAL_SUMMARY §5）</td></tr>
+      <tr><td>PO決定の確定</td><td class="pass">#1〜#9・§10 A〜F・#12・#13 確定</td></tr>
+    </table>
+    <p class="note">ダッシュボード下書き v0.1・ホーム CRM 化は下書き保存のみ（<b>未公開</b>）。</p>
+  </section>
+
+  <section class="right">
+    <h2>未解決項目と現状判定</h2>
+    <table>
+      <tr><th>GO必須項目</th><th>現状</th></tr>
+      <tr><td>(1) QA A〜F 記録</td><td class="warn">Issue #60 へ未転記</td></tr>
+      <tr><td>(2) 旧デモ基準値（件数 5/6/4/4/5）</td><td class="warn">未記録・無変更は自己申告のみ</td></tr>
+      <tr><td>(3) 未解決HIGH棚卸し</td><td class="warn">11/22記録済み・確認が未完（#75はPO許容）</td></tr>
+      <tr><td>(4) PO決定の確定</td><td class="pass">確定（#10・#11 は11/30後へ持ち越し）</td></tr>
+    </table>
+    <ul style="margin-top:2mm">
+      <li><span class="warn">閲覧者権限（E1/F2）未了</span> → 幹部へ公開しない</li>
+      <li>顧客検索ビューの検索操作（C1003以外）: UNVERIFIED</li>
+      <li>カルテ「選択解除」: UNVERIFIED（運用回避策あり）</li>
+      <li>V1〜V24・一意制約・権限・復元・監査ログ・実機schema_diff: <b>11/30後</b></li>
+    </ul>
+    <div class="po">
+      <h3>PO判断が必要な3項目</h3>
+      <ol>
+        <li>幹部へのページ／ホーム公開の可否（E1/F2 未了のまま見送るか）</li>
+        <li>未確認の許容: 顧客検索(C1003以外)・QA D/F・#75 を許容してGOとするか</li>
+        <li>#10・#11（live・権限）と実データ移行を11/30後に持ち越す確認</li>
+      </ol>
+    </div>
+  </section>
+</div>
+
+<section>
+  <h2>次の節目</h2>
+  <div class="timeline">
+    <div class="tl"><b>11/26</b>QA A〜F 転記・旧デモ基準値確認・HIGH棚卸し確認</div>
+    <div class="tl"><b>11/27</b>幹部ミーティング／PO最終 GO/NO-GO</div>
+    <div class="tl"><b>11/28〜29</b>GOの場合: preflight_1130・開始チェックリスト</div>
+    <div class="tl"><b>11/30</b>限定利用開始（合成データ・3〜5名・閲覧中心）</div>
+  </div>
+  <p class="note">NO-GO時: 新カルテの利用開始を12月中旬以降へ延期し、旧Lists＋Excel v2を無変更で継続。</p>
+</section>
+
+<div class="sign">
+  <div><span>承認者（PO）</span>氏名／日付／GO・条件付きGO・NO-GO</div>
+  <div><span>承認者（幹部）</span>氏名／日付</div>
+  <div><span>確認者（sandbox所有者）</span>氏名／日付</div>
+</div>
+
+<footer>安全境界: 合成データのみ・sandbox（nojima-crm-sandbox）のみ・旧デモ READ-ONLY。実データ投入・権限変更・外部公開・初回liveはPOの個別承認が前提（未付与）。 Refs #60 #22 #95</footer>
+
+</div>
+</body>
+</html>

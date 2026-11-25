@@ -1,0 +1,78 @@
+/* 11/27 判定サマリー 1ページ版 — 印刷・画面共通スタイル（外部リソースなし） */
+@page { size: A4 portrait; margin: 8mm; }
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  font-family: "Yu Gothic", "Meiryo", "Hiragino Sans", sans-serif;
+  font-size: 9pt;
+  line-height: 1.35;
+  color: #1b1f24;
+  background: #e8eaed;
+}
+.page {
+  width: 210mm;
+  min-height: 297mm;
+  margin: 0 auto;
+  padding: 8mm;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  gap: 3mm;
+}
+header { border-bottom: 2px solid #1f4e79; padding-bottom: 2mm; }
+header h1 { font-size: 14pt; margin: 0; color: #1f4e79; }
+header .sub { font-size: 8pt; color: #555; margin-top: 1mm; }
+.verdict {
+  border: 1.5px solid #b45f06;
+  background: #fff4e5;
+  padding: 2mm 3mm;
+  font-weight: bold;
+  font-size: 10pt;
+}
+.verdict small { font-weight: normal; font-size: 8pt; display: block; margin-top: 0.5mm; }
+
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; align-items: start; }
+h2 {
+  font-size: 10pt; margin: 0 0 1.5mm; padding: 1mm 2mm;
+  color: #fff; background: #1f4e79;
+}
+.right h2 { background: #7a3b00; }
+
+.kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5mm; margin-bottom: 2mm; }
+.kpi { border: 1px solid #9bb7d4; background: #f2f7fc; padding: 1.5mm 2mm; text-align: center; }
+.kpi b { display: block; font-size: 15pt; color: #1f4e79; line-height: 1.1; }
+.kpi span { font-size: 7.5pt; color: #333; }
+
+table { width: 100%; border-collapse: collapse; font-size: 8pt; }
+th, td { border: 1px solid #b8bec6; padding: 1mm 1.5mm; vertical-align: top; text-align: left; }
+th { background: #eef1f4; }
+.pass { color: #1a7f37; font-weight: bold; }
+.warn { color: #b45f06; font-weight: bold; }
+.ng   { color: #c62828; font-weight: bold; }
+
+ul { margin: 0; padding-left: 4.5mm; }
+li { margin-bottom: 0.8mm; }
+.note { font-size: 7.5pt; color: #555; margin-top: 1mm; }
+
+.po { border: 1.5px solid #7a3b00; padding: 1.5mm 2mm; margin-top: 2mm; }
+.po h3 { font-size: 9pt; margin: 0 0 1mm; color: #7a3b00; }
+.po ol { margin: 0; padding-left: 5mm; }
+
+.timeline { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.5mm; font-size: 8pt; }
+.tl { border-top: 3px solid #1f4e79; background: #f6f8fa; padding: 1.5mm 2mm; }
+.tl b { display: block; color: #1f4e79; }
+
+.sign { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3mm; margin-top: auto; }
+.sign div { border: 1px solid #555; height: 17mm; padding: 1mm 2mm; font-size: 8pt; }
+.sign div span { display: block; color: #555; font-size: 7pt; }
+
+footer { font-size: 7pt; color: #666; border-top: 1px solid #ccc; padding-top: 1mm; }
+
+@media print {
+  body { background: #fff; font-size: 8.6pt; }
+  .page { width: auto; min-height: 0; height: 281mm; margin: 0; padding: 0; box-shadow: none; overflow: hidden; }
+  .no-print { display: none !important; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  tr, .kpi, .tl, .po { break-inside: avoid; }
+}
