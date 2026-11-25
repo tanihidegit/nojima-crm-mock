@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>全社KPIダッシュボード案（ローカルモック・架空データ）</title>
+<style>
+:root{--bg:#faf9f8;--card:#fff;--ink:#323130;--sub:#605e5c;--line:#e1dfdd;--pri:#0078d4;
+--ok-bg:#dff3e3;--ok:#0b4d1a;--wip-bg:#fff4ce;--wip:#5c4300;--plan-bg:#e1ecf7;--plan:#0b3c6f;--ob-bg:#efe6f7;--ob:#4b2a73;--gr-bg:#edebe9;--gr:#3b3a39;
+--live:#0b4d1a;--manual:#7a3e00;--later:#6b6b6b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Segoe UI","Yu Gothic UI","Meiryo UI",sans-serif}
+.suite{background:#0078d4;color:#fff;padding:8px 16px;font-weight:600;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.suite small{font-weight:400}
+.suite nav{margin-left:auto;display:flex;gap:12px}.suite nav a{color:#fff;font-weight:400;text-decoration:underline}
+.banner{background:#fff4ce;border-bottom:1px solid #e8d79a;color:#5c4300;padding:6px 16px;font-size:12.5px}
+.dashtag{border:1px dashed #6b6b6b;padding:0 4px;color:#444;background:#f3f2f1}
+main{max-width:1200px;margin:0 auto;padding:16px}
+h1{font-size:24px;margin:8px 0 4px;font-weight:600}
+.meta{color:var(--sub);font-size:12.5px;margin-bottom:12px}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(12,1fr);margin-bottom:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:2px;padding:12px 16px;position:relative;min-width:0}
+.card.ph{border:2px dashed #b3b0ad;background:#f6f5f4;opacity:.78}
+.c3{grid-column:span 3}.c4{grid-column:span 4}.c6{grid-column:span 6}.c12{grid-column:span 12}
+@media(max-width:900px){.c3,.c4,.c6{grid-column:span 12}}
+@media(max-width:900px) and (min-width:560px){.c3{grid-column:span 6}}
+h2{font-size:15px;margin:0 0 8px;font-weight:600;padding-right:7em}
+.c3 h2{padding-right:0;margin-top:16px}
+.tag{position:absolute;top:8px;right:10px;font-size:11px;padding:1px 6px;border:1px dashed;border-radius:8px;background:#fff}
+.tag.live{color:var(--live);border-color:var(--live)}.tag.man{color:var(--manual);border-color:var(--manual)}.tag.later{color:var(--later);border-color:var(--later)}
+.big{font-size:40px;font-weight:600;line-height:1.1}
+.unit{font-size:14px;color:var(--sub);margin-left:4px}
+.note{font-size:12px;color:var(--sub);margin-top:6px}
+.bar{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:13px}
+.bar .n{width:8.5em;flex:none}.bar .t{flex:1;background:#f3f2f1;height:16px;border-radius:2px;overflow:hidden;display:flex}
+.bar .t i{display:block;height:100%;background:var(--pri);font-style:normal;color:#fff;font-size:11px;text-align:center;line-height:16px;overflow:hidden}
+.bar .v{width:3.2em;text-align:right;flex:none;font-variant-numeric:tabular-nums}
+.ph .bar .t i{background:#9b9895}
+.lg{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--sub);margin-bottom:4px}.lg i{display:inline-block;width:10px;height:10px;margin-right:3px}
+.vb{display:flex;align-items:flex-end;gap:8px;height:170px;border-bottom:1px solid var(--line)}
+.vc{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;min-width:0}
+.vbar{width:70%;background:var(--pri);min-height:1px}.vv{font-size:11px;color:var(--sub)}.vl{position:absolute;margin-top:0}
+.vc .vl{position:static;font-size:11px;color:var(--sub);margin-top:2px;white-space:nowrap}
+.vb{padding-bottom:0}
+.board{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:8px}.board.b3{grid-template-columns:repeat(3,1fr)}
+@media(max-width:900px){.board,.board.b3{grid-template-columns:1fr}}
+.col{background:#f3f2f1;border-radius:2px;padding:8px;min-width:0}.colh{margin-bottom:6px}
+.kcard{background:#fff;border:1px solid var(--line);border-left:3px solid var(--pri);padding:5px 8px;margin-bottom:6px;font-size:12.5px}
+.kt{font-weight:600}.ks{color:var(--sub);font-size:12px}
+.pill{display:inline-block;padding:0 8px;border-radius:10px;font-size:12px;white-space:nowrap}
+.p-完成引渡済{background:var(--ok-bg);color:var(--ok)}.p-施工中{background:var(--wip-bg);color:var(--wip)}.p-計画{background:var(--plan-bg);color:var(--plan)}
+.p-OB{background:var(--ob-bg);color:var(--ob)}.p-商談中{background:var(--wip-bg);color:var(--wip)}.p-見込み{background:var(--plan-bg);color:var(--plan)}.p-小口のみ{background:var(--gr-bg);color:var(--gr)}
+footer{color:var(--sub);font-size:12px;margin:16px 0 40px}
+
+.tbl{border-collapse:collapse;width:100%;font-size:13px}
+.tbl th,.tbl td{border:1px solid var(--line);padding:4px 8px;text-align:right;font-variant-numeric:tabular-nums}
+.tbl th:first-child,.tbl td:first-child{text-align:left}
+.tbl th{background:#f3f2f1;font-weight:600}
+.tbl td.z{color:#a19f9d}
+.ph .tbl th{background:#edebe9}
+.tbl input{width:5em;text-align:right;font:inherit;border:1px dashed #6b6b6b;background:#fffdf0;padding:1px 4px}
+.proposal{background:#f3f2f1;border-left:4px solid var(--pri);padding:6px 12px;margin:0 0 12px;font-size:12.5px}
+.asof{color:var(--manual);font-size:12px;margin-top:4px}
+.dummy{display:inline-block;border:1px dashed #6b6b6b;background:#f3f2f1;color:#444;font-size:11px;padding:0 5px;margin-left:6px;vertical-align:middle}
+.hl{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--sub);margin-top:6px;flex-wrap:wrap}.hl i{display:inline-block;width:28px;height:12px}
+</style>
+</head>
+<body>
+<div class="suite">Salesforce代替の見た目案（追加3画面・提案） / 全社KPIダッシュボード案 <small>ローカルHTML・外部通信なし・SharePointには置かない</small>
+<nav><a href="dash_company.html">全社KPI</a><a href="dash_monthly.html">月次売上</a><a href="dash_area.html">地域別</a><a href="../mock/dashboard_sales.html">営業</a><a href="../mock/dashboard_work.html">工事</a><a href="../mock/dashboard_design.html">設計</a></nav></div>
+<div class="banner">合成データ（架空30件）のみ。個人名・金額は実在しません。<b>実線の枠＝新Listsの列で今すぐ可能</b>／<span class="dashtag">破線の淡色枠＝新Listsに列が無く11/30後に実装予定（見た目のダミー値）</span>／右上ラベル＝実現方法（リスト自動反映／Excel手入力／11/30後の未実装）。</div>
+<main>
+<h1>全社KPIダッシュボード案</h1>
+<div class="proposal">提案モック（PR #92/#93/#94の営業・工事・設計に追加する3画面案）。要PO承認。</div>
+<div class="meta">基準日 2026-11-23（モック内固定値）・会計年度は4/1〜3/31（年初来は暦年1/1〜）・金額単位は百万円（架空）・11/30 MVPは手入力の静的数値（「○○時点」付き）</div>
+
+<div class="grid">
+<div class="card c3"><span class="tag live">リスト自動</span><h2>顧客総数</h2><div class="big" id="k1"></div><div class="asof">顧客V1の件数（架空30）</div></div>
+<div class="card c3"><span class="tag man">Excel手入力</span><h2>アクティブ顧客数</h2><div class="big" id="k2"></div><div class="asof" id="a2"></div><div class="note">定義案: 顧客ステータスが「小口のみ」以外（PO確認）</div></div>
+<div class="card c3"><span class="tag live">リスト自動</span><h2>進行中の工事（計画＋施工中）</h2><div class="big" id="k3"></div><div class="asof">工事履歴 WorkStatus</div></div>
+<div class="card c3"><span class="tag man">Excel手入力</span><h2>完成件数（年初来）</h2><div class="big" id="k4"></div><div class="asof" id="a4"></div><div class="note">2026-01-01〜基準日、CompletedOn</div></div>
+</div>
+<div class="grid">
+<div class="card c3 ph"><span class="tag later">11/30後（#95）</span><h2>商談件数<span class="dummy">ダミー</span></h2><div class="big">14<span class="unit">件</span></div><div class="note">商談Listが無い。#95の列追加で自動化。</div></div>
+<div class="card c3 ph"><span class="tag later">11/30後（#95）</span><h2>成約件数<span class="dummy">ダミー</span></h2><div class="big">6<span class="unit">件</span></div><div class="note">契約List/契約額が無い。#95で自動化。</div></div>
+<div class="card c6 ph"><span class="tag later">11/30後</span><h2>成約率<span class="dummy">ダミー</span></h2><div class="big">43<span class="unit">%（成約÷商談）</span></div><div class="note">商談・成約が入った後に計算式化（Excel）。現状は見た目のダミー。</div></div>
+</div>
+<div class="grid">
+<div class="card c6"><span class="tag man">Excel手入力</span><h2>月次売上推移（過去12か月・完成月ベース）</h2><div id="g1"></div><div class="asof" id="a1"></div><div class="note">架空30件のAmount（百万円）を完成月（CompletedOn）で集計。売上の正本はv2（#92案）。</div></div>
+<div class="card c6"><span class="tag live">リスト自動（集計はExcel）</span><h2>地域別 顧客分布</h2><div id="g2"></div><div class="note">顧客V1 Area。富山市・魚津・滑川・黒部ほか。市町村別の詳細は地域別画面。</div></div>
+</div>
+<div class="grid"><div class="card c12"><span class="tag man">11/30後の実現方法</span><h2>各項目の実現方法（11/30 MVP → 11/30後）</h2>
+<table class="tbl"><tr><th>項目</th><th style="text-align:left">11/30 MVP</th><th style="text-align:left">11/30後（Issue #95 の列追加後）</th></tr>
+<tr><td>顧客総数</td><td style="text-align:left">リスト件数を表示（自動）</td><td style="text-align:left">変更なし</td></tr>
+<tr><td>アクティブ顧客数</td><td style="text-align:left">Excelで集計→数値を手入力＋○○時点</td><td style="text-align:left">定義確定後にExcelの数式（COUNTIFS）化</td></tr>
+<tr><td>進行中工事・完成件数</td><td style="text-align:left">進行中=自動／年初来完成=手入力＋○○時点</td><td style="text-align:left">Excelクエリで自動更新（要検証）</td></tr>
+<tr><td>商談・成約件数</td><td style="text-align:left">載せない（ダミー枠のみ）</td><td style="text-align:left">商談/契約列の追加（#95）→ 集計を自動化</td></tr>
+<tr><td>月次売上推移</td><td style="text-align:left">Excel手入力（v2を正本として引用）</td><td style="text-align:left">契約額列（#95）またはPower BI検討</td></tr>
+</table></div></div>
+
+<footer>注: データはこのHTML内の完全架空30件です（顧客・物件・工事を1行に結合した見た目用の簡略データ。PR #92〜#94のモックと同一データ）。provisioning/sample/*.csv・SharePoint・旧デモ・旧Listsとは無関係です。値はブラウザ内の計算のみで、外部通信・外部CDNはありません。</footer>
+</main>
+<script>
+var D=[{"id": "W00001", "cust": "山路 様(架空)", "status": "見込み", "bt": "工場・倉庫", "built": 2013, "wt": "外壁・屋根", "ws": "完成引渡済", "rep": "鈴木花子", "amt": 7.8, "area": "上市町", "start": "2026-04-19", "done": "2026-05-12"}, {"id": "W00002", "cust": "橘田 様(架空)", "status": "小口のみ", "bt": "戸建", "built": 1998, "wt": "増改築", "ws": "計画", "rep": "佐藤一郎", "amt": 12.8, "area": "魚津市", "start": "2026-12-08", "done": ""}, {"id": "W00003", "cust": "緒方沢 様(架空)", "status": "見込み", "bt": "戸建", "built": 2021, "wt": "外壁・屋根", "ws": "完成引渡済", "rep": "森本健太", "amt": 0.9, "area": "富山市", "start": "2025-10-13", "done": "2025-12-24"}, {"id": "W00004", "cust": "灘波 様(架空)", "status": "商談中", "bt": "その他", "built": 2023, "wt": "水回り", "ws": "計画", "rep": "鈴木花子", "amt": 16.7, "area": "黒部市", "start": "2027-01-10", "done": ""}, {"id": "W00005", "cust": "桐生野 様(架空)", "status": "OB", "bt": "店舗", "built": 2013, "wt": "内装リフォーム", "ws": "完成引渡済", "rep": "森本健太", "amt": 20.5, "area": "上市町", "start": "2024-11-10", "done": "2025-01-07"}, {"id": "W00006", "cust": "梅田原 様(架空)", "status": "OB", "bt": "アパート", "built": 2015, "wt": "水回り", "ws": "完成引渡済", "rep": "田村誠", "amt": 9.7, "area": "滑川市", "start": "2026-09-08", "done": "2026-10-14"}, {"id": "W00007", "cust": "岩渕田 様(架空)", "status": "見込み", "bt": "店舗", "built": 2009, "wt": "内装リフォーム", "ws": "完成引渡済", "rep": "佐藤一郎", "amt": 4.4, "area": "富山市", "start": "2025-04-05", "done": "2025-06-06"}, {"id": "W00008", "cust": "椎葉野 様(架空)", "status": "OB", "bt": "マンション", "built": 1999, "wt": "設備", "ws": "計画", "rep": "田村誠", "amt": 0.5, "area": "魚津市", "start": "2027-02-04", "done": ""}, {"id": "W00009", "cust": "戸出浦 様(架空)", "status": "OB", "bt": "戸建", "built": 1978, "wt": "水回り", "ws": "完成引渡済", "rep": "森本健太", "amt": 2.7, "area": "滑川市", "start": "2025-08-02", "done": "2025-10-03"}, {"id": "W00010", "cust": "蓮見沢 様(架空)", "status": "見込み", "bt": "戸建", "built": 1977, "wt": "内装リフォーム", "ws": "施工中", "rep": "佐藤一郎", "amt": 14.4, "area": "入善町", "start": "2026-10-25", "done": ""}, {"id": "W00011", "cust": "大栗 様(架空)", "status": "OB", "bt": "事務所", "built": 2020, "wt": "外壁・屋根", "ws": "完成引渡済", "rep": "鈴木花子", "amt": 0.9, "area": "滑川市", "start": "2026-06-06", "done": "2026-07-11"}, {"id": "W00012", "cust": "柏木沢 様(架空)", "status": "OB", "bt": "マンション", "built": 2019, "wt": "内装リフォーム", "ws": "計画", "rep": "小川美咲", "amt": 2.7, "area": "魚津市", "start": "2027-02-08", "done": ""}, {"id": "W00013", "cust": "宮久保 様(架空)", "status": "見込み", "bt": "戸建", "built": 1997, "wt": "増改築", "ws": "完成引渡済", "rep": "鈴木花子", "amt": 15.6, "area": "富山市", "start": "2024-11-30", "done": "2025-01-04"}, {"id": "W00014", "cust": "舟橋野 様(架空)", "status": "小口のみ", "bt": "戸建", "built": 1996, "wt": "外壁・屋根", "ws": "施工中", "rep": "森本健太", "amt": 19.0, "area": "入善町", "start": "2026-10-21", "done": ""}, {"id": "W00015", "cust": "堀川内 様(架空)", "status": "OB", "bt": "事務所", "built": 2013, "wt": "増改築", "ws": "施工中", "rep": "鈴木花子", "amt": 2.7, "area": "滑川市", "start": "2026-10-12", "done": ""}, {"id": "W00016", "cust": "水島沢 様(架空)", "status": "OB", "bt": "戸建", "built": 2011, "wt": "設備", "ws": "施工中", "rep": "佐藤一郎", "amt": 2.4, "area": "魚津市", "start": "2026-08-26", "done": ""}, {"id": "W00017", "cust": "石動 様(架空)", "status": "見込み", "bt": "事務所", "built": 1994, "wt": "外壁・屋根", "ws": "完成引渡済", "rep": "森本健太", "amt": 0.8, "area": "黒部市", "start": "2024-10-20", "done": "2025-02-12"}, {"id": "W00018", "cust": "荒俣 様(架空)", "status": "小口のみ", "bt": "マンション", "built": 2014, "wt": "外壁・屋根", "ws": "完成引渡済", "rep": "小川美咲", "amt": 0.4, "area": "富山市", "start": "2025-05-03", "done": "2025-06-08"}, {"id": "W00019", "cust": "古里野 様(架空)", "status": "OB", "bt": "マンション", "built": 1975, "wt": "増改築", "ws": "完成引渡済", "rep": "小川美咲", "amt": 8.7, "area": "滑川市", "start": "2026-04-17", "done": "2026-06-29"}, {"id": "W00020", "cust": "長百合 様(架空)", "status": "OB", "bt": "戸建", "built": 1978, "wt": "外壁・屋根", "ws": "完成引渡済", "rep": "小川美咲", "amt": 5.9, "area": "黒部市", "start": "2026-05-12", "done": "2026-07-20"}, {"id": "W00021", "cust": "四方原 様(架空)", "status": "小口のみ", "bt": "戸建", "built": 2018, "wt": "外壁・屋根", "ws": "完成引渡済", "rep": "鈴木花子", "amt": 5.5, "area": "富山市", "start": "2025-10-04", "done": "2026-01-26"}, {"id": "W00022", "cust": "寺坂田 様(架空)", "status": "商談中", "bt": "工場・倉庫", "built": 1983, "wt": "外壁・屋根", "ws": "計画", "rep": "佐藤一郎", "amt": 4.0, "area": "上市町", "start": "2026-12-09", "done": ""}, {"id": "W00023", "cust": "吉久保 様(架空)", "status": "OB", "bt": "アパート", "built": 1982, "wt": "外壁・屋根", "ws": "計画", "rep": "森本健太", "amt": 2.8, "area": "滑川市", "start": "2027-02-14", "done": ""}, {"id": "W00024", "cust": "朝日野 様(架空)", "status": "見込み", "bt": "戸建", "built": 2023, "wt": "内装リフォーム", "ws": "計画", "rep": "佐藤一郎", "amt": 0.9, "area": "入善町", "start": "2027-01-03", "done": ""}, {"id": "W00025", "cust": "月岡沢 様(架空)", "status": "商談中", "bt": "アパート", "built": 2020, "wt": "補修・点検", "ws": "施工中", "rep": "鈴木花子", "amt": 5.8, "area": "魚津市", "start": "2026-10-24", "done": ""}, {"id": "W00026", "cust": "飯野浦 様(架空)", "status": "OB", "bt": "アパート", "built": 1990, "wt": "設備", "ws": "完成引渡済", "rep": "小川美咲", "amt": 0.3, "area": "富山市", "start": "2024-12-14", "done": "2025-03-06"}, {"id": "W00027", "cust": "新庄原 様(架空)", "status": "見込み", "bt": "マンション", "built": 2020, "wt": "外壁・屋根", "ws": "完成引渡済", "rep": "小川美咲", "amt": 11.7, "area": "黒部市", "start": "2025-06-18", "done": "2025-10-16"}, {"id": "W00028", "cust": "高野瀬 様(架空)", "status": "OB", "bt": "戸建", "built": 2005, "wt": "設備", "ws": "施工中", "rep": "佐藤一郎", "amt": 15.5, "area": "黒部市", "start": "2026-09-01", "done": ""}, {"id": "W00029", "cust": "浜黒崎 様(架空)", "status": "小口のみ", "bt": "戸建", "built": 2016, "wt": "補修・点検", "ws": "完成引渡済", "rep": "鈴木花子", "amt": 4.0, "area": "上市町", "start": "2024-12-28", "done": "2025-02-24"}, {"id": "W00030", "cust": "針原野 様(架空)", "status": "OB", "bt": "工場・倉庫", "built": 1994, "wt": "設備", "ws": "施工中", "rep": "森本健太", "amt": 5.8, "area": "黒部市", "start": "2026-10-04", "done": ""}];
+function q(i){return document.getElementById(i)}
+var REPS=['小川美咲','田村誠','佐藤一郎','森本健太','鈴木花子'];
+function fiscal(d){d=new Date(d);return d.getFullYear()-(d.getMonth()<3?1:0)}
+function sum(a,k){return Math.round(a.reduce(function(s,r){return s+r[k]},0)*10)/10}
+function fmt(n){return n.toLocaleString('ja-JP')}
+var PAL=['#0078d4','#c19c00','#8764b8','#498205','#8a8886','#d83b01','#038387'];
+function hbars(id,labels,vals,dummy,unit){
+ var mx=Math.max.apply(null,vals)||1,h='';
+ labels.forEach(function(l,i){h+='<div class="bar"><div class="n">'+l+'</div><div class="t"><i style="width:'+(vals[i]/mx*100)+'%"></i></div><div class="v">'+vals[i]+(unit&&unit!='百万円'?unit:'')+'</div></div>'});
+ if(unit=='百万円')h+='<div class="note">単位: 百万円（架空）</div>';
+ q(id).innerHTML=h}
+function vbars(id,labels,vals,dummy,unit){
+ var mx=Math.max.apply(null,vals)||1,h='<div class="vb">';
+ labels.forEach(function(l,i){h+='<div class="vc"><div class="vv">'+vals[i]+'</div><div class="vbar" style="height:'+(vals[i]/mx*120)+'px"></div><div class="vl">'+l+'</div></div>'});
+ h+='</div>';if(unit==null)h+='<div class="note">単位: 百万円（架空）</div>';
+ q(id).innerHTML=h}
+function stack(id,keys,cats,inKey,inCat){
+ var h='<div class="lg">';cats.forEach(function(c,i){h+='<span><i style="background:'+PAL[i%PAL.length]+'"></i>'+c+'</span>'});h+='</div>';
+ var mx=1;keys.forEach(function(k){mx=Math.max(mx,D.filter(function(r){return inKey(r,k)}).length)});
+ keys.forEach(function(k){
+  var tot=D.filter(function(r){return inKey(r,k)}).length;
+  h+='<div class="bar"><div class="n">'+k+'</div><div class="t st">';
+  cats.forEach(function(c,i){var n=D.filter(function(r){return inKey(r,k)&&inCat(r,c)}).length;
+   if(n)h+='<i title="'+c+' '+n+'" style="width:'+(n/mx*100)+'%;background:'+PAL[i%PAL.length]+'">'+n+'</i>'});
+  h+='</div><div class="v">'+tot+'</div></div>'});
+ q(id).innerHTML=h}
+
+
+var REF='2026-11-23';
+function ym(i){var d=new Date(2026,10-i,1);return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)}
+function months(){var a=[];for(var i=11;i>=0;i--)a.push(ym(i));return a}
+function mlabel(k){return (+k.slice(5))+'月'}
+
+var DONE=D.filter(function(r){return r.done});
+q('k1').textContent=D.length;
+q('k2').textContent=D.filter(function(r){return r.status!='小口のみ'}).length;
+q('a2').textContent=REF+' 時点（手入力想定）';
+q('k3').textContent=D.filter(function(r){return r.ws!='完成引渡済'}).length;
+var ytd=DONE.filter(function(r){return r.done>='2026-01-01'&&r.done<=REF}).length;
+q('k4').textContent=ytd;q('a4').textContent=REF+' 時点（手入力想定）';
+var M=months();
+vbars('g1',M.map(mlabel),M.map(function(k){return sum(DONE.filter(function(r){return r.done.slice(0,7)==k}),'amt')}));
+q('a1').textContent=REF+' 時点（Excel手入力想定）';
+var AR=['富山市','魚津市','滑川市','黒部市','入善町','上市町'];
+hbars('g2',AR,AR.map(function(k){return D.filter(function(r){return r.area==k}).length}));
+
+</script>
+</body>
+</html>
