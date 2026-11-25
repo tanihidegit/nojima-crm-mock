@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>野島建設CRM ホーム v2 スマホ縦向き（ローカルモック・架空データ）</title>
+<style>
+:root{--bg:#faf9f8;--ink:#323130;--sub:#605e5c;--line:#e1dfdd;--pri:#0078d4;--pri-d:#005a9e}
+*{box-sizing:border-box}
+body{margin:0;background:#edebe9;color:var(--ink);font:15px/1.5 "Segoe UI","Yu Gothic UI","Meiryo UI",sans-serif}
+.phone{max-width:420px;margin:0 auto;background:var(--bg);min-height:100vh}
+a{color:var(--pri-d)}
+a:focus-visible,input:focus-visible,button:focus-visible{outline:3px solid #323130;outline-offset:2px}
+header{background:#0078d4;color:#fff;padding:10px 14px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+header b{font-size:16px}header small{font-size:12px}
+.banner{background:#fff4ce;border-bottom:1px solid #e8d79a;color:#5c4300;padding:6px 14px;font-size:12px}
+.dashtag{border:1px dashed #6b6b6b;padding:0 4px;background:#f3f2f1;color:#444}
+main{padding:12px 14px 20px}
+h1{font-size:20px;margin:4px 0 0}h2{font-size:15px;margin:20px 0 8px}
+.meta{font-size:12px;color:var(--sub)}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.kpi{background:#fff;border:1px solid var(--line);padding:8px 10px}
+.kpi.ph{border:2px dashed #b3b0ad;background:#f6f5f4;opacity:.8}
+.kpi .l{font-size:12px;color:var(--sub)}.kpi .v{font-size:28px;font-weight:600;line-height:1.2}.kpi .u{font-size:12px;color:var(--sub)}
+.kpi .later{font-size:10.5px;color:#6b6b6b}
+.role{display:block;background:#fff;border:1px solid var(--line);border-left:6px solid var(--pri);padding:14px;margin-bottom:8px;text-decoration:none;color:var(--ink);min-height:56px}
+.role b{font-size:17px;display:block}.role span{font-size:12.5px;color:var(--sub)}
+.role.g{border-left-color:#107c10}.role.p{border-left-color:#8764b8}
+.adds{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.add{display:flex;align-items:center;justify-content:center;text-align:center;background:#fff;border:1px solid var(--line);padding:10px 4px;text-decoration:none;color:var(--ink);font-weight:600;font-size:13.5px;min-height:56px}
+.search{display:flex;gap:6px}.search input{flex:1;min-width:0;padding:11px;border:1px solid #8a8886;font:inherit}
+.search button{padding:0 16px;background:var(--pri);color:#fff;border:0;font:inherit;font-weight:600}
+.sr{position:absolute;left:-999px}
+.panel{background:#fff;border:1px solid var(--line);padding:2px 12px}
+.panel p{margin:0;padding:9px 0;border-bottom:1px solid var(--line);font-size:13.5px}.panel p:last-child{border:0}
+.panel .w{color:var(--sub);font-size:12px;display:block}
+.ph-row{border:1px dashed #b3b0ad;background:#f6f5f4;opacity:.8;padding:6px 8px;margin-top:6px;font-size:12px;color:#6b6b6b}
+footer{padding:14px;font-size:13px;border-top:1px solid var(--line);background:#fff;display:grid;gap:6px}
+</style>
+</head>
+<body>
+<div class="phone">
+<header><b>野島建設CRM</b><small>2026/11/25（水） ユーザー名</small></header>
+<div class="banner">合成データ（架空）。<span class="dashtag">破線淡色＝11/30後反映予定（#95）</span></div>
+<main>
+  <h1>ようこそ</h1>
+  <div class="meta">今週のKPI（2026-11-23 時点・見本）</div>
+  <div class="kpis">
+    <div class="kpi"><div class="l">今月の新規顧客</div><span class="v">4</span><span class="u">件</span></div>
+    <div class="kpi"><div class="l">進行中工事</div><span class="v">11</span><span class="u">件</span></div>
+    <div class="kpi"><div class="l">完成予定（今月）</div><span class="v">3</span><span class="u">件</span></div>
+    <div class="kpi ph"><div class="l">アフター対応中</div><span class="v">5</span><span class="u">件</span><div class="later">11/30後反映予定・ダミー</div></div>
+  </div>
+
+  <h2>カルテ（顧客検索）</h2>
+  <form class="search" role="search" onsubmit="return false"><label for="q" class="sr">顧客名または顧客番号</label><input id="q" type="search" placeholder="例: C1003 / 山田"><button>検索</button></form>
+
+  <h2>役割別ダッシュボード</h2>
+  <nav aria-label="役割別">
+    <a class="role" data-nav="dash_sales" href="../../dashboard/mock/dashboard_sales.html"><b>営業ダッシュボード</b><span>顧客・担当営業別の状況</span></a>
+    <a class="role g" data-nav="dash_work" href="../../dashboard/mock/dashboard_work.html"><b>工事ダッシュボード</b><span>ステータス別件数・完成予定</span></a>
+    <a class="role p" data-nav="dash_design" href="../../dashboard/mock/dashboard_design.html"><b>設計ダッシュボード</b><span>設計中の案件（担当別は11/30後）</span></a>
+  </nav>
+
+  <h2>追加ダッシュボード</h2>
+  <nav class="adds" aria-label="追加">
+    <a class="add" data-nav="dash_company" href="../../dashboard/mocks/dash_company.html">全社KPI</a>
+    <a class="add" data-nav="dash_monthly" href="../../dashboard/mocks/dash_monthly.html">月次売上</a>
+    <a class="add" data-nav="dash_area" href="../../dashboard/mocks/dash_area.html">地域別</a>
+  </nav>
+
+  <h2>最近のアクティビティ</h2>
+  <div class="panel">
+    <p><span class="w">今日 09:40 ・ 営業A</span>顧客 C1003 の連絡先を更新</p>
+    <p><span class="w">今日 08:15 ・ 工事B</span>工事 W2007 を「施工中」に変更</p>
+    <p><span class="w">昨日 17:30 ・ 営業C</span>顧客 C1030 を新規登録</p>
+    <p><span class="w">昨日 14:05 ・ 工事B</span>工事 W2004 を「完成」に変更</p>
+    <p><span class="w">11/23 16:20 ・ 営業A</span>顧客 C1011 の備考を更新</p>
+  </div>
+  <div class="ph-row">11/30後（#95）: 商談・アフターの更新もここに表示予定。</div>
+
+  <h2>お知らせ</h2>
+  <div class="panel">
+    <p><span class="w">11/25</span>11/30 から限定利用を開始します。操作は役割別マニュアルを確認してください。</p>
+    <p><span class="w">11/10</span>データは検証用の架空データです。実顧客の入力はしないでください。</p>
+  </div>
+</main>
+<footer>
+  <span><b>問い合わせ先</b>：CRM管理者（PO）〔連絡先を記入〕</span>
+  <a data-nav="manual" href="../../ops/ROLE_USAGE_GUIDE.md">役割別マニュアル</a>
+</footer>
+</div>
+</body>
+</html>
