@@ -3,6 +3,9 @@
 > [!CAUTION]
 > **案のみ（docs）。** `provisioning/schema/lists.json`・`tools/`・`schema/` は変更しない。列の実機適用、Salesforce 退避、実データ投入はいずれも PO／管理者の個別承認が必要（初回 live は #11）。本書の列名・型は**提案**で、テナント実機とは未突合。
 
+> [!NOTE]
+> **2026-11-25 進捗（第1弾）**: 商談・契約・設計担当・アフターのうち、**WorkHistory へ 8 列・CustomersV1 へ 1 列**を `lists.json` に追加のみで定義する PR を提出した（HIGH・要独立レビュー・**実機未適用**。列表は [LEGACY_TO_V1_MAPPING §9](../mapping/LEGACY_TO_V1_MAPPING.md)）。本書 §1.1〜1.4 のうち新 List（`Opportunities`／`Contracts`／`AfterService`）、原価・粗利率、`Properties` への担当者列は**未着手**で、本書は引き続き案。上の「`lists.json` は変更しない」は本PR前の状態を指す。
+
 - **追跡**: [Issue #95](https://github.com/tanihidegit/nojima-crm-mock/issues/95)（[11/30後] Salesforce廃止の移行計画）の本文を詳細化するもの。
 - **根拠**: PO決定 2026-11-23（Salesforce 廃止・SharePoint＋Lists＋Excel で代替）、[ROLE_DASHBOARDS_PROPOSAL.md](../dashboard/ROLE_DASHBOARDS_PROPOSAL.md) §2（新Listsで代替できない要素の一覧）、[POWER_BI_EVAL_NOTE.md](../dashboard/POWER_BI_EVAL_NOTE.md)。
 - **現行スキーマ（`lists.json`、main `cb22bca`）**: CustomersV1（CustomerId・CustomerType・CustomerStatus・SalesRep・Area・RegisteredOn・LastContactOn・NameNormalized・DedupState・MergedIntoId・RunId）／Properties（PropertyId・Customer・CustomerCode・City・BuildingType・BuiltYear・RunId）／WorkHistory（WorkId・Customer・CustomerCode・Property・PropertyCode・ContractCode・WorkClass・WorkType・StartDate・CompletedOn・WorkStatus・Amount・AssignedTo・Source・SalesRecordedOn・RunId）。`SalesRecordedOn`・`RunId` は定義済み・**実機未適用**。

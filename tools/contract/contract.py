@@ -24,6 +24,7 @@ CONTRACT_JSON = ROOT / "docs" / "contract" / "crm_contract.json"
 KEY_PATTERN = {"CustomersV1": r"C[0-9]{4,}", "Properties": r"B[0-9]{4,}", "WorkHistory": r"W[0-9]{4,}"}
 KEY_FIELD = {"CustomersV1": "CustomerId", "Properties": "PropertyId", "WorkHistory": "WorkId"}
 DEFAULT_TOP, MAX_TOP, MAX_PAGES, MAX_SEARCH_LEN, MAX_TEXT = 50, 100, 50, 60, 2000
+MAX_NOTE = 20000                 # multi-line Note column (CustomersV1.LastContactNote); generous, still bounded
 LIST_URL = "Lists/%s"            # list URL name = internalName; confirm with the first real snapshot (docs/contract)
 BUILTIN = {"Id": "Integer", "Title": "Text"}
 DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})?)?")
@@ -82,6 +83,9 @@ def _check_value(f, v, strict_choices):
     t = f["type"]
     if t == "Text":
         if type(v) is not str or len(v) > MAX_TEXT:
+            raise ContractError("FIELD_TYPE")
+    elif t == "Note":
+        if type(v) is not str or len(v) > MAX_NOTE:
             raise ContractError("FIELD_TYPE")
     elif t == "Choice":
         if type(v) is not str:

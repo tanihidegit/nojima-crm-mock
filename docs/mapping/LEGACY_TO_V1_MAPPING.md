@@ -465,6 +465,26 @@ python -I tools/schema_diff/schema_diff.py --snapshot evidence/snapshots/actual_
 | 7 | **A**: 旧Listsは指名利用者の閲覧のみ・READ-ONLY。工事は新側に一本化。編集可は不採用 | 閲覧権限の実設定は未確認。権限変更は別途PO/管理者承認 |
 | 8 | **A**: `RunId` 列・名寄せビュー（`DedupState != 統合済`）を採用 | **列追加は初回live前のPO/管理者承認後のみ**。承認前は列を追加しない |
 
+### 追加列（Issue #95 スキーマ拡張 第1弾、2026-11-25・HIGH・要独立レビュー・**実機未適用**）
+
+Salesforce 廃止の移行に向け、`lists.json` へ**追加のみ**で次の 9 列を定義した（既存列の型・名前・必須性・選択肢・索引・一意性は無変更）。すべて任意（必須なし）で、**今回の移行・変換では空欄を既定とする**（`tools/mapping` と seed はこれらの列を埋めない。CSV には列見出しだけが出て値は空欄）。
+
+| List | 列（内部名） | 型 | 選択肢（空欄許容） | 索引 | 既定 |
+|---|---|---|---|:---:|---|
+| WorkHistory | `OpportunityPhase`（商談フェーズ） | Choice | 見込み／提案中／商談中／成約／失注 | - | 空欄 |
+| WorkHistory | `OpportunityExpectedCloseOn`（商談見込日） | DateTime | - | ✓ | 空欄 |
+| WorkHistory | `ContractStatus`（契約状況） | Choice | 未契約／仮契約／本契約／完了／解約 | - | 空欄 |
+| WorkHistory | `ContractSignedOn`（契約日） | DateTime | - | ✓ | 空欄 |
+| WorkHistory | `PlannerName`（プランナー） | Text | - | ✓ | 空欄 |
+| WorkHistory | `DesignerName`（デザイナー） | Text | - | ✓ | 空欄 |
+| WorkHistory | `AfterServiceStatus`（アフター対応状況） | Choice | 対応不要／対応中／完了／再訪予定 | - | 空欄 |
+| WorkHistory | `AfterCompletedOn`（アフター完了日） | DateTime | - | - | 空欄 |
+| CustomersV1 | `LastContactNote`（最新連絡メモ） | Note（複数行） | - | - | 空欄 |
+
+- 旧5 Lists／Salesforce の実項目との対応は**未確定**（Salesforce の実項目は未提供）。商談フェーズ等の選択肢値は暫定で、Salesforce 実値の確認後に**追加**で調整する（既存値は変更しない）。
+- 実機適用は初回live承認（#11）後。適用は `add_field` / `set_index` のみ（削除なし）。
+- 別項目の保持方針（No.6 の `SalesRecordedOn`）・`RunId`（#8）とは独立で、互いに矛盾しない。
+
 ---
 
 ## 10. 実データ移行前確認チェックリスト

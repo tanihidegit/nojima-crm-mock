@@ -1089,5 +1089,52 @@ class PlanIntegerTypeTests(unittest.TestCase):
                     self.assertNotIn("DRY-RUN", out)
 
 
+class SalesforceRetirePhase1PlanTests(unittest.TestCase):
+    """Issue #95 phase 1: the 9 new optional columns only ADD steps (add_field/set_index); nothing is removed or reordered."""
+
+    NEW = {"WorkHistory": {"OpportunityPhase", "OpportunityExpectedCloseOn", "ContractStatus", "ContractSignedOn",
+                           "PlannerName", "DesignerName", "AfterServiceStatus", "AfterCompletedOn"},
+           "CustomersV1": {"LastContactNote"}}
+    INDEXED = {("WorkHistory", "OpportunityExpectedCloseOn"), ("WorkHistory", "ContractSignedOn"),
+               ("WorkHistory", "PlannerName"), ("WorkHistory", "DesignerName")}
+
+    @staticmethod
+    def _strip(step):
+        return {k: v for k, v in step.items() if k != "seq"}
+
+    def _schemas(self):
+        with open(os.path.join(REPO_ROOT, "provisioning", "schema", "lists.json"), encoding="utf-8-sig") as f:
+            new = json.load(f)
+        old = copy.deepcopy(new)
+        for l in old["lists"]:
+            l["fields"] = [f for f in l["fields"] if f["internalName"] not in self.NEW.get(l["internalName"], ())]
+        return old, new
+
+    def test_the_new_columns_are_in_the_committed_schema(self):
+        _, new = self._schemas()
+        have = {l["internalName"]: {f["internalName"] for f in l["fields"]} for l in new["lists"]}
+        for lst, cols in self.NEW.items():
+            self.assertTrue(cols <= have[lst], lst)
+
+    def test_plan_difference_is_add_field_and_set_index_only(self):
+        old, new = self._schemas()
+        po, pn = p.build_plan(old), p.build_plan(new)
+        self.assertFalse(pn["destructive"])
+        old_steps = [self._strip(s) for s in po["steps"]]
+        new_steps = [self._strip(s) for s in pn["steps"]]
+        extra = [s for s in new_steps if s not in old_steps]
+        self.assertEqual([s for s in new_steps if s in old_steps], old_steps)         # every old step kept, same relative order
+        self.assertEqual({"add_field", "set_index"}, {s["action"] for s in extra})
+        self.assertEqual(9, sum(1 for s in extra if s["action"] == "add_field"))
+        self.assertEqual(self.INDEXED, {(s["list"], s["field"]) for s in extra if s["action"] == "set_index"})
+        self.assertTrue(all(not s.get("unique") for s in extra if s["action"] == "set_index"))
+        self.assertEqual(13, len(extra))
+        self.assertEqual(0, sum(1 for s in new_steps if s["action"] not in p.PLAN_ACTIONS or "delete" in s["action"] or "remove" in s["action"]))
+        for s in extra:
+            if s["action"] == "add_field":
+                self.assertFalse(s["field"]["required"])
+                self.assertNotIn("default", s["field"])
+
+
 if __name__ == "__main__":
     unittest.main()
