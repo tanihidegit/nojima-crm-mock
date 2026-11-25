@@ -381,7 +381,7 @@ class EntryPointTests(unittest.TestCase):
     def test_execute_with_every_requirement_seeds_through_the_self_check(self):
         rc, out = self.run_main(self.live(), GATE)
         self.assertEqual(0, rc, out)
-        self.assertEqual(53, total(self.graph))
+        self.assertEqual(90, total(self.graph))
         self.assertEqual(1, len(self.built))
         self.assertIsNotNone(self.built[0][1].get("armed"))
         self.assertNotIn(TOKEN, out)

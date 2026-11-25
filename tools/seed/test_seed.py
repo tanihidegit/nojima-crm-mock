@@ -18,6 +18,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMA = ROOT / "provisioning" / "schema" / "lists.json"
 SAMPLE = ROOT / "provisioning" / "sample"
+# Eastern Toyama cities used by the hand-extended committed sample (30 rows, 2026-11-25).
+SAMPLE_EXTRA_CITIES = ["魚津市", "黒部市", "滑川市", "入善町", "朝日町", "上市町", "立山町", "富山市"]
 
 spec = importlib.util.spec_from_file_location("gen_seed", Path(__file__).resolve().parent / "gen_seed.py")
 gen = importlib.util.module_from_spec(spec)
@@ -169,7 +171,7 @@ class SeedTests(unittest.TestCase):
             self.assertRegex(p["PropertyId"], r"^B\d{4}$")
             self.assertIn(p["Customer"], cust)
             self.assertEqual(p["Customer"], p["CustomerCode"])
-            self.assertIn(p["City"], gen.CITIES)
+            self.assertIn(p["City"], gen.CITIES + ([] if full else SAMPLE_EXTRA_CITIES))
             self.assertIn(p["BuildingType"], {x for f in LISTS["Properties"]["fields"] if f["internalName"] == "BuildingType" for x in f["choices"]})
         wf = {f["internalName"]: f for f in LISTS["WorkHistory"]["fields"]}
         for w in ws:
@@ -261,7 +263,7 @@ class SeedTests(unittest.TestCase):
         for k in ("customers", "properties", "work_history"):
             with open(SAMPLE / (k + ".csv"), encoding="utf-8-sig", newline="") as fh:
                 d[k] = list(csv.DictReader(fh))
-            self.assertLessEqual(len(d[k]), 20, k + " sample rows")
+            self.assertLessEqual(len(d[k]), 30, k + " sample rows")
             self.assertGreater(len(d[k]), 0)
         self._check_integrity(d, False)
         self._check_status_rules(d["customers"], d["work_history"])

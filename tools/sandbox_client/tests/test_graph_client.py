@@ -84,11 +84,11 @@ class GraphClientTests(unittest.TestCase):
     def test_full_seed_through_loader_and_idempotent_rerun(self):
         c, fake = make()
         s = loader.execute(c, SITE, APPROVAL)
-        self.assertEqual(sum(v["created"] for v in s.values()), 53)
+        self.assertEqual(sum(v["created"] for v in s.values()), 90)
         c2, _ = make(fake)
         s2 = loader.execute(c2, SITE, APPROVAL)
         self.assertEqual(sum(v["created"] for v in s2.values()), 0)
-        self.assertEqual(sum(v["skippedIdentical"] for v in s2.values()), 53)
+        self.assertEqual(sum(v["skippedIdentical"] for v in s2.values()), 90)
         self.assertTrue(all(u.startswith("https://graph.microsoft.com/") for _, u in fake.calls))
 
     def test_guid_and_url_mismatch_refused_before_any_list_call(self):
