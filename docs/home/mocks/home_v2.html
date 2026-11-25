@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>野島建設CRM ホーム v2 案（ローカルモック・架空データ）</title>
+<style>
+:root{--bg:#faf9f8;--card:#fff;--ink:#323130;--sub:#605e5c;--line:#e1dfdd;--pri:#0078d4;--pri-d:#005a9e;
+--live:#0b4d1a;--manual:#7a3e00;--later:#6b6b6b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Segoe UI","Yu Gothic UI","Meiryo UI",sans-serif}
+a{color:var(--pri-d)}
+a:focus-visible,input:focus-visible,button:focus-visible{outline:3px solid #323130;outline-offset:2px}
+.skip{position:absolute;left:-999px}.skip:focus{left:8px;top:8px;background:#fff;padding:6px;z-index:9}
+.suite{background:#0078d4;color:#fff;padding:8px 16px;font-weight:600;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.suite .logo{font-size:16px;letter-spacing:.04em}.suite small{font-weight:400}
+.suite .r{margin-left:auto;display:flex;gap:16px;align-items:center;font-weight:400}
+.banner{background:#fff4ce;border-bottom:1px solid #e8d79a;color:#5c4300;padding:6px 16px;font-size:12.5px}
+.dashtag{border:1px dashed #6b6b6b;padding:0 4px;color:#444;background:#f3f2f1}
+main{max-width:1200px;margin:0 auto;padding:16px}
+h1{font-size:24px;margin:8px 0 2px;font-weight:600}
+h2{font-size:16px;margin:24px 0 8px;font-weight:600}
+.meta{color:var(--sub);font-size:12.5px}
+.hero{background:linear-gradient(135deg,#deecf9,#f3f9fd);border:1px solid var(--line);border-radius:2px;padding:16px;margin-top:8px}
+.hero h1{margin-top:0}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:12px}
+.kpi{background:#fff;border:1px solid var(--line);padding:10px 14px;position:relative;min-width:0}
+.kpi.ph{border:2px dashed #b3b0ad;background:#f6f5f4;opacity:.8}
+.kpi .l{font-size:12.5px;color:var(--sub)}
+.kpi .v{font-size:34px;font-weight:600;line-height:1.15}.kpi .u{font-size:13px;color:var(--sub);margin-left:3px}
+.tag{font-size:11px;padding:0 6px;border:1px dashed;border-radius:8px;background:#fff;white-space:nowrap}
+.tag.live{color:var(--live);border-color:var(--live)}.tag.man{color:var(--manual);border-color:var(--manual)}.tag.later{color:var(--later);border-color:var(--later)}
+.roles{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.role{display:block;background:#fff;border:1px solid var(--line);border-top:4px solid var(--pri);padding:18px 18px 16px;text-decoration:none;color:var(--ink);min-height:150px}
+.role:hover{box-shadow:0 2px 8px rgba(0,0,0,.15)}
+.role .ic{font-size:13px;font-weight:600;color:var(--pri-d)}
+.role .t{font-size:22px;font-weight:600;margin:4px 0}
+.role .d{color:var(--sub);font-size:13px}
+.role .go{margin-top:10px;font-weight:600;color:var(--pri-d)}
+.role.d2{border-top-color:#107c10}.role.d3{border-top-color:#8764b8}
+.adds{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.add{display:block;background:#fff;border:1px solid var(--line);padding:12px 14px;text-decoration:none;color:var(--ink)}
+.add:hover{box-shadow:0 2px 6px rgba(0,0,0,.12)}
+.add b{display:block;font-size:15px}.add span{font-size:12.5px;color:var(--sub)}
+.karte{background:#fff;border:1px solid var(--line);border-left:6px solid var(--pri);padding:14px 16px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.karte .tx{flex:1 1 220px}.karte .tx b{font-size:16px}
+.karte form{display:flex;gap:8px;flex:2 1 320px}
+.karte input{flex:1;min-width:0;padding:9px 10px;border:1px solid #8a8886;font:inherit}
+.karte button{padding:9px 18px;background:var(--pri);border:0;color:#fff;font:inherit;font-weight:600;cursor:pointer}
+.two{display:grid;grid-template-columns:3fr 2fr;gap:16px;margin-top:8px}
+.panel{background:#fff;border:1px solid var(--line);padding:4px 16px 12px;min-width:0}
+.panel h2{margin-top:12px}
+ul.act,ul.news{list-style:none;margin:0;padding:0}
+ul.act li,ul.news li{padding:8px 0;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:baseline}
+ul.act li:last-child,ul.news li:last-child{border:0}
+.when{flex:none;width:5.6em;color:var(--sub);font-size:12.5px;font-variant-numeric:tabular-nums}
+.who{color:var(--sub);font-size:12.5px}
+.ph-row{border:1px dashed #b3b0ad;background:#f6f5f4;opacity:.8;padding:6px 8px;margin-top:6px}
+.note-d{font-size:12px;color:var(--sub);margin-top:8px}
+footer{margin-top:28px;border-top:1px solid var(--line);background:#fff;padding:14px 16px;font-size:13px}
+footer .in{max-width:1200px;margin:0 auto;display:flex;gap:24px;flex-wrap:wrap}
+@media(max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}.roles,.adds,.two{grid-template-columns:1fr}.role{min-height:0}}
+@media(max-width:480px){.kpis{grid-template-columns:1fr}.suite .r{margin-left:0;width:100%}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">本文へスキップ</a>
+<header class="suite">
+  <span class="logo">野島建設CRM</span><small>検証用サイト（sandbox）</small>
+  <div class="r"><span>2026年11月25日（水）</span><span>ユーザー名: 〇〇 〇〇（プレースホルダー）</span></div>
+</header>
+<div class="banner">合成データ（架空）のみ。個人名・数値は実在しません。<b>実線の枠＝新Listsの列で今すぐ可能</b>／<span class="dashtag">破線の淡色枠＝列が無く 11/30後に反映予定（Issue #95。見た目のダミー値）</span>／ラベル＝実現方法（リスト自動／Excel手入力／11/30後）。</div>
+<main id="main">
+  <section class="hero" aria-labelledby="h-hero">
+    <h1 id="h-hero">ようこそ、野島建設CRMへ</h1>
+    <div class="meta">今週のKPI（2026-11-23 時点・見本）</div>
+    <div class="kpis">
+      <div class="kpi"><div class="l">今月の新規顧客 <span class="tag live">リスト自動</span></div><div><span class="v">4</span><span class="u">件</span></div></div>
+      <div class="kpi"><div class="l">進行中工事 <span class="tag live">リスト自動</span></div><div><span class="v">11</span><span class="u">件</span></div></div>
+      <div class="kpi"><div class="l">完成予定（今月） <span class="tag man">Excel手入力</span></div><div><span class="v">3</span><span class="u">件</span></div></div>
+      <div class="kpi ph"><div class="l">アフター対応中 <span class="tag later">11/30後（#95）</span></div><div><span class="v">5</span><span class="u">件</span></div><div class="meta">11/30後反映予定・ダミー</div></div>
+    </div>
+  </section>
+
+  <h2 id="h-roles">役割別ダッシュボード</h2>
+  <nav class="roles" aria-labelledby="h-roles">
+    <a class="role" data-nav="dash_sales" href="../../dashboard/mock/dashboard_sales.html"><div class="ic">営業</div><div class="t">営業ダッシュボード</div><div class="d">顧客・担当営業別の状況と対応待ち。</div><div class="go">開く →</div></a>
+    <a class="role d2" data-nav="dash_work" href="../../dashboard/mock/dashboard_work.html"><div class="ic">工事</div><div class="t">工事ダッシュボード</div><div class="d">工事のステータス別件数・完成予定。</div><div class="go">開く →</div></a>
+    <a class="role d3" data-nav="dash_design" href="../../dashboard/mock/dashboard_design.html"><div class="ic">設計</div><div class="t">設計ダッシュボード</div><div class="d">設計中の案件の状況（担当別は11/30後）。</div><div class="go">開く →</div></a>
+  </nav>
+
+  <h2 id="h-adds">追加ダッシュボード</h2>
+  <nav class="adds" aria-labelledby="h-adds">
+    <a class="add" data-nav="dash_company" href="../../dashboard/mocks/dash_company.html"><b>全社KPI</b><span>顧客総数・進行中工事・完成件数ほか</span></a>
+    <a class="add" data-nav="dash_monthly" href="../../dashboard/mocks/dash_monthly.html"><b>月次売上</b><span>完成月ベースの12か月推移</span></a>
+    <a class="add" data-nav="dash_area" href="../../dashboard/mocks/dash_area.html"><b>地域別</b><span>地域ごとの顧客・工事の分布</span></a>
+  </nav>
+
+  <h2 id="h-karte">カルテ（顧客検索）</h2>
+  <section class="karte" aria-labelledby="h-karte">
+    <div class="tx"><b>顧客カルテを開く</b><div class="meta">顧客名・顧客番号で検索（モックのため動作しません。実装は顧客リストの検索へのリンク）</div></div>
+    <form role="search" onsubmit="return false"><label for="q" class="skip">顧客名または顧客番号</label><input id="q" type="search" placeholder="例: C1003 / 山田"><button type="submit">検索</button></form>
+    <a data-nav="karte" href="../../karte/mocks/karte_v2_proposal.html">カルテ v2 案を見る</a>
+  </section>
+
+  <div class="two">
+    <section class="panel" aria-labelledby="h-act">
+      <h2 id="h-act">最近のアクティビティ</h2>
+      <ul class="act">
+        <li><span class="when">今日 09:40</span><span>顧客 <b>C1003</b> の連絡先を更新 <span class="who">— 営業A</span></span></li>
+        <li><span class="when">今日 08:15</span><span>工事 <b>W2007</b> を「施工中」に変更 <span class="who">— 工事B</span></span></li>
+        <li><span class="when">昨日 17:30</span><span>顧客 <b>C1030</b> を新規登録 <span class="who">— 営業C</span></span></li>
+        <li><span class="when">昨日 14:05</span><span>工事 <b>W2004</b> を「完成」に変更 <span class="who">— 工事B</span></span></li>
+        <li><span class="when">11/23 16:20</span><span>顧客 <b>C1011</b> の備考を更新 <span class="who">— 営業A</span></span></li>
+      </ul>
+      <div class="ph-row"><span class="tag later">11/30後（#95）</span> 商談の更新・アフター点検の記録はここに表示予定（列追加後）。</div>
+      <div class="note-d">実装: 標準「サイト アクティビティ」Webパーツ、または各リストの最近更新ビュー。</div>
+    </section>
+    <section class="panel" aria-labelledby="h-news">
+      <h2 id="h-news">お知らせ</h2>
+      <ul class="news">
+        <li><span class="when">11/25</span><span>11/30 から限定利用を開始します。操作は「役割別マニュアル」を確認してください。</span></li>
+        <li><span class="when">11/20</span><span>顧客リストの「担当営業別」ビューを追加しました（見本）。</span></li>
+        <li><span class="when">11/10</span><span>データは検証用の架空データです。実顧客の入力はしないでください。</span></li>
+      </ul>
+      <div class="note-d">手動管理（テキスト Webパーツ）。現状は静的で、更新は管理者が手で行います。</div>
+    </section>
+  </div>
+</main>
+<footer><div class="in">
+  <span><b>問い合わせ先</b>：CRM管理者（PO）〔担当者名・連絡先をここに記入〕</span>
+  <a data-nav="manual" href="../../ops/ROLE_USAGE_GUIDE.md">役割別マニュアル</a>
+  <a data-nav="checklist" href="../../go-nogo/ROLLOUT_CHECKLIST_1130.md">11/30 開始チェックリスト</a>
+</div></footer>
+</body>
+</html>
