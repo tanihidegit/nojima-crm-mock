@@ -1,0 +1,244 @@
+{
+  "tool": "sf_to_crm",
+  "mode": "dry-run",
+  "network_access": false,
+  "run_id": "SF-DRYRUN-001",
+  "value_map_provided": true,
+  "counts": {
+    "customers": 8,
+    "input_rows": 10,
+    "properties": 7,
+    "rejected_rows": 1,
+    "skipped_duplicate_rows": 1,
+    "work_history": 7
+  },
+  "manual_reconcile_required": true,
+  "always_manual": [
+    "CustomerId: C###採番規則と旧ID保持先が未確定（id_crosswalk を原本として保管し名寄せと同時に確定）",
+    "CustomerStatus: 読替え表をPOが承認するまで自動設定しない（空欄）",
+    "Properties: 顧客ごとの代表物件を自動生成（物件単位の住所がSFにある場合は要確認）",
+    "WorkHistory.WorkClass: 既定『通常』（暫定値）",
+    "Opportunity.Amount: 対応列なし（WorkHistory.Amount は流用しない）"
+  ],
+  "manual_reconcile_issue_count": 23,
+  "issue_counts": {
+    "AREA_MIXED_ADDRESS": 1,
+    "CLOSE_DATE_MAY_BE_ACTUAL": 4,
+    "CUSTOMER_TYPE_UNRESOLVED": 1,
+    "DUPLICATE_NAME_CANDIDATE": 2,
+    "DUPLICATE_ROW": 1,
+    "INVALID_DATE": 1,
+    "PROPERTY_CITY_MISSING": 1,
+    "ROW_MISSING_ACCOUNT_ID": 1,
+    "SALES_REP_MISSING": 1,
+    "SIGNED_ON_MEANING_MISMATCH": 1,
+    "UNVERIFIED_CUSTOM_FIELD": 4,
+    "VALUE_UNMAPPED": 1,
+    "WORK_TITLE_FROM_OPPORTUNITY": 7
+  },
+  "issues": [
+    {
+      "row": 9,
+      "code": "DUPLICATE_ROW",
+      "field": "",
+      "kind": "warning",
+      "ref": ""
+    },
+    {
+      "row": 11,
+      "code": "ROW_MISSING_ACCOUNT_ID",
+      "field": "Account.Id",
+      "kind": "error",
+      "ref": ""
+    },
+    {
+      "row": 3,
+      "code": "DUPLICATE_NAME_CANDIDATE",
+      "field": "DedupState",
+      "kind": "manual_reconcile",
+      "ref": "ACC-0002"
+    },
+    {
+      "row": 5,
+      "code": "SALES_REP_MISSING",
+      "field": "SalesRep",
+      "kind": "manual_reconcile",
+      "ref": "ACC-0004"
+    },
+    {
+      "row": 5,
+      "code": "PROPERTY_CITY_MISSING",
+      "field": "City",
+      "kind": "manual_reconcile",
+      "ref": "ACC-0004"
+    },
+    {
+      "row": 6,
+      "code": "DUPLICATE_NAME_CANDIDATE",
+      "field": "DedupState",
+      "kind": "manual_reconcile",
+      "ref": "ACC-0005"
+    },
+    {
+      "row": 7,
+      "code": "CUSTOMER_TYPE_UNRESOLVED",
+      "field": "CustomerType",
+      "kind": "manual_reconcile",
+      "ref": "ACC-0006"
+    },
+    {
+      "row": 7,
+      "code": "AREA_MIXED_ADDRESS",
+      "field": "Area",
+      "kind": "manual_reconcile",
+      "ref": "ACC-0006"
+    },
+    {
+      "row": 8,
+      "code": "INVALID_DATE",
+      "field": "RegisteredOn",
+      "kind": "warning",
+      "ref": "ACC-0007"
+    },
+    {
+      "row": 2,
+      "code": "CLOSE_DATE_MAY_BE_ACTUAL",
+      "field": "OpportunityExpectedCloseOn",
+      "kind": "manual_reconcile",
+      "ref": "OPP-0001"
+    },
+    {
+      "row": 2,
+      "code": "WORK_TITLE_FROM_OPPORTUNITY",
+      "field": "Title",
+      "kind": "manual_reconcile",
+      "ref": "OPP-0001"
+    },
+    {
+      "row": 2,
+      "code": "UNVERIFIED_CUSTOM_FIELD",
+      "field": "PlannerName",
+      "kind": "manual_reconcile",
+      "ref": "OPP-0001"
+    },
+    {
+      "row": 2,
+      "code": "UNVERIFIED_CUSTOM_FIELD",
+      "field": "DesignerName",
+      "kind": "manual_reconcile",
+      "ref": "OPP-0001"
+    },
+    {
+      "row": 3,
+      "code": "WORK_TITLE_FROM_OPPORTUNITY",
+      "field": "Title",
+      "kind": "manual_reconcile",
+      "ref": "OPP-0002"
+    },
+    {
+      "row": 3,
+      "code": "UNVERIFIED_CUSTOM_FIELD",
+      "field": "PlannerName",
+      "kind": "manual_reconcile",
+      "ref": "OPP-0002"
+    },
+    {
+      "row": 4,
+      "code": "WORK_TITLE_FROM_OPPORTUNITY",
+      "field": "Title",
+      "kind": "manual_reconcile",
+      "ref": "OPP-0003"
+    },
+    {
+      "row": 6,
+      "code": "CLOSE_DATE_MAY_BE_ACTUAL",
+      "field": "OpportunityExpectedCloseOn",
+      "kind": "manual_reconcile",
+      "ref": "OPP-0005"
+    },
+    {
+      "row": 6,
+      "code": "WORK_TITLE_FROM_OPPORTUNITY",
+      "field": "Title",
+      "kind": "manual_reconcile",
+      "ref": "OPP-0005"
+    },
+    {
+      "row": 7,
+      "code": "VALUE_UNMAPPED",
+      "field": "OpportunityPhase",
+      "kind": "manual_reconcile",
+      "ref": "OPP-0006"
+    },
+    {
+      "row": 7,
+      "code": "SIGNED_ON_MEANING_MISMATCH",
+      "field": "ContractSignedOn",
+      "kind": "manual_reconcile",
+      "ref": "OPP-0006"
+    },
+    {
+      "row": 7,
+      "code": "WORK_TITLE_FROM_OPPORTUNITY",
+      "field": "Title",
+      "kind": "manual_reconcile",
+      "ref": "OPP-0006"
+    },
+    {
+      "row": 8,
+      "code": "CLOSE_DATE_MAY_BE_ACTUAL",
+      "field": "OpportunityExpectedCloseOn",
+      "kind": "manual_reconcile",
+      "ref": "OPP-0007"
+    },
+    {
+      "row": 8,
+      "code": "WORK_TITLE_FROM_OPPORTUNITY",
+      "field": "Title",
+      "kind": "manual_reconcile",
+      "ref": "OPP-0007"
+    },
+    {
+      "row": 8,
+      "code": "UNVERIFIED_CUSTOM_FIELD",
+      "field": "DesignerName",
+      "kind": "manual_reconcile",
+      "ref": "OPP-0007"
+    },
+    {
+      "row": 10,
+      "code": "CLOSE_DATE_MAY_BE_ACTUAL",
+      "field": "OpportunityExpectedCloseOn",
+      "kind": "manual_reconcile",
+      "ref": "OPP-0008"
+    },
+    {
+      "row": 10,
+      "code": "WORK_TITLE_FROM_OPPORTUNITY",
+      "field": "Title",
+      "kind": "manual_reconcile",
+      "ref": "OPP-0008"
+    }
+  ],
+  "id_crosswalk": {
+    "customers": {
+      "ACC-0001": "C001",
+      "ACC-0002": "C002",
+      "ACC-0003": "C003",
+      "ACC-0004": "C004",
+      "ACC-0005": "C005",
+      "ACC-0006": "C006",
+      "ACC-0007": "C007",
+      "ACC-0008": "C008"
+    },
+    "works": {
+      "OPP-0001": "W00001",
+      "OPP-0002": "W00002",
+      "OPP-0003": "W00003",
+      "OPP-0005": "W00004",
+      "OPP-0006": "W00005",
+      "OPP-0007": "W00006",
+      "OPP-0008": "W00007"
+    }
+  }
+}

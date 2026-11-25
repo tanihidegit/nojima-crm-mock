@@ -1,0 +1,19 @@
+{
+  "Opportunity.StageName": {
+    "Prospecting": "見込み",
+    "Proposal": "提案中",
+    "Negotiation": "商談中",
+    "Closed Won": "成約",
+    "Lost": "失注"
+  },
+  "Contract.Status": {
+    "Draft": "未契約",
+    "Activated": "本契約",
+    "Expired": "完了"
+  },
+  "AfterService_Status__c": {
+    "Done": "完了",
+    "In Progress": "対応中",
+    "Pending": "再訪予定"
+  }
+}
