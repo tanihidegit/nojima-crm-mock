@@ -1,0 +1,242 @@
+[
+ {
+  "PropertyId": "B0001",
+  "CustomerId": "C1001",
+  "Title": "C1001 物件1(架空)",
+  "City": "草加市",
+  "BuildingType": "その他",
+  "BuiltYear": "2011"
+ },
+ {
+  "PropertyId": "B0002",
+  "CustomerId": "C1002",
+  "Title": "C1002 物件1(架空)",
+  "City": "川越市",
+  "BuildingType": "マンション",
+  "BuiltYear": "1978"
+ },
+ {
+  "PropertyId": "B0003",
+  "CustomerId": "C1003",
+  "Title": "緒方沢邸(架空)",
+  "City": "魚津市",
+  "BuildingType": "戸建",
+  "BuiltYear": "2014"
+ },
+ {
+  "PropertyId": "B0004",
+  "CustomerId": "C1004",
+  "Title": "灘波邸(架空)",
+  "City": "魚津市",
+  "BuildingType": "戸建",
+  "BuiltYear": "1985"
+ },
+ {
+  "PropertyId": "B0005",
+  "CustomerId": "C1005",
+  "Title": "みなと食品物件(架空)",
+  "City": "魚津市",
+  "BuildingType": "店舗",
+  "BuiltYear": "2002"
+ },
+ {
+  "PropertyId": "B0006",
+  "CustomerId": "C1006",
+  "Title": "桐生野邸(架空)",
+  "City": "魚津市",
+  "BuildingType": "戸建",
+  "BuiltYear": "2019"
+ },
+ {
+  "PropertyId": "B0007",
+  "CustomerId": "C1007",
+  "Title": "梅田原邸(架空)",
+  "City": "魚津市",
+  "BuildingType": "戸建",
+  "BuiltYear": "1990"
+ },
+ {
+  "PropertyId": "B0008",
+  "CustomerId": "C1008",
+  "Title": "岩渕田邸(架空)",
+  "City": "魚津市",
+  "BuildingType": "戸建",
+  "BuiltYear": ""
+ },
+ {
+  "PropertyId": "B0009",
+  "CustomerId": "C1009",
+  "Title": "椎葉野邸(架空)",
+  "City": "魚津市",
+  "BuildingType": "戸建",
+  "BuiltYear": "1978"
+ },
+ {
+  "PropertyId": "B0010",
+  "CustomerId": "C1010",
+  "Title": "戸出浦邸(架空)",
+  "City": "黒部市",
+  "BuildingType": "戸建",
+  "BuiltYear": "1995"
+ },
+ {
+  "PropertyId": "B0011",
+  "CustomerId": "C1011",
+  "Title": "蓮見沢邸(架空)",
+  "City": "黒部市",
+  "BuildingType": "戸建",
+  "BuiltYear": "2012"
+ },
+ {
+  "PropertyId": "B0012",
+  "CustomerId": "C1012",
+  "Title": "大栗邸(架空)",
+  "City": "黒部市",
+  "BuildingType": "戸建",
+  "BuiltYear": "1983"
+ },
+ {
+  "PropertyId": "B0013",
+  "CustomerId": "C1013",
+  "Title": "柏木沢邸(架空)",
+  "City": "黒部市",
+  "BuildingType": "戸建",
+  "BuiltYear": "2000"
+ },
+ {
+  "PropertyId": "B0014",
+  "CustomerId": "C1014",
+  "Title": "つばさ住建物件(架空)",
+  "City": "黒部市",
+  "BuildingType": "アパート",
+  "BuiltYear": "2017"
+ },
+ {
+  "PropertyId": "B0015",
+  "CustomerId": "C1015",
+  "Title": "笹倉邸(架空)",
+  "City": "下新川郡入善町",
+  "BuildingType": "戸建",
+  "BuiltYear": "1988"
+ },
+ {
+  "PropertyId": "B0016",
+  "CustomerId": "C1016",
+  "Title": "水無月邸(架空)",
+  "City": "下新川郡入善町",
+  "BuildingType": "戸建",
+  "BuiltYear": "2005"
+ },
+ {
+  "PropertyId": "B0017",
+  "CustomerId": "C1017",
+  "Title": "唐沢田邸(架空)",
+  "City": "下新川郡入善町",
+  "BuildingType": "戸建",
+  "BuiltYear": "1976"
+ },
+ {
+  "PropertyId": "B0018",
+  "CustomerId": "C1018",
+  "Title": "星合邸(架空)",
+  "City": "下新川郡入善町",
+  "BuildingType": "戸建",
+  "BuiltYear": "1993"
+ },
+ {
+  "PropertyId": "B0019",
+  "CustomerId": "C1019",
+  "Title": "森戸邸(架空)",
+  "City": "滑川市",
+  "BuildingType": "戸建",
+  "BuiltYear": "2010"
+ },
+ {
+  "PropertyId": "B0020",
+  "CustomerId": "C1020",
+  "Title": "浅葉邸(架空)",
+  "City": "滑川市",
+  "BuildingType": "戸建",
+  "BuiltYear": "1981"
+ },
+ {
+  "PropertyId": "B0021",
+  "CustomerId": "C1021",
+  "Title": "あすなろ商事物件(架空)",
+  "City": "滑川市",
+  "BuildingType": "事務所",
+  "BuiltYear": "1998"
+ },
+ {
+  "PropertyId": "B0022",
+  "CustomerId": "C1022",
+  "Title": "小笠野邸(架空)",
+  "City": "滑川市",
+  "BuildingType": "戸建",
+  "BuiltYear": ""
+ },
+ {
+  "PropertyId": "B0023",
+  "CustomerId": "C1023",
+  "Title": "日下部川邸(架空)",
+  "City": "射水市",
+  "BuildingType": "戸建",
+  "BuiltYear": "1986"
+ },
+ {
+  "PropertyId": "B0024",
+  "CustomerId": "C1024",
+  "Title": "磯貝野邸(架空)",
+  "City": "射水市",
+  "BuildingType": "戸建",
+  "BuiltYear": "2003"
+ },
+ {
+  "PropertyId": "B0025",
+  "CustomerId": "C1025",
+  "Title": "結城坂邸(架空)",
+  "City": "中新川郡立山町",
+  "BuildingType": "戸建",
+  "BuiltYear": "2020"
+ },
+ {
+  "PropertyId": "B0026",
+  "CustomerId": "C1026",
+  "Title": "三輪野邸(架空)",
+  "City": "中新川郡立山町",
+  "BuildingType": "戸建",
+  "BuiltYear": "1991"
+ },
+ {
+  "PropertyId": "B0027",
+  "CustomerId": "C1027",
+  "Title": "平松原邸(架空)",
+  "City": "富山市",
+  "BuildingType": "戸建",
+  "BuiltYear": "2008"
+ },
+ {
+  "PropertyId": "B0028",
+  "CustomerId": "C1028",
+  "Title": "雨宮野邸(架空)",
+  "City": "富山市",
+  "BuildingType": "戸建",
+  "BuiltYear": "1979"
+ },
+ {
+  "PropertyId": "B0029",
+  "CustomerId": "C1029",
+  "Title": "さくら不動産物件(架空)",
+  "City": "東京都目黒区",
+  "BuildingType": "マンション",
+  "BuiltYear": "1996"
+ },
+ {
+  "PropertyId": "B0030",
+  "CustomerId": "C1030",
+  "Title": "宇都木邸(架空)",
+  "City": "下新川郡朝日町",
+  "BuildingType": "戸建",
+  "BuiltYear": "2013"
+ }
+]

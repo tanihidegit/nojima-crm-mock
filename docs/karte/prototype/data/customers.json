@@ -1,0 +1,302 @@
+[
+ {
+  "CustomerId": "C1001",
+  "Title": "株式会社ＡＢＣ住建(架空)",
+  "CustomerType": "法人",
+  "CustomerStatus": "OB",
+  "SalesRep": "小川美咲",
+  "Area": "草加市",
+  "LastContactOn": "2026-07-19",
+  "LastContactNote": "定期点検の案内済み(架空)"
+ },
+ {
+  "CustomerId": "C1002",
+  "Title": "株式会社ｱｵﾊﾞ住建(架空)",
+  "CustomerType": "法人",
+  "CustomerStatus": "見込み",
+  "SalesRep": "谷口和夫",
+  "Area": "川越市",
+  "LastContactOn": "2025-11-13",
+  "LastContactNote": "初回ヒアリング予定(架空)"
+ },
+ {
+  "CustomerId": "C1003",
+  "Title": "緒方沢 俊樹 様(架空)",
+  "CustomerType": "個人",
+  "CustomerStatus": "商談中",
+  "SalesRep": "佐藤一郎",
+  "Area": "魚津市",
+  "LastContactOn": "2026-08-24",
+  "LastContactNote": "見積の再提示待ち(架空)"
+ },
+ {
+  "CustomerId": "C1004",
+  "Title": "灘波 恵子 様(架空)",
+  "CustomerType": "個人",
+  "CustomerStatus": "OB",
+  "SalesRep": "小川美咲",
+  "Area": "魚津市",
+  "LastContactOn": "2026-06-26",
+  "LastContactNote": "定期点検の案内済み(架空)"
+ },
+ {
+  "CustomerId": "C1005",
+  "Title": "株式会社みなと食品(架空)",
+  "CustomerType": "法人",
+  "CustomerStatus": "見込み",
+  "SalesRep": "森本健太",
+  "Area": "魚津市",
+  "LastContactOn": "2026-11-10",
+  "LastContactNote": "初回ヒアリング予定(架空)"
+ },
+ {
+  "CustomerId": "C1006",
+  "Title": "桐生野 正 様(架空)",
+  "CustomerType": "個人",
+  "CustomerStatus": "OB",
+  "SalesRep": "鈴木花子",
+  "Area": "魚津市",
+  "LastContactOn": "2025-10-30",
+  "LastContactNote": "定期点検の案内済み(架空)"
+ },
+ {
+  "CustomerId": "C1007",
+  "Title": "梅田原 敏子 様(架空)",
+  "CustomerType": "個人",
+  "CustomerStatus": "OB",
+  "SalesRep": "佐藤一郎",
+  "Area": "魚津市",
+  "LastContactOn": "2026-10-30",
+  "LastContactNote": "定期点検の案内済み(架空)"
+ },
+ {
+  "CustomerId": "C1008",
+  "Title": "岩渕田 浩二 様(架空)",
+  "CustomerType": "個人",
+  "CustomerStatus": "見込み",
+  "SalesRep": "小川美咲",
+  "Area": "魚津市",
+  "LastContactOn": "2026-10-18",
+  "LastContactNote": "初回ヒアリング予定(架空)"
+ },
+ {
+  "CustomerId": "C1009",
+  "Title": "椎葉野 美代 様(架空)",
+  "CustomerType": "個人",
+  "CustomerStatus": "小口のみ",
+  "SalesRep": "田村誠",
+  "Area": "魚津市",
+  "LastContactOn": "2026-10-07",
+  "LastContactNote": "小口工事の相談あり(架空)"
+ },
+ {
+  "CustomerId": "C1010",
+  "Title": "戸出浦 健 様(架空)",
+  "CustomerType": "個人",
+  "CustomerStatus": "OB",
+  "SalesRep": "森本健太",
+  "Area": "黒部市",
+  "LastContactOn": "2026-08-28",
+  "LastContactNote": "定期点検の案内済み(架空)"
+ },
+ {
+  "CustomerId": "C1011",
+  "Title": "蓮見沢 彩 様(架空)",
+  "CustomerType": "個人",
+  "CustomerStatus": "商談中",
+  "SalesRep": "鈴木花子",
+  "Area": "黒部市",
+  "LastContactOn": "2026-09-14",
+  "LastContactNote": "見積の再提示待ち(架空)"
+ },
+ {
+  "CustomerId": "C1012",
+  "Title": "大栗 雅彦 様(架空)",
+  "CustomerType": "個人",
+  "CustomerStatus": "OB",
+  "SalesRep": "佐藤一郎",
+  "Area": "黒部市",
+  "LastContactOn": "2026-08-07",
+  "LastContactNote": "定期点検の案内済み(架空)"
+ },
+ {
+  "CustomerId": "C1013",
+  "Title": "柏木沢 修 様(架空)",
+  "CustomerType": "個人",
+  "CustomerStatus": "商談中",
+  "SalesRep": "小川美咲",
+  "Area": "黒部市",
+  "LastContactOn": "2026-07-06",
+  "LastContactNote": "見積の再提示待ち(架空)"
+ },
+ {
+  "CustomerId": "C1014",
+  "Title": "株式会社つばさ住建(架空)",
+  "CustomerType": "法人",
+  "CustomerStatus": "OB",
+  "SalesRep": "田村誠",
+  "Area": "黒部市",
+  "LastContactOn": "2026-05-29",
+  "LastContactNote": "定期点検の案内済み(架空)"
+ },
+ {
+  "CustomerId": "C1015",
+  "Title": "笹倉 弘子 様(架空)",
+  "CustomerType": "個人",
+  "CustomerStatus": "OB",
+  "SalesRep": "森本健太",
+  "Area": "下新川郡入善町",
+  "LastContactOn": "2026-01-30",
+  "LastContactNote": "定期点検の案内済み(架空)"
+ },
+ {
+  "CustomerId": "C1016",
+  "Title": "水無月 隼 様(架空)",
+  "CustomerType": "個人",
+  "CustomerStatus": "商談中",
+  "SalesRep": "佐藤一郎",
+  "Area": "下新川郡入善町",
+  "LastContactOn": "2026-10-05",
+  "LastContactNote": "見積の再提示待ち(架空)"
+ },
+ {
+  "CustomerId": "C1017",
+  "Title": "唐沢田 照子 様(架空)",
+  "CustomerType": "個人",
+  "CustomerStatus": "小口のみ",
+  "SalesRep": "鈴木花子",
+  "Area": "下新川郡入善町",
+  "LastContactOn": "2026-11-12",
+  "LastContactNote": "小口工事の相談あり(架空)"
+ },
+ {
+  "CustomerId": "C1018",
+  "Title": "星合 拓海 様(架空)",
+  "CustomerType": "個人",
+  "CustomerStatus": "見込み",
+  "SalesRep": "小川美咲",
+  "Area": "下新川郡入善町",
+  "LastContactOn": "2026-10-13",
+  "LastContactNote": "初回ヒアリング予定(架空)"
+ },
+ {
+  "CustomerId": "C1019",
+  "Title": "森戸 沙織 様(架空)",
+  "CustomerType": "個人",
+  "CustomerStatus": "OB",
+  "SalesRep": "田村誠",
+  "Area": "滑川市",
+  "LastContactOn": "2025-09-26",
+  "LastContactNote": "定期点検の案内済み(架空)"
+ },
+ {
+  "CustomerId": "C1020",
+  "Title": "浅葉 慎一 様(架空)",
+  "CustomerType": "個人",
+  "CustomerStatus": "OB",
+  "SalesRep": "森本健太",
+  "Area": "滑川市",
+  "LastContactOn": "2026-10-16",
+  "LastContactNote": "定期点検の案内済み(架空)"
+ },
+ {
+  "CustomerId": "C1021",
+  "Title": "株式会社あすなろ商事(架空)",
+  "CustomerType": "法人",
+  "CustomerStatus": "OB",
+  "SalesRep": "佐藤一郎",
+  "Area": "滑川市",
+  "LastContactOn": "2026-08-21",
+  "LastContactNote": "定期点検の案内済み(架空)"
+ },
+ {
+  "CustomerId": "C1022",
+  "Title": "小笠野 光男 様(架空)",
+  "CustomerType": "個人",
+  "CustomerStatus": "商談中",
+  "SalesRep": "鈴木花子",
+  "Area": "滑川市",
+  "LastContactOn": "2026-11-02",
+  "LastContactNote": "見積の再提示待ち(架空)"
+ },
+ {
+  "CustomerId": "C1023",
+  "Title": "日下部川 莉子 様(架空)",
+  "CustomerType": "個人",
+  "CustomerStatus": "OB",
+  "SalesRep": "小川美咲",
+  "Area": "射水市",
+  "LastContactOn": "2026-09-25",
+  "LastContactNote": "定期点検の案内済み(架空)"
+ },
+ {
+  "CustomerId": "C1024",
+  "Title": "磯貝野 満 様(架空)",
+  "CustomerType": "個人",
+  "CustomerStatus": "商談中",
+  "SalesRep": "田村誠",
+  "Area": "射水市",
+  "LastContactOn": "2026-10-19",
+  "LastContactNote": "見積の再提示待ち(架空)"
+ },
+ {
+  "CustomerId": "C1025",
+  "Title": "結城坂 美穂 様(架空)",
+  "CustomerType": "個人",
+  "CustomerStatus": "OB",
+  "SalesRep": "森本健太",
+  "Area": "中新川郡立山町",
+  "LastContactOn": "2026-06-12",
+  "LastContactNote": "定期点検の案内済み(架空)"
+ },
+ {
+  "CustomerId": "C1026",
+  "Title": "三輪野 大地 様(架空)",
+  "CustomerType": "個人",
+  "CustomerStatus": "見込み",
+  "SalesRep": "鈴木花子",
+  "Area": "中新川郡立山町",
+  "LastContactOn": "2026-10-21",
+  "LastContactNote": "初回ヒアリング予定(架空)"
+ },
+ {
+  "CustomerId": "C1027",
+  "Title": "平松原 由紀 様(架空)",
+  "CustomerType": "個人",
+  "CustomerStatus": "OB",
+  "SalesRep": "佐藤一郎",
+  "Area": "富山市",
+  "LastContactOn": "2026-03-13",
+  "LastContactNote": "定期点検の案内済み(架空)"
+ },
+ {
+  "CustomerId": "C1028",
+  "Title": "雨宮野 亮 様(架空)",
+  "CustomerType": "個人",
+  "CustomerStatus": "商談中",
+  "SalesRep": "小川美咲",
+  "Area": "富山市",
+  "LastContactOn": "2026-08-31",
+  "LastContactNote": "見積の再提示待ち(架空)"
+ },
+ {
+  "CustomerId": "C1029",
+  "Title": "株式会社さくら不動産(架空)",
+  "CustomerType": "法人",
+  "CustomerStatus": "OB",
+  "SalesRep": "田村誠",
+  "Area": "東京都目黒区",
+  "LastContactOn": "2026-04-24",
+  "LastContactNote": "定期点検の案内済み(架空)"
+ },
+ {
+  "CustomerId": "C1030",
+  "Title": "宇都木 千恵 様(架空)",
+  "CustomerType": "個人",
+  "CustomerStatus": "見込み",
+  "SalesRep": "森本健太",
+  "Area": "下新川郡朝日町",
+  "LastContactOn": "2026-10-10",
+  "LastContactNote": "初回ヒアリング予定(架空)"
+ }
+]
