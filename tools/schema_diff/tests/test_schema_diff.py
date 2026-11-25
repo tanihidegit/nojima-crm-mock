@@ -186,11 +186,28 @@ class CleanMatchTests(Base):
     def test_the_committed_schema_has_the_expected_shape(self):
         m = model()
         self.assertEqual(["CustomersV1", "Properties", "WorkHistory"], [l["name"] for l in m])
-        self.assertEqual(34, sum(len(l["columns"]) for l in m))
+        self.assertEqual(43, sum(len(l["columns"]) for l in m))
 
     def test_pre_run_id_snapshot_gets_an_additive_only_fix_plan(self):
         # live Lists made before the RunId / SalesRecordedOn columns (PO decisions 2026-11-22): add only, never delete/recreate
         added = {("CustomersV1", "RunId"), ("Properties", "RunId"), ("WorkHistory", "RunId"), ("WorkHistory", "SalesRecordedOn")}
+        m = model()
+        for l in m:
+            l["columns"] = [c for c in l["columns"] if (l["name"], c["internal"]) not in added]
+        plan_path = self.tmp / "fix.json"
+        code, _ = self.run_tool(self.write(render_simple(m)), "--fix-plan", str(plan_path))
+        self.assertEqual(1, code)
+        plan = json.loads(plan_path.read_text(encoding="utf-8"))
+        self.assertEqual(added, {(a["list"], a["column"]) for a in plan["actions"]})
+        self.assertEqual({"add_column"}, {a["action"] for a in plan["actions"]})
+        self.assertFalse(plan["destructive"] or any(a["destructive"] for a in plan["actions"]))
+        self.assertEqual([], plan["manual"])
+
+    def test_pre_salesforce_retire_snapshot_gets_an_add_column_only_fix_plan(self):
+        # Issue #95 phase 1: live Lists made before the 9 optional columns (OpportunityPhase ... LastContactNote)
+        added = {("WorkHistory", c) for c in ("OpportunityPhase", "OpportunityExpectedCloseOn", "ContractStatus", "ContractSignedOn",
+                                              "PlannerName", "DesignerName", "AfterServiceStatus", "AfterCompletedOn")}
+        added.add(("CustomersV1", "LastContactNote"))
         m = model()
         for l in m:
             l["columns"] = [c for c in l["columns"] if (l["name"], c["internal"]) not in added]
@@ -697,8 +714,14 @@ class MutantTests(Base):
 
     # ---- format-reading mutants
     def test_mutant_graph_multiline_text_is_note(self):
-        self.killed((('return "Note" if t.get("allowMultipleLines") is True else "Text"', 'return "Text"'),),
-                    lambda m: find(m, "CustomersV1", "Area").__setitem__("type", "Note"), "TYPE_MISMATCH", "graph")
+        # the schema now has a real Note column (CustomersV1.LastContactNote): a mutant that reads every Note as Text
+        # reports TYPE_MISMATCH for it even on a clean snapshot, so a clean graph snapshot is what kills the mutant
+        mut = self.mutant(('return "Note" if t.get("allowMultipleLines") is True else "Text"', 'return "Text"'))
+        self.assertNotIn("TYPE_MISMATCH", self.found(sd, model(), "graph")[1])
+        self.assertIn("TYPE_MISMATCH", self.found(mut, model(), "graph")[1])
+        m = model()
+        find(m, "CustomersV1", "Area").__setitem__("type", "Note")
+        self.assertIn("TYPE_MISMATCH", self.found(sd, m, "graph")[1])
 
     def test_mutant_graph_default_value_is_read(self):
         mod = self.mutant(('            if type(dv) is dict and dv.get("value") not in (None, ""):\n                default = _s(dv["value"])\n', ""))

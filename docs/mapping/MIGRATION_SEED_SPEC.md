@@ -89,6 +89,14 @@
 - 承認前の seed 出力は現行のスキーマ列のみで行い、`RunId` は出力しない。名寄せビューの設定も同じ承認後。
 - `DedupState` の初期値は `通常`、`MergedIntoId` は空欄。
 
+## 8-2. 追加列 9 本（Issue #95 第1弾）— 空欄既定
+
+`lists.json` に WorkHistory 8 列（`OpportunityPhase` `OpportunityExpectedCloseOn` `ContractStatus` `ContractSignedOn` `PlannerName` `DesignerName` `AfterServiceStatus` `AfterCompletedOn`）と CustomersV1 1 列（`LastContactNote`）を**追加のみ**で定義した（HIGH・要独立レビュー・**実機未適用**。詳細表は [LEGACY_TO_V1_MAPPING §9](LEGACY_TO_V1_MAPPING.md)）。
+
+- **今回の seed 出力は、これらの列を空欄で出力する**（列見出しは `lists.json` 由来で増えるが値は入れない）。旧データからの導出・推測はしない。値の移行は Salesforce 実項目の突合と PO/管理者の個別承認後（Issue #95）。
+- 空欄は不一致・エラー扱いにしない（`SalesRecordedOn` と同じ扱い）。選択肢列は空欄を許容し、既定値は設定しない。
+- `SalesRecordedOn`・`RunId` の定義（#89）・既存列・既存選択肢は無変更。
+
 ## 9. 実行制約・移行手順
 
 - **実データ移行は 2026-11-30 より前に行わない。** 11/27 の GO/NO-GO 判定、PRE_MIGRATION_CHECKLIST の全項目、#9〜#11（資格情報・権限・初回live）の個別PO承認が前提。

@@ -28,6 +28,15 @@
 | **PO必須** | PO の判断・承認（Issue #22 / #60 への明示コメント）が必要 |
 | **資格情報必須** | テナント管理者・sandbox 所有者のサインインや権限が必要（AI は不可） |
 
+## 0-B. 2026-11-25 追記: Issue #95 スキーマ拡張 第1弾（PR・HIGH・要独立レビュー）
+
+| # | 項目 | 状況 | 根拠・範囲 |
+|---|---|---|---|
+| S1 | `lists.json` へ追加のみで 9 列（WorkHistory 8・CustomersV1 1。すべて任意・空欄既定） | **PR 提出（未マージ）**。独立レビュー未実施 | 既存列の指紋テスト（`tools/contract/tests`）。旧 main では新テストが失敗、新スキーマで全通過 |
+| S2 | dry-run plan（`tools/provision`）の差分 | `add_field` 9・`set_index` 4・削除 0・既存ステップ無変更 | `tools/provision/test_provision.py` の `SalesforceRetirePhase1PlanTests` |
+| S3 | 実機差分（schema_diff）の想定 | 旧スナップショットに対し `add_column` のみ（破壊的操作なし） | `tools/schema_diff/tests` |
+| S4 | 実機適用 | **未実施**（#11 承認後・PO/管理者）。11/30 限定利用の対象外 | 本PRは定義のみ。`SalesRecordedOn`／`RunId` の実機適用と併せて検討（Issue #95） |
+
 ## 0-A. 2026-11-25 更新: 実機検証結果の反映（記録日 2026-11-25）
 
 根拠: Orca 作業記録（アイテム 1・2・4・6・7。証跡あり・PO承認済み）。実施は PO / sandbox 所有者の手動UIと READ ONLY 確認。AI は SharePoint へ書込みしていない。**下の §0（11/24）・1〜4 章は履歴として残す。食い違う場合は本 0-A を優先する。**

@@ -3,6 +3,7 @@ Run: python -I tools/contract/tests/test_contract.py
 """
 import ast
 import copy
+import hashlib
 import importlib.util
 import json
 import socket
@@ -239,6 +240,94 @@ class ContractFileTests(unittest.TestCase):
         loader = json.loads((C.ROOT / "tools" / "loader" / "tests" / "fixtures" / "lists.json").read_text(encoding="utf-8"))
         for l in loader["lists"]:
             self.assertEqual({f["internalName"] for f in l["fields"]}, set(C.SCHEMA[l["internalName"]]["fields"]))
+
+
+# Issue #95 phase 1 (Salesforce retirement): add-only schema extension. Existing columns are pinned by fingerprint.
+EXISTING_COLUMNS = {   # sha256 of the canonical JSON of the fields as of main e8e0642 (before this change)
+    "CustomersV1": ("962b9b19888ae6636d4b0c9e7988fe944ebb5fcf7db56eff87254dab7bd01bf8", 11),
+    "Properties": ("5a362ba7cfd587082615aebe31a0e7c143cafe560e92327df0f4eaa6c4beb0c2", 7),
+    "WorkHistory": ("33f774e6aa9b2886d38156733e3d3a4c9b53484f6707df21fa86a66762c3a1d2", 16),
+}
+# (list, internalName, type, indexed, choices)
+ADDED_COLUMNS = [
+    ("WorkHistory", "OpportunityPhase", "Choice", False, ["見込み", "提案中", "商談中", "成約", "失注"]),
+    ("WorkHistory", "OpportunityExpectedCloseOn", "DateTime", True, []),
+    ("WorkHistory", "ContractStatus", "Choice", False, ["未契約", "仮契約", "本契約", "完了", "解約"]),
+    ("WorkHistory", "ContractSignedOn", "DateTime", True, []),
+    ("WorkHistory", "PlannerName", "Text", True, []),
+    ("WorkHistory", "DesignerName", "Text", True, []),
+    ("WorkHistory", "AfterServiceStatus", "Choice", False, ["対応不要", "対応中", "完了", "再訪予定"]),
+    ("WorkHistory", "AfterCompletedOn", "DateTime", False, []),
+    ("CustomersV1", "LastContactNote", "Note", False, []),
+]
+
+
+class SalesforceRetirePhase1SchemaTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.doc = json.loads(C.SCHEMA_PATH.read_text(encoding="utf-8-sig"))
+        cls.lists = {l["internalName"]: l for l in cls.doc["lists"]}
+
+    def test_existing_columns_are_unchanged_and_keep_their_order(self):
+        for name, (digest, n) in EXISTING_COLUMNS.items():
+            head = self.lists[name]["fields"][:n]
+            got = hashlib.sha256(json.dumps(head, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+            self.assertEqual(digest, got, "%s: an existing column was changed (add-only rule)" % name)
+
+    def test_new_columns_are_appended_optional_and_exactly_as_specified(self):
+        for lst, col, typ, indexed, choices in ADDED_COLUMNS:
+            f = self.lists[lst]["fields"][EXISTING_COLUMNS[lst][1]:]
+            f = {x["internalName"]: x for x in f}
+            self.assertIn(col, f, (lst, col))
+            x = f[col]
+            self.assertEqual((typ, indexed, choices), (x["type"], x["indexed"], x["choices"]), col)
+            self.assertFalse(x["required"] or x["unique"], col)          # optional: blank is allowed
+            self.assertNotIn("default", x, col)                          # blank by default (no implicit default)
+            self.assertIsNone(x["lookupList"])
+        self.assertEqual(len(ADDED_COLUMNS), sum(len(l["fields"]) - EXISTING_COLUMNS[l["internalName"]][1] for l in self.doc["lists"]))
+
+    def test_views_are_unchanged(self):
+        self.assertEqual(["顧客検索", "ステータス別"], [v["name"] for v in self.lists["CustomersV1"]["views"]])
+        self.assertEqual(["顧客別物件"], [v["name"] for v in self.lists["Properties"]["views"]])
+        self.assertEqual(["顧客別工事履歴", "進行中の工事"], [v["name"] for v in self.lists["WorkHistory"]["views"]])
+
+    def test_pr89_columns_are_still_defined(self):
+        w = {f["internalName"]: f for f in self.lists["WorkHistory"]["fields"]}
+        self.assertEqual(("DateTime", True), (w["SalesRecordedOn"]["type"], w["SalesRecordedOn"]["indexed"]))
+        for n in ("CustomersV1", "Properties", "WorkHistory"):
+            self.assertIn("RunId", [f["internalName"] for f in self.lists[n]["fields"]])
+
+    def test_contract_exposes_the_new_columns_and_select(self):
+        c = C.build_contract()["lists"]
+        for lst, col, typ, indexed, choices in ADDED_COLUMNS:
+            self.assertIn(col, c[lst]["select"].split(","), col)
+            f = next(x for x in c[lst]["fields"] if x["name"] == col)
+            self.assertEqual((typ, indexed, choices), (f["type"], f["indexed"], f["choices"]))
+
+    def test_blank_new_columns_validate_for_legacy_rows(self):
+        w = C.validate_item("WorkHistory", work())
+        c = C.validate_item("CustomersV1", customer())
+        for lst, col, *_ in ADDED_COLUMNS:
+            self.assertIsNone((w if lst == "WorkHistory" else c)[col], col)
+
+    def test_filled_new_columns_validate_and_lying_values_fail(self):
+        w = C.validate_item("WorkHistory", work(OpportunityPhase="商談中", ContractStatus="仮契約", AfterServiceStatus="再訪予定",
+                                                ContractSignedOn="2026-12-01T00:00:00Z", PlannerName="企画A", DesignerName="設計B"))
+        self.assertEqual(("商談中", "仮契約", "再訪予定", "企画A"), (w["OpportunityPhase"], w["ContractStatus"], w["AfterServiceStatus"], w["PlannerName"]))
+        c = C.validate_item("CustomersV1", customer(LastContactNote="1行目\n2行目(架空)"))
+        self.assertEqual("1行目\n2行目(架空)", c["LastContactNote"])
+        self.assertFails("WorkHistory", work(OpportunityPhase="不明"), "CHOICE_UNKNOWN")
+        self.assertFails("WorkHistory", work(ContractStatus="契約済"), "CHOICE_UNKNOWN")
+        self.assertFails("WorkHistory", work(AfterServiceStatus="済"), "CHOICE_UNKNOWN")
+        self.assertFails("WorkHistory", work(ContractSignedOn="yesterday"), "FIELD_TYPE")
+        self.assertFails("WorkHistory", work(PlannerName=5), "FIELD_TYPE")
+        self.assertFails("CustomersV1", customer(LastContactNote=5), "FIELD_TYPE")
+        self.assertFails("CustomersV1", customer(LastContactNote="x" * (C.MAX_NOTE + 1)), "FIELD_TYPE")
+
+    def assertFails(self, name, item, code):
+        with self.assertRaises(CE) as cm:
+            C.validate_item(name, item)
+        self.assertEqual(str(cm.exception), code)
 
 
 class PolicyTests(unittest.TestCase):

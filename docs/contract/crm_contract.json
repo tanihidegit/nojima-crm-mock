@@ -18,7 +18,7 @@
       "urlName": "Lists/CustomersV1",
       "keyField": "CustomerId",
       "keyPattern": "^C[0-9]{4,}$",
-      "select": "Id,Title,CustomerId,CustomerType,CustomerStatus,SalesRep,Area,RegisteredOn,LastContactOn,NameNormalized,DedupState,MergedIntoId,RunId",
+      "select": "Id,Title,CustomerId,CustomerType,CustomerStatus,SalesRep,Area,RegisteredOn,LastContactOn,NameNormalized,DedupState,MergedIntoId,RunId,LastContactNote",
       "expand": "",
       "fields": [
         {
@@ -142,6 +142,16 @@
           "choices": [],
           "lookupList": null,
           "lookupField": null
+        },
+        {
+          "name": "LastContactNote",
+          "type": "Note",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
         }
       ]
     },
@@ -236,7 +246,7 @@
       "urlName": "Lists/WorkHistory",
       "keyField": "WorkId",
       "keyPattern": "^W[0-9]{4,}$",
-      "select": "Id,Title,WorkId,Customer/Id,Customer/CustomerId,CustomerCode,Property/Id,Property/PropertyId,PropertyCode,ContractCode,WorkClass,WorkType,StartDate,CompletedOn,WorkStatus,Amount,AssignedTo,Source,SalesRecordedOn,RunId",
+      "select": "Id,Title,WorkId,Customer/Id,Customer/CustomerId,CustomerCode,Property/Id,Property/PropertyId,PropertyCode,ContractCode,WorkClass,WorkType,StartDate,CompletedOn,WorkStatus,Amount,AssignedTo,Source,SalesRecordedOn,RunId,OpportunityPhase,OpportunityExpectedCloseOn,ContractStatus,ContractSignedOn,PlannerName,DesignerName,AfterServiceStatus,AfterCompletedOn",
       "expand": "Customer,Property",
       "fields": [
         {
@@ -412,6 +422,103 @@
           "type": "Text",
           "required": false,
           "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "OpportunityPhase",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "見込み",
+            "提案中",
+            "商談中",
+            "成約",
+            "失注"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "OpportunityExpectedCloseOn",
+          "type": "DateTime",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "ContractStatus",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "未契約",
+            "仮契約",
+            "本契約",
+            "完了",
+            "解約"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "ContractSignedOn",
+          "type": "DateTime",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "PlannerName",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "DesignerName",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "AfterServiceStatus",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "対応不要",
+            "対応中",
+            "完了",
+            "再訪予定"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "AfterCompletedOn",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
           "unique": false,
           "choices": [],
           "lookupList": null,

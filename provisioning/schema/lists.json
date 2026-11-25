@@ -139,6 +139,17 @@
           "choices": [],
           "lookupList": null,
           "lookupField": null
+        },
+        {
+          "internalName": "LastContactNote",
+          "displayName": "最新連絡メモ",
+          "type": "Note",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
         }
       ],
       "views": [
@@ -470,6 +481,111 @@
           "type": "Text",
           "required": false,
           "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "OpportunityPhase",
+          "displayName": "商談フェーズ",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "見込み",
+            "提案中",
+            "商談中",
+            "成約",
+            "失注"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "OpportunityExpectedCloseOn",
+          "displayName": "商談見込日",
+          "type": "DateTime",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "ContractStatus",
+          "displayName": "契約状況",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "未契約",
+            "仮契約",
+            "本契約",
+            "完了",
+            "解約"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "ContractSignedOn",
+          "displayName": "契約日",
+          "type": "DateTime",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "PlannerName",
+          "displayName": "プランナー",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "DesignerName",
+          "displayName": "デザイナー",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "AfterServiceStatus",
+          "displayName": "アフター対応状況",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "対応不要",
+            "対応中",
+            "完了",
+            "再訪予定"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "AfterCompletedOn",
+          "displayName": "アフター完了日",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
           "unique": false,
           "choices": [],
           "lookupList": null,
