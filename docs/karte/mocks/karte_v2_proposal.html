@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>カルテUI v2 提案モック（11/30後実装案・架空データ）</title>
+<style>
+:root{--bg:#faf9f8;--card:#fff;--ink:#323130;--sub:#605e5c;--line:#e1dfdd;--pri:#0078d4;
+--ok-bg:#dff3e3;--ok:#0b4d1a;--wip-bg:#fff4ce;--wip:#5c4300;--plan-bg:#e1ecf7;--plan:#0b3c6f;--ob-bg:#efe6f7;--ob:#4b2a73;--gr-bg:#edebe9;--gr:#3b3a39}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Segoe UI","Yu Gothic UI","Meiryo UI",sans-serif}
+.suite{background:#0078d4;color:#fff;padding:8px 16px;font-weight:600;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.suite small{font-weight:400}
+.suite nav{margin-left:auto}.suite nav a{color:#fff;font-weight:400;text-decoration:underline}
+.banner{background:#fff4ce;border-bottom:1px solid #e8d79a;color:#5c4300;padding:6px 16px;font-size:12.5px}
+.dashtag{border:1px dashed #6b6b6b;padding:0 4px;color:#444;background:#f3f2f1}
+main{max-width:1280px;margin:0 auto;padding:12px 16px}
+h1{font-size:22px;margin:4px 0 2px;font-weight:600}
+.meta{color:var(--sub);font-size:12.5px;margin-bottom:10px}
+.layout{display:grid;grid-template-columns:290px minmax(0,1fr) minmax(0,1.5fr);gap:12px;align-items:start}
+@media(max-width:1000px){.layout{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:2px;padding:10px 14px;min-width:0}
+h2{font-size:14.5px;margin:0 0 8px;font-weight:600}
+.row{display:flex;gap:6px;margin-bottom:8px}
+input[type=search]{flex:1;min-width:0;padding:5px 8px;border:1px solid #8a8886;border-radius:2px;font:inherit}
+button{font:inherit;padding:4px 12px;border:1px solid #8a8886;background:#fff;border-radius:2px;cursor:pointer}
+button.pri{background:var(--pri);border-color:var(--pri);color:#fff}
+button:disabled{opacity:.45;cursor:default}
+button.clear{border-color:#a4262c;color:#a4262c}
+.list{max-height:340px;overflow:auto;border:1px solid var(--line)}
+.item{padding:5px 8px;border-bottom:1px solid #f3f2f1;cursor:pointer;display:flex;justify-content:space-between;gap:6px;font-size:13px}
+.item:hover{background:#f3f2f1}.item.sel{background:#e1ecf7;border-left:3px solid var(--pri);padding-left:5px}
+.item.cur{font-weight:600}
+.item .c{color:var(--sub);font-variant-numeric:tabular-nums;flex:none}
+.cnt{font-size:12px;color:var(--sub);margin-top:4px}
+.empty{color:var(--sub);padding:18px 8px;text-align:center;border:1px dashed #b3b0ad;background:#f6f5f4}
+dl{display:grid;grid-template-columns:8.5em 1fr;gap:5px 8px;margin:0}
+dt{color:var(--sub);font-size:12.5px}dd{margin:0}
+.later{border:1px dashed #9b9895;background:#f6f5f4;color:#8a8886;padding:0 6px;border-radius:2px}
+.later b{font-weight:400;font-size:11px;margin-left:6px;color:#6b6b6b;border:1px dashed #9b9895;border-radius:8px;padding:0 5px;background:#fff;white-space:nowrap}
+.pill{display:inline-block;padding:0 8px;border-radius:10px;font-size:12px;white-space:nowrap}
+.p-完成引渡済{background:var(--ok-bg);color:var(--ok)}.p-施工中{background:var(--wip-bg);color:var(--wip)}.p-計画{background:var(--plan-bg);color:var(--plan)}
+.p-OB{background:var(--ob-bg);color:var(--ob)}.p-商談中{background:var(--wip-bg);color:var(--wip)}.p-見込み{background:var(--plan-bg);color:var(--plan)}.p-小口のみ{background:var(--gr-bg);color:var(--gr)}
+.flow{display:grid;grid-template-columns:repeat(4,1fr);gap:0;margin:8px 0 6px}
+.stg{text-align:center;position:relative;padding-top:20px;font-size:12px;min-width:0}
+.stg:before{content:"";position:absolute;top:7px;left:0;right:0;border-top:2px solid var(--pri)}
+.stg:after{content:"";position:absolute;top:2px;left:calc(50% - 6px);width:12px;height:12px;border-radius:50%;background:var(--pri)}
+.stg.dash:before{border-top:2px dashed #9b9895}.stg.dash:after{background:#fff;border:2px dashed #9b9895}
+.stg .nm{color:var(--sub)}.stg .en{font-size:10.5px;color:#8a8886}.stg .vl{font-weight:600}
+.wk{border:1px solid var(--line);border-left:3px solid var(--pri);padding:6px 10px;margin-top:8px;background:#fff}
+.wk .hd{display:flex;justify-content:space-between;gap:8px;font-weight:600;font-size:13px}
+.wk .bar{height:8px;background:#f3f2f1;border-radius:2px;margin:6px 0 2px;position:relative}
+.wk .bar i{position:absolute;left:0;top:0;bottom:0;background:var(--pri)}
+.wk .sub{font-size:12px;color:var(--sub);display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.nodata{font-size:12px;color:var(--sub)}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:4px 8px;border-bottom:1px solid var(--line)}th{background:#f3f2f1;font-weight:600;font-size:12.5px}
+.impl{font-size:12.5px;color:var(--sub);margin:12px 0 0}
+footer{color:var(--sub);font-size:12px;margin:12px 0 30px}
+</style>
+</head>
+<body>
+<div class="suite">顧客カルテ UI v2 提案 <small>11/30後の実装案・ローカルHTML・外部通信なし・SharePointには置かない</small>
+<nav><a href="karte_mvp_workaround.html">11/30 MVP 運用回避策へ</a></nav></div>
+<div class="banner">合成データ（架空30件）のみ。<b>実線＝現行3 Listsの列で表示可能</b>／<span class="dashtag">破線の淡色＝Issue #95 の列追加が前提の項目（11/30後反映予定）</span>。11/30 MVP（標準Webパーツ）では顧客を選んだ連動表示・選択解除はできません（Issue #60）。</div>
+<main>
+<h1>顧客カルテ v2（提案モック）</h1>
+<div class="meta">左で顧客を選ぶ → 中央に詳細、右に関連工事のタイムライン、下に関連物件。「選択解除」で全ペインをクリア。実装想定: SPFx または Power Apps（別Issueで比較。設計は docs/karte/KARTE_V2_DESIGN.md）。</div>
+<div class="layout">
+ <section class="card" aria-label="顧客一覧">
+  <h2>顧客一覧（顧客V1）</h2>
+  <div class="row"><input type="search" id="q" placeholder="C番号・氏名・地域で検索" aria-label="顧客検索"></div>
+  <div class="row"><button class="pri" id="bsel" disabled>選択</button><button class="clear" id="bclr" disabled>選択解除</button></div>
+  <div class="list" id="list" role="listbox"></div>
+  <div class="cnt" id="cnt"></div>
+ </section>
+ <section class="card" aria-label="顧客詳細" id="detail"></section>
+ <section class="card" aria-label="関連工事タイムライン" id="tl"></section>
+</div>
+<section class="card" style="margin-top:12px" aria-label="関連物件"><h2>関連物件（物件）</h2><div id="props"></div></section>
+<p class="impl">実装想定: SPFx ／ Power Apps（M365付属範囲の標準コネクタ）／ カスタムSharePointページ。比較は KARTE_V2_DESIGN.md。</p>
+<footer>本モックは見た目案のみ。SharePoint・旧デモには接続しない。PR #40（Issue #19 laneC-karte-qa）の設計（読み取り専用・検索・選択解除で全件表示に戻る）と矛盾しない範囲で、顧客を軸にした1画面案を示す。</footer>
+</main>
+<script>
+const D={"customers":[{"id":"C1001","name":"株式会社ＡＢＣ住建(架空)","type":"法人","status":"OB","rep":"小川美咲","area":"草加市","last":"2026-07-19"},{"id":"C1002","name":"株式会社ｱｵﾊﾞ住建(架空)","type":"法人","status":"見込み","rep":"谷口和夫","area":"川越市","last":"2025-11-13"},{"id":"C1003","name":"緒方沢 俊樹 様(架空)","type":"個人","status":"商談中","rep":"佐藤一郎","area":"魚津市","last":"2026-08-24"},{"id":"C1004","name":"灘波 恵子 様(架空)","type":"個人","status":"OB","rep":"小川美咲","area":"魚津市","last":"2026-06-26"},{"id":"C1005","name":"株式会社みなと食品(架空)","type":"法人","status":"見込み","rep":"森本健太","area":"魚津市","last":"2026-11-10"},{"id":"C1006","name":"桐生野 正 様(架空)","type":"個人","status":"OB","rep":"鈴木花子","area":"魚津市","last":"2025-10-30"},{"id":"C1007","name":"梅田原 敏子 様(架空)","type":"個人","status":"OB","rep":"佐藤一郎","area":"魚津市","last":"2026-10-30"},{"id":"C1008","name":"岩渕田 浩二 様(架空)","type":"個人","status":"見込み","rep":"小川美咲","area":"魚津市","last":"2026-10-18"},{"id":"C1009","name":"椎葉野 美代 様(架空)","type":"個人","status":"小口のみ","rep":"田村誠","area":"魚津市","last":"2026-10-07"},{"id":"C1010","name":"戸出浦 健 様(架空)","type":"個人","status":"OB","rep":"森本健太","area":"黒部市","last":"2026-08-28"},{"id":"C1011","name":"蓮見沢 彩 様(架空)","type":"個人","status":"商談中","rep":"鈴木花子","area":"黒部市","last":"2026-09-14"},{"id":"C1012","name":"大栗 雅彦 様(架空)","type":"個人","status":"OB","rep":"佐藤一郎","area":"黒部市","last":"2026-08-07"},{"id":"C1013","name":"柏木沢 修 様(架空)","type":"個人","status":"商談中","rep":"小川美咲","area":"黒部市","last":"2026-07-06"},{"id":"C1014","name":"株式会社つばさ住建(架空)","type":"法人","status":"OB","rep":"田村誠","area":"黒部市","last":"2026-05-29"},{"id":"C1015","name":"笹倉 弘子 様(架空)","type":"個人","status":"OB","rep":"森本健太","area":"下新川郡入善町","last":"2026-01-30"},{"id":"C1016","name":"水無月 隼 様(架空)","type":"個人","status":"商談中","rep":"佐藤一郎","area":"下新川郡入善町","last":"2026-10-05"},{"id":"C1017","name":"唐沢田 照子 様(架空)","type":"個人","status":"小口のみ","rep":"鈴木花子","area":"下新川郡入善町","last":"2026-11-12"},{"id":"C1018","name":"星合 拓海 様(架空)","type":"個人","status":"見込み","rep":"小川美咲","area":"下新川郡入善町","last":"2026-10-13"},{"id":"C1019","name":"森戸 沙織 様(架空)","type":"個人","status":"OB","rep":"田村誠","area":"滑川市","last":"2025-09-26"},{"id":"C1020","name":"浅葉 慎一 様(架空)","type":"個人","status":"OB","rep":"森本健太","area":"滑川市","last":"2026-10-16"},{"id":"C1021","name":"株式会社あすなろ商事(架空)","type":"法人","status":"OB","rep":"佐藤一郎","area":"滑川市","last":"2026-08-21"},{"id":"C1022","name":"小笠野 光男 様(架空)","type":"個人","status":"商談中","rep":"鈴木花子","area":"滑川市","last":"2026-11-02"},{"id":"C1023","name":"日下部川 莉子 様(架空)","type":"個人","status":"OB","rep":"小川美咲","area":"射水市","last":"2026-09-25"},{"id":"C1024","name":"磯貝野 満 様(架空)","type":"個人","status":"商談中","rep":"田村誠","area":"射水市","last":"2026-10-19"},{"id":"C1025","name":"結城坂 美穂 様(架空)","type":"個人","status":"OB","rep":"森本健太","area":"中新川郡立山町","last":"2026-06-12"},{"id":"C1026","name":"三輪野 大地 様(架空)","type":"個人","status":"見込み","rep":"鈴木花子","area":"中新川郡立山町","last":"2026-10-21"},{"id":"C1027","name":"平松原 由紀 様(架空)","type":"個人","status":"OB","rep":"佐藤一郎","area":"富山市","last":"2026-03-13"},{"id":"C1028","name":"雨宮野 亮 様(架空)","type":"個人","status":"商談中","rep":"小川美咲","area":"富山市","last":"2026-08-31"},{"id":"C1029","name":"株式会社さくら不動産(架空)","type":"法人","status":"OB","rep":"田村誠","area":"東京都目黒区","last":"2026-04-24"},{"id":"C1030","name":"宇都木 千恵 様(架空)","type":"個人","status":"見込み","rep":"森本健太","area":"下新川郡朝日町","last":"2026-10-10"}],"properties":[{"id":"B0001","cid":"C1001","title":"C1001 物件1(架空)","city":"草加市","type":"その他","built":"2011"},{"id":"B0002","cid":"C1002","title":"C1002 物件1(架空)","city":"川越市","type":"マンション","built":"1978"},{"id":"B0003","cid":"C1003","title":"緒方沢邸(架空)","city":"魚津市","type":"戸建","built":"2014"},{"id":"B0004","cid":"C1004","title":"灘波邸(架空)","city":"魚津市","type":"戸建","built":"1985"},{"id":"B0005","cid":"C1005","title":"みなと食品物件(架空)","city":"魚津市","type":"店舗","built":"2002"},{"id":"B0006","cid":"C1006","title":"桐生野邸(架空)","city":"魚津市","type":"戸建","built":"2019"},{"id":"B0007","cid":"C1007","title":"梅田原邸(架空)","city":"魚津市","type":"戸建","built":"1990"},{"id":"B0008","cid":"C1008","title":"岩渕田邸(架空)","city":"魚津市","type":"戸建","built":""},{"id":"B0009","cid":"C1009","title":"椎葉野邸(架空)","city":"魚津市","type":"戸建","built":"1978"},{"id":"B0010","cid":"C1010","title":"戸出浦邸(架空)","city":"黒部市","type":"戸建","built":"1995"},{"id":"B0011","cid":"C1011","title":"蓮見沢邸(架空)","city":"黒部市","type":"戸建","built":"2012"},{"id":"B0012","cid":"C1012","title":"大栗邸(架空)","city":"黒部市","type":"戸建","built":"1983"},{"id":"B0013","cid":"C1013","title":"柏木沢邸(架空)","city":"黒部市","type":"戸建","built":"2000"},{"id":"B0014","cid":"C1014","title":"つばさ住建物件(架空)","city":"黒部市","type":"アパート","built":"2017"},{"id":"B0015","cid":"C1015","title":"笹倉邸(架空)","city":"下新川郡入善町","type":"戸建","built":"1988"},{"id":"B0016","cid":"C1016","title":"水無月邸(架空)","city":"下新川郡入善町","type":"戸建","built":"2005"},{"id":"B0017","cid":"C1017","title":"唐沢田邸(架空)","city":"下新川郡入善町","type":"戸建","built":"1976"},{"id":"B0018","cid":"C1018","title":"星合邸(架空)","city":"下新川郡入善町","type":"戸建","built":"1993"},{"id":"B0019","cid":"C1019","title":"森戸邸(架空)","city":"滑川市","type":"戸建","built":"2010"},{"id":"B0020","cid":"C1020","title":"浅葉邸(架空)","city":"滑川市","type":"戸建","built":"1981"},{"id":"B0021","cid":"C1021","title":"あすなろ商事物件(架空)","city":"滑川市","type":"事務所","built":"1998"},{"id":"B0022","cid":"C1022","title":"小笠野邸(架空)","city":"滑川市","type":"戸建","built":""},{"id":"B0023","cid":"C1023","title":"日下部川邸(架空)","city":"射水市","type":"戸建","built":"1986"},{"id":"B0024","cid":"C1024","title":"磯貝野邸(架空)","city":"射水市","type":"戸建","built":"2003"},{"id":"B0025","cid":"C1025","title":"結城坂邸(架空)","city":"中新川郡立山町","type":"戸建","built":"2020"},{"id":"B0026","cid":"C1026","title":"三輪野邸(架空)","city":"中新川郡立山町","type":"戸建","built":"1991"},{"id":"B0027","cid":"C1027","title":"平松原邸(架空)","city":"富山市","type":"戸建","built":"2008"},{"id":"B0028","cid":"C1028","title":"雨宮野邸(架空)","city":"富山市","type":"戸建","built":"1979"},{"id":"B0029","cid":"C1029","title":"さくら不動産物件(架空)","city":"東京都目黒区","type":"マンション","built":"1996"},{"id":"B0030","cid":"C1030","title":"宇都木邸(架空)","city":"下新川郡朝日町","type":"戸建","built":"2013"}],"works":[{"id":"W00001","cid":"C1001","pid":"B0001","title":"浴室改修(架空)","wtype":"水回り","start":"2026-05-19","done":"2026-07-19","status":"完成引渡済","rep":"小川美咲"},{"id":"W00002","cid":"C1001","pid":"B0001","title":"設備更新(架空)","wtype":"設備","start":"2026-12-01","done":"","status":"計画","rep":"小川美咲"},{"id":"W00003","cid":"C1003","pid":"B0003","title":"新築工事(架空)","wtype":"増改築","start":"2026-08-24","done":"","status":"施工中","rep":"佐藤一郎"},{"id":"W00004","cid":"C1004","pid":"B0004","title":"平屋新築(架空)","wtype":"増改築","start":"2025-12-01","done":"2026-06-26","status":"完成引渡済","rep":"小川美咲"},{"id":"W00005","cid":"C1005","pid":"B0005","title":"店舗新築(架空)","wtype":"増改築","start":"2027-02-15","done":"","status":"計画","rep":"森本健太"},{"id":"W00006","cid":"C1006","pid":"B0006","title":"新築工事(架空)","wtype":"増改築","start":"2025-05-12","done":"2025-10-30","status":"完成引渡済","rep":"鈴木花子"},{"id":"W00007","cid":"C1007","pid":"B0007","title":"外壁改修(架空)","wtype":"外壁・屋根","start":"2026-09-01","done":"2026-10-30","status":"完成引渡済","rep":"佐藤一郎"},{"id":"W00008","cid":"C1008","pid":"B0008","title":"新築工事(架空)","wtype":"増改築","start":"2027-01-18","done":"","status":"計画","rep":"小川美咲"},{"id":"W00009","cid":"C1009","pid":"B0009","title":"エコキュート交換(架空)","wtype":"設備","start":"2026-10-05","done":"2026-10-07","status":"完成引渡済","rep":"田村誠"},{"id":"W00010","cid":"C1010","pid":"B0010","title":"新築工事(架空)","wtype":"増改築","start":"2026-02-02","done":"2026-08-28","status":"完成引渡済","rep":"森本健太"},{"id":"W00011","cid":"C1011","pid":"B0011","title":"新築工事(架空)","wtype":"増改築","start":"2026-09-14","done":"","status":"施工中","rep":"鈴木花子"},{"id":"W00012","cid":"C1012","pid":"B0012","title":"屋根改修(架空)","wtype":"外壁・屋根","start":"2026-06-15","done":"2026-08-07","status":"完成引渡済","rep":"佐藤一郎"},{"id":"W00013","cid":"C1013","pid":"B0013","title":"建替え工事(架空)","wtype":"増改築","start":"2026-07-06","done":"","status":"施工中","rep":"小川美咲"},{"id":"W00014","cid":"C1014","pid":"B0014","title":"共同住宅改修(架空)","wtype":"増改築","start":"2026-03-09","done":"2026-05-29","status":"完成引渡済","rep":"田村誠"},{"id":"W00015","cid":"C1015","pid":"B0015","title":"新築工事(架空)","wtype":"増改築","start":"2025-07-14","done":"2026-01-30","status":"完成引渡済","rep":"森本健太"},{"id":"W00016","cid":"C1016","pid":"B0016","title":"新築工事(架空)","wtype":"増改築","start":"2026-10-05","done":"","status":"施工中","rep":"佐藤一郎"},{"id":"W00017","cid":"C1017","pid":"B0017","title":"水栓交換(架空)","wtype":"設備","start":"2026-11-10","done":"2026-11-12","status":"完成引渡済","rep":"鈴木花子"},{"id":"W00018","cid":"C1018","pid":"B0018","title":"新築工事(架空)","wtype":"増改築","start":"2027-03-01","done":"","status":"計画","rep":"小川美咲"},{"id":"W00019","cid":"C1019","pid":"B0019","title":"新築工事(架空)","wtype":"増改築","start":"2025-03-03","done":"2025-09-26","status":"完成引渡済","rep":"田村誠"},{"id":"W00020","cid":"C1020","pid":"B0020","title":"新築工事(架空)","wtype":"増改築","start":"2026-04-13","done":"2026-10-16","status":"完成引渡済","rep":"森本健太"},{"id":"W00021","cid":"C1021","pid":"B0021","title":"事務所改修(架空)","wtype":"増改築","start":"2026-05-18","done":"2026-08-21","status":"完成引渡済","rep":"佐藤一郎"},{"id":"W00022","cid":"C1022","pid":"B0022","title":"外壁改修(架空)","wtype":"外壁・屋根","start":"2026-11-02","done":"","status":"施工中","rep":"鈴木花子"},{"id":"W00023","cid":"C1023","pid":"B0023","title":"新築工事(架空)","wtype":"増改築","start":"2026-03-23","done":"2026-09-25","status":"完成引渡済","rep":"小川美咲"},{"id":"W00024","cid":"C1024","pid":"B0024","title":"新築工事(架空)","wtype":"増改築","start":"2026-10-19","done":"","status":"施工中","rep":"田村誠"},{"id":"W00025","cid":"C1025","pid":"B0025","title":"新築工事(架空)","wtype":"増改築","start":"2025-11-05","done":"2026-06-12","status":"完成引渡済","rep":"森本健太"},{"id":"W00026","cid":"C1026","pid":"B0026","title":"新築工事(架空)","wtype":"増改築","start":"2027-02-01","done":"","status":"計画","rep":"鈴木花子"},{"id":"W00027","cid":"C1027","pid":"B0027","title":"新築工事(架空)","wtype":"増改築","start":"2025-08-18","done":"2026-03-13","status":"完成引渡済","rep":"佐藤一郎"},{"id":"W00028","cid":"C1028","pid":"B0028","title":"新築工事(架空)","wtype":"増改築","start":"2026-08-31","done":"","status":"施工中","rep":"小川美咲"},{"id":"W00029","cid":"C1029","pid":"B0029","title":"専有部改修(架空)","wtype":"増改築","start":"2026-01-26","done":"2026-04-24","status":"完成引渡済","rep":"田村誠"},{"id":"W00030","cid":"C1030","pid":"B0030","title":"給湯器交換(架空)","wtype":"設備","start":"2026-12-10","done":"","status":"計画","rep":"森本健太"}]};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let pending=null, selected=null;
+const LATER='<span class="later">未列<b>11/30後</b></span>';
+function renderList(){
+  const q=$('q').value.trim().toLowerCase();
+  const rows=D.customers.filter(c=>!q||(c.id+c.name+c.area+c.rep).toLowerCase().includes(q));
+  $('list').innerHTML=rows.map(c=>'<div class="item'+(c.id===pending?' sel':'')+(c.id===selected?' cur':'')+'" role="option" data-id="'+c.id+'"><span>'+esc(c.name)+'</span><span class="c">'+c.id+'</span></div>').join('')||'<div class="empty">該当なし</div>';
+  $('cnt').textContent='表示 '+rows.length+' / 全 '+D.customers.length+' 件'+(selected?'（選択中: '+selected+'）':'（未選択）');
+  $('bsel').disabled=!pending||pending===selected; $('bclr').disabled=!selected&&!pending&&!$('q').value;
+}
+function renderRight(){
+  const c=D.customers.find(x=>x.id===selected);
+  if(!c){
+    $('detail').innerHTML='<h2>顧客詳細</h2><div class="empty">顧客が選択されていません。左の一覧から顧客を選び「選択」を押してください。</div>';
+    $('tl').innerHTML='<h2>関連工事タイムライン</h2><div class="empty">顧客を選択すると関連工事が表示されます。</div>';
+    $('props').innerHTML='<div class="empty">顧客を選択すると関連物件が表示されます。</div>';return;}
+  $('detail').innerHTML='<h2>顧客詳細</h2><dl><dt>C番号</dt><dd>'+c.id+'</dd><dt>氏名</dt><dd>'+esc(c.name)+'</dd><dt>区分/状態</dt><dd>'+esc(c.type)+' <span class="pill p-'+c.status+'">'+c.status+'</span></dd><dt>地域</dt><dd>'+esc(c.area)+'</dd><dt>担当営業</dt><dd>'+esc(c.rep)+'</dd><dt>LastContactOn</dt><dd>'+(c.last||'—')+'</dd><dt>LastContactNote</dt><dd><span class="later">連絡メモ<b>11/30後反映予定</b></span></dd></dl>';
+  const ws=D.works.filter(w=>w.cid===selected);
+  $('tl').innerHTML='<h2>関連工事タイムライン（'+ws.length+'件）</h2><div class="nodata">横軸: 商談フェーズ → 契約状況 → 工事状況 → アフター状況。実線＝現行列、破線＝Issue #95 の新列。</div>'+
+   (ws.length?ws.map(w=>{const pct=({"計画":15,"施工中":55,"完成引渡済":100})[w.status]||0;
+    return '<div class="wk"><div class="hd"><span>'+esc(w.title)+' <span style="font-weight:400;color:var(--sub)">'+w.id+'</span></span><span class="pill p-'+w.status+'">'+w.status+'</span></div>'+
+    '<div class="flow"><div class="stg dash"><div class="nm">商談フェーズ</div><div class="en">OpportunityPhase</div><div class="vl">'+LATER+'</div></div>'+
+    '<div class="stg dash"><div class="nm">契約状況</div><div class="en">ContractStatus</div><div class="vl">'+LATER+'</div></div>'+
+    '<div class="stg"><div class="nm">工事状況</div><div class="en">WorkStatus</div><div class="vl">'+w.status+'</div></div>'+
+    '<div class="stg dash"><div class="nm">アフター状況</div><div class="en">AfterServiceStatus</div><div class="vl">'+LATER+'</div></div></div>'+
+    '<div class="bar"><i style="width:'+pct+'%"></i></div><div class="sub"><span>'+esc(w.wtype)+'・担当 '+esc(w.rep)+'</span><span>'+(w.start||'—')+' → '+(w.done||'未完了')+'</span></div></div>';}).join(''):'<div class="empty" style="margin-top:8px">この顧客に紐づく工事はありません。</div>');
+  const ps=D.properties.filter(p=>p.cid===selected);
+  $('props').innerHTML=ps.length?'<table><tr><th>物件ID</th><th>物件名</th><th>所在</th><th>種別</th><th>築年</th><th>関連工事</th></tr>'+ps.map(p=>'<tr><td>'+p.id+'</td><td>'+esc(p.title)+'</td><td>'+esc(p.city)+'</td><td>'+esc(p.type)+'</td><td>'+(p.built||'—')+'</td><td>'+D.works.filter(w=>w.pid===p.id).map(w=>w.id).join(', ')+'</td></tr>').join('')+'</table>':'<div class="empty">この顧客に紐づく物件はありません。</div>';
+}
+$('q').addEventListener('input',renderList);
+$('list').addEventListener('click',e=>{const t=e.target.closest('.item');if(!t)return;pending=t.dataset.id;renderList();});
+$('bsel').onclick=()=>{selected=pending;renderList();renderRight();};
+$('bclr').onclick=()=>{selected=null;pending=null;$('q').value='';renderList();renderRight();};
+renderList();renderRight();
+const m=location.hash.match(/#c=(C\d+)/);if(m){pending=selected=m[1];renderList();renderRight();}
+</script>
+</body>
+</html>
