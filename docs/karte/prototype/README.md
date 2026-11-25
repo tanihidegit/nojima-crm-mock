@@ -19,6 +19,11 @@ python3 -m http.server 8765 --bind 127.0.0.1
 | 検索ボックス | C番号・氏名・地域・営業担当で絞り込み（部分一致） |
 | `↑` `↓` | 表示中の一覧内で顧客を切替（未選択なら先頭/末尾） |
 | `Esc` / 「選択解除」 | 選択解除。中央・右・下の表示を全てクリア |
+| `/` | 検索ボックスにフォーカス（`Shift+?` ヘルプ、`Ctrl+K` コマンドパレット＝将来用） |
+| `Ctrl`+クリック / `Shift`+クリック | 複数選択 / 範囲選択。件数・ステータス別内訳を表示 |
+| 「選択顧客をCSV」「全顧客をCSV」 | 顧客詳細＋工事履歴 / 全顧客一覧をCSVダウンロード |
+| URL `?customer=C1003&filter=status:OB` | 初期選択・初期絞り込み（`status` `rep` `area` `type`）。検索履歴は localStorage に最大10件 |
+| スマホ | 詳細部の左右スワイプで前後の顧客、ピンチズーム可 |
 
 ## v2 設計との対応
 
@@ -38,7 +43,7 @@ python3 -m http.server 8765 --bind 127.0.0.1
 | `karte_v2_local.html` | 本体（外部CDN・通信なし。データは `<script type="application/json">` に埋め込み） |
 | `data/customers.json` `properties.json` `work_history.json` | 架空30件×3。元は v2 モックのデータ（顧客・物件・工事のIDと名称は同一）。列名は `provisioning/schema` の内部名に寄せた |
 | `tests/test_data_integrity.py` | データ整合性テスト |
-| `screenshots/` | PC(1366px)・スマホ幅(420px)・未選択 |
+| `screenshots/` | PC(1366px)・スマホ幅(420px)・未選択・URLパラメータ・エクスポート・一括選択 |
 
 ## テスト
 
@@ -55,3 +60,5 @@ CustomerId の形式・一意性、物件/工事から顧客への参照解決�
 - 実機・SharePoint の挙動（委任制限・権限・Lookup列）は検証していない。
 - `tools/ci/run_all_tests.py` の suite には**未登録**（既存の CI 基盤を変更しないため）。登録は別PRで判断する。
 - 設計判断（Power Apps / SPFx）はここで行わない。KARTE_V2_DESIGN の「PO判断待ち」のまま。
+
+変更履歴: [CHANGELOG.md](CHANGELOG.md)（v0.1→v0.2）。
