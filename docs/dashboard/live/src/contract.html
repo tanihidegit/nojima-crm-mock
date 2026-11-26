@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>契約ダッシュボード(#95ダミー値・実データ連動プロトタイプ)</title>
+<style>/*@STYLE@*/</style>
+</head>
+<body>
+<header>
+  <h1>契約ダッシュボード<span class="badge">#95列ダミー値・架空データ30件</span></h1>
+  <div class="sub">契約状況別件数・月次成約金額(ダミー)</div>
+  <!--@NAV:dash_live_contract.html@-->
+</header>
+<main id="main"></main>
+<footer>docs/dashboard/live ・ 完全ローカル(外部通信なし)・ #95列はダミー(実機適用は Issue #11 承認後)・ SharePoint 実機には未適用</footer>
+<script id="live-data" type="application/json">/*@DATA@*/</script>
+<script>/*@COMMON@*/</script>
+<script>/*@COMMON95@*/</script>
+<script>
+(function () {
+  var d = Live95.load(), w = d.work_history, L = Live95;
+  var cs = L.fixed(w, "ContractStatus", L.CONTRACTS), mo = L.monthlyAmount(w);
+  var total = mo.reduce(function (a, p) { return a + p[1]; }, 0);
+  var h = L.DUMMY_WARN + '<div class="kpis">' + Live.kpiTile("契約済(本契約+完了)", cs[2][1] + cs[3][1]) +
+    Live.kpiTile("仮契約", cs[1][1]) + Live.kpiTile("解約", cs[4][1]) + Live.kpiTile("成約金額 合計(ダミー)", L.yen(total)) + '</div>' +
+    '<div class="grid">' +
+    Live.card("契約状況別件数", L.bars(cs, "契約状況別件数"), L.DUMMY_NOTE) +
+    Live.card("月次成約金額(ダミー)", L.columns(L.monthWindow(mo, d.ref_date.slice(0, 7), 12), "月次成約金額"), "金額・契約日はダミー(表示は基準日までの直近12か月。KPI合計は全期間)。実機では Amount / ContractSignedOn から集計") + '</div>';
+  var rows = w.filter(function (x) { return x.ContractStatus !== "未契約"; })
+    .map(function (x) { return [x.WorkId, x.Title, x.ContractStatus, x.ContractSignedOn, x.Amount === "" ? "" : L.yen(x.Amount), x.SalesRep]; });
+  h += '<div style="margin-top:14px">' + Live.card("契約一覧(" + rows.length + "件)",
+    Live.table(["WorkId", "工事名", "契約状況", "契約日", "金額(ダミー)", "担当"], rows)) + '</div>';
+  document.getElementById("main").innerHTML = h;
+})();
+</script>
+</body>
+</html>

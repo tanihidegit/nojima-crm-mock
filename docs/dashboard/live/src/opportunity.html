@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>商談ダッシュボード(#95ダミー値・実データ連動プロトタイプ)</title>
+<style>/*@STYLE@*/</style>
+</head>
+<body>
+<header>
+  <h1>商談ダッシュボード<span class="badge">#95列ダミー値・架空データ30件</span></h1>
+  <div class="sub">商談フェーズ別件数・ステージ移行ファネル・成約率</div>
+  <!--@NAV:dash_live_opportunity.html@-->
+</header>
+<main id="main"></main>
+<footer>docs/dashboard/live ・ 完全ローカル(外部通信なし)・ #95列はダミー(実機適用は Issue #11 承認後)・ SharePoint 実機には未適用</footer>
+<script id="live-data" type="application/json">/*@DATA@*/</script>
+<script>/*@COMMON@*/</script>
+<script>/*@COMMON95@*/</script>
+<script>
+(function () {
+  var d = Live95.load(), w = d.work_history, L = Live95;
+  var f = L.funnel(w), rate = L.winRate(w), ph = L.fixed(w, "OpportunityPhase", L.PHASES);
+  var h = L.DUMMY_WARN + '<div class="kpis">' + Live.kpiTile("商談(工事)件数", w.length) +
+    Live.kpiTile("成約", ph[3][1]) + Live.kpiTile("失注", ph[4][1]) + Live.kpiTile("成約率", L.pct(rate), "成約÷(成約+失注)") + '</div>' +
+    '<div class="grid">' +
+    Live.card("商談フェーズ別件数", L.bars(ph, "商談フェーズ別件数"), L.DUMMY_NOTE) +
+    Live.card("ステージ移行ファネル", L.bars(f, "ステージ移行ファネル"), "各ステージ以上に到達した件数(失注は提案中まで到達した扱い・ダミー定義)") + '</div>';
+  var rows = w.filter(function (x) { return x.OpportunityPhase !== "成約"; })
+    .map(function (x) { return [x.WorkId, x.Title, x.OpportunityPhase, x.OpportunityExpectedCloseOn, x.SalesRep]; });
+  h += '<div style="margin-top:14px">' + Live.card("未成約の商談(" + rows.length + "件)",
+    Live.table(["WorkId", "工事名", "フェーズ", "受注見込日", "担当"], rows)) + '</div>';
+  document.getElementById("main").innerHTML = h;
+})();
+</script>
+</body>
+</html>
