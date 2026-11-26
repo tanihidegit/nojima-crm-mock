@@ -14,6 +14,10 @@
 | 営業 | `dash_live_sales.html` | SalesRep別・CustomerStatus別・顧客リスト(担当/ステータス絞り込み) |
 | 工事 | `dash_live_work.html` | WorkStatus別・WorkType別・担当別・工事一覧 |
 
+| 商談(#95ダミー) | `dash_live_opportunity.html` | 商談フェーズ別件数 / ステージ移行ファネル / 成約率 |
+| 契約(#95ダミー) | `dash_live_contract.html` | 契約状況別件数 / 月次成約金額(ダミー) |
+| アフター(#95ダミー) | `dash_live_after.html` | アフター対応状況別 / 未完了の経過日数 / 平均対応時間 |
+
 - 完全ローカル(外部CDN・通信なし)。vanilla JS + インラインSVG。ファイルをダブルクリックで開ける。
 - `?month=YYYY-MM` で「今月」の基準月を変更できる(既定はデータ内の最新 `LastContactOn` の月=2026-11。表示を決定的にするため)。
 
@@ -55,3 +59,21 @@ dash_live_*.html   ← src/common.js・src/style.css・データJSONを内包し
 - 既存 mock(`docs/dashboard/mock/`, `mocks/`)= **見た目・レイアウト合意用の静的画面**。本プロトは置き換えではなく、**「実データで動かすとこうなる」の検証用**。
 - 指標の定義(進行中=施工中、完成=完成引渡済 等)は既存 mock/`DASHBOARD_PROPOSAL.md` に合わせた。差異があれば実機化時に mock 側を正とする。
 - 既存ファイルは変更していない(追加のみ)。
+
+## 6. #95 列対応プロト(ダミー値・本ディレクトリ内で完結)
+
+上記3画面は sample CSV の #95 列が空欄のため「#95適用後に反映」と注記している。商談・契約・アフターの3画面は、**#95 列をダミー値で埋めた `data/work_history_with_95.json`** から表示する拡張プロト。
+
+```
+data/work_history.json (sample CSV 由来・#95列は空欄)
+        │  build95.py(WorkStatus と行順から決定的にダミー付与)
+        ▼
+data/work_history_with_95.json ──▶ dash_live_{opportunity,contract,after}.html (src/common95.js で集計)
+```
+
+- 付与するのは `OpportunityPhase` / `ContractStatus` / `AfterServiceStatus` と補助の `OpportunityExpectedCloseOn` / `ContractSignedOn` / `Amount` / `AfterCompletedOn`。値は `provisioning/schema/lists.json` の Choice に一致。
+  完成引渡済=成約/完了(アフターは 完了・対応中・再訪予定・対応不要 を巡回)、施工中=成約/本契約、計画=見込み・提案中・商談中・失注を巡回。
+- **ダミーは本ディレクトリのみ**。`provisioning/sample`(SSOT)・実機 schema・既存3画面は無変更。実機適用・実データ連携は Issue #11 承認後(PO承認手順に従う)。
+- 集計定義(ダミー前提): ファネル=各ステージ以上に到達した件数(失注は提案中まで到達扱い) / 成約率=成約÷(成約+失注) / 月次成約金額=契約日の月ごとの本契約・完了の合計(直近12か月表示) / 経過日数=完成日→基準日 2026-11-26(固定) / 平均対応時間=完成日→アフター完了日の平均。
+- 再生成: `python -I docs/dashboard/live/build95.py`(`--check` で未再生成検出)。テスト: `python -I docs/dashboard/live/tests/test_95_dashboards.py`(19件。node があれば JS 集計も突合)。
+- スクリーンショット: `screenshots/dash_live_{opportunity,contract,after}_1366.png`。

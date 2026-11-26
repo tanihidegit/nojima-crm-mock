@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>アフターダッシュボード(#95ダミー値・実データ連動プロトタイプ)</title>
+<style>/*@STYLE@*/</style>
+</head>
+<body>
+<header>
+  <h1>アフターダッシュボード<span class="badge">#95列ダミー値・架空データ30件</span></h1>
+  <div class="sub">アフター対応状況別・経過日数・平均対応時間</div>
+  <!--@NAV:dash_live_after.html@-->
+</header>
+<main id="main"></main>
+<footer>docs/dashboard/live ・ 完全ローカル(外部通信なし)・ #95列はダミー(実機適用は Issue #11 承認後)・ SharePoint 実機には未適用</footer>
+<script id="live-data" type="application/json">/*@DATA@*/</script>
+<script>/*@COMMON@*/</script>
+<script>/*@COMMON95@*/</script>
+<script>
+(function () {
+  var d = Live95.load(), w = d.work_history, L = Live95;
+  var as = L.fixed(w, "AfterServiceStatus", L.AFTERS), av = L.avgResponse(w), open = L.openElapsed(w, d.ref_date);
+  var h = L.DUMMY_WARN + '<div class="kpis">' + Live.kpiTile("対応中", as[1][1]) + Live.kpiTile("再訪予定", as[3][1]) +
+    Live.kpiTile("完了", as[2][1]) + Live.kpiTile("平均対応時間", av == null ? "—" : (Math.round(av * 10) / 10) + "日", "完成日→アフター完了日") + '</div>' +
+    '<div class="grid">' +
+    Live.card("アフター対応状況別", L.bars(as, "アフター対応状況別"), L.DUMMY_NOTE) +
+    Live.card("未完了アフターの経過日数", L.bars(open.map(function (o) { return [o.WorkId + " " + o.status.slice(0, 2), o.days]; }), "経過日数", "日(完成日から基準日まで)", 120),
+      "基準日 " + d.ref_date + " 固定(決定的な表示のため)") + '</div>';
+  var rows = w.filter(function (x) { return x.AfterServiceStatus && x.AfterServiceStatus !== "対応不要"; })
+    .map(function (x) { return [x.WorkId, x.Title, x.AfterServiceStatus, x.CompletedOn, x.AfterCompletedOn, x.SalesRep]; });
+  h += '<div style="margin-top:14px">' + Live.card("アフター対象(" + rows.length + "件)",
+    Live.table(["WorkId", "工事名", "状況", "完成日", "アフター完了日", "担当"], rows)) + '</div>';
+  document.getElementById("main").innerHTML = h;
+})();
+</script>
+</body>
+</html>
