@@ -3,10 +3,10 @@
 > `python -I tools/mock_nav/validate_links.py --write-docs` で再生成。手編集しない。
 > 実通信なし・架空データのモック群の相互リンク一覧(HTML→HTML の相対リンクのみ)。
 
-- HTML ファイル数: 33
-- HTML→HTML リンク(重複除く): 86
-- 検証した相対リンク: 142 / 対象外(外部・絶対・動的): 16
-- エラー: 0 / 既知リンク切れ(baseline): 3 / 警告(未参照): 8
+- HTML ファイル数: 39
+- HTML→HTML リンク(重複除く): 101
+- 検証した相対リンク: 160 / 対象外(外部・絶対・動的): 16
+- エラー: 0 / 既知リンク切れ(baseline): 0 / 警告(未参照): 11
 
 ## 一覧
 
@@ -14,10 +14,16 @@
 |---|---:|---:|---|
 | `analytics/mocks/monthly_kpi.html` | 1 | 2 | `analytics/mocks/segment_analysis.html`<br>`dashboard/mocks/dash_monthly.html` |
 | `analytics/mocks/segment_analysis.html` | 1 | 2 | `analytics/mocks/monthly_kpi.html`<br>`dashboard/mocks/dash_area.html` |
-| `dashboard/live/dash_live_company.html` | 2 | 2 | `dashboard/live/dash_live_sales.html`<br>`dashboard/live/dash_live_work.html` |
-| `dashboard/live/dash_live_sales.html` | 2 | 2 | `dashboard/live/dash_live_company.html`<br>`dashboard/live/dash_live_work.html` |
-| `dashboard/live/dash_live_work.html` | 2 | 2 | `dashboard/live/dash_live_company.html`<br>`dashboard/live/dash_live_sales.html` |
+| `dashboard/live/dash_live_after.html` | 2 | 5 | `dashboard/live/dash_live_company.html`<br>`dashboard/live/dash_live_contract.html`<br>`dashboard/live/dash_live_opportunity.html`<br>`dashboard/live/dash_live_sales.html`<br>`dashboard/live/dash_live_work.html` |
+| `dashboard/live/dash_live_company.html` | 5 | 2 | `dashboard/live/dash_live_sales.html`<br>`dashboard/live/dash_live_work.html` |
+| `dashboard/live/dash_live_contract.html` | 2 | 5 | `dashboard/live/dash_live_after.html`<br>`dashboard/live/dash_live_company.html`<br>`dashboard/live/dash_live_opportunity.html`<br>`dashboard/live/dash_live_sales.html`<br>`dashboard/live/dash_live_work.html` |
+| `dashboard/live/dash_live_opportunity.html` | 2 | 5 | `dashboard/live/dash_live_after.html`<br>`dashboard/live/dash_live_company.html`<br>`dashboard/live/dash_live_contract.html`<br>`dashboard/live/dash_live_sales.html`<br>`dashboard/live/dash_live_work.html` |
+| `dashboard/live/dash_live_sales.html` | 5 | 2 | `dashboard/live/dash_live_company.html`<br>`dashboard/live/dash_live_work.html` |
+| `dashboard/live/dash_live_work.html` | 5 | 2 | `dashboard/live/dash_live_company.html`<br>`dashboard/live/dash_live_sales.html` |
+| `dashboard/live/src/after.html` | 0 | 0 | — |
 | `dashboard/live/src/company.html` | 0 | 0 | — |
+| `dashboard/live/src/contract.html` | 0 | 0 | — |
+| `dashboard/live/src/opportunity.html` | 0 | 0 | — |
 | `dashboard/live/src/sales.html` | 0 | 0 | — |
 | `dashboard/live/src/work.html` | 0 | 0 | — |
 | `dashboard/mock/dashboard_design.html` | 10 | 3 | `dashboard/mock/dashboard_sales.html`<br>`dashboard/mock/dashboard_work.html`<br>`dashboard/mock/index.html` |
@@ -48,7 +54,10 @@
 
 ## 未参照(孤立)HTML
 
+- `dashboard/live/src/after.html`
 - `dashboard/live/src/company.html`
+- `dashboard/live/src/contract.html`
+- `dashboard/live/src/opportunity.html`
 - `dashboard/live/src/sales.html`
 - `dashboard/live/src/work.html`
 - `home/post_change_CollabHome_canvas.html`
@@ -63,6 +72,4 @@
 
 ## 既知のリンク切れ(baseline・既存モックは無変更のため別 Issue で修正)
 
-- docs/presentations/1127_EXEC_DECK_VISUAL.html:194: リンク切れ ../dashboard/mocks/dash_sales.html -> docs/dashboard/mocks/dash_sales.html
-- docs/presentations/1127_EXEC_DECK_VISUAL.html:195: リンク切れ ../dashboard/mocks/dash_work.html -> docs/dashboard/mocks/dash_work.html
-- docs/presentations/1127_EXEC_DECK_VISUAL.html:196: リンク切れ ../dashboard/mocks/dash_design.html -> docs/dashboard/mocks/dash_design.html
+- なし
