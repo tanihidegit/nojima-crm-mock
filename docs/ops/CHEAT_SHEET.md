@@ -1,6 +1,6 @@
 # 現場カンニングペーパー（A4 1 ページ・印刷用／11/30 限定利用）
 
-> 印刷設定: A4 縦・1 ページ。詳しくは [FIELD_FAQ.md](FIELD_FAQ.md)・[GLOSSARY.md](GLOSSARY.md)・[ROLE_USAGE_GUIDE.md](ROLE_USAGE_GUIDE.md)。基準 `origin/main` = `3d381dd`（2026-11-26）。
+> PR #136（FIELD_FAQ_AND_GLOSSARY_1130.md）には無い印刷用 1 枚。印刷設定: A4 縦・1 ページ。詳しくは [FIELD_FAQ.md](FIELD_FAQ.md)・[GLOSSARY.md](GLOSSARY.md)・[ROLE_USAGE_GUIDE.md](ROLE_USAGE_GUIDE.md)。基準 `origin/main` = `3d381dd`（2026-11-26）。
 
 **サイト**: `nojimak.sharepoint.com/sites/nojima-crm-sandbox`（**旧デモ `nojima-crm-mock` は開かない**）／データは全行「(架空)」
 
