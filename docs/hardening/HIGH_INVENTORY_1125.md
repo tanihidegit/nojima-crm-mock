@@ -67,3 +67,23 @@
 | #101 | lists.json / contract | WorkHistory 8 列・`LastContactNote`・Note 検証 | 2026-11-25 |
 
 注: `tools/mapping`(#83/#87)は `land_check` の HIGH プレフィックス外だが PR 側が HIGH 申告している。本書の領域表(§1)には含めていない(依頼の対象領域外)。
+
+## 5. 2026-11-26 追補（GitHub 状態確認）
+
+### 確認済み
+- GitHub `main` の確認時点 HEAD: `3d381ddfabc955a2977ffa7e9a5f2b523506dee1`（2026-11-26、PR #132）。この追補前の文書は `f9c721c`(#111) を基準としており、main との差分をこの追補で記録する。
+- Issue #60 は OPEN。#75 は OPEN（空ロックディレクトリのフェイルクローズ事象と手動運用手順を記載）。#80 は CLOSED。#80 のコメントでは、修正は #83/#87 で main 反映済み、旧データ8項目の突合せは未実施と記録。
+- PR #101/#106/#117 はいずれも MERGED。各 PR の GitHub 記録に独立レビュー結果のコメントがあり、offline-tests の ubuntu-latest / windows-latest は全て SUCCESS。
+  - #101: WorkHistory 8列と CustomersV1.LastContactNote の追加、Note 検証等。レビュー記録は BLOCKER/HIGH/MEDIUM/LOW 各0、対象5 suites PASS。
+  - #106: Choice列書式3本と WCAG AA 検証。レビュー記録は BLOCKER/HIGH なし、MEDIUM/LOW の改善提案あり。CI両OS SUCCESS。
+  - #117: 架空サンプルを30件に拡張。レビュー記録は全重大度の指摘なし、データ整合性確認、CI両OS SUCCESS。
+- 上記「独立レビュー」は GitHub にその見出しで登録された記録の存在を確認したという意味に限定する。レビュー投稿者はいずれも repository owner `tanihidegit` のため、別人による独立性は確認できない。実機適用・実データでの検証を示すものでもない。
+- 指定ファイル `docs/hardening/HIGH_INVENTORY_1125.md` を変更する open PR は、確認時点で見つからなかった。open PR #133/#134 は別の docs ファイルを変更。
+- Issue #60 の 11/26 コメントは、旧デモの顧客15件（期待5件）不一致が継続中であり、P5 GO ブロッカーと記録。11/26 の件数と `LastItemUserModifiedDate` は 11/25 と不変。行の由来・監査ログ等は未確認で、データを開いて調査した記録はない。
+
+### 未確認・未解決
+- #75 の事象を実環境で再現したか、空ロックの自動回復案を採用するかは未確認。現状記録はフェイルクローズと運用手順。
+- #80 の旧データ8項目突合せの実施結果は未確認（Issue コメント上は11/30後の作業）。
+- PR #101/#106/#117 のレビューコメントは owner による投稿であり、第三者レビュー成立は未確認。CI は GitHub 上の該当 PR に対する結果で、実機・実テナント適用を検証しない。
+- main の `docs/hardening/HIGH_INVENTORY_1125.md` に記載されたコード・スキーマの現況を、今回の調査で全ファイル再読込して再検証したわけではない。上記 PR のレビュー記録と Issue 状態を照合した追補である。
+- 2026-11-26 時点の Issue #60 全体の完了判定、SharePoint sandbox の現行スキーマ・データ、権限・監査証跡は未確認。
