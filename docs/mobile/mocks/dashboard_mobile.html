@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<title>営業ダッシュボード スマホ375px（ローカルモック・架空データ）</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="format-detection" content="telephone=no">
+<style>
+:root{--bg:#faf9f8;--ink:#323130;--sub:#605e5c;--line:#e1dfdd;--pri:#0078d4;--pri-d:#005a9e;--wip:#5c4300;--wip-bg:#fff4ce;--plan:#0b3c6f;--plan-bg:#e1ecf7;--gr-bg:#edebe9}
+*{box-sizing:border-box;-webkit-tap-highlight-color:rgba(0,120,212,.18)}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,"Segoe UI","Yu Gothic UI","Hiragino Sans",Roboto,"Noto Sans JP",sans-serif}
+a{color:var(--pri-d)}
+a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #323130;outline-offset:2px}
+.top{position:sticky;top:0;z-index:10;background:var(--pri);color:#fff;padding:env(safe-area-inset-top) 12px 0 12px;min-height:56px;display:flex;align-items:center;gap:8px}
+.top b{font-size:17px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top a{color:#fff;min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;font-size:14px;text-decoration:none;padding:0 8px}
+.banner{background:var(--wip-bg);border-bottom:1px solid #e8d79a;color:var(--wip);padding:6px 12px;font-size:12px}
+main{padding:12px 12px 24px}
+h1{font-size:20px;margin:4px 0}h2{font-size:16px;margin:20px 0 8px}
+.meta{font-size:12px;color:var(--sub)}
+.card{background:#fff;border:1px solid var(--line);padding:12px;margin-bottom:8px}
+.btn{display:flex;align-items:center;justify-content:center;min-height:48px;padding:0 14px;background:var(--pri);color:#fff;border:0;font:inherit;font-weight:600;text-decoration:none}
+.btn.sec{background:#fff;color:var(--pri-d);border:1px solid var(--pri)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pill{display:inline-block;padding:0 8px;border-radius:10px;font-size:12px;white-space:nowrap}
+.p-OB{background:#efe6f7;color:#4b2a73}.p-商談中{background:var(--wip-bg);color:var(--wip)}.p-見込み{background:var(--plan-bg);color:var(--plan)}
+.tab{position:sticky;bottom:0;z-index:10;display:grid;grid-template-columns:repeat(3,1fr);background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.tab a{min-height:56px;display:flex;align-items:center;justify-content:center;text-decoration:none;color:var(--sub);font-size:13px;font-weight:600}
+.tab a[aria-current=page]{color:var(--pri-d);box-shadow:inset 0 3px var(--pri)}
+.tl-link{display:inline-flex;align-items:center;min-height:44px}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+
+.seg{position:sticky;top:56px;z-index:9;display:grid;grid-template-columns:repeat(3,1fr);background:#fff;border-bottom:1px solid var(--line)}
+.seg button{min-height:48px;border:0;background:#fff;font:inherit;font-size:14px;font-weight:600;color:var(--sub)}
+.seg button[aria-selected=true]{color:var(--pri-d);box-shadow:inset 0 -3px var(--pri)}
+.big{font-size:36px;font-weight:600;line-height:1.1}.unit{font-size:13px;color:var(--sub);margin-left:4px}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.kpis .card{margin:0}.kpis h2{font-size:13px;margin:0 0 4px;color:var(--sub);font-weight:400}
+.card.ph{border:2px dashed #b3b0ad;background:#f6f5f4}
+.bar{display:flex;align-items:center;gap:8px;margin:8px 0;font-size:14px}
+.bar .n{width:5.5em;flex:none}.bar .t{flex:1;background:#f3f2f1;height:18px;overflow:hidden}.bar .t i{display:block;height:100%;background:var(--pri)}
+.bar .v{width:2.5em;text-align:right;flex:none;font-variant-numeric:tabular-nums}
+.k{background:#fff;border:1px solid var(--line);border-left:4px solid var(--pri);padding:8px 10px;margin-bottom:6px;min-height:56px;display:flex;flex-direction:column;justify-content:center;text-decoration:none;color:inherit}
+.k span{font-size:12px;color:var(--sub)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header class="top"><a href="home_mobile.html" aria-label="ホームへ戻る">‹ 戻る</a><b>営業ダッシュボード</b></header>
+<div class="seg" role="tablist" aria-label="表示切替">
+  <button role="tab" aria-selected="true" data-p="p1">概要</button><button role="tab" aria-selected="false" data-p="p2">担当別</button><button role="tab" aria-selected="false" data-p="p3">ボード</button>
+</div>
+<div class="banner">合成データ（架空）。基準日 2026-11-23。</div>
+<main>
+ <section id="p1">
+  <h1>概要</h1>
+  <div class="kpis">
+    <div class="card"><h2>顧客数（通常）</h2><div class="big">18</div></div>
+    <div class="card"><h2>商談中の顧客</h2><div class="big">5</div></div>
+    <div class="card"><h2>今年度の売上</h2><div class="big">42<span class="unit">百万円</span></div></div>
+    <div class="card ph"><h2>商談金額（11/30後）</h2><div class="big">—</div></div>
+  </div>
+  <h2>担当営業別の顧客数</h2>
+  <div class="card">
+    <div class="bar"><span class="n">小川美咲</span><span class="t"><i style="width:100%"></i></span><span class="v">7</span></div>
+    <div class="bar"><span class="n">田村誠</span><span class="t"><i style="width:71%"></i></span><span class="v">5</span></div>
+    <div class="bar"><span class="n">佐藤一郎</span><span class="t"><i style="width:57%"></i></span><span class="v">4</span></div>
+    <div class="bar"><span class="n">鈴木花子</span><span class="t"><i style="width:29%"></i></span><span class="v">2</span></div>
+  </div>
+ </section>
+ <section id="p2" hidden>
+  <h1>担当別の商談中</h1>
+  <a class="k" href="karte_mobile.html">株式会社ｱｵﾊﾞ住建(架空)<span>担当 谷口和夫 ／ 川越市</span></a>
+  <a class="k" href="karte_mobile.html">川口 友美(架空)<span>担当 佐藤一郎 ／ 上尾市</span></a>
+ </section>
+ <section id="p3" hidden>
+  <h1>営業ボード（1列表示）</h1>
+  <h2><span class="pill p-見込み">見込み</span> 1件</h2>
+  <a class="k" href="karte_mobile.html">土屋 智子(架空)<span>担当 佐藤一郎 ／ 草加市</span></a>
+  <h2><span class="pill p-商談中">商談中</span> 2件</h2>
+  <a class="k" href="karte_mobile.html">株式会社ｱｵﾊﾞ住建(架空)<span>担当 谷口和夫 ／ 川越市</span></a>
+  <a class="k" href="karte_mobile.html">川口 友美(架空)<span>担当 佐藤一郎 ／ 上尾市</span></a>
+  <h2><span class="pill p-OB">OB</span> 1件</h2>
+  <a class="k" href="karte_mobile.html">株式会社あおば住建(架空)<span>担当 小川美咲 ／ 越谷市</span></a>
+ </section>
+</main>
+<nav class="tab" aria-label="主要画面"><a href="home_mobile.html">ホーム</a><a href="karte_mobile.html">カルテ</a><a href="dashboard_mobile.html" aria-current="page">ダッシュボード</a></nav>
+<script>
+(function(){var t=document.querySelectorAll('.seg button');t.forEach(function(b){b.addEventListener('click',function(){t.forEach(function(x){x.setAttribute('aria-selected',String(x===b));document.getElementById(x.dataset.p).hidden=(x!==b)})})})})();
+</script>
+</body>
+</html>
