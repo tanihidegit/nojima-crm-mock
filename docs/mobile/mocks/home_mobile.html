@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<title>野島建設CRM ホーム（スマホ375px・ローカルモック・架空データ）</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="format-detection" content="telephone=no">
+<style>
+:root{--bg:#faf9f8;--ink:#323130;--sub:#605e5c;--line:#e1dfdd;--pri:#0078d4;--pri-d:#005a9e;--wip:#5c4300;--wip-bg:#fff4ce;--plan:#0b3c6f;--plan-bg:#e1ecf7;--gr-bg:#edebe9}
+*{box-sizing:border-box;-webkit-tap-highlight-color:rgba(0,120,212,.18)}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,"Segoe UI","Yu Gothic UI","Hiragino Sans",Roboto,"Noto Sans JP",sans-serif}
+a{color:var(--pri-d)}
+a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #323130;outline-offset:2px}
+.top{position:sticky;top:0;z-index:10;background:var(--pri);color:#fff;padding:env(safe-area-inset-top) 12px 0 12px;min-height:56px;display:flex;align-items:center;gap:8px}
+.top b{font-size:17px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top a{color:#fff;min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;font-size:14px;text-decoration:none;padding:0 8px}
+.banner{background:var(--wip-bg);border-bottom:1px solid #e8d79a;color:var(--wip);padding:6px 12px;font-size:12px}
+main{padding:12px 12px 24px}
+h1{font-size:20px;margin:4px 0}h2{font-size:16px;margin:20px 0 8px}
+.meta{font-size:12px;color:var(--sub)}
+.card{background:#fff;border:1px solid var(--line);padding:12px;margin-bottom:8px}
+.btn{display:flex;align-items:center;justify-content:center;min-height:48px;padding:0 14px;background:var(--pri);color:#fff;border:0;font:inherit;font-weight:600;text-decoration:none}
+.btn.sec{background:#fff;color:var(--pri-d);border:1px solid var(--pri)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pill{display:inline-block;padding:0 8px;border-radius:10px;font-size:12px;white-space:nowrap}
+.p-OB{background:#efe6f7;color:#4b2a73}.p-商談中{background:var(--wip-bg);color:var(--wip)}.p-見込み{background:var(--plan-bg);color:var(--plan)}
+.tab{position:sticky;bottom:0;z-index:10;display:grid;grid-template-columns:repeat(3,1fr);background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.tab a{min-height:56px;display:flex;align-items:center;justify-content:center;text-decoration:none;color:var(--sub);font-size:13px;font-weight:600}
+.tab a[aria-current=page]{color:var(--pri-d);box-shadow:inset 0 3px var(--pri)}
+.tl-link{display:inline-flex;align-items:center;min-height:44px}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.kpi{background:#fff;border:1px solid var(--line);padding:10px;min-height:88px}
+.kpi .l{font-size:12px;color:var(--sub)}.kpi .v{font-size:30px;font-weight:600;line-height:1.2}.kpi .u{font-size:12px;color:var(--sub)}
+.kpi.ph{border:2px dashed #b3b0ad;background:#f6f5f4}.kpi .later{font-size:11px;color:#6b6b6b}
+.search{display:flex;gap:8px}.search input{flex:1;min-width:0;min-height:48px;padding:0 12px;border:1px solid #8a8886;font:inherit;font-size:16px;border-radius:0;-webkit-appearance:none;appearance:none}
+.search button{min-width:72px;min-height:48px;background:var(--pri);color:#fff;border:0;font:inherit;font-weight:600}
+.sr{position:absolute;left:-999px}
+.role{display:block;background:#fff;border:1px solid var(--line);border-left:6px solid var(--pri);padding:12px;margin-bottom:8px;text-decoration:none;color:var(--ink);min-height:64px}
+.role b{display:block;font-size:17px}.role span{font-size:13px;color:var(--sub)}
+.role.g{border-left-color:#107c10}.role.p{border-left-color:#8764b8}
+.act{padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}.act:last-child{border:0}.act .w{display:block;font-size:12px;color:var(--sub)}
+</style>
+</head>
+<body>
+<header class="top"><b>野島建設CRM</b><a href="#notice" aria-label="お知らせへ">お知らせ</a></header>
+<div class="banner">合成データ（架空）。電話・地図リンクはダミーです。</div>
+<main>
+  <h1>ようこそ</h1>
+  <div class="meta">2026/11/26（木）・KPIは見本値</div>
+  <div class="kpis" style="margin-top:10px">
+    <div class="kpi"><div class="l">今月の新規顧客</div><span class="v">4</span><span class="u">件</span></div>
+    <div class="kpi"><div class="l">進行中工事</div><span class="v">11</span><span class="u">件</span></div>
+    <div class="kpi"><div class="l">完成予定（今月）</div><span class="v">3</span><span class="u">件</span></div>
+    <div class="kpi ph"><div class="l">アフター対応中</div><span class="v">5</span><span class="u">件</span><div class="later">11/30後反映・ダミー</div></div>
+  </div>
+
+  <h2>カルテ検索</h2>
+  <form class="search" role="search" onsubmit="location.href='karte_mobile.html';return false"><label for="q" class="sr">顧客名または顧客番号</label><input id="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="C1003 / 山田"><button>検索</button></form>
+
+  <h2>今日の連絡先（ショートカット）</h2>
+  <div class="card">
+    <b>株式会社あおば住建(架空)</b><div class="meta">C1003 ・ 越谷市 ・ 担当 小川美咲</div>
+    <div class="row2" style="margin-top:8px">
+      <a class="btn" href="tel:0300000000">電話する</a>
+      <a class="btn sec" href="https://maps.google.com/maps?q=%E5%9F%BC%E7%8E%89%E7%9C%8C%E8%B6%8A%E8%B0%B7%E5%B8%82">地図を開く</a>
+    </div>
+  </div>
+
+  <h2>役割別ダッシュボード</h2>
+  <a class="role" href="dashboard_mobile.html"><b>営業ダッシュボード</b><span>顧客・担当営業別の状況</span></a>
+  <a class="role g" href="dashboard_mobile.html"><b>工事ダッシュボード</b><span>ステータス別件数・完成予定</span></a>
+  <a class="role p" href="dashboard_mobile.html"><b>設計ダッシュボード</b><span>設計中の案件</span></a>
+
+  <h2>最近のアクティビティ</h2>
+  <div class="card">
+    <div class="act"><span class="w">今日 09:40 ・ 営業A</span><a class="tl-link" href="karte_mobile.html">顧客 C1003 の連絡先を更新</a></div>
+    <div class="act"><span class="w">今日 08:15 ・ 工事B</span>工事 W2007 を「施工中」に変更</div>
+    <div class="act"><span class="w">昨日 17:30 ・ 営業C</span>顧客 C1030 を新規登録</div>
+  </div>
+
+  <h2 id="notice">お知らせ</h2>
+  <div class="card"><span class="meta">11/25</span><br>11/30 から限定利用を開始します。操作は役割別マニュアルを確認してください。</div>
+  <div class="card"><span class="meta">11/10</span><br>データは検証用の架空データです。実顧客の入力はしないでください。</div>
+</main>
+<nav class="tab" aria-label="主要画面"><a href="home_mobile.html" aria-current="page">ホーム</a><a href="karte_mobile.html">カルテ</a><a href="dashboard_mobile.html">ダッシュボード</a></nav>
+</body>
+</html>

@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<title>顧客カルテ スマホ375px（ローカルモック・架空データ）</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="format-detection" content="telephone=no">
+<style>
+:root{--bg:#faf9f8;--ink:#323130;--sub:#605e5c;--line:#e1dfdd;--pri:#0078d4;--pri-d:#005a9e;--wip:#5c4300;--wip-bg:#fff4ce;--plan:#0b3c6f;--plan-bg:#e1ecf7;--gr-bg:#edebe9}
+*{box-sizing:border-box;-webkit-tap-highlight-color:rgba(0,120,212,.18)}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,"Segoe UI","Yu Gothic UI","Hiragino Sans",Roboto,"Noto Sans JP",sans-serif}
+a{color:var(--pri-d)}
+a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #323130;outline-offset:2px}
+.top{position:sticky;top:0;z-index:10;background:var(--pri);color:#fff;padding:env(safe-area-inset-top) 12px 0 12px;min-height:56px;display:flex;align-items:center;gap:8px}
+.top b{font-size:17px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top a{color:#fff;min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;font-size:14px;text-decoration:none;padding:0 8px}
+.banner{background:var(--wip-bg);border-bottom:1px solid #e8d79a;color:var(--wip);padding:6px 12px;font-size:12px}
+main{padding:12px 12px 24px}
+h1{font-size:20px;margin:4px 0}h2{font-size:16px;margin:20px 0 8px}
+.meta{font-size:12px;color:var(--sub)}
+.card{background:#fff;border:1px solid var(--line);padding:12px;margin-bottom:8px}
+.btn{display:flex;align-items:center;justify-content:center;min-height:48px;padding:0 14px;background:var(--pri);color:#fff;border:0;font:inherit;font-weight:600;text-decoration:none}
+.btn.sec{background:#fff;color:var(--pri-d);border:1px solid var(--pri)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pill{display:inline-block;padding:0 8px;border-radius:10px;font-size:12px;white-space:nowrap}
+.p-OB{background:#efe6f7;color:#4b2a73}.p-商談中{background:var(--wip-bg);color:var(--wip)}.p-見込み{background:var(--plan-bg);color:var(--plan)}
+.tab{position:sticky;bottom:0;z-index:10;display:grid;grid-template-columns:repeat(3,1fr);background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.tab a{min-height:56px;display:flex;align-items:center;justify-content:center;text-decoration:none;color:var(--sub);font-size:13px;font-weight:600}
+.tab a[aria-current=page]{color:var(--pri-d);box-shadow:inset 0 3px var(--pri)}
+.tl-link{display:inline-flex;align-items:center;min-height:44px}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+
+.list{list-style:none;margin:0;padding:0}
+.list a{display:block;min-height:64px;padding:10px 12px;background:#fff;border:1px solid var(--line);margin-bottom:6px;text-decoration:none;color:var(--ink)}
+.list b{display:block;overflow-wrap:anywhere}.list .s{font-size:12px;color:var(--sub)}
+.chips{display:flex;gap:8px;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:6px;margin-bottom:6px}
+.chips button{flex:none;min-height:44px;padding:0 14px;border:1px solid #8a8886;background:#fff;font:inherit;font-size:14px;border-radius:22px}
+.chips button[aria-pressed=true]{background:var(--pri);color:#fff;border-color:var(--pri)}
+dl{display:grid;grid-template-columns:6.5em 1fr;gap:6px 8px;margin:0;font-size:14px}dt{color:var(--sub)}dd{margin:0;overflow-wrap:anywhere}
+details{background:#fff;border:1px solid var(--line);margin-bottom:8px}
+summary{min-height:48px;display:flex;align-items:center;padding:0 12px;font-weight:600;cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"＋";margin-left:auto}details[open] summary::after{content:"－"}
+details>div{padding:0 12px 12px}
+.tl{border-left:3px solid var(--pri);padding-left:10px;margin:0 0 10px;font-size:14px}.tl .w{display:block;font-size:12px;color:var(--sub)}
+.actions{position:sticky;bottom:56px;z-index:9;display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:8px 12px;background:#faf9f8;border-top:1px solid var(--line)}
+</style>
+</head>
+<body>
+<header class="top"><a href="home_mobile.html" aria-label="ホームへ戻る">‹ 戻る</a><b>顧客カルテ</b></header>
+<div class="banner">合成データ（架空）。電話・地図リンクはダミーです。</div>
+<main>
+  <h1>顧客を探す</h1>
+  <div class="chips" role="group" aria-label="ステータス絞り込み">
+    <button aria-pressed="true">すべて</button><button aria-pressed="false">見込み</button><button aria-pressed="false">商談中</button><button aria-pressed="false">OB</button><button aria-pressed="false">小口のみ</button>
+  </div>
+  <ul class="list" aria-label="顧客一覧">
+    <li><a href="#detail" aria-current="true"><b>株式会社あおば住建(架空)</b><span class="s">C1003 ・ 越谷市 ・ <span class="pill p-OB">OB</span></span></a></li>
+    <li><a href="#detail"><b>株式会社ＡＢＣ住建(架空)</b><span class="s">C1001 ・ 草加市 ・ <span class="pill p-OB">OB</span></span></a></li>
+    <li><a href="#detail"><b>土屋 智子(架空)</b><span class="s">C1015 ・ 草加市 ・ <span class="pill p-見込み">見込み</span></span></a></li>
+  </ul>
+
+  <h2 id="detail">顧客詳細</h2>
+  <div class="card">
+    <b>株式会社あおば住建(架空)</b>
+    <dl style="margin-top:8px">
+      <dt>顧客番号</dt><dd>C1003</dd>
+      <dt>種別</dt><dd>法人</dd>
+      <dt>ステータス</dt><dd><span class="pill p-OB">OB</span></dd>
+      <dt>担当営業</dt><dd>小川美咲</dd>
+      <dt>電話</dt><dd><a class="tl-link" href="tel:0300000000">03-0000-0000（ダミー）</a></dd>
+      <dt>所在地</dt><dd><a class="tl-link" href="https://maps.google.com/maps?q=%E5%9F%BC%E7%8E%89%E7%9C%8C%E8%B6%8A%E8%B0%B7%E5%B8%82">埼玉県越谷市（架空）</a></dd>
+      <dt>最終連絡</dt><dd>2026-07-11</dd>
+    </dl>
+  </div>
+  <details open><summary>工事履歴タイムライン</summary><div>
+    <p class="tl"><span class="w">2026-06 ・ 完成引渡済</span>外壁・屋根（W2004）</p>
+    <p class="tl"><span class="w">2025-11 ・ 完成引渡済</span>内装リフォーム（W1988）</p>
+  </div></details>
+  <details><summary>関連物件</summary><div><p>P3001 越谷市（工場・倉庫・架空）</p></div></details>
+  <details><summary>備考・連絡メモ</summary><div><p class="meta">連絡メモは11/30後に表示予定（ダミー）。</p></div></details>
+</main>
+<div class="actions"><a class="btn" href="tel:0300000000">電話する</a><a class="btn sec" href="https://maps.google.com/maps?q=%E5%9F%BC%E7%8E%89%E7%9C%8C%E8%B6%8A%E8%B0%B7%E5%B8%82">地図</a></div>
+<nav class="tab" aria-label="主要画面"><a href="home_mobile.html">ホーム</a><a href="karte_mobile.html" aria-current="page">カルテ</a><a href="dashboard_mobile.html">ダッシュボード</a></nav>
+<script>
+// 絞り込みチップの見た目切替のみ（モック）
+document.querySelectorAll('.chips button').forEach(function(b){b.addEventListener('click',function(){document.querySelectorAll('.chips button').forEach(function(x){x.setAttribute('aria-pressed','false')});b.setAttribute('aria-pressed','true')})});
+</script>
+</body>
+</html>
