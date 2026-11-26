@@ -1,0 +1,176 @@
+# モック遷移マップ(自動生成スナップショット)
+
+> `python -I tools/mock_nav/validate_links.py --write-docs` で再生成。手編集しない。
+> 起点: `home/mocks/home_v2.html`。起点からの最短ホップ数で階層化(HTML→HTML の相対リンクのみ)。
+
+## 階層(テキスト)
+
+### ホーム(ホップ 0)
+
+- `home/mocks/home_v2.html` → `dashboard/mock/dashboard_design.html`, `dashboard/mock/dashboard_sales.html`, `dashboard/mock/dashboard_work.html`, `dashboard/mocks/dash_area.html`, `dashboard/mocks/dash_company.html`, `dashboard/mocks/dash_monthly.html`, `home/mocks/landing_design.html`, `home/mocks/landing_sales.html`, `home/mocks/landing_work.html`, `karte/mocks/karte_v2_proposal.html`
+
+### ランディング/一次遷移(ホップ 1)
+
+- `dashboard/mock/dashboard_design.html` → `dashboard/mock/dashboard_sales.html`, `dashboard/mock/dashboard_work.html`, `dashboard/mock/index.html`
+- `dashboard/mock/dashboard_sales.html` → `dashboard/mock/dashboard_design.html`, `dashboard/mock/dashboard_work.html`, `dashboard/mock/index.html`
+- `dashboard/mock/dashboard_work.html` → `dashboard/mock/dashboard_design.html`, `dashboard/mock/dashboard_sales.html`, `dashboard/mock/index.html`
+- `dashboard/mocks/dash_area.html` → `dashboard/mock/dashboard_design.html`, `dashboard/mock/dashboard_sales.html`, `dashboard/mock/dashboard_work.html`, `dashboard/mocks/dash_company.html`, `dashboard/mocks/dash_monthly.html`
+- `dashboard/mocks/dash_company.html` → `dashboard/mock/dashboard_design.html`, `dashboard/mock/dashboard_sales.html`, `dashboard/mock/dashboard_work.html`, `dashboard/mocks/dash_area.html`, `dashboard/mocks/dash_monthly.html`
+- `dashboard/mocks/dash_monthly.html` → `dashboard/mock/dashboard_design.html`, `dashboard/mock/dashboard_sales.html`, `dashboard/mock/dashboard_work.html`, `dashboard/mocks/dash_area.html`, `dashboard/mocks/dash_company.html`
+- `home/mocks/landing_design.html` → `dashboard/mock/dashboard_design.html`, `home/mocks/home_v2.html`
+- `home/mocks/landing_sales.html` → `dashboard/mock/dashboard_sales.html`, `home/mocks/home_v2.html`
+- `home/mocks/landing_work.html` → `dashboard/mock/dashboard_work.html`, `home/mocks/home_v2.html`
+- `karte/mocks/karte_v2_proposal.html` → `karte/mocks/karte_mvp_workaround.html`
+
+### 詳細/二次遷移(ホップ 2)
+
+- `dashboard/mock/index.html`
+- `karte/mocks/karte_mvp_workaround.html` → `karte/mocks/karte_v2_proposal.html`
+
+### 起点から到達できないモック
+
+- `analytics/mocks/monthly_kpi.html`
+- `analytics/mocks/segment_analysis.html`
+- `dashboard/live/dash_live_company.html`
+- `dashboard/live/dash_live_sales.html`
+- `dashboard/live/dash_live_work.html`
+- `dashboard/live/src/company.html`
+- `dashboard/live/src/sales.html`
+- `dashboard/live/src/work.html`
+- `home/mocks/home_v2_mobile.html`
+- `home/post_change_CollabHome_canvas.html`
+- `home/pre_change_CollabHome_canvas.html`
+- `karte/prototype/karte_v2_local.html`
+- `mobile/mocks/dashboard_mobile.html`
+- `mobile/mocks/home_mobile.html`
+- `mobile/mocks/karte_mobile.html`
+- `presentations/1127_EXEC_DECK.html`
+- `presentations/1127_EXEC_DECK_VISUAL.html`
+- `presentations/1127_ONE_PAGER.html`
+- `sales_activity/mocks/activity_log.html`
+- `sales_activity/mocks/activity_report.html`
+
+## 遷移図(mermaid / GitHub 上でレンダリング。外部 CDN 不使用)
+
+```mermaid
+graph LR
+  n_docs_analytics_mocks_monthly_kpi_html["analytics/mocks/monthly_kpi.html"]
+  n_docs_analytics_mocks_segment_analysis_html["analytics/mocks/segment_analysis.html"]
+  n_docs_dashboard_live_dash_live_company_html["dashboard/live/dash_live_company.html"]
+  n_docs_dashboard_live_dash_live_sales_html["dashboard/live/dash_live_sales.html"]
+  n_docs_dashboard_live_dash_live_work_html["dashboard/live/dash_live_work.html"]
+  n_docs_dashboard_live_src_company_html["dashboard/live/src/company.html"]
+  n_docs_dashboard_live_src_sales_html["dashboard/live/src/sales.html"]
+  n_docs_dashboard_live_src_work_html["dashboard/live/src/work.html"]
+  n_docs_dashboard_mock_dashboard_design_html["dashboard/mock/dashboard_design.html"]
+  n_docs_dashboard_mock_dashboard_sales_html["dashboard/mock/dashboard_sales.html"]
+  n_docs_dashboard_mock_dashboard_work_html["dashboard/mock/dashboard_work.html"]
+  n_docs_dashboard_mock_index_html["dashboard/mock/index.html"]
+  n_docs_dashboard_mocks_dash_area_html["dashboard/mocks/dash_area.html"]
+  n_docs_dashboard_mocks_dash_company_html["dashboard/mocks/dash_company.html"]
+  n_docs_dashboard_mocks_dash_monthly_html["dashboard/mocks/dash_monthly.html"]
+  n_docs_home_mocks_home_v2_html["home/mocks/home_v2.html"]
+  n_docs_home_mocks_home_v2_mobile_html["home/mocks/home_v2_mobile.html"]
+  n_docs_home_mocks_landing_design_html["home/mocks/landing_design.html"]
+  n_docs_home_mocks_landing_sales_html["home/mocks/landing_sales.html"]
+  n_docs_home_mocks_landing_work_html["home/mocks/landing_work.html"]
+  n_docs_home_post_change_CollabHome_canvas_html["home/post_change_CollabHome_canvas.html"]
+  n_docs_home_pre_change_CollabHome_canvas_html["home/pre_change_CollabHome_canvas.html"]
+  n_docs_karte_mocks_karte_mvp_workaround_html["karte/mocks/karte_mvp_workaround.html"]
+  n_docs_karte_mocks_karte_v2_proposal_html["karte/mocks/karte_v2_proposal.html"]
+  n_docs_karte_prototype_karte_v2_local_html["karte/prototype/karte_v2_local.html"]
+  n_docs_mobile_mocks_dashboard_mobile_html["mobile/mocks/dashboard_mobile.html"]
+  n_docs_mobile_mocks_home_mobile_html["mobile/mocks/home_mobile.html"]
+  n_docs_mobile_mocks_karte_mobile_html["mobile/mocks/karte_mobile.html"]
+  n_docs_presentations_1127_EXEC_DECK_html["presentations/1127_EXEC_DECK.html"]
+  n_docs_presentations_1127_EXEC_DECK_VISUAL_html["presentations/1127_EXEC_DECK_VISUAL.html"]
+  n_docs_presentations_1127_ONE_PAGER_html["presentations/1127_ONE_PAGER.html"]
+  n_docs_sales_activity_mocks_activity_log_html["sales_activity/mocks/activity_log.html"]
+  n_docs_sales_activity_mocks_activity_report_html["sales_activity/mocks/activity_report.html"]
+  n_docs_analytics_mocks_monthly_kpi_html --> n_docs_analytics_mocks_segment_analysis_html
+  n_docs_analytics_mocks_monthly_kpi_html --> n_docs_dashboard_mocks_dash_monthly_html
+  n_docs_analytics_mocks_segment_analysis_html --> n_docs_analytics_mocks_monthly_kpi_html
+  n_docs_analytics_mocks_segment_analysis_html --> n_docs_dashboard_mocks_dash_area_html
+  n_docs_dashboard_live_dash_live_company_html --> n_docs_dashboard_live_dash_live_sales_html
+  n_docs_dashboard_live_dash_live_company_html --> n_docs_dashboard_live_dash_live_work_html
+  n_docs_dashboard_live_dash_live_sales_html --> n_docs_dashboard_live_dash_live_company_html
+  n_docs_dashboard_live_dash_live_sales_html --> n_docs_dashboard_live_dash_live_work_html
+  n_docs_dashboard_live_dash_live_work_html --> n_docs_dashboard_live_dash_live_company_html
+  n_docs_dashboard_live_dash_live_work_html --> n_docs_dashboard_live_dash_live_sales_html
+  n_docs_dashboard_mock_dashboard_design_html --> n_docs_dashboard_mock_dashboard_sales_html
+  n_docs_dashboard_mock_dashboard_design_html --> n_docs_dashboard_mock_dashboard_work_html
+  n_docs_dashboard_mock_dashboard_design_html --> n_docs_dashboard_mock_index_html
+  n_docs_dashboard_mock_dashboard_sales_html --> n_docs_dashboard_mock_dashboard_design_html
+  n_docs_dashboard_mock_dashboard_sales_html --> n_docs_dashboard_mock_dashboard_work_html
+  n_docs_dashboard_mock_dashboard_sales_html --> n_docs_dashboard_mock_index_html
+  n_docs_dashboard_mock_dashboard_work_html --> n_docs_dashboard_mock_dashboard_design_html
+  n_docs_dashboard_mock_dashboard_work_html --> n_docs_dashboard_mock_dashboard_sales_html
+  n_docs_dashboard_mock_dashboard_work_html --> n_docs_dashboard_mock_index_html
+  n_docs_dashboard_mocks_dash_area_html --> n_docs_dashboard_mock_dashboard_design_html
+  n_docs_dashboard_mocks_dash_area_html --> n_docs_dashboard_mock_dashboard_sales_html
+  n_docs_dashboard_mocks_dash_area_html --> n_docs_dashboard_mock_dashboard_work_html
+  n_docs_dashboard_mocks_dash_area_html --> n_docs_dashboard_mocks_dash_company_html
+  n_docs_dashboard_mocks_dash_area_html --> n_docs_dashboard_mocks_dash_monthly_html
+  n_docs_dashboard_mocks_dash_company_html --> n_docs_dashboard_mock_dashboard_design_html
+  n_docs_dashboard_mocks_dash_company_html --> n_docs_dashboard_mock_dashboard_sales_html
+  n_docs_dashboard_mocks_dash_company_html --> n_docs_dashboard_mock_dashboard_work_html
+  n_docs_dashboard_mocks_dash_company_html --> n_docs_dashboard_mocks_dash_area_html
+  n_docs_dashboard_mocks_dash_company_html --> n_docs_dashboard_mocks_dash_monthly_html
+  n_docs_dashboard_mocks_dash_monthly_html --> n_docs_dashboard_mock_dashboard_design_html
+  n_docs_dashboard_mocks_dash_monthly_html --> n_docs_dashboard_mock_dashboard_sales_html
+  n_docs_dashboard_mocks_dash_monthly_html --> n_docs_dashboard_mock_dashboard_work_html
+  n_docs_dashboard_mocks_dash_monthly_html --> n_docs_dashboard_mocks_dash_area_html
+  n_docs_dashboard_mocks_dash_monthly_html --> n_docs_dashboard_mocks_dash_company_html
+  n_docs_home_mocks_home_v2_html --> n_docs_dashboard_mock_dashboard_design_html
+  n_docs_home_mocks_home_v2_html --> n_docs_dashboard_mock_dashboard_sales_html
+  n_docs_home_mocks_home_v2_html --> n_docs_dashboard_mock_dashboard_work_html
+  n_docs_home_mocks_home_v2_html --> n_docs_dashboard_mocks_dash_area_html
+  n_docs_home_mocks_home_v2_html --> n_docs_dashboard_mocks_dash_company_html
+  n_docs_home_mocks_home_v2_html --> n_docs_dashboard_mocks_dash_monthly_html
+  n_docs_home_mocks_home_v2_html --> n_docs_home_mocks_landing_design_html
+  n_docs_home_mocks_home_v2_html --> n_docs_home_mocks_landing_sales_html
+  n_docs_home_mocks_home_v2_html --> n_docs_home_mocks_landing_work_html
+  n_docs_home_mocks_home_v2_html --> n_docs_karte_mocks_karte_v2_proposal_html
+  n_docs_home_mocks_home_v2_mobile_html --> n_docs_dashboard_mock_dashboard_design_html
+  n_docs_home_mocks_home_v2_mobile_html --> n_docs_dashboard_mock_dashboard_sales_html
+  n_docs_home_mocks_home_v2_mobile_html --> n_docs_dashboard_mock_dashboard_work_html
+  n_docs_home_mocks_home_v2_mobile_html --> n_docs_dashboard_mocks_dash_area_html
+  n_docs_home_mocks_home_v2_mobile_html --> n_docs_dashboard_mocks_dash_company_html
+  n_docs_home_mocks_home_v2_mobile_html --> n_docs_dashboard_mocks_dash_monthly_html
+  n_docs_home_mocks_landing_design_html --> n_docs_dashboard_mock_dashboard_design_html
+  n_docs_home_mocks_landing_design_html --> n_docs_home_mocks_home_v2_html
+  n_docs_home_mocks_landing_sales_html --> n_docs_dashboard_mock_dashboard_sales_html
+  n_docs_home_mocks_landing_sales_html --> n_docs_home_mocks_home_v2_html
+  n_docs_home_mocks_landing_work_html --> n_docs_dashboard_mock_dashboard_work_html
+  n_docs_home_mocks_landing_work_html --> n_docs_home_mocks_home_v2_html
+  n_docs_karte_mocks_karte_mvp_workaround_html --> n_docs_karte_mocks_karte_v2_proposal_html
+  n_docs_karte_mocks_karte_v2_proposal_html --> n_docs_karte_mocks_karte_mvp_workaround_html
+  n_docs_mobile_mocks_dashboard_mobile_html --> n_docs_mobile_mocks_home_mobile_html
+  n_docs_mobile_mocks_dashboard_mobile_html --> n_docs_mobile_mocks_karte_mobile_html
+  n_docs_mobile_mocks_home_mobile_html --> n_docs_mobile_mocks_dashboard_mobile_html
+  n_docs_mobile_mocks_home_mobile_html --> n_docs_mobile_mocks_karte_mobile_html
+  n_docs_mobile_mocks_karte_mobile_html --> n_docs_mobile_mocks_dashboard_mobile_html
+  n_docs_mobile_mocks_karte_mobile_html --> n_docs_mobile_mocks_home_mobile_html
+  n_docs_presentations_1127_EXEC_DECK_html --> n_docs_dashboard_mock_dashboard_design_html
+  n_docs_presentations_1127_EXEC_DECK_html --> n_docs_dashboard_mock_dashboard_sales_html
+  n_docs_presentations_1127_EXEC_DECK_html --> n_docs_dashboard_mock_dashboard_work_html
+  n_docs_presentations_1127_EXEC_DECK_html --> n_docs_dashboard_mocks_dash_area_html
+  n_docs_presentations_1127_EXEC_DECK_html --> n_docs_dashboard_mocks_dash_company_html
+  n_docs_presentations_1127_EXEC_DECK_html --> n_docs_dashboard_mocks_dash_monthly_html
+  n_docs_presentations_1127_EXEC_DECK_html --> n_docs_karte_mocks_karte_v2_proposal_html
+  n_docs_presentations_1127_EXEC_DECK_VISUAL_html --> n_docs_dashboard_mock_dashboard_design_html
+  n_docs_presentations_1127_EXEC_DECK_VISUAL_html --> n_docs_dashboard_mock_dashboard_sales_html
+  n_docs_presentations_1127_EXEC_DECK_VISUAL_html --> n_docs_dashboard_mock_dashboard_work_html
+  n_docs_presentations_1127_EXEC_DECK_VISUAL_html --> n_docs_dashboard_mocks_dash_area_html
+  n_docs_presentations_1127_EXEC_DECK_VISUAL_html --> n_docs_dashboard_mocks_dash_company_html
+  n_docs_presentations_1127_EXEC_DECK_VISUAL_html --> n_docs_dashboard_mocks_dash_monthly_html
+  n_docs_presentations_1127_EXEC_DECK_VISUAL_html --> n_docs_home_mocks_home_v2_html
+  n_docs_presentations_1127_EXEC_DECK_VISUAL_html --> n_docs_home_mocks_home_v2_mobile_html
+  n_docs_presentations_1127_EXEC_DECK_VISUAL_html --> n_docs_home_mocks_landing_design_html
+  n_docs_presentations_1127_EXEC_DECK_VISUAL_html --> n_docs_home_mocks_landing_sales_html
+  n_docs_presentations_1127_EXEC_DECK_VISUAL_html --> n_docs_home_mocks_landing_work_html
+  n_docs_presentations_1127_EXEC_DECK_VISUAL_html --> n_docs_karte_mocks_karte_v2_proposal_html
+  n_docs_presentations_1127_EXEC_DECK_VISUAL_html --> n_docs_karte_prototype_karte_v2_local_html
+  n_docs_sales_activity_mocks_activity_log_html --> n_docs_sales_activity_mocks_activity_report_html
+  n_docs_sales_activity_mocks_activity_report_html --> n_docs_sales_activity_mocks_activity_log_html
+```
