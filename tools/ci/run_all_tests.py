@@ -36,6 +36,7 @@ class Suite:
     script_assertion: str = ""        # required substring for script_check suites
     xfail: str = ""                   # 既知の赤(HIGH領域の既存不具合)。理由を書く。修正されて通ったら XPASS で失敗させ除去を強制
     xfail_platform: str = ""          # 空なら全OS、"posix"|"nt" で限定で xfail を適用
+    warning_only: bool = False         # 違反を表示するが統合テストの失敗にはしない
 
 
 SUITES = [
@@ -69,6 +70,8 @@ SUITES = [
     Suite(name="mock_nav", path="tools/mock_nav/tests/test_validate_links.py"),
     Suite(name="ci_self",     path="tools/ci/test_run_all_tests.py"),
     Suite(name="a11y_check", path="tools/a11y/tests/test_a11y.py"),
+    Suite(name="terminology_tests", path="tools/terminology/tests/test_check_terms.py", min_tests=13),
+    Suite(name="terminology_check", path="tools/terminology/check_terms.py", kind="script_check", warning_only=True),
 ]
 
 
@@ -172,6 +175,14 @@ def main(argv=None):
             continue
 
         res, detail, is_fail, is_sk = evaluate_suite(suite, exists=True, rc=rc, out=out, allow_missing=args.allow_missing)
+        if suite.warning_only and is_fail:
+            res, detail, is_fail = "WARN", f"warning-only: {detail}", False
+        elif suite.warning_only and res == "PASS":
+            res, detail = "WARN", "scan completed (violations are advisory)"
+        if suite.warning_only:
+            count_match = re.search(r"違反件数:\s*\*\*(\d+)\*\*", out)
+            if count_match:
+                print(f"WARNING: terminology_check found {count_match.group(1)} candidate occurrences; see docs/glossary/TERM_AUDIT_1127.md")
         if suite.xfail and suite.xfail_platform in ("", os.name):
             if is_fail:
                 res, detail, is_fail = "XFAIL", f"{detail}; {suite.xfail}", False

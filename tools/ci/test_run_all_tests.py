@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from tools.ci.run_all_tests import Suite, evaluate_suite, parse_suite_output, run_suite
+from tools.ci.run_all_tests import SUITES, Suite, evaluate_suite, parse_suite_output, run_suite
 
 
 class TestRunAllTests(unittest.TestCase):
@@ -144,6 +144,11 @@ class TestRunAllTests(unittest.TestCase):
         self.assertEqual(res, "FAIL")
         self.assertIn("exit=1", detail)
         self.assertTrue(is_fail)
+
+    def test_terminology_check_is_registered_as_warning_only(self):
+        suite = next(s for s in SUITES if s.name == "terminology_check")
+        self.assertEqual(suite.path, "tools/terminology/check_terms.py")
+        self.assertTrue(suite.warning_only)
 
     def test_mutant_e2e_empty_script_fails(self):
         """変異体テスト: 空のスクリプト（exit 0 だがテスト出力なし）を実行して FAIL することを確認。"""
