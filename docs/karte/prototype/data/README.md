@@ -18,3 +18,11 @@ python -I docs/karte/prototype/tests/test_data_integrity.py       # 整合性テ
 ```
 
 標準ライブラリのみ・通信なし。`provisioning/sample` を更新したら再生成してこの3ファイルとHTMLを同じPRに含めます。
+
+## タイムライン用の補足ダミー（`timeline_extra.json`）
+
+3 JSON は上記のとおり **SSOT は `provisioning/sample`**（`sync_from_sample.py` が再生成）。一方 `timeline_extra.json` は、1顧客に複数年・複数工事の履歴（例: C1001 の 2020新築→2025リフォーム）を見せるための **タイムライン表示確認専用の架空データ**で、`provisioning/sample` には存在せず同期ツールの対象外です（手編集可）。
+
+- WorkId は `WX` 始まり（sample の `W` 系と衝突しない）。顧客・物件は既存の実在ID（架空）に紐づく。
+- HTML には `id="karte-timeline-extra"` として埋め込み。`tests/test_timeline.py` が一致を検証。
+- 本番/SharePoint への投入対象ではありません。
