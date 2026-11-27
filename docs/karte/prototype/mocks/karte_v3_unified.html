@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>カルテUI v3 統合ジャーニー モック（架空データ）</title>
+<style>
+:root{--bg:#faf9f8;--card:#fff;--ink:#323130;--sub:#605e5c;--line:#e1dfdd;--pri:#0078d4;
+--won-bg:#dff3e3;--won:#0b4d1a;--pros-bg:#fff4ce;--pros:#5c4300;--lost-bg:#fde7e9;--lost:#a4262c;--plan-bg:#e1ecf7;--plan:#0b3c6f;--gr-bg:#edebe9;--gr:#3b3a39}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Segoe UI","Yu Gothic UI","Meiryo UI",sans-serif}
+.suite{background:#0078d4;color:#fff;padding:8px 16px;font-weight:600;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.suite small{font-weight:400}
+.banner{background:#fff4ce;border-bottom:1px solid #e8d79a;color:#5c4300;padding:6px 16px;font-size:12.5px}
+main{max-width:1280px;margin:0 auto;padding:12px 16px}
+h1{font-size:22px;margin:4px 0 2px;font-weight:600}
+h2{font-size:14.5px;margin:0 0 8px;font-weight:600}
+.meta{color:var(--sub);font-size:12.5px;margin-bottom:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:2px;padding:10px 14px;margin-bottom:12px;min-width:0}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+select{font:inherit;padding:4px 8px;border:1px solid #8a8886;border-radius:2px;background:#fff}
+:focus-visible{outline:2px solid var(--pri);outline-offset:1px}
+.empty{color:var(--sub);padding:18px 8px;text-align:center;border:1px dashed #b3b0ad;background:#f6f5f4}
+.kpis{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.kpi{border:1px solid var(--line);padding:4px 10px;background:#fff;font-size:12.5px}
+.kpi b{display:block;font-size:15px;font-variant-numeric:tabular-nums}
+.pill{display:inline-block;padding:0 8px;border-radius:10px;font-size:12px;white-space:nowrap}
+.t-won{background:var(--won-bg);color:var(--won)}.t-pros{background:var(--pros-bg);color:var(--pros)}.t-lost{background:var(--lost-bg);color:var(--lost)}
+.t-plan{background:var(--plan-bg);color:var(--plan)}.t-gr{background:var(--gr-bg);color:var(--gr)}
+.dashtag{border:1px dashed #6b6b6b;padding:0 4px;color:#444;background:#f3f2f1;font-size:11px;white-space:nowrap}
+.legend{font-size:12px;color:var(--sub);display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px}
+.chain,.chead{display:grid;grid-template-columns:minmax(0,1fr) 28px minmax(0,1fr) 28px minmax(0,1fr) 28px minmax(0,1fr)}
+.chain{align-items:stretch;margin-bottom:12px}
+.chead{font-size:12px;color:var(--sub);margin-bottom:4px;text-align:center}
+.node{border:1px solid var(--line);border-left:4px solid var(--pri);background:#fff;padding:6px 10px;font-size:13px;min-width:0;height:100%}
+.node .hd{font-weight:600;display:flex;justify-content:space-between;gap:6px}
+.node .sub{font-size:12px;color:var(--sub)}
+.node.won{border-left-color:#107c10}.node.pros{border-left-color:#c19c00}.node.lost{border-left-color:#a4262c}.node.plan{border-left-color:#0b3c6f}.node.gr{border-left-color:#8a8886}
+.node.none{border:1px dashed #9b9895;border-left:4px dashed #9b9895;background:#f6f5f4;color:#6b6b6b}
+.arrow{display:flex;align-items:center;justify-content:center;color:var(--pri);font-size:20px;font-weight:700}
+.arrow.off{color:#8a8886}
+.amt{font-variant-numeric:tabular-nums}
+ol.tl{list-style:none;margin:0;padding:0 0 0 18px;border-left:2px solid var(--pri)}
+ol.tl li{position:relative;padding:4px 0 8px 14px}
+ol.tl li:before{content:"";position:absolute;left:-25px;top:8px;width:12px;height:12px;border-radius:50%;background:#fff;border:2px solid var(--pri)}
+ol.tl li.k-opp:before{border-color:#c19c00}ol.tl li.k-ctr:before{border-color:#0b3c6f}ol.tl li.k-wrk:before{border-color:#107c10}ol.tl li.k-aft:before{border-color:#a4262c}ol.tl li.k-act:before{border-color:#8a8886}
+.dt{font-variant-numeric:tabular-nums;color:var(--sub);font-size:12.5px;margin-right:8px}
+.ic{display:inline-block;min-width:1.6em;text-align:center}
+.kind{font-size:11.5px;color:var(--sub);margin-right:6px}
+.future{opacity:.75}
+footer{color:var(--sub);font-size:12px;margin:12px 0 30px}
+@media(max-width:800px){.chain{grid-template-columns:1fr}.chead{display:none}.arrow{transform:rotate(90deg);height:24px}}
+</style>
+</head>
+<body>
+<div class="suite">野島建設 CRM <small>カルテ v3 統合ジャーニー（商談→契約→工事→アフター）</small></div>
+<div class="banner">モック: 架空データ・完全ローカル（通信なし）。<span class="dashtag">dummy</span> の列は Issue #95 Sprint 2 で追加予定で、現在は schema 未適用です。</div>
+<main>
+<h1>統合ジャーニー</h1>
+<div class="meta">基準日 <span id="asof"></span> ／ v2（karte_v2_local.html）は無変更で併存</div>
+
+<div class="card">
+  <div class="row"><label for="cust">顧客</label><select id="cust"></select></div>
+  <div id="cinfo" class="meta" style="margin:6px 0 0"></div>
+  <div id="kpis" class="kpis"></div>
+</div>
+
+<div class="card" id="flowcard">
+  <h2>フロー（工事ごとの 商談 → 契約 → 工事 → アフター）</h2>
+  <div class="chead"><div>商談 <span class="dashtag">dummy</span></div><div></div><div>契約 <span class="dashtag">dummy</span></div><div></div><div>工事</div><div></div><div>アフター <span class="dashtag">dummy</span></div></div>
+  <div id="flow"></div>
+  <div class="legend"><span class="pill t-won">成約・完了</span><span class="pill t-pros">見込み・対応中</span><span class="pill t-lost">失注・解約</span><span class="pill t-plan">計画</span><span>／ 破線枠 = 記録なし（Sprint 2 以前・未移行）</span></div>
+</div>
+
+<div class="card">
+  <h2>統合時系列（商談・契約・工事・アフター・活動）</h2>
+  <div id="tl"></div>
+</div>
+<footer>全データは架空。Opportunities / Contracts / AfterService は設計案（docs/roadmap/*_LIST_DESIGN.md）に沿った dummy で、SharePoint には存在しません。</footer>
+</main>
+<script id="journey-data" type="application/json">{"_meta":{"note":"Issue #95 Sprint 2（Opportunities/Contracts/AfterService）の列を dummy で埋めた架空データ。schema 未適用・SharePoint 非連携。","asOf":"2026-11-27","synthetic":true},"customer":{"CustomerId":"C1001","Title":"株式会社ＡＢＣ住建(架空)","CustomerStatus":"OB","SalesRep":"小川美咲","Area":"草加市"},"opportunities":[{"OpportunityId":"OPP-J001","Title":"浴室改修の商談(架空)","CustomerId":"C1001","WorkId":"W00001","Phase":"成約","EstimatedAmount":2400000,"Probability":100,"OpenedOn":"2026-03-10","ExpectedCloseOn":"2026-05-01","ClosedOn":"2026-05-02","AssignedTo":"小川美咲","LostReason":""},{"OpportunityId":"OPP-J002","Title":"設備更新の商談(架空)","CustomerId":"C1001","WorkId":"W00002","Phase":"成約","EstimatedAmount":1800000,"Probability":100,"OpenedOn":"2026-09-14","ExpectedCloseOn":"2026-10-31","ClosedOn":"2026-10-28","AssignedTo":"小川美咲","LostReason":""}],"contracts":[{"ContractId":"CT-J001","Title":"浴室改修 工事請負契約(架空)","CustomerId":"C1001","WorkId":"W00001","OpportunityId":"OPP-J001","ContractType":"本契約","Status":"完了","Amount":2380000,"SignedOn":"2026-05-02"},{"ContractId":"CT-J002","Title":"設備更新 工事請負契約(架空)","CustomerId":"C1001","WorkId":"W00002","OpportunityId":"OPP-J002","ContractType":"本契約","Status":"仮契約","Amount":1750000,"SignedOn":"2026-10-28"}],"works":[{"WorkId":"WX0002","CustomerId":"C1001","PropertyId":"B0001","Title":"キッチン・内装リフォーム(架空)","WorkType":"増改築","StartDate":"2025-04-14","CompletedOn":"2025-07-18","WorkStatus":"完成引渡済","SalesRep":"小川美咲"},{"WorkId":"W00001","CustomerId":"C1001","PropertyId":"B0001","Title":"浴室改修(架空)","WorkType":"水回り","StartDate":"2026-05-19","CompletedOn":"2026-07-19","WorkStatus":"完成引渡済","SalesRep":"小川美咲"},{"WorkId":"W00002","CustomerId":"C1001","PropertyId":"B0001","Title":"設備更新(架空)","WorkType":"設備","StartDate":"2026-12-01","CompletedOn":"","WorkStatus":"計画","SalesRep":"小川美咲"}],"afterServices":[{"AfterServiceId":"AS-J001","CustomerId":"C1001","WorkId":"W00001","Title":"浴室 換気扇の異音(架空)","Status":"対応中","ReceivedOn":"2026-08-05","CompletedOn":"","AssignedTo":"佐藤一郎"}],"activities":[{"ActivityId":"ACJ0001","CustomerId":"C1001","WorkId":"W00001","Title":"現地調査と見積説明(架空)","ActivityType":"訪問","ActivityDateTime":"2026-03-18T10:00:00","AssignedTo":"小川美咲","Outcome":"好感触"},{"ActivityId":"ACJ0002","CustomerId":"C1001","WorkId":"W00002","Title":"設備更新の見積提示(架空)","ActivityType":"訪問","ActivityDateTime":"2026-10-05T14:00:00","AssignedTo":"小川美咲","Outcome":"継続"},{"ActivityId":"ACT0017","CustomerId":"C1001","WorkId":"W00002","Title":"アフター確認の電話(架空)","ActivityType":"電話","ActivityDateTime":"2026-08-09T17:15:00","AssignedTo":"小川美咲","Outcome":"不在"},{"ActivityId":"ACT0025","CustomerId":"C1001","WorkId":"W00002","Title":"定期訪問(架空)","ActivityType":"訪問","ActivityDateTime":"2026-10-30T12:30:00","AssignedTo":"小川美咲","Outcome":"成果あり"}]}</script>
+<script id="journey-customers" type="application/json">[{"CustomerId":"C1001","Title":"株式会社ＡＢＣ住建(架空)","CustomerStatus":"OB","SalesRep":"小川美咲"},{"CustomerId":"C1002","Title":"株式会社ｱｵﾊﾞ住建(架空)","CustomerStatus":"見込み","SalesRep":"谷口和夫"},{"CustomerId":"C1003","Title":"株式会社あおば住建(架空)","CustomerStatus":"OB","SalesRep":"小川美咲"},{"CustomerId":"C1004","Title":"株式会社アオバ住建(架空)","CustomerStatus":"小口のみ","SalesRep":"田村誠"},{"CustomerId":"C1005","Title":"株式会社野島建設リフォームアフターサービス統括管理部埼玉北支店(架空)","CustomerStatus":"小口のみ","SalesRep":"田村誠"},{"CustomerId":"C1007","Title":"株式会社あおば不動産(架空)","CustomerStatus":"小口のみ","SalesRep":"小川美咲"},{"CustomerId":"C1015","Title":"土屋 智子(架空)","CustomerStatus":"見込み","SalesRep":"佐藤一郎"},{"CustomerId":"C1020","Title":"川口 友美(架空)","CustomerStatus":"見込み","SalesRep":"佐藤一郎"},{"CustomerId":"C1030","Title":"株式会社やまと工業(架空)","CustomerStatus":"OB","SalesRep":"森本健太"},{"CustomerId":"C1059","Title":"関口 幸子(架空)","CustomerStatus":"OB","SalesRep":"小川美咲"},{"CustomerId":"C1175","Title":"井上 剛(架空)","CustomerStatus":"OB","SalesRep":"鈴木花子"},{"CustomerId":"C1378","Title":"株式会社いずみ産業(架空)","CustomerStatus":"OB","SalesRep":"鈴木花子"},{"CustomerId":"C1436","Title":"加藤 典子(架空)","CustomerStatus":"OB","SalesRep":"佐藤一郎"},{"CustomerId":"C1006","Title":"株式会社みなと食品(架空)","CustomerStatus":"OB","SalesRep":"森本健太"},{"CustomerId":"C1008","Title":"緒方沢 俊樹(架空)","CustomerStatus":"OB","SalesRep":"佐藤一郎"},{"CustomerId":"C1009","Title":"梅田原 敏子(架空)","CustomerStatus":"OB","SalesRep":"小川美咲"},{"CustomerId":"C1010","Title":"桐生野 正(架空)","CustomerStatus":"OB","SalesRep":"鈴木花子"},{"CustomerId":"C1011","Title":"株式会社ほくりく建物管理(架空)","CustomerStatus":"OB","SalesRep":"田村誠"},{"CustomerId":"C1012","Title":"蓮見沢 彩(架空)","CustomerStatus":"OB","SalesRep":"谷口和夫"},{"CustomerId":"C1013","Title":"椎葉野 美代(架空)","CustomerStatus":"小口のみ","SalesRep":"田村誠"},{"CustomerId":"C1014","Title":"戸出浦 健(架空)","CustomerStatus":"小口のみ","SalesRep":"森本健太"},{"CustomerId":"C1016","Title":"株式会社あさひ商店(架空)","CustomerStatus":"小口のみ","SalesRep":"小川美咲"},{"CustomerId":"C1017","Title":"岩渕田 浩二(架空)","CustomerStatus":"小口のみ","SalesRep":"鈴木花子"},{"CustomerId":"C1018","Title":"大栗 雅彦(架空)","CustomerStatus":"商談中","SalesRep":"佐藤一郎"},{"CustomerId":"C1019","Title":"株式会社たてやまライフ(架空)","CustomerStatus":"商談中","SalesRep":"田村誠"},{"CustomerId":"C1021","Title":"柏木沢 修(架空)","CustomerStatus":"商談中","SalesRep":"小川美咲"},{"CustomerId":"C1022","Title":"川端野 美智(架空)","CustomerStatus":"見込み","SalesRep":"谷口和夫"},{"CustomerId":"C1023","Title":"株式会社しんえつ電機(架空)","CustomerStatus":"見込み","SalesRep":"森本健太"},{"CustomerId":"C1024","Title":"宮野入 俊夫(架空)","CustomerStatus":"見込み","SalesRep":"鈴木花子"},{"CustomerId":"C1025","Title":"久世浦 良子(架空)","CustomerStatus":"見込み","SalesRep":"佐藤一郎"}]</script>
+<script>
+/*PURE-BEGIN*/
+function toneOfPhase(p){return p==="成約"?"won":p==="失注"?"lost":p?"pros":"gr"}
+function toneOfContract(s){return s==="解約"?"lost":(s==="本契約"||s==="完了")?"won":s==="仮契約"?"pros":"gr"}
+function toneOfWork(s){return s==="完成引渡済"?"won":s==="施工中"?"pros":s==="計画"?"plan":"gr"}
+function toneOfAfter(s){return s==="完了"||s==="対応不要"?"won":s==="対応中"||s==="再訪予定"?"pros":"gr"}
+function phaseIcon(p){return({"資料請求":"✉","初回提案":"💡","見積提示":"🧾","交渉中":"🤝","成約":"✅","失注":"✖"})[p]||"•"}
+function fmtYen(n){return(n===""||n==null||isNaN(Number(n)))?"—":"¥"+Number(n).toLocaleString("en-US")}
+function dayDiff(from,to){var a=Date.parse(from.slice(0,10)+"T00:00:00Z"),b=Date.parse(to.slice(0,10)+"T00:00:00Z");return Math.round((b-a)/86400000)}
+function elapsedDays(a,asOf){return a&&a.ReceivedOn?dayDiff(a.ReceivedOn,a.CompletedOn||asOf):null}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]})}
+function byDate(k){return function(x,y){return x[k]<y[k]?-1:x[k]>y[k]?1:0}}
+/* 工事を軸に 商談→契約→工事→アフター を連結。結び付き: Contracts.WorkId / Opportunities.WorkId / Contracts.OpportunityId / AfterService.WorkId */
+function buildChains(J){
+  var cid=J.customer.CustomerId;
+  var mine=function(a){return(a||[]).filter(function(x){return x.CustomerId===cid})};
+  var opps=mine(J.opportunities),ctrs=mine(J.contracts),works=mine(J.works).slice().sort(byDate("StartDate")),afters=mine(J.afterServices);
+  var usedO={};
+  var chains=works.map(function(w){
+    var cs=ctrs.filter(function(c){return c.WorkId===w.WorkId});
+    var os=opps.filter(function(o){return o.WorkId===w.WorkId||cs.some(function(c){return c.OpportunityId===o.OpportunityId})});
+    os.forEach(function(o){usedO[o.OpportunityId]=1});
+    return{work:w,opportunities:os,contracts:cs,afters:afters.filter(function(a){return a.WorkId===w.WorkId})};
+  });
+  /* 工事に紐付かない商談（見込み・失注）は単独チェーン */
+  opps.filter(function(o){return!usedO[o.OpportunityId]}).forEach(function(o){chains.push({work:null,opportunities:[o],contracts:[],afters:[]})});
+  return chains;
+}
+function buildEvents(J){
+  var cid=J.customer.CustomerId,ev=[];
+  var mine=function(a){return(a||[]).filter(function(x){return x.CustomerId===cid})};
+  mine(J.opportunities).forEach(function(o){
+    ev.push({kind:"opp",date:o.OpenedOn||o.ExpectedCloseOn||"",title:"商談開始: "+o.Title,tone:toneOfPhase(o.Phase),badge:o.Phase,icon:phaseIcon(o.Phase),extra:fmtYen(o.EstimatedAmount)});
+    if(o.ClosedOn)ev.push({kind:"opp",date:o.ClosedOn,title:(o.Phase==="失注"?"失注: ":"商談終了: ")+o.Title,tone:toneOfPhase(o.Phase),badge:o.Phase,icon:phaseIcon(o.Phase),extra:fmtYen(o.EstimatedAmount)});
+  });
+  mine(J.contracts).forEach(function(c){ev.push({kind:"ctr",date:c.SignedOn||"",title:"契約: "+c.Title,tone:toneOfContract(c.Status),badge:c.Status,icon:"📄",extra:fmtYen(c.Amount)})});
+  mine(J.works).forEach(function(w){
+    ev.push({kind:"wrk",date:w.StartDate||"",title:"工事着工: "+w.Title,tone:toneOfWork(w.WorkStatus),badge:w.WorkStatus,icon:"🏗",extra:""});
+    if(w.CompletedOn)ev.push({kind:"wrk",date:w.CompletedOn,title:"工事完了: "+w.Title,tone:"won",badge:"完成引渡済",icon:"🏁",extra:""});
+  });
+  mine(J.afterServices).forEach(function(a){var d=elapsedDays(a,J._meta.asOf);ev.push({kind:"aft",date:a.ReceivedOn||"",title:"アフター: "+a.Title,tone:toneOfAfter(a.Status),badge:a.Status,icon:"🔧",extra:d==null?"":"経過"+d+"日"})});
+  mine(J.activities).forEach(function(a){ev.push({kind:"act",date:a.ActivityDateTime.slice(0,10),title:a.ActivityType+": "+a.Title,tone:"gr",badge:a.Outcome||"",icon:"💬",extra:""})});
+  return ev.filter(function(e){return e.date}).sort(function(x,y){return x.date<y.date?1:x.date>y.date?-1:0});
+}
+function summarize(J){
+  var cid=J.customer.CustomerId;
+  var mine=function(a){return(a||[]).filter(function(x){return x.CustomerId===cid})};
+  var opps=mine(J.opportunities),ctrs=mine(J.contracts).filter(function(c){return c.Status!=="解約"});
+  var sum=function(a,k){return a.reduce(function(s,x){return s+(Number(x[k])||0)},0)};
+  var openAfter=mine(J.afterServices).filter(function(a){return a.Status!=="完了"&&a.Status!=="対応不要"});
+  var pipe=opps.filter(function(o){return o.Phase!=="成約"&&o.Phase!=="失注"});
+  return{chains:buildChains(J).length,opportunities:opps.length,won:opps.filter(function(o){return o.Phase==="成約"}).length,lost:opps.filter(function(o){return o.Phase==="失注"}).length,pipeline:sum(pipe,"EstimatedAmount"),contracts:ctrs.length,contractTotal:sum(ctrs,"Amount"),works:mine(J.works).length,openAfter:openAfter.length};
+}
+/*PURE-END*/
+var J=JSON.parse(document.getElementById("journey-data").textContent);
+var CUSTS=JSON.parse(document.getElementById("journey-customers").textContent);
+function $(id){return document.getElementById(id)}
+function node(cls,hd,badge,sub){return'<div class="node '+cls+'"><div class="hd"><span>'+hd+'</span>'+badge+'</div><div class="sub">'+sub+'</div></div>'}
+function pill(t,s){return'<span class="pill t-'+t+'">'+esc(s)+'</span>'}
+function none(msg){return'<div class="node none"><div class="hd"><span>記録なし</span></div><div class="sub">'+esc(msg)+'</div></div>'}
+function arrow(on){return'<div class="arrow'+(on?"":" off")+'" aria-hidden="true">'+(on?"→":"⇢")+'</div>'}
+function renderChain(c){
+  var o=c.opportunities.map(function(o){return node(toneOfPhase(o.Phase),'<span class="ic">'+phaseIcon(o.Phase)+'</span>'+esc(o.Title),pill(toneOfPhase(o.Phase),o.Phase),'見込 <span class="amt">'+fmtYen(o.EstimatedAmount)+'</span> ／ 確度 '+esc(o.Probability)+'%<br>'+esc(o.OpenedOn)+' → '+esc(o.ClosedOn||o.ExpectedCloseOn||"未定"))}).join("")||none("商談の記録なし（移行前）");
+  var k=c.contracts.map(function(x){return node(toneOfContract(x.Status),'<span class="ic">📄</span>'+esc(x.Title),pill(toneOfContract(x.Status),x.Status),'契約額 <span class="amt">'+fmtYen(x.Amount)+'</span><br>契約日 '+esc(x.SignedOn||"未署名")+' ／ '+esc(x.ContractType))}).join("")||none("契約の記録なし（移行前）");
+  var w=c.work?node(toneOfWork(c.work.WorkStatus),'<span class="ic">🏗</span>'+esc(c.work.Title),pill(toneOfWork(c.work.WorkStatus),c.work.WorkStatus),esc(c.work.WorkType)+'<br>'+esc(c.work.StartDate)+' → '+esc(c.work.CompletedOn||"未完了")):none("工事未確定");
+  var a=c.afters.map(function(x){var d=elapsedDays(x,J._meta.asOf);return node(toneOfAfter(x.Status),'<span class="ic">🔧</span>'+esc(x.Title),pill(toneOfAfter(x.Status),x.Status),'受付 '+esc(x.ReceivedOn)+'<br>経過 <b>'+d+'</b> 日'+(x.CompletedOn?'（完了 '+esc(x.CompletedOn)+'）':'（未完了）'))}).join("")||(c.work&&c.work.WorkStatus==="完成引渡済"?none("アフター対応なし"):none("引渡前"));
+  return'<div class="chain" role="group" aria-label="'+esc(c.work?c.work.Title:"商談")+'"><div>'+o+'</div>'+arrow(c.opportunities.length&&c.contracts.length)+'<div>'+k+'</div>'+arrow(c.contracts.length&&c.work)+'<div>'+w+'</div>'+arrow(c.work&&c.afters.length)+'<div>'+a+'</div></div>';
+}
+var KIND={opp:"商談",ctr:"契約",wrk:"工事",aft:"アフター",act:"活動"};
+function render(id){
+  var c=CUSTS.filter(function(x){return x.CustomerId===id})[0];
+  $("cinfo").textContent=c?c.CustomerId+" "+c.Title+" ／ "+c.CustomerStatus+" ／ 担当 "+c.SalesRep:"";
+  if(J.customer.CustomerId!==id){$("kpis").innerHTML="";$("flow").innerHTML=$("tl").innerHTML='<div class="empty">この顧客のジャーニーデータはモックに含まれていません（C1001 のみ）。</div>';return}
+  var s=summarize(J);
+  $("kpis").innerHTML=[["商談","件数 "+s.opportunities+"（成約 "+s.won+" / 失注 "+s.lost+"）"],["契約",s.contracts+"件 "+fmtYen(s.contractTotal)],["工事",s.works+"件"],["アフター未完了",s.openAfter+"件"]].map(function(k){return'<div class="kpi">'+k[0]+'<b>'+esc(k[1])+'</b></div>'}).join("");
+  $("flow").innerHTML=buildChains(J).map(renderChain).join("");
+  $("tl").innerHTML='<ol class="tl">'+buildEvents(J).map(function(e){return'<li class="k-'+e.kind+(e.date>J._meta.asOf?" future":"")+'"><span class="dt">'+esc(e.date)+'</span><span class="ic">'+e.icon+'</span><span class="kind">'+KIND[e.kind]+'</span>'+esc(e.title)+' '+(e.badge?pill(e.tone,e.badge):"")+(e.extra?' <span class="amt kind">'+esc(e.extra)+'</span>':"")+'</li>'}).join("")+'</ol>';
+}
+$("asof").textContent=J._meta.asOf;
+$("cust").innerHTML=CUSTS.map(function(c){return'<option value="'+esc(c.CustomerId)+'">'+esc(c.CustomerId+" "+c.Title)+'</option>'}).join("");
+var q=(location.search.match(/[?&]customer=([^&]+)/)||[])[1];
+$("cust").value=(q&&CUSTS.some(function(c){return c.CustomerId===q}))?q:J.customer.CustomerId;
+$("cust").addEventListener("change",function(){render(this.value)});
+render($("cust").value);
+</script>
+</body>
+</html>
