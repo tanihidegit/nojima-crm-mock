@@ -67,6 +67,24 @@ Issue #60 の [11/22 QA記録](https://github.com/tanihidegit/nojima-crm-mock/is
 - **QA 30件版 A〜F・E1/F**: 30件環境での A〜F 全項目再転記は未確認。E1/F（閲覧者権限・編集不可）の確認も未完了であり、幹部公開条件を PASS にしない。
 - **Issue #80**: 2026-11-22 に CLOSED。コメントでは旧データ8項目の個別突合せは 11/30 後に実施と記録されているため、クローズ状態と個別突合せ完了を混同しない。
 
+### 0-A-2. 2026-11-27 判定: CONDITIONAL-GO（PO承認・追記）
+
+[FINAL_DECISION_1127.md](FINAL_DECISION_1127.md) のとおり、PO は 2026-11-27 に **CONDITIONAL-GO** を承認した。上の 0-A の各項目に次を追記する（元の記述・状態は変更しない）。
+
+| 0-A 項目 | 2026-11-27 判定 |
+|---|---|
+| V1 30件投入・参照解決 30/30 | CONDITIONAL-GO / PASS のまま（条件なし） |
+| V2 E2E 4/4（C1003） | CONDITIONAL-GO / PASS のまま（範囲は C1003・READ ONLY） |
+| V3 ボード2本 30件 | CONDITIONAL-GO / PASS のまま |
+| V4 ダッシュボード下書き v0.1 | CONDITIONAL-GO / 条件2 で許容（未公開のまま。公開は E1/F 完了後・別承認） |
+| V5 版整理 | CONDITIONAL-GO / 条件なし |
+| V6 ホームページ下書き | CONDITIONAL-GO / 条件2 で許容（未公開） |
+| U6 閲覧者権限（E1/F） | CONDITIONAL-GO / **条件2 で許容（QA E1/F 実施中・Antigravity 並行）**。完了まで幹部公開なし |
+| QA A〜F 公式記録 | CONDITIONAL-GO / 条件2（E1/F 実施中） |
+| 旧環境保全・P5（旧デモ無変更） | CONDITIONAL-GO / **許容（PO記録）**: 顧客15件（+10件）の由来確認は許容（条件1・Issue #60 に記録済み。旧デモ環境固有の履歴） |
+| ActivityLogs（Issue #95） | **11/30 スコープ外**（条件3）。schema は main 入り（#143）・実機適用は Issue #11 承認後 |
+| 1-f 実機E2E V1〜V24・S4 実機適用 | 11/30 スコープ外（限定利用後・#11 承認後）。PASS にしない |
+
 ### 既存行への対応（追記のみ・元の記述は変更しない）
 
 - 1-a（データ整合）: 2件→30件に拡大。参照解決 30/30 で PASS を補強（V1）。
