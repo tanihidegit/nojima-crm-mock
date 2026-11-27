@@ -1,0 +1,157 @@
+{
+  "_meta": {
+    "note": "Issue #95 Sprint 2（Opportunities/Contracts/AfterService）の列を dummy で埋めた架空データ。schema 未適用・SharePoint 非連携。",
+    "asOf": "2026-11-27",
+    "synthetic": true
+  },
+  "customer": {
+    "CustomerId": "C1001",
+    "Title": "株式会社ＡＢＣ住建(架空)",
+    "CustomerStatus": "OB",
+    "SalesRep": "小川美咲",
+    "Area": "草加市"
+  },
+  "opportunities": [
+    {
+      "OpportunityId": "OPP-J001",
+      "Title": "浴室改修の商談(架空)",
+      "CustomerId": "C1001",
+      "WorkId": "W00001",
+      "Phase": "成約",
+      "EstimatedAmount": 2400000,
+      "Probability": 100,
+      "OpenedOn": "2026-03-10",
+      "ExpectedCloseOn": "2026-05-01",
+      "ClosedOn": "2026-05-02",
+      "AssignedTo": "小川美咲",
+      "LostReason": ""
+    },
+    {
+      "OpportunityId": "OPP-J002",
+      "Title": "設備更新の商談(架空)",
+      "CustomerId": "C1001",
+      "WorkId": "W00002",
+      "Phase": "成約",
+      "EstimatedAmount": 1800000,
+      "Probability": 100,
+      "OpenedOn": "2026-09-14",
+      "ExpectedCloseOn": "2026-10-31",
+      "ClosedOn": "2026-10-28",
+      "AssignedTo": "小川美咲",
+      "LostReason": ""
+    }
+  ],
+  "contracts": [
+    {
+      "ContractId": "CT-J001",
+      "Title": "浴室改修 工事請負契約(架空)",
+      "CustomerId": "C1001",
+      "WorkId": "W00001",
+      "OpportunityId": "OPP-J001",
+      "ContractType": "本契約",
+      "Status": "完了",
+      "Amount": 2380000,
+      "SignedOn": "2026-05-02"
+    },
+    {
+      "ContractId": "CT-J002",
+      "Title": "設備更新 工事請負契約(架空)",
+      "CustomerId": "C1001",
+      "WorkId": "W00002",
+      "OpportunityId": "OPP-J002",
+      "ContractType": "本契約",
+      "Status": "仮契約",
+      "Amount": 1750000,
+      "SignedOn": "2026-10-28"
+    }
+  ],
+  "works": [
+    {
+      "WorkId": "WX0002",
+      "CustomerId": "C1001",
+      "PropertyId": "B0001",
+      "Title": "キッチン・内装リフォーム(架空)",
+      "WorkType": "増改築",
+      "StartDate": "2025-04-14",
+      "CompletedOn": "2025-07-18",
+      "WorkStatus": "完成引渡済",
+      "SalesRep": "小川美咲"
+    },
+    {
+      "WorkId": "W00001",
+      "CustomerId": "C1001",
+      "PropertyId": "B0001",
+      "Title": "浴室改修(架空)",
+      "WorkType": "水回り",
+      "StartDate": "2026-05-19",
+      "CompletedOn": "2026-07-19",
+      "WorkStatus": "完成引渡済",
+      "SalesRep": "小川美咲"
+    },
+    {
+      "WorkId": "W00002",
+      "CustomerId": "C1001",
+      "PropertyId": "B0001",
+      "Title": "設備更新(架空)",
+      "WorkType": "設備",
+      "StartDate": "2026-12-01",
+      "CompletedOn": "",
+      "WorkStatus": "計画",
+      "SalesRep": "小川美咲"
+    }
+  ],
+  "afterServices": [
+    {
+      "AfterServiceId": "AS-J001",
+      "CustomerId": "C1001",
+      "WorkId": "W00001",
+      "Title": "浴室 換気扇の異音(架空)",
+      "Status": "対応中",
+      "ReceivedOn": "2026-08-05",
+      "CompletedOn": "",
+      "AssignedTo": "佐藤一郎"
+    }
+  ],
+  "activities": [
+    {
+      "ActivityId": "ACJ0001",
+      "CustomerId": "C1001",
+      "WorkId": "W00001",
+      "Title": "現地調査と見積説明(架空)",
+      "ActivityType": "訪問",
+      "ActivityDateTime": "2026-03-18T10:00:00",
+      "AssignedTo": "小川美咲",
+      "Outcome": "好感触"
+    },
+    {
+      "ActivityId": "ACJ0002",
+      "CustomerId": "C1001",
+      "WorkId": "W00002",
+      "Title": "設備更新の見積提示(架空)",
+      "ActivityType": "訪問",
+      "ActivityDateTime": "2026-10-05T14:00:00",
+      "AssignedTo": "小川美咲",
+      "Outcome": "継続"
+    },
+    {
+      "ActivityId": "ACT0017",
+      "CustomerId": "C1001",
+      "WorkId": "W00002",
+      "Title": "アフター確認の電話(架空)",
+      "ActivityType": "電話",
+      "ActivityDateTime": "2026-08-09T17:15:00",
+      "AssignedTo": "小川美咲",
+      "Outcome": "不在"
+    },
+    {
+      "ActivityId": "ACT0025",
+      "CustomerId": "C1001",
+      "WorkId": "W00002",
+      "Title": "定期訪問(架空)",
+      "ActivityType": "訪問",
+      "ActivityDateTime": "2026-10-30T12:30:00",
+      "AssignedTo": "小川美咲",
+      "Outcome": "成果あり"
+    }
+  ]
+}
