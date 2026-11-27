@@ -54,6 +54,7 @@
 - `mobile/mocks/dashboard_mobile.html`
 - `mobile/mocks/home_mobile.html`
 - `mobile/mocks/karte_mobile.html`
+- `monitoring/mocks/monitor_1130.html`
 - `presentations/1127_EXEC_DECK.html`
 - `presentations/1127_EXEC_DECK_VISUAL.html`
 - `presentations/1127_ONE_PAGER.html`
@@ -102,6 +103,7 @@ graph LR
   n_docs_mobile_mocks_dashboard_mobile_html["mobile/mocks/dashboard_mobile.html"]
   n_docs_mobile_mocks_home_mobile_html["mobile/mocks/home_mobile.html"]
   n_docs_mobile_mocks_karte_mobile_html["mobile/mocks/karte_mobile.html"]
+  n_docs_monitoring_mocks_monitor_1130_html["monitoring/mocks/monitor_1130.html"]
   n_docs_presentations_1127_EXEC_DECK_html["presentations/1127_EXEC_DECK.html"]
   n_docs_presentations_1127_EXEC_DECK_VISUAL_html["presentations/1127_EXEC_DECK_VISUAL.html"]
   n_docs_presentations_1127_ONE_PAGER_html["presentations/1127_ONE_PAGER.html"]
