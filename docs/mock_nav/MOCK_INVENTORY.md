@@ -3,10 +3,10 @@
 > `python -I tools/mock_nav/validate_links.py --write-docs` で再生成。手編集しない。
 > 実通信なし・架空データのモック群の相互リンク一覧(HTML→HTML の相対リンクのみ)。
 
-- HTML ファイル数: 39
-- HTML→HTML リンク(重複除く): 101
-- 検証した相対リンク: 160 / 対象外(外部・絶対・動的): 16
-- エラー: 0 / 既知リンク切れ(baseline): 0 / 警告(未参照): 11
+- HTML ファイル数: 41
+- HTML→HTML リンク(重複除く): 107
+- 検証した相対リンク: 167 / 対象外(外部・絶対・動的): 16
+- エラー: 0 / 既知リンク切れ(baseline): 0 / 警告(未参照): 13
 
 ## 一覧
 
@@ -14,12 +14,14 @@
 |---|---:|---:|---|
 | `analytics/mocks/monthly_kpi.html` | 1 | 2 | `analytics/mocks/segment_analysis.html`<br>`dashboard/mocks/dash_monthly.html` |
 | `analytics/mocks/segment_analysis.html` | 1 | 2 | `analytics/mocks/monthly_kpi.html`<br>`dashboard/mocks/dash_area.html` |
-| `dashboard/live/dash_live_after.html` | 2 | 5 | `dashboard/live/dash_live_company.html`<br>`dashboard/live/dash_live_contract.html`<br>`dashboard/live/dash_live_opportunity.html`<br>`dashboard/live/dash_live_sales.html`<br>`dashboard/live/dash_live_work.html` |
-| `dashboard/live/dash_live_company.html` | 5 | 2 | `dashboard/live/dash_live_sales.html`<br>`dashboard/live/dash_live_work.html` |
-| `dashboard/live/dash_live_contract.html` | 2 | 5 | `dashboard/live/dash_live_after.html`<br>`dashboard/live/dash_live_company.html`<br>`dashboard/live/dash_live_opportunity.html`<br>`dashboard/live/dash_live_sales.html`<br>`dashboard/live/dash_live_work.html` |
-| `dashboard/live/dash_live_opportunity.html` | 2 | 5 | `dashboard/live/dash_live_after.html`<br>`dashboard/live/dash_live_company.html`<br>`dashboard/live/dash_live_contract.html`<br>`dashboard/live/dash_live_sales.html`<br>`dashboard/live/dash_live_work.html` |
-| `dashboard/live/dash_live_sales.html` | 5 | 2 | `dashboard/live/dash_live_company.html`<br>`dashboard/live/dash_live_work.html` |
-| `dashboard/live/dash_live_work.html` | 5 | 2 | `dashboard/live/dash_live_company.html`<br>`dashboard/live/dash_live_sales.html` |
+| `dashboard/live/dash_live_activity.html` | 0 | 6 | `dashboard/live/dash_live_after.html`<br>`dashboard/live/dash_live_company.html`<br>`dashboard/live/dash_live_contract.html`<br>`dashboard/live/dash_live_opportunity.html`<br>`dashboard/live/dash_live_sales.html`<br>`dashboard/live/dash_live_work.html` |
+| `dashboard/live/dash_live_after.html` | 3 | 5 | `dashboard/live/dash_live_company.html`<br>`dashboard/live/dash_live_contract.html`<br>`dashboard/live/dash_live_opportunity.html`<br>`dashboard/live/dash_live_sales.html`<br>`dashboard/live/dash_live_work.html` |
+| `dashboard/live/dash_live_company.html` | 6 | 2 | `dashboard/live/dash_live_sales.html`<br>`dashboard/live/dash_live_work.html` |
+| `dashboard/live/dash_live_contract.html` | 3 | 5 | `dashboard/live/dash_live_after.html`<br>`dashboard/live/dash_live_company.html`<br>`dashboard/live/dash_live_opportunity.html`<br>`dashboard/live/dash_live_sales.html`<br>`dashboard/live/dash_live_work.html` |
+| `dashboard/live/dash_live_opportunity.html` | 3 | 5 | `dashboard/live/dash_live_after.html`<br>`dashboard/live/dash_live_company.html`<br>`dashboard/live/dash_live_contract.html`<br>`dashboard/live/dash_live_sales.html`<br>`dashboard/live/dash_live_work.html` |
+| `dashboard/live/dash_live_sales.html` | 6 | 2 | `dashboard/live/dash_live_company.html`<br>`dashboard/live/dash_live_work.html` |
+| `dashboard/live/dash_live_work.html` | 6 | 2 | `dashboard/live/dash_live_company.html`<br>`dashboard/live/dash_live_sales.html` |
+| `dashboard/live/src/activity.html` | 0 | 0 | — |
 | `dashboard/live/src/after.html` | 0 | 0 | — |
 | `dashboard/live/src/company.html` | 0 | 0 | — |
 | `dashboard/live/src/contract.html` | 0 | 0 | — |
@@ -54,6 +56,8 @@
 
 ## 未参照(孤立)HTML
 
+- `dashboard/live/dash_live_activity.html`
+- `dashboard/live/src/activity.html`
 - `dashboard/live/src/after.html`
 - `dashboard/live/src/company.html`
 - `dashboard/live/src/contract.html`
