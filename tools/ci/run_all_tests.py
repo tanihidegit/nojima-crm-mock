@@ -68,6 +68,7 @@ SUITES = [
     Suite(name="backup_export", path="tools/backup/tests/test_export.py"),
     Suite(name="mock_nav", path="tools/mock_nav/tests/test_validate_links.py"),
     Suite(name="ci_self",     path="tools/ci/test_run_all_tests.py"),
+    Suite(name="a11y_check", path="tools/a11y/tests/test_a11y.py"),
 ]
 
 
