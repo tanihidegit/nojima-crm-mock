@@ -94,3 +94,22 @@ data/activity_logs.json ──▶ dash_live_activity.html (src/activity.html に
 - **既存の dash_live_* は無変更**(ナビは本画面側にのみ全画面へのリンクを持つ)。外部CDN・通信なし。実機適用・実データ連携は Issue #11 承認後。
 - 再生成: `python -I docs/dashboard/live/build_activity.py`(`--check` で未再生成検出)。テスト: `python -I docs/dashboard/live/tests/test_activity_dashboard.py`(17件。node があれば JS 描画値も突合)。
 - スクリーンショット: `screenshots/dash_live_activity_1366.png`。
+
+## 8. 物件分析ダッシュボード(Properties・ダミー値)
+
+Properties(物件)の架空30件から、物件の分布を集計する画面 `dash_live_properties.html` を追加した。
+
+```
+provisioning/sample/properties.csv (SSOT・架空30件) + work_history.csv(関連工事の有無)
+        │  build_properties.py(+ data/customers.json で顧客数)
+        ▼
+data/properties.json ──▶ dash_live_properties.html (src/properties.html に埋め込み・vanilla JS・SVG)
+```
+
+- 表示: BuildingType 別件数 / 築年数別(新築=築3年未満・築10年未満=3〜9年・10〜20年未満・20年以上) / 市町村別の物件分布(富山東部の8市町とそれ以外に分けて表示) / 1顧客あたり物件数のヒストグラム(物件0の顧客を含む) / 関連工事がある物件 vs ない物件(円グラフ)。
+- 築年数は `基準年 2026(固定) − BuiltYear`。Properties に CompletedOn 列は無いため BuiltYear を用いる。
+- **散布図(建築面積 × 築年数)は未実装**: Properties に建築面積の列が無いため、画面に注記を表示してスキップしている(列が追加されデータに `BuildingArea` が入れば描画する分岐は実装済み)。
+- 注意: sample の City は富山東部(10件)と埼玉県内の市(20件)が混在する架空データ。地域別はそのまま市町村ごとに集計している。
+- `data/properties.json` は既存 `build.py` の出力と同一内容(テストで突合)。既存 `build.py` と既存 dash_live_* は無変更。外部CDN・通信なし。実機適用・実データ連携は Issue #11 承認後。
+- 再生成: `python -I docs/dashboard/live/build_properties.py`(`--check` で未再生成検出)。テスト: `python -I docs/dashboard/live/tests/test_properties_dashboard.py`(19件。node があれば JS 描画値も突合)。
+- スクリーンショット: `screenshots/dash_live_properties_1366.png`。
