@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>物件分析ダッシュボード(実データ連動プロトタイプ)</title>
+<style>:root{--bg:#f4f6f9;--fg:#1f2937;--mut:#6b7280;--card:#fff;--bd:#e5e7eb;--ac:#2563eb}
+@media (prefers-color-scheme:dark){:root{--bg:#111827;--fg:#e5e7eb;--mut:#9ca3af;--card:#1f2937;--bd:#374151;--ac:#60a5fa}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 "Yu Gothic UI","Meiryo",sans-serif}
+header{padding:14px 20px;background:var(--card);border-bottom:1px solid var(--bd)}
+header h1{margin:0;font-size:18px}header .sub{color:var(--mut);font-size:12px}
+.badge{display:inline-block;background:#fef3c7;color:#92400e;border-radius:4px;padding:1px 8px;font-size:12px;margin-left:8px}
+nav{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}nav a{padding:3px 12px;border:1px solid var(--bd);border-radius:14px;color:var(--fg);text-decoration:none;font-size:13px}
+nav a.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+main{padding:16px 20px;max-width:1200px;margin:0 auto}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.kpi{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:10px 14px}
+.kpi-l{color:var(--mut);font-size:12px}.kpi-v{font-size:28px;font-weight:700}.kpi-s{color:var(--mut);font-size:11px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:12px 14px}
+.card.wide{grid-column:1/-1}.card h2{margin:0 0 8px;font-size:14px}
+.row{display:flex;align-items:center;gap:8px;margin:3px 0;font-size:13px}
+.row .lb{width:10em;flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .bar{height:12px;background:var(--ac);border-radius:3px;min-width:2px}
+.row .v{color:var(--mut);font-size:12px;white-space:nowrap}
+.pie{display:flex;gap:16px;align-items:center;flex-wrap:wrap}.legend div{font-size:13px;margin:2px 0}
+.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px}
+.empty{color:var(--mut);font-size:13px}
+.note{color:var(--mut);font-size:12px;margin-top:12px}
+svg text{fill:var(--mut);font-size:10px}
+</style>
+</head>
+<body>
+<header><h1>物件分析ダッシュボード<span class="badge">ダミー(架空)・実データ連動プロト</span></h1>
+<div class="sub" id="sub"></div><nav><a href="dash_live_company.html">会社全体</a><a href="dash_live_sales.html">営業</a><a href="dash_live_work.html">工事</a><a href="dash_live_opportunity.html">商談(#95)</a><a href="dash_live_contract.html">契約(#95)</a><a href="dash_live_after.html">アフター(#95)</a><a href="dash_live_activity.html">活動分析</a><a href="dash_live_properties.html" class="on">物件分析</a></nav></header>
+<main>
+<div class="kpis" id="kpis"></div>
+<div class="grid">
+<div class="card"><h2>BuildingType 別件数</h2><div id="types"></div></div>
+<div class="card"><h2>築年数別(基準年 − BuiltYear)</h2><div id="ages"></div></div>
+<div class="card"><h2>地域別物件分布(市町村)</h2><div id="cities"></div></div>
+<div class="card"><h2>1顧客あたり物件数の分布</h2><div id="hist"></div></div>
+<div class="card"><h2>関連工事がある物件 vs ない物件</h2><div class="pie" id="works"></div></div>
+<div class="card"><h2>散布図: 建築面積 × 築年数</h2><div class="empty" id="scatter"></div></div>
+</div>
+<p class="note">データ源: provisioning/sample/properties.csv(架空30件)・work_history.csv。基準年は固定。通信なし・外部ライブラリなし。築年数は BuiltYear から算出(Properties に CompletedOn 列は無い)。</p>
+</main>
+<script id="live-data" type="application/json">{"refYear":2026,"toyamaEast":["富山市","黒部市","魚津市","滑川市","立山町","上市町","入善町","朝日町"],"properties":[{"PropertyId":"B0001","CustomerId":"C1001","Title":"C1001 物件1(架空)","City":"草加市","BuildingType":"その他","BuiltYear":"2011"},{"PropertyId":"B0002","CustomerId":"C1002","Title":"C1002 物件1(架空)","City":"川越市","BuildingType":"マンション","BuiltYear":"1978"},{"PropertyId":"B0003","CustomerId":"C1003","Title":"C1003 物件1(架空)","City":"越谷市","BuildingType":"店舗","BuiltYear":"1976"},{"PropertyId":"B0004","CustomerId":"C1004","Title":"C1004 物件1(架空)","City":"春日部市","BuildingType":"事務所","BuiltYear":"1966"},{"PropertyId":"B0005","CustomerId":"C1004","Title":"C1004 物件2(架空)","City":"入間市","BuildingType":"その他","BuiltYear":"1979"},{"PropertyId":"B0006","CustomerId":"C1005","Title":"C1005 物件1(架空)","City":"草加市","BuildingType":"アパート","BuiltYear":"1976"},{"PropertyId":"B0007","CustomerId":"C1005","Title":"C1005 物件2(架空)","City":"上尾市","BuildingType":"工場・倉庫","BuiltYear":"1997"},{"PropertyId":"B0008","CustomerId":"C1005","Title":"C1005 物件3(架空)","City":"草加市","BuildingType":"その他","BuiltYear":"1974"},{"PropertyId":"B0011","CustomerId":"C1007","Title":"C1007 物件1(架空)","City":"熊谷市","BuildingType":"マンション","BuiltYear":"1965"},{"PropertyId":"B0012","CustomerId":"C1007","Title":"C1007 物件2(架空)","City":"狭山市","BuildingType":"その他","BuiltYear":"2011"},{"PropertyId":"B0013","CustomerId":"C1007","Title":"C1007 物件3(架空)","City":"狭山市","BuildingType":"マンション","BuiltYear":"2011"},{"PropertyId":"B0027","CustomerId":"C1015","Title":"C1015 物件1(架空)","City":"草加市","BuildingType":"戸建","BuiltYear":"1986"},{"PropertyId":"B0028","CustomerId":"C1015","Title":"C1015 物件2(架空)","City":"狭山市","BuildingType":"戸建","BuiltYear":"2012"},{"PropertyId":"B0037","CustomerId":"C1020","Title":"C1020 物件1(架空)","City":"上尾市","BuildingType":"戸建","BuiltYear":"2021"},{"PropertyId":"B0055","CustomerId":"C1030","Title":"C1030 物件1(架空)","City":"狭山市","BuildingType":"その他","BuiltYear":"2015"},{"PropertyId":"B0107","CustomerId":"C1059","Title":"C1059 物件1(架空)","City":"所沢市","BuildingType":"アパート","BuiltYear":"2005"},{"PropertyId":"B0312","CustomerId":"C1175","Title":"C1175 物件1(架空)","City":"川越市","BuildingType":"戸建","BuiltYear":"2009"},{"PropertyId":"B0313","CustomerId":"C1175","Title":"C1175 物件2(架空)","City":"草加市","BuildingType":"戸建","BuiltYear":"2020"},{"PropertyId":"B0649","CustomerId":"C1378","Title":"C1378 物件1(架空)","City":"草加市","BuildingType":"店舗","BuiltYear":"2014"},{"PropertyId":"B0744","CustomerId":"C1436","Title":"C1436 物件1(架空)","City":"朝霞市","BuildingType":"戸建","BuiltYear":"1965"},{"PropertyId":"B0009","CustomerId":"C1006","Title":"C1006 物件1(架空)","City":"魚津市","BuildingType":"事務所","BuiltYear":"1998"},{"PropertyId":"B0010","CustomerId":"C1008","Title":"C1008 物件1(架空)","City":"黒部市","BuildingType":"戸建","BuiltYear":"1989"},{"PropertyId":"B0014","CustomerId":"C1009","Title":"C1009 物件1(架空)","City":"滑川市","BuildingType":"戸建","BuiltYear":"1992"},{"PropertyId":"B0015","CustomerId":"C1010","Title":"C1010 物件1(架空)","City":"入善町","BuildingType":"戸建","BuiltYear":"1984"},{"PropertyId":"B0016","CustomerId":"C1011","Title":"C1011 物件1(架空)","City":"富山市","BuildingType":"マンション","BuiltYear":"2003"},{"PropertyId":"B0017","CustomerId":"C1012","Title":"C1012 物件1(架空)","City":"上市町","BuildingType":"戸建","BuiltYear":"1995"},{"PropertyId":"B0018","CustomerId":"C1013","Title":"C1013 物件1(架空)","City":"立山町","BuildingType":"戸建","BuiltYear":"1987"},{"PropertyId":"B0019","CustomerId":"C1014","Title":"C1014 物件1(架空)","City":"朝日町","BuildingType":"戸建","BuiltYear":"1979"},{"PropertyId":"B0020","CustomerId":"C1016","Title":"C1016 物件1(架空)","City":"黒部市","BuildingType":"店舗","BuiltYear":"2001"},{"PropertyId":"B0021","CustomerId":"C1017","Title":"C1017 物件1(架空)","City":"魚津市","BuildingType":"戸建","BuiltYear":"1991"}],"customerIds":["C1001","C1002","C1003","C1004","C1005","C1007","C1015","C1020","C1030","C1059","C1175","C1378","C1436","C1006","C1008","C1009","C1010","C1011","C1012","C1013","C1014","C1016","C1017","C1018","C1019","C1021","C1022","C1023","C1024","C1025"],"workPropertyIds":["B0001","B0001","B0003","B0005","B0006","B0012","B0055","B0055","B0055","B0107","B0107","B0107","B0312","B0313","B0312","B0649","B0649","B0744","B0744","B0744","B0009","B0010","B0014","B0015","B0016","B0017","B0018","B0019","B0020","B0021"]}</script>
+<script>
+(function(){
+"use strict";
+var D=JSON.parse(document.getElementById("live-data").textContent);
+var P=D.properties,Y=D.refYear;
+function $(id){return document.getElementById(id);}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+function count(list,fn){var m={};list.forEach(function(x){var k=fn(x);m[k]=(m[k]||0)+1;});return m;}
+function sorted(m){return Object.keys(m).map(function(k){return [k,m[k]];}).sort(function(a,b){return b[1]-a[1]||(a[0]<b[0]?-1:1);});}
+function maxOf(pairs){return Math.max.apply(null,pairs.map(function(p){return p[1];}).concat([1]));}
+function bars(pairs,max,unit){
+  if(!pairs.length)return '<div class="empty">該当なし</div>';
+  return pairs.map(function(p){return '<div class="row"><span class="lb" title="'+esc(p[0])+'">'+esc(p[0])+'</span><span class="bar" style="width:'+Math.round(p[1]/max*150)+'px"></span><span class="v">'+p[1]+unit+'</span></div>';}).join("");
+}
+var toyama={};D.toyamaEast.forEach(function(c){toyama[c]=1;});
+var withWork={};D.workPropertyIds.forEach(function(id){withWork[id]=1;});
+var perCust=count(P,function(p){return p.CustomerId;});
+var wCount=P.filter(function(p){return withWork[p.PropertyId];}).length;
+var toyamaCount=P.filter(function(p){return toyama[p.City];}).length;
+$("sub").textContent="基準年 "+Y+" / 物件 "+P.length+" 件";
+$("kpis").innerHTML=[["物件数",P.length,"全件"],["物件を持つ顧客",Object.keys(perCust).length,"全顧客 "+D.customerIds.length+" 件中"],
+ ["富山東部の物件",toyamaCount,"その他 "+(P.length-toyamaCount)+" 件"],["関連工事あり",wCount,"なし "+(P.length-wCount)+" 件"]]
+ .map(function(k){return '<div class="kpi"><div class="kpi-l">'+k[0]+'</div><div class="kpi-v">'+k[1]+'</div><div class="kpi-s">'+k[2]+'</div></div>';}).join("");
+// BuildingType 別(スキーマ定義順)
+var ORDER=["戸建","マンション","アパート","店舗","事務所","工場・倉庫","その他"];
+var tm=count(P,function(p){return p.BuildingType||"(未設定)";});
+var tp=ORDER.map(function(t){return [t,tm[t]||0];});
+if(tm["(未設定)"])tp.push(["(未設定)",tm["(未設定)"]]);
+$("types").innerHTML=bars(tp,maxOf(tp),"件");
+// 築年数別(排他区分)
+var AGES=[["新築(築3年未満)",0,2],["築10年未満(3〜9年)",3,9],["築10〜20年未満",10,19],["築20年以上",20,9999]];
+var ac=AGES.map(function(a){return [a[0],P.filter(function(p){var n=Y-Number(p.BuiltYear);return p.BuiltYear!==""&&n>=a[1]&&n<=a[2];}).length];});
+var unk=P.filter(function(p){return p.BuiltYear==="";}).length;
+if(unk)ac.push(["築年不明",unk]);
+$("ages").innerHTML=bars(ac,maxOf(ac),"件");
+// 地域別(富山東部を先頭にまとめ、件数降順)
+var cp=sorted(count(P,function(p){return p.City;}));
+var tp2=cp.filter(function(p){return toyama[p[0]];}),op=cp.filter(function(p){return !toyama[p[0]];});
+$("cities").innerHTML='<div class="kpi-s">富山東部('+toyamaCount+'件)</div>'+bars(tp2,maxOf(cp),"件")+'<div class="kpi-s" style="margin-top:6px">その他の市町村('+(P.length-toyamaCount)+'件)</div>'+bars(op,maxOf(cp),"件");
+// 1顧客あたり物件数のヒストグラム(物件0の顧客も含む)
+var hc={0:D.customerIds.length};
+Object.keys(perCust).forEach(function(c){hc[0]--;hc[perCust[c]]=(hc[perCust[c]]||0)+1;});
+var maxN=Math.max.apply(null,Object.keys(hc).map(Number)),hp=[],k;
+for(k=0;k<=maxN;k++)hp.push([k+"件",hc[k]||0]);
+$("hist").innerHTML=bars(hp,maxOf(hp),"顧客");
+// 関連工事 有/無(円グラフ)
+var wp=[["関連工事あり",wCount,"#2563eb"],["関連工事なし",P.length-wCount,"#9ca3af"]],ang=-Math.PI/2,ps="";
+wp.forEach(function(p){if(!p[1])return;if(p[1]===P.length){ps='<circle cx="80" cy="80" r="70" fill="'+p[2]+'"/>';return;}
+ var a2=ang+p[1]/P.length*2*Math.PI,x1=80+70*Math.cos(ang),y1=80+70*Math.sin(ang),x2=80+70*Math.cos(a2),y2=80+70*Math.sin(a2);
+ ps+='<path d="M80 80 L'+x1.toFixed(2)+' '+y1.toFixed(2)+' A70 70 0 '+(a2-ang>Math.PI?1:0)+' 1 '+x2.toFixed(2)+' '+y2.toFixed(2)+' Z" fill="'+p[2]+'" stroke="var(--card)" stroke-width="1"><title>'+p[0]+': '+p[1]+'件</title></path>';ang=a2;});
+$("works").innerHTML='<svg viewBox="0 0 160 160" width="160" height="160" role="img" aria-label="関連工事の有無">'+ps+'</svg><div class="legend">'+wp.map(function(p){return '<div><span class="sw" style="background:'+p[2]+'"></span>'+p[0]+' '+p[1]+'件('+Math.round(p[1]/P.length*100)+'%)</div>';}).join("")+'</div>';
+// 散布図: 建築面積の列があれば描画、無ければ注記してスキップ
+var hasArea=P.some(function(p){return p.BuildingArea!==undefined&&p.BuildingArea!=="";});
+if(!hasArea){$("scatter").textContent="Properties に建築面積の列が無いため表示しません(スキーマに列が追加された時点で対応)。";}
+else{
+ var pts=P.filter(function(p){return p.BuildingArea!==""&&p.BuiltYear!=="";});
+ var ma=Math.max.apply(null,pts.map(function(p){return Number(p.BuildingArea);}).concat([1]));
+ var mg=Math.max.apply(null,pts.map(function(p){return Y-Number(p.BuiltYear);}).concat([1]));
+ var s='<svg viewBox="0 0 400 220" width="100%" role="img" aria-label="建築面積と築年数">';
+ pts.forEach(function(p){s+='<circle cx="'+(30+Number(p.BuildingArea)/ma*350).toFixed(1)+'" cy="'+(200-(Y-Number(p.BuiltYear))/mg*190).toFixed(1)+'" r="4" fill="var(--ac)"><title>'+esc(p.Title)+'</title></circle>';});
+ $("scatter").className="";$("scatter").innerHTML=s+'<line x1="30" y1="200" x2="380" y2="200" stroke="var(--bd)"/></svg>';
+}
+})();
+</script>
+</body>
+</html>
