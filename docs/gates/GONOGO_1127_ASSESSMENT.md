@@ -13,7 +13,7 @@ P5の顧客件数差異が残り、必須QA A〜Fの記録にも未確認項目�
 | ゲート | 状態 | 証跡 | 備考 |
 |---|---|---|---|
 | HIGH領域スキーマ整合 | PASS（コードレビュー範囲） | `provisioning/schema/lists.json`、PR #143 | CustomersV1・Properties・WorkHistoryの既存Lookup参照先とキー列は定義と整合。ActivityLogsのLookupは下記参照。実機スキーマとの一致は未確認。 |
-| ActivityLogs定義 | PASS（定義のみ） | PR #143、`provisioning/schema/lists.json` | CustomerId→CustomersV1.CustomerId、WorkId→WorkHistory.WorkId。両方索引付き。SharePointが顧客と工事の同一性まで自動保証するわけではなく、同一顧客整合性の実機確認も未実施。 |
+| ActivityLogs | SCOPE-OUT（11/30対象外） | ACTIVITY_LOGS_SCOPE_1130.md | PO決定 2026-11-28 |
 | 合成データE2E | 要確認（限定PASSあり） | `docs/go-nogo/EVIDENCE_MATRIX.md` §0-A、PR #114 | 11/25にC1003 READ-ONLY 実機E2E 4/4、3 List各30件・Lookup 30/30の記録あり。PR #114はローカル全dry-run統合テストで、実機E2E証跡ではない。ActivityLogsを含む実機E2Eは未確認。 |
 | 権限設定 | 要確認／未達 | PR #40、`docs/go-nogo/QA_A_TO_F_RECORD.md`、`tools/provision/` | PR #40はOPENのローカルUI QA。E1（閲覧者で編集不可）・F（共有制御）は未確認。プロビジョニングはリスト/列/索引/ビューの計画・作成を扱い、POのみ管理者・全員読み書き等の役割割当処理を確認できない。`allowed_sites.txt`はサンドボックスURLの許可リストで、ユーザー権限設定ではない。 |
 | P5顧客件数不一致 | UNRESOLVED（GOブロッカー） | Issue #60 2026-11-25/26コメント、`docs/go-nogo/OLD_DEMO_P5_READONLY_EVIDENCE_1125.md` | 旧デモ顧客15件 vs 期待5件（+10）。PO/管理者が由来・正しい基準値を判断する必要あり。 |
