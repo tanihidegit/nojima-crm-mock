@@ -1,5 +1,2 @@
 # 既知のリンク切れ(既存モックは無変更方針のため baseline 管理)。解消したら行を削除すること(残すと CI 失敗)。
 # 形式: <リンク元>	<href/src の生値>
-docs/presentations/1127_EXEC_DECK_VISUAL.html	../dashboard/mocks/dash_sales.html
-docs/presentations/1127_EXEC_DECK_VISUAL.html	../dashboard/mocks/dash_work.html
-docs/presentations/1127_EXEC_DECK_VISUAL.html	../dashboard/mocks/dash_design.html
