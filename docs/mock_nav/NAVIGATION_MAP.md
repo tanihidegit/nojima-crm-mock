@@ -31,12 +31,14 @@
 
 - `analytics/mocks/monthly_kpi.html`
 - `analytics/mocks/segment_analysis.html`
+- `dashboard/live/dash_live_activity.html`
 - `dashboard/live/dash_live_after.html`
 - `dashboard/live/dash_live_company.html`
 - `dashboard/live/dash_live_contract.html`
 - `dashboard/live/dash_live_opportunity.html`
 - `dashboard/live/dash_live_sales.html`
 - `dashboard/live/dash_live_work.html`
+- `dashboard/live/src/activity.html`
 - `dashboard/live/src/after.html`
 - `dashboard/live/src/company.html`
 - `dashboard/live/src/contract.html`
@@ -62,12 +64,14 @@
 graph LR
   n_docs_analytics_mocks_monthly_kpi_html["analytics/mocks/monthly_kpi.html"]
   n_docs_analytics_mocks_segment_analysis_html["analytics/mocks/segment_analysis.html"]
+  n_docs_dashboard_live_dash_live_activity_html["dashboard/live/dash_live_activity.html"]
   n_docs_dashboard_live_dash_live_after_html["dashboard/live/dash_live_after.html"]
   n_docs_dashboard_live_dash_live_company_html["dashboard/live/dash_live_company.html"]
   n_docs_dashboard_live_dash_live_contract_html["dashboard/live/dash_live_contract.html"]
   n_docs_dashboard_live_dash_live_opportunity_html["dashboard/live/dash_live_opportunity.html"]
   n_docs_dashboard_live_dash_live_sales_html["dashboard/live/dash_live_sales.html"]
   n_docs_dashboard_live_dash_live_work_html["dashboard/live/dash_live_work.html"]
+  n_docs_dashboard_live_src_activity_html["dashboard/live/src/activity.html"]
   n_docs_dashboard_live_src_after_html["dashboard/live/src/after.html"]
   n_docs_dashboard_live_src_company_html["dashboard/live/src/company.html"]
   n_docs_dashboard_live_src_contract_html["dashboard/live/src/contract.html"]
@@ -103,6 +107,12 @@ graph LR
   n_docs_analytics_mocks_monthly_kpi_html --> n_docs_dashboard_mocks_dash_monthly_html
   n_docs_analytics_mocks_segment_analysis_html --> n_docs_analytics_mocks_monthly_kpi_html
   n_docs_analytics_mocks_segment_analysis_html --> n_docs_dashboard_mocks_dash_area_html
+  n_docs_dashboard_live_dash_live_activity_html --> n_docs_dashboard_live_dash_live_after_html
+  n_docs_dashboard_live_dash_live_activity_html --> n_docs_dashboard_live_dash_live_company_html
+  n_docs_dashboard_live_dash_live_activity_html --> n_docs_dashboard_live_dash_live_contract_html
+  n_docs_dashboard_live_dash_live_activity_html --> n_docs_dashboard_live_dash_live_opportunity_html
+  n_docs_dashboard_live_dash_live_activity_html --> n_docs_dashboard_live_dash_live_sales_html
+  n_docs_dashboard_live_dash_live_activity_html --> n_docs_dashboard_live_dash_live_work_html
   n_docs_dashboard_live_dash_live_after_html --> n_docs_dashboard_live_dash_live_company_html
   n_docs_dashboard_live_dash_live_after_html --> n_docs_dashboard_live_dash_live_contract_html
   n_docs_dashboard_live_dash_live_after_html --> n_docs_dashboard_live_dash_live_opportunity_html
