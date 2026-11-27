@@ -1,0 +1,51 @@
+PASS xlsx exists: CRM_役割別ダッシュボードv2_架空.xlsx
+PASS v1 xlsx still present
+PASS tabs == ['営業', '工事', '設計', 'データ', 'ActivityLogs', '活動サマリー'] (got ['営業', '工事', '設計', 'データ', 'ActivityLogs', '活動サマリー'])
+PASS [営業] formulas identical to v1 (50)
+PASS [工事] formulas identical to v1 (85)
+PASS [設計] formulas identical to v1 (56)
+PASS [データ] formulas identical to v1 (0)
+PASS existing formulas == 191 (got 191)
+PASS データ: cell values identical to v1
+PASS [営業] header marks fictional + 'separate from sales v2'
+PASS [営業] header marks this workbook as v2
+PASS [工事] header marks fictional + 'separate from sales v2'
+PASS [工事] header marks this workbook as v2
+PASS [設計] header marks fictional + 'separate from sales v2'
+PASS [設計] header marks this workbook as v2
+PASS [データ] header marks fictional + 'separate from sales v2'
+PASS [データ] header marks this workbook as v2
+PASS [ActivityLogs] header marks fictional + 'separate from sales v2'
+PASS [ActivityLogs] header marks this workbook as v2
+PASS [活動サマリー] header marks fictional + 'separate from sales v2'
+PASS [活動サマリー] header marks this workbook as v2
+PASS v1 sheets keep charts (>=2 each)
+PASS 活動サマリー charts == 3 (got 3)
+PASS ActivityLogs has no charts
+PASS ActivityLogs headers ['Title', 'ActivityType', 'ActivityDateTime', 'AssignedTo', 'CustomerId']
+PASS ActivityLogs: exactly 30 data rows
+PASS ActivityLogs: every Title carries '(架空)'
+PASS ActivityType values valid: ['その他', 'メール', '商談', '契約', '訪問', '電話']
+PASS ActivityType variety >= 5 (got 6)
+PASS CustomerId format C####
+PASS Excel table tblActivityLogs A5:L35 (PivotTable-ready)
+PASS ActivityType×担当者 cross table present
+PASS new formulas evaluated without error: 89
+PASS new formulas are COUNTIFS/SUMIFS/SUM/COUNTA/IF only
+PASS new consistency-check cells == 3 (got 3)
+PASS new consistency checks recompute to OK
+PASS 活動サマリー!B5 total == 30
+PASS 活動サマリー!B6 minutes == JSON sum
+PASS 活動サマリー!B7 商談+契約 == JSON
+PASS type counts match JSON {'訪問': 5, '電話': 10, 'メール': 3, '商談': 7, '契約': 1, 'その他': 4}
+PASS type counts sum to 30
+PASS customer Top10 rows == 10 (got 10)
+PASS Top10 counts match JSON
+PASS Top10 sorted descending
+PASS cross-table body cells sum to 30
+PASS PII patterns (mail/phone/zip/10+digits) == 0 []
+PASS build_role_xlsx.py unchanged vs origin/main
+PASS check_role_xlsx.py unchanged vs origin/main
+PASS v1 xlsx unchanged vs origin/main
+
+ALL PASS
