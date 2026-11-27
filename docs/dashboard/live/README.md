@@ -77,3 +77,20 @@ data/work_history_with_95.json ──▶ dash_live_{opportunity,contract,after}.
 - 集計定義(ダミー前提): ファネル=各ステージ以上に到達した件数(失注は提案中まで到達扱い) / 成約率=成約÷(成約+失注) / 月次成約金額=契約日の月ごとの本契約・完了の合計(直近12か月表示) / 経過日数=完成日→基準日 2026-11-26(固定) / 平均対応時間=完成日→アフター完了日の平均。
 - 再生成: `python -I docs/dashboard/live/build95.py`(`--check` で未再生成検出)。テスト: `python -I docs/dashboard/live/tests/test_95_dashboards.py`(19件。node があれば JS 集計も突合)。
 - スクリーンショット: `screenshots/dash_live_{opportunity,contract,after}_1366.png`。
+
+## 7. 活動分析ダッシュボード(ActivityLogs・ダミー値)
+
+PR #143 で追加した ActivityLogs(活動履歴)の架空30件から、営業活動を集計する画面 `dash_live_activity.html` を追加した。
+
+```
+provisioning/sample/activity_logs.csv (SSOT・架空30件)
+        │  build_activity.py(+ data/customers.json で顧客名解決)
+        ▼
+data/activity_logs.json ──▶ dash_live_activity.html (src/activity.html に埋め込み・vanilla JS・SVG)
+```
+
+- 表示: 今月の活動件数(ActivityType別) / 担当者別件数 / 顧客別の活動頻度 Top 10 / 次アクション予定(NextActionDate が近い順) / 直近30日の日別バー / Outcome別の円グラフ(SVG)。
+- 集計定義: 今月=基準日 2026-11-26(固定)の月 / 次アクション=基準日以降の予定を近い順に最大10件 / 直近30日=基準日を含む30日 / Top 10 は同数なら顧客ID順。ActivityType の「その他」は今月に該当があるときだけ表示。
+- **既存の dash_live_* は無変更**(ナビは本画面側にのみ全画面へのリンクを持つ)。外部CDN・通信なし。実機適用・実データ連携は Issue #11 承認後。
+- 再生成: `python -I docs/dashboard/live/build_activity.py`(`--check` で未再生成検出)。テスト: `python -I docs/dashboard/live/tests/test_activity_dashboard.py`(17件。node があれば JS 描画値も突合)。
+- スクリーンショット: `screenshots/dash_live_activity_1366.png`。

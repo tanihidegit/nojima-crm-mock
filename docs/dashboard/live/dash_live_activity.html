@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>活動分析ダッシュボード(実データ連動プロトタイプ)</title>
+<style>:root{--bg:#f4f6f9;--fg:#1f2937;--mut:#6b7280;--card:#fff;--bd:#e5e7eb;--ac:#2563eb}
+@media (prefers-color-scheme:dark){:root{--bg:#111827;--fg:#e5e7eb;--mut:#9ca3af;--card:#1f2937;--bd:#374151;--ac:#60a5fa}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 "Yu Gothic UI","Meiryo",sans-serif}
+header{padding:14px 20px;background:var(--card);border-bottom:1px solid var(--bd)}
+header h1{margin:0;font-size:18px}header .sub{color:var(--mut);font-size:12px}
+.badge{display:inline-block;background:#fef3c7;color:#92400e;border-radius:4px;padding:1px 8px;font-size:12px;margin-left:8px}
+nav{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}nav a{padding:3px 12px;border:1px solid var(--bd);border-radius:14px;color:var(--fg);text-decoration:none;font-size:13px}
+nav a.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+main{padding:16px 20px;max-width:1200px;margin:0 auto}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.kpi{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:10px 14px}
+.kpi-l{color:var(--mut);font-size:12px}.kpi-v{font-size:28px;font-weight:700}.kpi-s{color:var(--mut);font-size:11px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:12px 14px}
+.card.wide{grid-column:1/-1}.card h2{margin:0 0 8px;font-size:14px}
+.row{display:flex;align-items:center;gap:8px;margin:3px 0;font-size:13px}
+.row .lb{width:9em;flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .bar{height:12px;background:var(--ac);border-radius:3px;min-width:2px}
+.row .v{color:var(--mut);font-size:12px}
+table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:left;padding:3px 8px;border-bottom:1px solid var(--bd)}
+th{color:var(--mut);font-weight:600;font-size:12px}
+.pie{display:flex;gap:16px;align-items:center;flex-wrap:wrap}.legend div{font-size:13px;margin:2px 0}
+.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px}
+.empty{color:var(--mut);font-size:13px}
+.note{color:var(--mut);font-size:12px;margin-top:12px}
+svg text{fill:var(--mut);font-size:10px}
+</style>
+</head>
+<body>
+<header><h1>活動分析ダッシュボード<span class="badge">ダミー(架空)・実データ連動プロト</span></h1>
+<div class="sub" id="sub"></div><nav><a href="dash_live_company.html">会社全体</a><a href="dash_live_sales.html">営業</a><a href="dash_live_work.html">工事</a><a href="dash_live_opportunity.html">商談(#95)</a><a href="dash_live_contract.html">契約(#95)</a><a href="dash_live_after.html">アフター(#95)</a><a href="dash_live_activity.html" class="on">活動分析</a></nav></header>
+<main>
+<div class="kpis" id="kpis"></div>
+<div class="grid">
+<div class="card"><h2>今月の活動件数(ActivityType別)</h2><div id="types"></div></div>
+<div class="card"><h2>Outcome別の成果分布(全期間)</h2><div class="pie" id="outcome"></div></div>
+<div class="card"><h2>担当者別の活動件数(全期間)</h2><div id="reps"></div></div>
+<div class="card"><h2>顧客別の活動頻度 Top 10</h2><div id="top"></div></div>
+<div class="card wide"><h2>直近30日の活動タイムライン(日別件数)</h2><div id="timeline"></div></div>
+<div class="card wide"><h2>次アクション予定(NextActionDate が近い順)</h2><div id="next"></div></div>
+</div>
+<p class="note">データ源: provisioning/sample/activity_logs.csv(架空30件)。基準日は固定。通信なし・外部ライブラリなし。</p>
+</main>
+<script id="live-data" type="application/json">{"refDate":"2026-11-26","activities":[{"Title":"定期訪問(架空)","ActivityType":"訪問","ActivityDateTime":"2026-04-05T17:00:00","AssignedTo":"小川美咲","CustomerId":"C1009","WorkId":"W00009","DurationMinutes":71,"Summary":"定期訪問。要点を記録(架空)","NextActionDate":"2026-05-03","NextActionNote":"現地を再確認する(架空)","Outcome":"継続"},{"Title":"アフター確認の電話(架空)","ActivityType":"電話","ActivityDateTime":"2026-04-11T10:45:00","AssignedTo":"佐藤一郎","CustomerId":"C1008","WorkId":"W00008","DurationMinutes":18,"Summary":"アフター確認の電話。要点を記録(架空)","NextActionDate":"2026-06-10","NextActionNote":"現地を再確認する(架空)","Outcome":"不在"},{"Title":"現地確認の下見(架空)","ActivityType":"その他","ActivityDateTime":"2026-04-29T12:30:00","AssignedTo":"森本健太","CustomerId":"C1006","WorkId":"W00007","DurationMinutes":50,"Summary":"現地確認の下見。要点を記録(架空)","NextActionDate":"2026-06-22","NextActionNote":"提案内容を修正して説明する(架空)","Outcome":"その他"},{"Title":"見積内容の打合せ(架空)","ActivityType":"商談","ActivityDateTime":"2026-05-13T09:00:00","AssignedTo":"佐藤一郎","CustomerId":"C1020","WorkId":"","DurationMinutes":46,"Summary":"見積内容の打合せ。要点を記録(架空)","NextActionDate":"2026-06-16","NextActionNote":"提案内容を修正して説明する(架空)","Outcome":"継続"},{"Title":"書類整理(架空)","ActivityType":"その他","ActivityDateTime":"2026-05-16T12:45:00","AssignedTo":"小川美咲","CustomerId":"C1003","WorkId":"W00003","DurationMinutes":17,"Summary":"書類整理。要点を記録(架空)","NextActionDate":"2026-06-02","NextActionNote":"見積書を持参する(架空)","Outcome":"その他"},{"Title":"現地調査訪問(架空)","ActivityType":"訪問","ActivityDateTime":"2026-06-01T10:45:00","AssignedTo":"田村誠","CustomerId":"C1019","WorkId":"","DurationMinutes":90,"Summary":"現地調査訪問。要点を記録(架空)","NextActionDate":"2026-06-09","NextActionNote":"提案内容を修正して説明する(架空)","Outcome":"継続"},{"Title":"見積内容の打合せ(架空)","ActivityType":"商談","ActivityDateTime":"2026-06-05T18:15:00","AssignedTo":"田村誠","CustomerId":"C1004","WorkId":"W00004","DurationMinutes":229,"Summary":"見積内容の打合せ。要点を記録(架空)","NextActionDate":"","NextActionNote":"","Outcome":"情報収集"},{"Title":"日程調整の電話(架空)","ActivityType":"電話","ActivityDateTime":"2026-06-12T17:15:00","AssignedTo":"谷口和夫","CustomerId":"C1002","WorkId":"","DurationMinutes":21,"Summary":"日程調整の電話。要点を記録(架空)","NextActionDate":"","NextActionNote":"","Outcome":"成果あり"},{"Title":"近隣挨拶訪問(架空)","ActivityType":"訪問","ActivityDateTime":"2026-06-15T11:45:00","AssignedTo":"鈴木花子","CustomerId":"C1017","WorkId":"W00016","DurationMinutes":11,"Summary":"近隣挨拶訪問。要点を記録(架空)","NextActionDate":"","NextActionNote":"","Outcome":"不在"},{"Title":"仕様確認の商談(架空)","ActivityType":"商談","ActivityDateTime":"2026-06-24T09:00:00","AssignedTo":"森本健太","CustomerId":"C1014","WorkId":"","DurationMinutes":103,"Summary":"仕様確認の商談。要点を記録(架空)","NextActionDate":"2026-07-29","NextActionNote":"資料を再送する(架空)","Outcome":"情報収集"},{"Title":"工事請負契約の締結(架空)","ActivityType":"契約","ActivityDateTime":"2026-06-27T18:45:00","AssignedTo":"田村誠","CustomerId":"C1005","WorkId":"W00005","DurationMinutes":155,"Summary":"工事請負契約の締結。要点を記録(架空)","NextActionDate":"","NextActionNote":"","Outcome":"成果あり"},{"Title":"リフォーム提案の商談(架空)","ActivityType":"商談","ActivityDateTime":"2026-06-28T16:00:00","AssignedTo":"森本健太","CustomerId":"C1023","WorkId":"","DurationMinutes":192,"Summary":"リフォーム提案の商談。要点を記録(架空)","NextActionDate":"","NextActionNote":"","Outcome":"成果あり"},{"Title":"書類整理(架空)","ActivityType":"その他","ActivityDateTime":"2026-07-06T10:45:00","AssignedTo":"佐藤一郎","CustomerId":"C1018","WorkId":"","DurationMinutes":57,"Summary":"書類整理。要点を記録(架空)","NextActionDate":"2026-08-06","NextActionNote":"見積書を持参する(架空)","Outcome":"情報収集"},{"Title":"日程調整の電話(架空)","ActivityType":"電話","ActivityDateTime":"2026-07-06T16:45:00","AssignedTo":"小川美咲","CustomerId":"C1007","WorkId":"W00006","DurationMinutes":17,"Summary":"日程調整の電話。要点を記録(架空)","NextActionDate":"","NextActionNote":"","Outcome":"成果あり"},{"Title":"工程表の共有(架空)","ActivityType":"メール","ActivityDateTime":"2026-07-17T15:15:00","AssignedTo":"小川美咲","CustomerId":"C1016","WorkId":"","DurationMinutes":20,"Summary":"工程表の共有。要点を記録(架空)","NextActionDate":"2026-08-25","NextActionNote":"資料を再送する(架空)","Outcome":"その他"},{"Title":"見積書の送付(架空)","ActivityType":"メール","ActivityDateTime":"2026-07-31T15:15:00","AssignedTo":"森本健太","CustomerId":"C1030","WorkId":"W00036","DurationMinutes":19,"Summary":"見積書の送付。要点を記録(架空)","NextActionDate":"2026-08-17","NextActionNote":"見積書を持参する(架空)","Outcome":"継続"},{"Title":"アフター確認の電話(架空)","ActivityType":"電話","ActivityDateTime":"2026-08-09T17:15:00","AssignedTo":"小川美咲","CustomerId":"C1001","WorkId":"W00002","DurationMinutes":19,"Summary":"アフター確認の電話。要点を記録(架空)","NextActionDate":"","NextActionNote":"","Outcome":"不在"},{"Title":"見積書の送付(架空)","ActivityType":"メール","ActivityDateTime":"2026-08-11T12:45:00","AssignedTo":"小川美咲","CustomerId":"C1003","WorkId":"W00003","DurationMinutes":12,"Summary":"見積書の送付。要点を記録(架空)","NextActionDate":"2026-09-16","NextActionNote":"資料を再送する(架空)","Outcome":"情報収集"},{"Title":"日程調整の電話(架空)","ActivityType":"電話","ActivityDateTime":"2026-08-22T11:45:00","AssignedTo":"田村誠","CustomerId":"C1013","WorkId":"W00013","DurationMinutes":19,"Summary":"日程調整の電話。要点を記録(架空)","NextActionDate":"","NextActionNote":"","Outcome":"不在"},{"Title":"見積内容の打合せ(架空)","ActivityType":"商談","ActivityDateTime":"2026-08-23T16:15:00","AssignedTo":"田村誠","CustomerId":"C1011","WorkId":"W00011","DurationMinutes":83,"Summary":"見積内容の打合せ。要点を記録(架空)","NextActionDate":"2026-10-14","NextActionNote":"提案内容を修正して説明する(架空)","Outcome":"継続"},{"Title":"日程調整の電話(架空)","ActivityType":"電話","ActivityDateTime":"2026-09-21T09:15:00","AssignedTo":"谷口和夫","CustomerId":"C1002","WorkId":"","DurationMinutes":5,"Summary":"日程調整の電話。要点を記録(架空)","NextActionDate":"2026-10-20","NextActionNote":"見積書を持参する(架空)","Outcome":"成果あり"},{"Title":"日程調整の電話(架空)","ActivityType":"電話","ActivityDateTime":"2026-09-21T17:15:00","AssignedTo":"谷口和夫","CustomerId":"C1022","WorkId":"","DurationMinutes":21,"Summary":"日程調整の電話。要点を記録(架空)","NextActionDate":"","NextActionNote":"","Outcome":"情報収集"},{"Title":"アフター確認の電話(架空)","ActivityType":"電話","ActivityDateTime":"2026-09-26T13:15:00","AssignedTo":"鈴木花子","CustomerId":"C1010","WorkId":"","DurationMinutes":16,"Summary":"アフター確認の電話。要点を記録(架空)","NextActionDate":"2026-10-24","NextActionNote":"提案内容を修正して説明する(架空)","Outcome":"不在"},{"Title":"仕様確認の商談(架空)","ActivityType":"商談","ActivityDateTime":"2026-09-30T12:15:00","AssignedTo":"佐藤一郎","CustomerId":"C1015","WorkId":"","DurationMinutes":146,"Summary":"仕様確認の商談。要点を記録(架空)","NextActionDate":"","NextActionNote":"","Outcome":"成果あり"},{"Title":"定期訪問(架空)","ActivityType":"訪問","ActivityDateTime":"2026-10-30T12:30:00","AssignedTo":"小川美咲","CustomerId":"C1001","WorkId":"W00002","DurationMinutes":34,"Summary":"定期訪問。要点を記録(架空)","NextActionDate":"2026-12-03","NextActionNote":"資料を再送する(架空)","Outcome":"成果あり"},{"Title":"書類整理(架空)","ActivityType":"その他","ActivityDateTime":"2026-11-02T11:00:00","AssignedTo":"田村誠","CustomerId":"C1004","WorkId":"W00004","DurationMinutes":19,"Summary":"書類整理。要点を記録(架空)","NextActionDate":"","NextActionNote":"","Outcome":"情報収集"},{"Title":"日程調整の電話(架空)","ActivityType":"電話","ActivityDateTime":"2026-11-10T10:15:00","AssignedTo":"鈴木花子","CustomerId":"C1024","WorkId":"","DurationMinutes":14,"Summary":"日程調整の電話。要点を記録(架空)","NextActionDate":"2026-11-18","NextActionNote":"資料を再送する(架空)","Outcome":"成果あり"},{"Title":"近隣挨拶訪問(架空)","ActivityType":"訪問","ActivityDateTime":"2026-11-12T09:15:00","AssignedTo":"小川美咲","CustomerId":"C1021","WorkId":"","DurationMinutes":50,"Summary":"近隣挨拶訪問。要点を記録(架空)","NextActionDate":"","NextActionNote":"","Outcome":"継続"},{"Title":"仕様確認の商談(架空)","ActivityType":"商談","ActivityDateTime":"2026-11-12T17:45:00","AssignedTo":"谷口和夫","CustomerId":"C1012","WorkId":"W00012","DurationMinutes":166,"Summary":"仕様確認の商談。要点を記録(架空)","NextActionDate":"","NextActionNote":"","Outcome":"継続"},{"Title":"アフター確認の電話(架空)","ActivityType":"電話","ActivityDateTime":"2026-11-15T10:00:00","AssignedTo":"佐藤一郎","CustomerId":"C1025","WorkId":"","DurationMinutes":10,"Summary":"アフター確認の電話。要点を記録(架空)","NextActionDate":"2026-11-27","NextActionNote":"資料を再送する(架空)","Outcome":"継続"}],"customers":{"C1001":"株式会社ＡＢＣ住建(架空)","C1002":"株式会社ｱｵﾊﾞ住建(架空)","C1003":"株式会社あおば住建(架空)","C1004":"株式会社アオバ住建(架空)","C1005":"株式会社野島建設リフォームアフターサービス統括管理部埼玉北支店(架空)","C1007":"株式会社あおば不動産(架空)","C1015":"土屋 智子(架空)","C1020":"川口 友美(架空)","C1030":"株式会社やまと工業(架空)","C1059":"関口 幸子(架空)","C1175":"井上 剛(架空)","C1378":"株式会社いずみ産業(架空)","C1436":"加藤 典子(架空)","C1006":"株式会社みなと食品(架空)","C1008":"緒方沢 俊樹(架空)","C1009":"梅田原 敏子(架空)","C1010":"桐生野 正(架空)","C1011":"株式会社ほくりく建物管理(架空)","C1012":"蓮見沢 彩(架空)","C1013":"椎葉野 美代(架空)","C1014":"戸出浦 健(架空)","C1016":"株式会社あさひ商店(架空)","C1017":"岩渕田 浩二(架空)","C1018":"大栗 雅彦(架空)","C1019":"株式会社たてやまライフ(架空)","C1021":"柏木沢 修(架空)","C1022":"川端野 美智(架空)","C1023":"株式会社しんえつ電機(架空)","C1024":"宮野入 俊夫(架空)","C1025":"久世浦 良子(架空)"}}</script>
+<script>
+(function(){
+"use strict";
+var D=JSON.parse(document.getElementById("live-data").textContent);
+var TYPES=["訪問","電話","メール","商談","契約"];
+var OUTCOME_COLORS={"成果あり":"#16a34a","継続":"#2563eb","情報収集":"#f59e0b","不在":"#9ca3af","その他":"#a855f7"};
+function $(id){return document.getElementById(id);}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+function day(s){return s.slice(0,10);}
+function dnum(s){var p=s.split("-");return Date.UTC(+p[0],+p[1]-1,+p[2])/864e5;}
+function dstr(n){return new Date(n*864e5).toISOString().slice(0,10);}
+function count(list,fn){var m={};list.forEach(function(x){var k=fn(x);m[k]=(m[k]||0)+1;});return m;}
+function sorted(m){return Object.keys(m).map(function(k){return [k,m[k]];}).sort(function(a,b){return b[1]-a[1]||(a[0]<b[0]?-1:1);});}
+function bars(pairs,max){
+  if(!pairs.length)return '<div class="empty">該当なし</div>';
+  return pairs.map(function(p){return '<div class="row"><span class="lb" title="'+esc(p[0])+'">'+esc(p[0])+'</span><span class="bar" style="width:'+Math.round(p[1]/max*180)+'px"></span><span class="v">'+p[1]+'件</span></div>';}).join("");
+}
+var A=D.activities,ref=D.refDate,month=ref.slice(0,7),refN=dnum(ref);
+var inMonth=A.filter(function(a){return day(a.ActivityDateTime).slice(0,7)===month;});
+$("sub").textContent="基準日 "+ref+" / 活動 "+A.length+" 件";
+var nexts=A.filter(function(a){return a.NextActionDate&&a.NextActionDate>=ref;});
+$("kpis").innerHTML=[["今月の活動",inMonth.length,month],["全活動",A.length,"全期間"],
+ ["担当者数",Object.keys(count(A,function(a){return a.AssignedTo;})).length,"活動のあった人数"],
+ ["今後の次アクション",nexts.length,"基準日以降"]].map(function(k){return '<div class="kpi"><div class="kpi-l">'+k[0]+'</div><div class="kpi-v">'+k[1]+'</div><div class="kpi-s">'+k[2]+'</div></div>';}).join("");
+// 今月の ActivityType 別(定義済み5種+その他があれば追加)
+var tm=count(inMonth,function(a){return a.ActivityType;});
+var tp=TYPES.map(function(t){return [t,tm[t]||0];});
+if(tm["その他"])tp.push(["その他",tm["その他"]]);
+$("types").innerHTML=bars(tp,Math.max.apply(null,tp.map(function(p){return p[1];}).concat([1])));
+// 担当者別
+var rp=sorted(count(A,function(a){return a.AssignedTo;}));
+$("reps").innerHTML=bars(rp,rp.length?rp[0][1]:1);
+// 顧客別 Top10(同数は ID 順)
+var cp=sorted(count(A,function(a){return a.CustomerId;})).slice(0,10).map(function(p){return [(D.customers[p[0]]||p[0]),p[1]];});
+$("top").innerHTML=bars(cp,cp.length?cp[0][1]:1);
+// 次アクション(基準日以降を近い順)
+var nl=nexts.slice().sort(function(a,b){return a.NextActionDate<b.NextActionDate?-1:a.NextActionDate>b.NextActionDate?1:0;}).slice(0,10);
+$("next").innerHTML=nl.length?'<table><tr><th>予定日</th><th>顧客</th><th>担当</th><th>内容</th></tr>'+nl.map(function(a){return '<tr><td>'+esc(a.NextActionDate)+'</td><td>'+esc(D.customers[a.CustomerId]||a.CustomerId)+'</td><td>'+esc(a.AssignedTo)+'</td><td>'+esc(a.NextActionNote)+'</td></tr>';}).join("")+'</table>':'<div class="empty">基準日以降の予定なし</div>';
+// 直近30日の日別バー(基準日を含む30日)
+var dc=count(A,function(a){return day(a.ActivityDateTime);}),days=[],mx=1,i,d;
+for(i=29;i>=0;i--){d=dstr(refN-i);days.push([d,dc[d]||0]);mx=Math.max(mx,dc[d]||0);}
+var W=1140,H=120,bw=W/30,svg='<svg viewBox="0 0 '+W+' '+(H+18)+'" width="100%" role="img" aria-label="日別活動件数">';
+days.forEach(function(p,k){var h=Math.round(p[1]/mx*(H-16)),x=k*bw;
+ svg+='<rect x="'+(x+4)+'" y="'+(H-h)+'" width="'+(bw-8)+'" height="'+h+'" rx="2" fill="var(--ac)"><title>'+p[0]+': '+p[1]+'件</title></rect>';
+ if(p[1])svg+='<text x="'+(x+bw/2)+'" y="'+(H-h-3)+'" text-anchor="middle">'+p[1]+'</text>';
+ if(k%5===0||k===29)svg+='<text x="'+(x+bw/2)+'" y="'+(H+12)+'" text-anchor="middle">'+p[0].slice(5)+'</text>';});
+svg+='<line x1="0" y1="'+H+'" x2="'+W+'" y2="'+H+'" stroke="var(--bd)"/></svg>';
+var n30=days.reduce(function(s,p){return s+p[1];},0);
+$("timeline").innerHTML=svg+'<div class="kpi-s">直近30日 '+days[0][0]+' 〜 '+ref+' の合計 '+n30+' 件</div>';
+// Outcome 円グラフ(SVG)
+var oc=sorted(count(A,function(a){return a.Outcome||"(未設定)";})),tot=A.length,ang=-Math.PI/2,ps="";
+if(oc.length===1){ps='<circle cx="80" cy="80" r="70" fill="'+(OUTCOME_COLORS[oc[0][0]]||"#6b7280")+'"/>';}
+else oc.forEach(function(p){var a2=ang+p[1]/tot*2*Math.PI,x1=80+70*Math.cos(ang),y1=80+70*Math.sin(ang),x2=80+70*Math.cos(a2),y2=80+70*Math.sin(a2);
+ ps+='<path d="M80 80 L'+x1.toFixed(2)+' '+y1.toFixed(2)+' A70 70 0 '+(a2-ang>Math.PI?1:0)+' 1 '+x2.toFixed(2)+' '+y2.toFixed(2)+' Z" fill="'+(OUTCOME_COLORS[p[0]]||"#6b7280")+'" stroke="var(--card)" stroke-width="1"><title>'+esc(p[0])+': '+p[1]+'件</title></path>';ang=a2;});
+$("outcome").innerHTML='<svg viewBox="0 0 160 160" width="160" height="160" role="img" aria-label="Outcome別分布">'+ps+'</svg><div class="legend">'+oc.map(function(p){return '<div><span class="sw" style="background:'+(OUTCOME_COLORS[p[0]]||"#6b7280")+'"></span>'+esc(p[0])+' '+p[1]+'件('+Math.round(p[1]/tot*100)+'%)</div>';}).join("")+'</div>';
+})();
+</script>
+</body>
+</html>
