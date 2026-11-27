@@ -74,6 +74,15 @@
 
 **判断ポイント**: dry-run が通っても「実データで安全」とは言わない。結果の記述は「合成データで検証済み・実データ未検証」とする。
 
+### 顧客関係指標列の追加（2026-11-27 PO確定）
+
+CustomersV1に以下の列を追加する:
+- `ReferredByCustomerId`: 紹介元顧客ID
+- `RelatedCustomerIds`: 家族・世帯リンク（JSON）
+- `WorkCount`: WorkHistory件数の計算列（リピート回数）
+
+参照: docs/customer_data/CUSTOMER_LIFECYCLE_DESIGN.md §6
+
 ## Sprint 3（12/22–12/28）ダッシュボード v2（新列の実データ連動）
 
 **目的**: PR #94 で破線ダミーとした指標（商談フェーズ別件数・担当別粗利率・プランナー別件数・アフター対応状況）を、新列からの集計に切り替える**ローカル実装**まで。
