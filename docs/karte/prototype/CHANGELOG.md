@@ -1,5 +1,24 @@
 # CHANGELOG（カルテ v2 ローカル動作プロトタイプ）
 
+## v0.4
+
+右ペインを「工事 + 活動（ActivityLogs）」の統合タイムラインに拡張。vanilla JS のみ・外部CDN/通信なし。既存機能（検索・選択解除・URL params・CSVエクスポート・ショートカット）は維持。
+
+| 区分 | 追加内容 |
+|---|---|
+| 統合タイムライン | 見出しを「工事・活動タイムライン」に変更。工事（着工日）と活動（ActivityDateTime）を **日付降順（最新が上）** で一本化（v0.3 の着工日昇順から変更）。年見出しも降順 |
+| 活動カード | 種別でアイコン・色分け: 訪問=緑 / 電話=青 / メール=水色 / 商談=オレンジ / 契約=紫（その他=グレー）。タイトル・要約・成果・ActivityId・工事ID・担当・所要分・次アクションを表示 |
+| タブ | 全て / 工事のみ / 活動のみ（件数バッジ付き）。`?tab=work` `?tab=act` でも指定可（`history.replaceState` でURLに反映） |
+| 時刻表示 | 基準日から30日以内の活動は `M/D HH:MM`、それ以前は `YYYY-MM-DD` |
+| 次アクション予定 | `NextActionDate >= 基準日` の活動を近い順にタイムライン上部へ黄枠でハイライト（「本日」「あと◯日」）。「工事のみ」タブでは非表示 |
+| データ | `data/activity_logs.json`（`provisioning/sample/activity_logs.csv` が SSOT・架空30件・CSV行順に `ACT0001..` を採番）。HTML 内 `id="karte-activity"` に埋め込み |
+| 同期ツール | `tools/sync_from_sample.py` が ActivityLogs にも対応（`--check` も埋め込みを含め検証） |
+| テスト | `tests/test_activity_timeline.py` 新規15件（日付降順・工事と活動の混在ソート・タブ絞込・次アクション抽出・30日以内の時刻表示・SSOT一致）。既存の `test_timeline.py` は見出し文言の追従と、node へのデータ受け渡しを argv→stdin に変更（HTML 拡大で Windows のコマンドライン長上限を超えるため） |
+| スクリーンショット | `screenshots/karte_v2_activity_C1001_1366.png`（`?customer=C1001&asof=2026-11-27`） |
+
+### 変更しないもの
+- `provisioning/sample` は無変更（読み取りのみ）。編集機能・実機接続・外部通信なし。Issue #95 新列は引き続き破線表示のみ。
+
 ## v0.3
 
 顧客履歴（新築→数年後リフォーム等）を一目で追えるよう、右ペインの「工事履歴タイムライン」を強化。vanilla JS のみ・外部CDN/通信なし。

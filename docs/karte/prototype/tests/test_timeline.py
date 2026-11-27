@@ -26,9 +26,9 @@ def run_node(expr, data=None):
         raise unittest.SkipTest("node が無い")
     m = re.search(r"/\*PURE-BEGIN\*/(.*?)/\*PURE-END\*/", HTML.read_text(encoding="utf-8"), re.S)
     assert m, "PURE ブロックが無い"
-    prog = ("var HIST_MAX=10;" + m.group(1) + "\nvar D=JSON.parse(process.argv[1]);"
+    prog = ("var HIST_MAX=10;" + m.group(1) + "\nvar D=JSON.parse(require('fs').readFileSync(0,'utf8'));"
             "process.stdout.write(JSON.stringify(" + expr + "));")
-    r = subprocess.run([node, "-e", prog, json.dumps(data)], capture_output=True, text=True,
+    r = subprocess.run([node, "-e", prog], input=json.dumps(data), capture_output=True, text=True,
                        encoding="utf-8", timeout=30)
     if r.returncode != 0:
         raise AssertionError(r.stderr)
@@ -79,7 +79,7 @@ class ExtraData(unittest.TestCase):
     def test_html_has_no_network_after_extension(self):
         html = HTML.read_text(encoding="utf-8")
         self.assertNotRegex(html, r"https?://")
-        self.assertIn("工事履歴タイムライン", html)
+        self.assertIn("工事・活動タイムライン", html)
 
 
 class TimelineLogic(unittest.TestCase):

@@ -15,6 +15,7 @@ PROTO = ROOT / "docs" / "karte" / "prototype"
 DATA = PROTO / "data"
 HTML = PROTO / "karte_v2_local.html"
 EMBED = re.compile(r'(<script id="karte-data" type="application/json">)(.*?)(</script>)', re.S)
+EMBED_ACT = re.compile(r'(<script id="karte-activity" type="application/json">)(.*?)(</script>)', re.S)
 
 
 def read(name):
@@ -33,7 +34,13 @@ def build():
               "CompletedOn": r["CompletedOn"], "WorkStatus": r["WorkStatus"], "SalesRep": r["AssignedTo"],
               "OpportunityPhase": r["OpportunityPhase"], "ContractStatus": r["ContractStatus"],
               "AfterServiceStatus": r["AfterServiceStatus"]} for r in read("work_history")]
-    return {"customers": customers, "properties": properties, "work_history": works}
+    # ActivityLogs(Issue #95): CSV 行順に ACT0001.. を採番(CSV に ID 列が無いため)。AssignedTo は SalesRep と同じ呼称に揃える
+    activities = [{"ActivityId": f"ACT{i:04d}", "CustomerId": r["CustomerId"], "WorkId": r["WorkId"],
+                   "Title": r["Title"], "ActivityType": r["ActivityType"], "ActivityDateTime": r["ActivityDateTime"],
+                   "AssignedTo": r["AssignedTo"], "DurationMinutes": r["DurationMinutes"], "Summary": r["Summary"],
+                   "NextActionDate": r["NextActionDate"], "NextActionNote": r["NextActionNote"],
+                   "Outcome": r["Outcome"]} for i, r in enumerate(read("activity_logs"), 1)]
+    return {"customers": customers, "properties": properties, "work_history": works, "activity_logs": activities}
 
 
 def dump(obj):
@@ -43,8 +50,10 @@ def dump(obj):
 def main(argv):
     data = build()
     html = HTML.read_text(encoding="utf-8")
-    new_html = EMBED.sub(lambda m: m.group(1) + json.dumps(data, ensure_ascii=False, separators=(",", ":"))
-                         + m.group(3), html, count=1)
+    compact = lambda o: json.dumps(o, ensure_ascii=False, separators=(",", ":"))
+    base = {k: v for k, v in data.items() if k != "activity_logs"}
+    new_html = EMBED.sub(lambda m: m.group(1) + compact(base) + m.group(3), html, count=1)
+    new_html = EMBED_ACT.sub(lambda m: m.group(1) + compact(data["activity_logs"]) + m.group(3), new_html, count=1)
     if "--check" in argv:
         norm = lambda t: t.replace(chr(13) + chr(10), chr(10))
         ok = new_html == norm(html) and all(norm((DATA / f"{k}.json").read_text(encoding="utf-8")) == dump(v)
