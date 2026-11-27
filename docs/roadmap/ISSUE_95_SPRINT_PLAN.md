@@ -17,15 +17,15 @@
 | データ | 合成データのみ。Salesforce の実項目は PO 提供待ち。未確認の値は「仮値・要確認」と明記 |
 | 完了の定義 | 受入条件を満たし、CI（schema_diff・テスト）が通り、レビュー指摘が残っていない |
 
-## Sprint 1（12/8–12/14）ActivityLogs List の schema 追加 PR＋独立レビュー
+## Sprint 1（ActivityLogs）— PR #143 完了記録（2026-11-27 時点）
 
-**目的**: 連絡メモ・次回予定を残す新 List `ActivityLogs`（FEEDBACK_LOG 例・KARTE_V2 の `LastContactNote` を満たす）を schema に追加する。
+**目的**: 連絡メモ・次回予定を残す新 List `ActivityLogs`（FEEDBACK_LOG 例・KARTE_V2 の `LastContactNote` を満たす）を schema に追加する。PR #143 は 2026-11-27 に main へマージ済み。これは履歴記録であり、Sprint 2 の 12/8–14 の日程とは重ならない。
 
-| # | タスク | 区分 | 受入条件 |
+| # | タスク | 区分 | 状態・受入記録 |
 |---|---|---|---|
-| 1-1 | ActivityLogs 列設計を SCHEMA_ADDITIONS_PLAN に追補（docs PR） | LOW | 列名・型・必須・空欄許容が表で確定。既存 List の命名規約に合致 |
-| 1-2 | `lists.json` に ActivityLogs を追加（schema PR） | **HIGH** | 追加のみ。schema_diff テスト緑。既存 List に差分なし |
-| 1-3 | 独立レビュー（Codex）→ 指摘対応 | **HIGH** | BLOCKER/MAJOR 0。ロールバック（List 削除）手順が PR に明記 |
+| 1-1 | ActivityLogs 列設計を docs に記録 | LOW | PR #143 の変更として記録済み |
+| 1-2 | `lists.json` に ActivityLogs を追加（schema PR） | **HIGH** | PR #143 は main にマージ済み。追加のみ。実機未適用 |
+| 1-3 | 独立レビュー・指摘対応 | **HIGH** | PR #143 の PR 履歴を参照。実機適用は別承認後 |
 
 **Day 1–2 進捗記録（ActivityLogs schema PR）— 完了**
 
@@ -59,20 +59,28 @@
 
 **リスク**: 選択肢値の手戻り（後方互換で追加可）。Note 列への個人情報混入（運用ルールと FEEDBACK_LOG と同じ注意書き）。
 
-## Sprint 2（12/15–12/21）マイグレーション dry-run 強化（実 SF データなし）
+## Sprint 2（12/8–12/14）Opportunities／Contracts の独立 List 設計・schema PR
 
-**目的**: 実 Salesforce データを使わず、マッピング・名寄せ・ロード手順が壊れないことを合成データで検証する。
+**目的**: WorkHistory の単一商談・契約列では表せない複数商談・追加契約・変更契約に対応する List 設計と schema PR を別々に作成し、各 PR に Codex 独立レビューを受ける。schema 追加は HIGH。**実機適用・Salesforce 実データ利用は含めない。** 詳細は [SPRINT_2_PLAN](SPRINT_2_PLAN.md)、[Opportunities 設計](OPPORTUNITIES_LIST_DESIGN.md)、[Contracts 設計](CONTRACTS_LIST_DESIGN.md) を参照。
 
-| # | タスク | 区分 | 受入条件 |
-|---|---|---|---|
-| 2-1 | Opportunities の schema PR（Sprint 1 の学びを反映）＋独立レビュー | **HIGH** | BLOCKER/MAJOR 0 |
-| 2-2 | 合成の「旧 SF 形式」データセット作成（欠損・重複・文字化け・桁あふれ・Phase 未知値を含む） | LOW | 異常ケースの一覧表と期待結果が docs にある |
-| 2-3 | `tools/migrate`・`tools/loader` 系の dry-run を拡張（実通信なし・ローカル出力のみ） | LOW〜MEDIUM | 異常ケースが**検出されて止まる**ことをテストで確認。再実行しても結果が同じ（冪等） |
-| 2-4 | RunId 単位のロールバック手順を dry-run 上で確認 | LOW | RunId で全件特定でき、削除対象が一覧できる |
+| # | 日 | タスク | 区分 | 受入条件 |
+|---|---|---|---|---|
+| 2-1 | Day 1（12/8） | Opportunities schema PR（列定義・Choice・Lookup） | **HIGH** | 追加のみ。既存列・選択肢に差分なし。schema_diff・関連 CI 成功 |
+| 2-2 | Day 2（12/9） | Opportunities Codex 独立レビューと指摘対応 | **HIGH** | BLOCKER/MAJOR 0、指摘回答済み。マージは PO 判断 |
+| 2-3 | Day 3（12/10） | Contracts schema PR（追加契約・変更契約を別レコード化） | **HIGH** | 追加のみ。WorkHistory 既存列に差分なし。schema_diff・関連 CI 成功 |
+| 2-4 | Day 4（12/11） | Contracts Codex 独立レビューと指摘対応 | **HIGH** | BLOCKER/MAJOR 0、指摘回答済み。マージは PO 判断 |
+| 2-5 | Day 5–6（12/12–13） | WorkHistory の既存 Opportunity / Contract 列を非推奨化するマーカー案を記録 | LOW（docs） | 既存定義は変更せず、新 List を正本とする移行期・併存・削除別判断を明記 |
+| 2-6 | Day 7（12/14） | 商談→契約→工事→アフター統合ダッシュボード設計 | LOW（docs） | 指標・参照元・集計粒度・未入力時の扱いを記載。実装・実データ接続なし |
 
-**リスク**: 合成データが実データの癖を再現しきれない → 実項目提供後に差分ケースを追加する前提で、ケース表に「未検証」欄を設ける。**実通信・実機適用は行わない**（dry-run は常にローカル）。
+### Sprint 2 前提・注意点
 
-**判断ポイント**: dry-run が通っても「実データで安全」とは言わない。結果の記述は「合成データで検証済み・実データ未検証」とする。
+- PR #101 の `OpportunityPhase`／`OpportunityExpectedCloseOn` と `ContractStatus`／`ContractSignedOn` は削除・改名・型変更しない。新 List を正本候補とし、移行期間は併存、非推奨マーカーで新規入力停止を計画する。削除は別途 PO 判断。
+- `ContractStatus` の既存「完了」と新案の Status は意味が異なる。`ContractSignedOn` は複数契約の日付を1つにできない。移行・集約規則は PO 確認前に推測しない。
+- 顧客ライフサイクル設計記録の Salesforce 由来フェーズは7段階、本案の `Phase` 選択肢案は6値。Day 1 前に採用値・対応表を PO が決める。未確認なら Choice の確定を保留する。
+- PR #143 の ActivityLogs は別 List・別 PR として扱い、本 Sprint 2 の対象に含めない。
+- Sprint 2 の後続として必要な合成 Salesforce 形式データセット・migration/loader dry-run 強化・RunId ロールバック確認は、schema PR の受入後に別計画で行う。実通信・実データは使わない。
+
+**リスク**: Salesforce 実項目が未提供、または独立レビューが期間内に終わらない可能性がある。品質条件を下げず、未確定箇所を記録して PO 判断または Sprint 延長とする。
 
 ### 顧客関係指標列の追加（2026-11-27 PO確定）
 
@@ -124,7 +132,7 @@ PO: Salesforce 実項目の提供 ─────┤
 
 | #95 のスコープ | 本計画での扱い |
 |---|---|
-| 1. スキーマ追加（HIGH） | S1・S2：ActivityLogs・Opportunities。Contracts／AfterService は D3 の判断後（本計画外） |
-| 2. データ移行（HIGH） | S2：**dry-run まで**。実退避は PO／管理者の個別承認後 |
-| 3. ダッシュボード本実装 | S3：ローカル実装まで |
+| 1. スキーマ追加（HIGH） | Sprint 1: ActivityLogs（PR #143）。Sprint 2: Opportunities・Contracts（各 schema PR と独立レビュー）。AfterService は後続判断 |
+| 2. データ移行（HIGH） | Sprint 2 では移行方針・旧列との照合条件を設計。合成 dry-run は後続計画。実退避は PO／管理者の個別承認後 |
+| 3. ダッシュボード本実装 | Sprint 2 Day 7 で統合設計、Sprint 3 でローカル実装まで |
 | 4. Power BI 検討 | 本計画外（別タスク。追加ライセンスが必要になり得るため） |
