@@ -5,6 +5,8 @@
 
 | doc | 内容 |
 |---|---|
+| [FINAL_DECISION_1127.md](FINAL_DECISION_1127.md) | **11/27 本判定書**: CONDITIONAL-GO（PO承認 2026-11-27）・条件・EVIDENCE_MATRIX 最終状態 |
+| [ISSUE_60_FINAL_COMMENT.md](ISSUE_60_FINAL_COMMENT.md) | Issue #60 最終まとめコメント案（手動貼り付け用） |
 | [FINAL_SUMMARY_1127.md](FINAL_SUMMARY_1127.md) | **最終総括（1ページ）**: DoD 対応、実機検証結果、PR 一覧、HIGH レビュー、未解決事項、PO判断履歴、ロードマップ |
 | [EVIDENCE_MATRIX.md](EVIDENCE_MATRIX.md) | DoD・しきい値ごとの証跡対応表（§0-A が 11/25 の実機結果） |
 | [CRITICAL_PATH_1127.md](CRITICAL_PATH_1127.md) | 11/27 までのクリティカルパスと担当・完了チェック |

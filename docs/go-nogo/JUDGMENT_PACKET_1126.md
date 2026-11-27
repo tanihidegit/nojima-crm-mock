@@ -109,3 +109,5 @@ GO の条件（11/27 朝までにすべて満たす。1つでも欠ければ NO-
 - 実データ移行・初回 live・権限変更は本判定の範囲外（別途 PO の個別承認）。
 
 NO-GO 時: 新カルテの利用開始を 12 月中旬以降へ延期し、旧 Lists ＋ Excel v2 を無変更で継続（[RUN_OF_SHOW](GO_NOGO_1127_RUN_OF_SHOW.md) のフォールバック参照）。
+
+**最終決定（2026-11-27・PO承認）**: CONDITIONAL-GO（P5 許容・QA E1/F 実施中・ActivityLogs は 11/30 スコープ外）。詳細は [FINAL_DECISION_1127.md](FINAL_DECISION_1127.md)。
