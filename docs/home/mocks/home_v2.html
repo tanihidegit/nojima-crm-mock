@@ -59,8 +59,25 @@ ul.act li:last-child,ul.news li:last-child{border:0}
 .note-d{font-size:12px;color:var(--sub);margin-top:8px}
 footer{margin-top:28px;border-top:1px solid var(--line);background:#fff;padding:14px 16px;font-size:13px}
 footer .in{max-width:1200px;margin:0 auto;display:flex;gap:24px;flex-wrap:wrap}
-@media(max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}.roles,.adds,.two{grid-template-columns:1fr}.role{min-height:0}}
-@media(max-width:480px){.kpis{grid-template-columns:1fr}.suite .r{margin-left:0;width:100%}}
+.qs{background:#fff;border:1px solid var(--line);border-left:6px solid var(--pri);padding:14px 16px;margin-top:16px}
+.qs h2{margin:0 0 4px}
+.qs form{display:flex;gap:8px;margin-top:8px}
+.qs input{flex:1;min-width:0;padding:9px 10px;border:1px solid #8a8886;font:inherit}
+.qs .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
+.chip{padding:5px 14px;border:1px solid #8a8886;background:#fff;border-radius:16px;font:inherit;cursor:pointer;color:var(--ink)}
+.chip[aria-pressed=true]{background:var(--pri-d);border-color:var(--pri-d);color:#fff;font-weight:600}
+.qs .cnt{margin-top:10px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:8px;list-style:none;padding:0}
+.cc{background:#fff;border:1px solid var(--line);padding:10px 12px;min-width:0;display:flex;flex-direction:column;gap:2px}
+.cc .nm{font-weight:600;font-size:15px;overflow-wrap:anywhere}
+.cc .id{font-variant-numeric:tabular-nums;color:var(--sub);font-size:12.5px}
+.cc .st{font-size:11px;padding:0 8px;border:1px solid var(--pri-d);border-radius:8px;color:var(--pri-d);margin-left:6px;white-space:nowrap}
+.cc .row{font-size:12.5px;color:var(--sub)}
+.cc a.open{margin-top:8px;align-self:flex-start;padding:6px 14px;background:var(--pri);color:#fff;text-decoration:none;font-weight:600}
+.cc a.open:hover{background:var(--pri-d)}
+.empty{padding:12px;border:1px dashed #b3b0ad;background:#f6f5f4;color:var(--sub);grid-column:1/-1}
+@media(max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}.cards{grid-template-columns:repeat(2,1fr)}.roles,.adds,.two{grid-template-columns:1fr}.role{min-height:0}}
+@media(max-width:480px){.kpis,.cards{grid-template-columns:1fr}.suite .r{margin-left:0;width:100%}}
 </style>
 </head>
 <body>
@@ -82,6 +99,15 @@ footer .in{max-width:1200px;margin:0 auto;display:flex;gap:24px;flex-wrap:wrap}
     </div>
   </section>
 
+  <section class="qs" aria-labelledby="h-qs">
+    <h2 id="h-qs">顧客クイック検索 <span class="tag live">架空30件</span></h2>
+    <div class="meta">顧客名・顧客番号（C1003 など）で絞り込み、「カルテを開く」で顧客カルテ v2 へ直接移動します。 <a data-nav="karte" href="../../karte/mocks/karte_v2_proposal.html">カルテ v2 案を見る</a></div>
+    <form role="search" onsubmit="return false"><label for="q" class="skip">顧客名または顧客番号</label><input id="q" type="search" list="qs-sug" autocomplete="off" placeholder="例: C1003 / あおば"><datalist id="qs-sug"></datalist></form>
+    <div class="chips" role="group" aria-label="ステータスで絞り込み"><span class="meta">ステータス:</span></div>
+    <div class="meta cnt" id="qs-cnt" role="status" aria-live="polite"></div>
+    <ul class="cards" id="qs-res"></ul>
+  </section>
+
   <h2 id="h-roles">役割別ダッシュボード</h2>
   <nav class="roles" aria-labelledby="h-roles">
     <a class="role" data-nav="dash_sales" href="../../dashboard/mock/dashboard_sales.html"><div class="ic">営業</div><div class="t">営業ダッシュボード</div><div class="d">顧客・担当営業別の状況と対応待ち。</div><div class="go">開く →</div></a>
@@ -98,25 +124,11 @@ footer .in{max-width:1200px;margin:0 auto;display:flex;gap:24px;flex-wrap:wrap}
     <a class="add" data-nav="dash_area" href="../../dashboard/mocks/dash_area.html"><b>地域別</b><span>地域ごとの顧客・工事の分布</span></a>
   </nav>
 
-  <h2 id="h-karte">カルテ（顧客検索）</h2>
-  <section class="karte" aria-labelledby="h-karte">
-    <div class="tx"><b>顧客カルテを開く</b><div class="meta">顧客名・顧客番号で検索（モックのため動作しません。実装は顧客リストの検索へのリンク）</div></div>
-    <form role="search" onsubmit="return false"><label for="q" class="skip">顧客名または顧客番号</label><input id="q" type="search" placeholder="例: C1003 / 山田"><button type="submit">検索</button></form>
-    <a data-nav="karte" href="../../karte/mocks/karte_v2_proposal.html">カルテ v2 案を見る</a>
-  </section>
-
   <div class="two">
     <section class="panel" aria-labelledby="h-act">
-      <h2 id="h-act">最近のアクティビティ</h2>
-      <ul class="act">
-        <li><span class="when">今日 09:40</span><span>顧客 <b>C1003</b> の連絡先を更新 <span class="who">— 営業A</span></span></li>
-        <li><span class="when">今日 08:15</span><span>工事 <b>W2007</b> を「施工中」に変更 <span class="who">— 工事B</span></span></li>
-        <li><span class="when">昨日 17:30</span><span>顧客 <b>C1030</b> を新規登録 <span class="who">— 営業C</span></span></li>
-        <li><span class="when">昨日 14:05</span><span>工事 <b>W2004</b> を「完成」に変更 <span class="who">— 工事B</span></span></li>
-        <li><span class="when">11/23 16:20</span><span>顧客 <b>C1011</b> の備考を更新 <span class="who">— 営業A</span></span></li>
-      </ul>
-      <div class="ph-row"><span class="tag later">11/30後（#95）</span> 商談の更新・アフター点検の記録はここに表示予定（列追加後）。</div>
-      <div class="note-d">実装: 標準「サイト アクティビティ」Webパーツ、または各リストの最近更新ビュー。</div>
+      <h2 id="h-act">最近の活動 <span class="tag live">ActivityLogs 最新5件</span></h2>
+      <ul class="act" id="act-list"></ul>
+      <div class="note-d">活動履歴リスト（ActivityLogs、PR #143）の最新5件。顧客番号から顧客カルテ v2 へ移動できます（架空データ）。</div>
     </section>
     <section class="panel" aria-labelledby="h-news">
       <h2 id="h-news">お知らせ</h2>
@@ -134,5 +146,79 @@ footer .in{max-width:1200px;margin:0 auto;display:flex;gap:24px;flex-wrap:wrap}
   <a data-nav="manual" href="../../ops/ROLE_USAGE_GUIDE.md">役割別マニュアル</a>
   <a data-nav="checklist" href="../../go-nogo/ROLLOUT_CHECKLIST_1130.md">11/30 開始チェックリスト</a>
 </div></footer>
+<script id="home-data" type="application/json">{"customers":[{"CustomerId":"C1001","Title":"株式会社ＡＢＣ住建(架空)","CustomerType":"法人","CustomerStatus":"OB","SalesRep":"小川美咲","Area":"草加市","LastContactOn":"2026-07-19"},{"CustomerId":"C1002","Title":"株式会社ｱｵﾊﾞ住建(架空)","CustomerType":"法人","CustomerStatus":"見込み","SalesRep":"谷口和夫","Area":"川越市","LastContactOn":"2025-11-13"},{"CustomerId":"C1003","Title":"株式会社あおば住建(架空)","CustomerType":"法人","CustomerStatus":"OB","SalesRep":"小川美咲","Area":"越谷市","LastContactOn":"2026-07-11"},{"CustomerId":"C1004","Title":"株式会社アオバ住建(架空)","CustomerType":"法人","CustomerStatus":"小口のみ","SalesRep":"田村誠","Area":"春日部市","LastContactOn":"2026-10-06"},{"CustomerId":"C1005","Title":"株式会社野島建設リフォームアフターサービス統括管理部埼玉北支店(架空)","CustomerType":"法人","CustomerStatus":"小口のみ","SalesRep":"田村誠","Area":"草加市","LastContactOn":"2023-11-16"},{"CustomerId":"C1007","Title":"株式会社あおば不動産(架空)","CustomerType":"法人","CustomerStatus":"小口のみ","SalesRep":"小川美咲","Area":"熊谷市","LastContactOn":"2021-06-21"},{"CustomerId":"C1015","Title":"土屋 智子(架空)","CustomerType":"個人","CustomerStatus":"見込み","SalesRep":"佐藤一郎","Area":"草加市","LastContactOn":"2021-09-26"},{"CustomerId":"C1020","Title":"川口 友美(架空)","CustomerType":"個人","CustomerStatus":"見込み","SalesRep":"佐藤一郎","Area":"上尾市","LastContactOn":"2025-04-10"},{"CustomerId":"C1030","Title":"株式会社やまと工業(架空)","CustomerType":"法人","CustomerStatus":"OB","SalesRep":"森本健太","Area":"狭山市","LastContactOn":"2026-08-03"},{"CustomerId":"C1059","Title":"関口 幸子(架空)","CustomerType":"個人","CustomerStatus":"OB","SalesRep":"小川美咲","Area":"所沢市","LastContactOn":"2025-06-17"},{"CustomerId":"C1175","Title":"井上 剛(架空)","CustomerType":"個人","CustomerStatus":"OB","SalesRep":"鈴木花子","Area":"川越市","LastContactOn":"2026-04-24"},{"CustomerId":"C1378","Title":"株式会社いずみ産業(架空)","CustomerType":"法人","CustomerStatus":"OB","SalesRep":"鈴木花子","Area":"草加市","LastContactOn":"2026-11-12"},{"CustomerId":"C1436","Title":"加藤 典子(架空)","CustomerType":"個人","CustomerStatus":"OB","SalesRep":"佐藤一郎","Area":"朝霞市","LastContactOn":"2024-07-24"},{"CustomerId":"C1006","Title":"株式会社みなと食品(架空)","CustomerType":"法人","CustomerStatus":"OB","SalesRep":"森本健太","Area":"魚津市","LastContactOn":"2026-09-24"},{"CustomerId":"C1008","Title":"緒方沢 俊樹(架空)","CustomerType":"個人","CustomerStatus":"OB","SalesRep":"佐藤一郎","Area":"黒部市","LastContactOn":"2026-08-30"},{"CustomerId":"C1009","Title":"梅田原 敏子(架空)","CustomerType":"個人","CustomerStatus":"OB","SalesRep":"小川美咲","Area":"滑川市","LastContactOn":"2026-10-02"},{"CustomerId":"C1010","Title":"桐生野 正(架空)","CustomerType":"個人","CustomerStatus":"OB","SalesRep":"鈴木花子","Area":"入善町","LastContactOn":"2026-11-10"},{"CustomerId":"C1011","Title":"株式会社ほくりく建物管理(架空)","CustomerType":"法人","CustomerStatus":"OB","SalesRep":"田村誠","Area":"富山市","LastContactOn":"2026-11-05"},{"CustomerId":"C1012","Title":"蓮見沢 彩(架空)","CustomerType":"個人","CustomerStatus":"OB","SalesRep":"谷口和夫","Area":"上市町","LastContactOn":"2026-11-12"},{"CustomerId":"C1013","Title":"椎葉野 美代(架空)","CustomerType":"個人","CustomerStatus":"小口のみ","SalesRep":"田村誠","Area":"立山町","LastContactOn":"2026-10-07"},{"CustomerId":"C1014","Title":"戸出浦 健(架空)","CustomerType":"個人","CustomerStatus":"小口のみ","SalesRep":"森本健太","Area":"朝日町","LastContactOn":"2026-07-15"},{"CustomerId":"C1016","Title":"株式会社あさひ商店(架空)","CustomerType":"法人","CustomerStatus":"小口のみ","SalesRep":"小川美咲","Area":"黒部市","LastContactOn":"2026-09-09"},{"CustomerId":"C1017","Title":"岩渕田 浩二(架空)","CustomerType":"個人","CustomerStatus":"小口のみ","SalesRep":"鈴木花子","Area":"魚津市","LastContactOn":"2026-11-12"},{"CustomerId":"C1018","Title":"大栗 雅彦(架空)","CustomerType":"個人","CustomerStatus":"商談中","SalesRep":"佐藤一郎","Area":"黒部市","LastContactOn":"2026-11-11"},{"CustomerId":"C1019","Title":"株式会社たてやまライフ(架空)","CustomerType":"法人","CustomerStatus":"商談中","SalesRep":"田村誠","Area":"富山市","LastContactOn":"2026-11-09"},{"CustomerId":"C1021","Title":"柏木沢 修(架空)","CustomerType":"個人","CustomerStatus":"商談中","SalesRep":"小川美咲","Area":"入善町","LastContactOn":"2026-11-06"},{"CustomerId":"C1022","Title":"川端野 美智(架空)","CustomerType":"個人","CustomerStatus":"見込み","SalesRep":"谷口和夫","Area":"朝日町","LastContactOn":"2026-09-03"},{"CustomerId":"C1023","Title":"株式会社しんえつ電機(架空)","CustomerType":"法人","CustomerStatus":"見込み","SalesRep":"森本健太","Area":"魚津市","LastContactOn":"2026-02-27"},{"CustomerId":"C1024","Title":"宮野入 俊夫(架空)","CustomerType":"個人","CustomerStatus":"見込み","SalesRep":"鈴木花子","Area":"上市町","LastContactOn":"2026-05-14"},{"CustomerId":"C1025","Title":"久世浦 良子(架空)","CustomerType":"個人","CustomerStatus":"見込み","SalesRep":"佐藤一郎","Area":"立山町","LastContactOn":"2026-10-22"}],"activity_logs":[{"ActivityDateTime":"2026-04-05T17:00:00","ActivityType":"訪問","Title":"定期訪問(架空)","CustomerId":"C1009","WorkId":"W00009","AssignedTo":"小川美咲","Outcome":"継続"},{"ActivityDateTime":"2026-04-11T10:45:00","ActivityType":"電話","Title":"アフター確認の電話(架空)","CustomerId":"C1008","WorkId":"W00008","AssignedTo":"佐藤一郎","Outcome":"不在"},{"ActivityDateTime":"2026-04-29T12:30:00","ActivityType":"その他","Title":"現地確認の下見(架空)","CustomerId":"C1006","WorkId":"W00007","AssignedTo":"森本健太","Outcome":"その他"},{"ActivityDateTime":"2026-05-13T09:00:00","ActivityType":"商談","Title":"見積内容の打合せ(架空)","CustomerId":"C1020","WorkId":"","AssignedTo":"佐藤一郎","Outcome":"継続"},{"ActivityDateTime":"2026-05-16T12:45:00","ActivityType":"その他","Title":"書類整理(架空)","CustomerId":"C1003","WorkId":"W00003","AssignedTo":"小川美咲","Outcome":"その他"},{"ActivityDateTime":"2026-06-01T10:45:00","ActivityType":"訪問","Title":"現地調査訪問(架空)","CustomerId":"C1019","WorkId":"","AssignedTo":"田村誠","Outcome":"継続"},{"ActivityDateTime":"2026-06-05T18:15:00","ActivityType":"商談","Title":"見積内容の打合せ(架空)","CustomerId":"C1004","WorkId":"W00004","AssignedTo":"田村誠","Outcome":"情報収集"},{"ActivityDateTime":"2026-06-12T17:15:00","ActivityType":"電話","Title":"日程調整の電話(架空)","CustomerId":"C1002","WorkId":"","AssignedTo":"谷口和夫","Outcome":"成果あり"},{"ActivityDateTime":"2026-06-15T11:45:00","ActivityType":"訪問","Title":"近隣挨拶訪問(架空)","CustomerId":"C1017","WorkId":"W00016","AssignedTo":"鈴木花子","Outcome":"不在"},{"ActivityDateTime":"2026-06-24T09:00:00","ActivityType":"商談","Title":"仕様確認の商談(架空)","CustomerId":"C1014","WorkId":"","AssignedTo":"森本健太","Outcome":"情報収集"},{"ActivityDateTime":"2026-06-27T18:45:00","ActivityType":"契約","Title":"工事請負契約の締結(架空)","CustomerId":"C1005","WorkId":"W00005","AssignedTo":"田村誠","Outcome":"成果あり"},{"ActivityDateTime":"2026-06-28T16:00:00","ActivityType":"商談","Title":"リフォーム提案の商談(架空)","CustomerId":"C1023","WorkId":"","AssignedTo":"森本健太","Outcome":"成果あり"},{"ActivityDateTime":"2026-07-06T10:45:00","ActivityType":"その他","Title":"書類整理(架空)","CustomerId":"C1018","WorkId":"","AssignedTo":"佐藤一郎","Outcome":"情報収集"},{"ActivityDateTime":"2026-07-06T16:45:00","ActivityType":"電話","Title":"日程調整の電話(架空)","CustomerId":"C1007","WorkId":"W00006","AssignedTo":"小川美咲","Outcome":"成果あり"},{"ActivityDateTime":"2026-07-17T15:15:00","ActivityType":"メール","Title":"工程表の共有(架空)","CustomerId":"C1016","WorkId":"","AssignedTo":"小川美咲","Outcome":"その他"},{"ActivityDateTime":"2026-07-31T15:15:00","ActivityType":"メール","Title":"見積書の送付(架空)","CustomerId":"C1030","WorkId":"W00036","AssignedTo":"森本健太","Outcome":"継続"},{"ActivityDateTime":"2026-08-09T17:15:00","ActivityType":"電話","Title":"アフター確認の電話(架空)","CustomerId":"C1001","WorkId":"W00002","AssignedTo":"小川美咲","Outcome":"不在"},{"ActivityDateTime":"2026-08-11T12:45:00","ActivityType":"メール","Title":"見積書の送付(架空)","CustomerId":"C1003","WorkId":"W00003","AssignedTo":"小川美咲","Outcome":"情報収集"},{"ActivityDateTime":"2026-08-22T11:45:00","ActivityType":"電話","Title":"日程調整の電話(架空)","CustomerId":"C1013","WorkId":"W00013","AssignedTo":"田村誠","Outcome":"不在"},{"ActivityDateTime":"2026-08-23T16:15:00","ActivityType":"商談","Title":"見積内容の打合せ(架空)","CustomerId":"C1011","WorkId":"W00011","AssignedTo":"田村誠","Outcome":"継続"},{"ActivityDateTime":"2026-09-21T09:15:00","ActivityType":"電話","Title":"日程調整の電話(架空)","CustomerId":"C1002","WorkId":"","AssignedTo":"谷口和夫","Outcome":"成果あり"},{"ActivityDateTime":"2026-09-21T17:15:00","ActivityType":"電話","Title":"日程調整の電話(架空)","CustomerId":"C1022","WorkId":"","AssignedTo":"谷口和夫","Outcome":"情報収集"},{"ActivityDateTime":"2026-09-26T13:15:00","ActivityType":"電話","Title":"アフター確認の電話(架空)","CustomerId":"C1010","WorkId":"","AssignedTo":"鈴木花子","Outcome":"不在"},{"ActivityDateTime":"2026-09-30T12:15:00","ActivityType":"商談","Title":"仕様確認の商談(架空)","CustomerId":"C1015","WorkId":"","AssignedTo":"佐藤一郎","Outcome":"成果あり"},{"ActivityDateTime":"2026-10-30T12:30:00","ActivityType":"訪問","Title":"定期訪問(架空)","CustomerId":"C1001","WorkId":"W00002","AssignedTo":"小川美咲","Outcome":"成果あり"},{"ActivityDateTime":"2026-11-02T11:00:00","ActivityType":"その他","Title":"書類整理(架空)","CustomerId":"C1004","WorkId":"W00004","AssignedTo":"田村誠","Outcome":"情報収集"},{"ActivityDateTime":"2026-11-10T10:15:00","ActivityType":"電話","Title":"日程調整の電話(架空)","CustomerId":"C1024","WorkId":"","AssignedTo":"鈴木花子","Outcome":"成果あり"},{"ActivityDateTime":"2026-11-12T09:15:00","ActivityType":"訪問","Title":"近隣挨拶訪問(架空)","CustomerId":"C1021","WorkId":"","AssignedTo":"小川美咲","Outcome":"継続"},{"ActivityDateTime":"2026-11-12T17:45:00","ActivityType":"商談","Title":"仕様確認の商談(架空)","CustomerId":"C1012","WorkId":"W00012","AssignedTo":"谷口和夫","Outcome":"継続"},{"ActivityDateTime":"2026-11-15T10:00:00","ActivityType":"電話","Title":"アフター確認の電話(架空)","CustomerId":"C1025","WorkId":"","AssignedTo":"佐藤一郎","Outcome":"継続"}]}</script>
+<script>
+(function(){
+/*PURE-BEGIN*/
+var STATUSES=["商談中","OB","見込み","小口のみ"];
+var CARD_MAX=9,ACT_MAX=5;
+var KARTE_URL="../../karte/prototype/karte_v2_local.html";
+// 全角・半角・大小文字の揺れを吸収(ｱｵﾊﾞ=アオバ、ＡＢＣ=abc)
+function norm(s){return String(s==null?"":s).normalize("NFKC").toLowerCase().replace(/\s+/g,"")}
+function karteUrl(id){return KARTE_URL+"?customer="+encodeURIComponent(id)}
+// q: 顧客名(Title)・CustomerId の部分一致 / statuses: 空=全件、複数=OR。LastContactOn の新しい順(同日は CustomerId 順)
+function searchCustomers(list,q,statuses){
+  var nq=norm(q),st=statuses||[];
+  return list.filter(function(c){
+    if(st.length&&st.indexOf(c.CustomerStatus)<0)return false;
+    return !nq||norm(c.Title).indexOf(nq)>=0||norm(c.CustomerId).indexOf(nq)>=0;
+  }).sort(function(a,b){
+    var x=b.LastContactOn||"",y=a.LastContactOn||"";
+    return x<y?-1:x>y?1:(a.CustomerId<b.CustomerId?-1:1);
+  });
+}
+function statusCounts(list){var o={};STATUSES.forEach(function(s){o[s]=0});list.forEach(function(c){if(o.hasOwnProperty(c.CustomerStatus))o[c.CustomerStatus]++});return o}
+function recentActivities(logs,n){
+  return logs.slice().sort(function(a,b){return a.ActivityDateTime<b.ActivityDateTime?1:a.ActivityDateTime>b.ActivityDateTime?-1:0}).slice(0,n==null?ACT_MAX:n);
+}
+/*PURE-END*/
+if(typeof document==="undefined")return;
+var D=JSON.parse(document.getElementById("home-data").textContent);
+var $=function(id){return document.getElementById(id)};
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+var state={q:"",st:[]};
+var byId={};D.customers.forEach(function(c){byId[c.CustomerId]=c});
+function renderCards(){
+  var r=searchCustomers(D.customers,state.q,state.st),ul=$("qs-res");ul.textContent="";
+  $("qs-cnt").textContent=r.length+" / "+D.customers.length+" 件"+(r.length>CARD_MAX?"（最終連絡の新しい順に上位"+CARD_MAX+"件を表示。絞り込むと他も表示されます）":"");
+  if(!r.length){ul.appendChild(el("li","empty","該当する顧客がありません。名前・番号やステータスを変えてください。"));return}
+  r.slice(0,CARD_MAX).forEach(function(c){
+    var li=el("li","cc"),t=el("div");
+    t.appendChild(el("span","nm",c.Title));t.appendChild(el("span","st",c.CustomerStatus));li.appendChild(t);
+    li.appendChild(el("div","id",c.CustomerId));
+    li.appendChild(el("div","row","エリア: "+(c.Area||"—")));
+    li.appendChild(el("div","row","最終連絡: "+(c.LastContactOn||"—")));
+    var a=el("a","open","カルテを開く");a.href=karteUrl(c.CustomerId);a.setAttribute("aria-label",c.Title+" のカルテを開く");
+    li.appendChild(a);ul.appendChild(li);
+  });
+}
+function renderChips(){
+  var box=document.querySelector(".chips"),n=statusCounts(D.customers);
+  STATUSES.forEach(function(s){
+    var b=el("button","chip",s+"（"+n[s]+"）");b.type="button";b.setAttribute("aria-pressed","false");
+    b.addEventListener("click",function(){
+      var i=state.st.indexOf(s);if(i<0)state.st.push(s);else state.st.splice(i,1);
+      b.setAttribute("aria-pressed",i<0?"true":"false");renderCards();
+    });box.appendChild(b);
+  });
+}
+function renderSuggest(){
+  var dl=$("qs-sug");D.customers.forEach(function(c){var o=document.createElement("option");o.value=c.CustomerId;o.label=c.Title;dl.appendChild(o)});
+}
+function renderActs(){
+  var ul=$("act-list");
+  recentActivities(D.activity_logs,ACT_MAX).forEach(function(l){
+    var li=el("li"),c=byId[l.CustomerId];
+    li.appendChild(el("span","when",l.ActivityDateTime.slice(5,10).replace("-","/")+" "+l.ActivityDateTime.slice(11,16)));
+    var s=el("span");s.appendChild(el("b","",l.ActivityType));s.appendChild(document.createTextNode(" "+l.Title+" "));
+    var a=el("a","",l.CustomerId+(c?" "+c.Title:""));a.href=karteUrl(l.CustomerId);s.appendChild(a);
+    s.appendChild(el("span","who"," — "+l.AssignedTo+(l.Outcome?"（"+l.Outcome+"）":"")));
+    li.appendChild(s);ul.appendChild(li);
+  });
+}
+$("q").addEventListener("input",function(e){state.q=e.target.value;renderCards()});
+renderChips();renderSuggest();renderCards();renderActs();
+})();
+</script>
 </body>
 </html>

@@ -147,6 +147,22 @@ SharePoint 標準の範囲では「ログインユーザーの役割で別ペー
 | 標準Webパーツ | クイックリンクの代替テキスト（タイトル）を必ず入力。画像には代替テキスト（装飾なら空）を設定 |
 | 未確認 | スクリーンリーダー実機・SharePoint 上での実コントラスト（テーマ依存） |
 
+## Quick Search（顧客クイック検索と最近の活動、モック追加）
+
+POの要望「顧客1人の情報をまとまって見たい」に応え、ホームから**顧客を探してカルテ v2 へ直接移動**する導線をモックに追加した（ヒーロー直下）。スクリーンショット: [screenshots/home_v2_quicksearch_1366.png](screenshots/home_v2_quicksearch_1366.png)。従来の「カルテ（顧客検索）」枠（動作しないダミー入力）は、この動くセクションに置き換えた。
+
+| 要素 | 仕様 |
+|---|---|
+| 検索ボックス | 顧客名（Title）・CustomerId の部分一致。全角/半角・大小文字・半角カナ（ｱｵﾊﾞ=アオバ）の揺れは NFKC 正規化で吸収。ブラウザ標準の `datalist` で CustomerId の候補を表示（外部ライブラリ・CDN なし）。 |
+| ステータスのクイックフィルタ | 商談中・OB・見込み・小口のみ（カッコ内は件数）。複数選択は OR、検索語とは AND。`aria-pressed` のトグルボタン。 |
+| 検索結果カード | 顧客名・CustomerId・ステータス・エリア・最終連絡日（LastContactOn）。最終連絡の新しい順に最大9件（件数は `role=status` で通知）。 |
+| 「カルテを開く」 | `../../karte/prototype/karte_v2_local.html?customer=C1xxx` へ遷移。カルテ側は PR #120 で `?customer=` に対応済み。 |
+| 最近の活動 | 下部のパネルを ActivityLogs（PR #143）の最新5件に差し替え。日時・種別・件名・顧客（カルテへのリンク）・担当・結果。 |
+
+- **データ**: 架空30件。SSOT は `provisioning/sample/*.csv`。`python -I docs/home/mocks/data/sync_from_sample.py` で `docs/home/mocks/data/*.json`（customers / properties / work_history / activity_logs）と HTML 内の埋め込み（`id="home-data"`: customers・activity_logs のみ）を再生成する。`--check` で一致検証（`docs/karte/prototype/tools/sync_from_sample.py` と同じ流儀）。
+- **実装**: vanilla JS・外部CDNなし・通信なし。検索ロジックは HTML 内 `/*PURE-BEGIN*/…/*PURE-END*/` の純粋関数で、`docs/home/tests/test_quicksearch.py`（検索・絞り込み・並び順・URL・活動5件・SSOT一致の11件）が node で評価する（node が無い環境では skip）。
+- **SharePoint 実装時の対応**: 検索は顧客リストの検索ボックス／クイックリンク、活動は ActivityLogs リストの最新5件ビュー。モックの動きは実機の保証ではない（実機適用は従来どおり要PO承認・未実施）。
+
 ## 7. 未確認事項（POに確認）
 
 1. 役割別ダッシュボードを3ページに分けるか1ページか（§5）。

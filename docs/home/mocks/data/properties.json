@@ -1,0 +1,182 @@
+[
+ {
+  "PropertyId": "B0001",
+  "CustomerId": "C1001",
+  "Title": "C1001 物件1(架空)",
+  "City": "草加市"
+ },
+ {
+  "PropertyId": "B0002",
+  "CustomerId": "C1002",
+  "Title": "C1002 物件1(架空)",
+  "City": "川越市"
+ },
+ {
+  "PropertyId": "B0003",
+  "CustomerId": "C1003",
+  "Title": "C1003 物件1(架空)",
+  "City": "越谷市"
+ },
+ {
+  "PropertyId": "B0004",
+  "CustomerId": "C1004",
+  "Title": "C1004 物件1(架空)",
+  "City": "春日部市"
+ },
+ {
+  "PropertyId": "B0005",
+  "CustomerId": "C1004",
+  "Title": "C1004 物件2(架空)",
+  "City": "入間市"
+ },
+ {
+  "PropertyId": "B0006",
+  "CustomerId": "C1005",
+  "Title": "C1005 物件1(架空)",
+  "City": "草加市"
+ },
+ {
+  "PropertyId": "B0007",
+  "CustomerId": "C1005",
+  "Title": "C1005 物件2(架空)",
+  "City": "上尾市"
+ },
+ {
+  "PropertyId": "B0008",
+  "CustomerId": "C1005",
+  "Title": "C1005 物件3(架空)",
+  "City": "草加市"
+ },
+ {
+  "PropertyId": "B0011",
+  "CustomerId": "C1007",
+  "Title": "C1007 物件1(架空)",
+  "City": "熊谷市"
+ },
+ {
+  "PropertyId": "B0012",
+  "CustomerId": "C1007",
+  "Title": "C1007 物件2(架空)",
+  "City": "狭山市"
+ },
+ {
+  "PropertyId": "B0013",
+  "CustomerId": "C1007",
+  "Title": "C1007 物件3(架空)",
+  "City": "狭山市"
+ },
+ {
+  "PropertyId": "B0027",
+  "CustomerId": "C1015",
+  "Title": "C1015 物件1(架空)",
+  "City": "草加市"
+ },
+ {
+  "PropertyId": "B0028",
+  "CustomerId": "C1015",
+  "Title": "C1015 物件2(架空)",
+  "City": "狭山市"
+ },
+ {
+  "PropertyId": "B0037",
+  "CustomerId": "C1020",
+  "Title": "C1020 物件1(架空)",
+  "City": "上尾市"
+ },
+ {
+  "PropertyId": "B0055",
+  "CustomerId": "C1030",
+  "Title": "C1030 物件1(架空)",
+  "City": "狭山市"
+ },
+ {
+  "PropertyId": "B0107",
+  "CustomerId": "C1059",
+  "Title": "C1059 物件1(架空)",
+  "City": "所沢市"
+ },
+ {
+  "PropertyId": "B0312",
+  "CustomerId": "C1175",
+  "Title": "C1175 物件1(架空)",
+  "City": "川越市"
+ },
+ {
+  "PropertyId": "B0313",
+  "CustomerId": "C1175",
+  "Title": "C1175 物件2(架空)",
+  "City": "草加市"
+ },
+ {
+  "PropertyId": "B0649",
+  "CustomerId": "C1378",
+  "Title": "C1378 物件1(架空)",
+  "City": "草加市"
+ },
+ {
+  "PropertyId": "B0744",
+  "CustomerId": "C1436",
+  "Title": "C1436 物件1(架空)",
+  "City": "朝霞市"
+ },
+ {
+  "PropertyId": "B0009",
+  "CustomerId": "C1006",
+  "Title": "C1006 物件1(架空)",
+  "City": "魚津市"
+ },
+ {
+  "PropertyId": "B0010",
+  "CustomerId": "C1008",
+  "Title": "C1008 物件1(架空)",
+  "City": "黒部市"
+ },
+ {
+  "PropertyId": "B0014",
+  "CustomerId": "C1009",
+  "Title": "C1009 物件1(架空)",
+  "City": "滑川市"
+ },
+ {
+  "PropertyId": "B0015",
+  "CustomerId": "C1010",
+  "Title": "C1010 物件1(架空)",
+  "City": "入善町"
+ },
+ {
+  "PropertyId": "B0016",
+  "CustomerId": "C1011",
+  "Title": "C1011 物件1(架空)",
+  "City": "富山市"
+ },
+ {
+  "PropertyId": "B0017",
+  "CustomerId": "C1012",
+  "Title": "C1012 物件1(架空)",
+  "City": "上市町"
+ },
+ {
+  "PropertyId": "B0018",
+  "CustomerId": "C1013",
+  "Title": "C1013 物件1(架空)",
+  "City": "立山町"
+ },
+ {
+  "PropertyId": "B0019",
+  "CustomerId": "C1014",
+  "Title": "C1014 物件1(架空)",
+  "City": "朝日町"
+ },
+ {
+  "PropertyId": "B0020",
+  "CustomerId": "C1016",
+  "Title": "C1016 物件1(架空)",
+  "City": "黒部市"
+ },
+ {
+  "PropertyId": "B0021",
+  "CustomerId": "C1017",
+  "Title": "C1017 物件1(架空)",
+  "City": "魚津市"
+ }
+]
