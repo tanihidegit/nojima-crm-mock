@@ -147,8 +147,8 @@ def run_node(expr, data):
     node = shutil.which("node")
     if not node:
         raise unittest.SkipTest("node が無い")
-    prog = _pure_js() + "\nvar D=JSON.parse(process.argv[1]);process.stdout.write(JSON.stringify(" + expr + "));"
-    r = subprocess.run([node, "-e", prog, json.dumps(data)], capture_output=True, text=True,
+    prog = _pure_js() + "\nvar D=JSON.parse(require('fs').readFileSync(0,'utf8'));process.stdout.write(JSON.stringify(" + expr + "));"
+    r = subprocess.run([node, "-e", prog], input=json.dumps(data), capture_output=True, text=True,
                        encoding="utf-8", timeout=30)
     if r.returncode != 0:
         raise AssertionError(r.stderr)
