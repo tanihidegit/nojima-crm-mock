@@ -97,6 +97,17 @@
 - 空欄は不一致・エラー扱いにしない（`SalesRecordedOn` と同じ扱い）。選択肢列は空欄を許容し、既定値は設定しない。
 - `SalesRecordedOn`・`RunId` の定義（#89）・既存列・既存選択肢は無変更。
 
+## 8-3. ActivityLogs（新 List・Issue #95 Sprint 1）— seed 方針
+
+`lists.json` に新 List `ActivityLogs`（10 列。表と方針は [LEGACY_TO_V1_MAPPING §10.1](LEGACY_TO_V1_MAPPING.md)）を**追加のみ**で定義した（HIGH・要独立レビュー・**実機未適用**）。
+
+- **旧データからは生成しない**: `tools/mapping`／`legacy_to_seed.py` の出力に ActivityLogs は含めない（旧→新の項目対応が未確定のため）。移行（`--mode convert`）の出力件数・列は従来どおり。
+- **合成 seed**: `tools/seed/gen_seed.py` が決定的に生成する（`generate()` の戻り値と既存 seed のダイジェストは無変更。ActivityLogs は `generate_activity_logs()` で別系列の乱数から作る）。1,000 顧客規模で 1,406 件。
+- **サンプル 30 件**: `provisioning/sample/activity_logs.csv`（`tools/loader/tests/fixtures/activity_logs.csv` は同一内容）。`CustomerId` は同じ sample の顧客（C1001〜C1030 の範囲）だけを参照し、`WorkId` は同じ顧客の工事だけを参照する（孤児 0）。6 種別（訪問・電話・メール・商談・契約・その他）と 5 成果（成果あり・情報収集・不在・継続・その他）をすべて含む。すべて架空（`Title` に `(架空)`）で、電話番号・メール・番地の形式は 0 件。
+- **再生成**: `python -I tools/seed/gen_seed.py --activity-only`（sample 内の customers／work_history を読み、`activity_logs.csv` だけを書く。ほかの sample は触らない）。引数なしの実行は §12 の注意どおり他の sample も上書きするので使わない。
+- **loader**: 検証（スキーマ・選択肢・必須・範囲・桁数・孤児・工事と顧客の整合・架空マーカー・PII 形式）と dry-run 計画までを行う。`execute()` は ActivityLogs を**書かない**（既存 3 List の書込件数 90 は不変）。
+- **RunId 等**: ActivityLogs は `RunId` を持たない（列は仕様どおりの 10 列のみ）。
+
 ## 9. 実行制約・移行手順
 
 - **実データ移行は 2026-11-30 より前に行わない。** 11/27 の GO/NO-GO 判定、PRE_MIGRATION_CHECKLIST の全項目、#9〜#11（資格情報・権限・初回live）の個別PO承認が前提。

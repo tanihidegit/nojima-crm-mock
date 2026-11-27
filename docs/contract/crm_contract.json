@@ -525,6 +525,132 @@
           "lookupField": null
         }
       ]
+    },
+    "ActivityLogs": {
+      "urlName": "Lists/ActivityLogs",
+      "keyField": "Id",
+      "keyPattern": null,
+      "select": "Id,Title,ActivityType,ActivityDateTime,AssignedTo/Id,AssignedTo/Title,CustomerId/Id,CustomerId/CustomerId,WorkId/Id,WorkId/WorkId,DurationMinutes,Summary,NextActionDate,NextActionNote,Outcome",
+      "expand": "AssignedTo,CustomerId,WorkId",
+      "fields": [
+        {
+          "name": "ActivityType",
+          "type": "Choice",
+          "required": true,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "訪問",
+            "電話",
+            "メール",
+            "商談",
+            "契約",
+            "その他"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "ActivityDateTime",
+          "type": "DateTime",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "AssignedTo",
+          "type": "User",
+          "required": true,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "CustomerId",
+          "type": "Lookup",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "CustomersV1",
+          "lookupField": "CustomerId"
+        },
+        {
+          "name": "WorkId",
+          "type": "Lookup",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "WorkHistory",
+          "lookupField": "WorkId"
+        },
+        {
+          "name": "DurationMinutes",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 0,
+          "max": 720
+        },
+        {
+          "name": "Summary",
+          "type": "Note",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "maxLength": 10000
+        },
+        {
+          "name": "NextActionDate",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "NextActionNote",
+          "type": "Note",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "maxLength": 2000
+        },
+        {
+          "name": "Outcome",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "成果あり",
+            "情報収集",
+            "不在",
+            "継続",
+            "その他"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        }
+      ]
     }
   }
 }

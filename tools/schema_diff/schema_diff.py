@@ -371,6 +371,9 @@ def build_fix_plan(expected, diffs, meta):
         code, ec = d["code"], cols.get((d["list"], d["column"]))
         if code == "LIST_MISSING":
             act("create_list", d, note="create only through the approved provisioning path; existing lists are never recreated")
+            for c in next((l["columns"] for l in expected if l["internal"] == d["list"]), []):   # a new list arrives with its columns
+                actions.append({"action": "add_column", "list": d["list"], "column": c["internal"], "detail": {"spec": _spec(c)},
+                                "destructive": False})
         elif code == "COLUMN_MISSING":
             act("add_column", d, spec=_spec(ec))
         elif code == "INTERNAL_NAME_MISMATCH":

@@ -5,6 +5,7 @@ rather than skip, because the loader refuses every site when the guard is missin
 Run: python -I tools/loader/tests/test_loader.py
 """
 import contextlib
+import csv
 import io
 import json
 import re
@@ -69,9 +70,10 @@ class DryRunTests(Workspace):
         rows, manifest = self.loaded()
         plan = loader.build_plan(rows, manifest, SITE)
         self.assertEqual("dry-run", plan["mode"])
-        self.assertEqual(["CustomersV1", "Properties", "WorkHistory"], [l["list"] for l in plan["lists"]])
-        self.assertEqual([1, 2, 3], [l["order"] for l in plan["lists"]])
-        self.assertEqual([30, 30, 30], [l["rows"] for l in plan["lists"]])
+        self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs"], [l["list"] for l in plan["lists"]])
+        self.assertEqual([1, 2, 3, 4], [l["order"] for l in plan["lists"]])
+        self.assertEqual([30, 30, 30, 30], [l["rows"] for l in plan["lists"]])
+        self.assertEqual([30, 30, 30, 0], [l["wouldCreate"] for l in plan["lists"]])      # ActivityLogs: plan-only, never written
         self.assertEqual(30, len(plan["lists"][0]["ids"]))
         self.assertEqual(["C1001", "C1002", "C1003"], plan["lists"][0]["ids"][:3])
 
@@ -268,6 +270,7 @@ class ExecuteTests(Workspace):
         creates = [x[1] for x in c.calls if x[0] == "create"]
         self.assertEqual(["CustomersV1"] * 30 + ["Properties"] * 30 + ["WorkHistory"] * 30, creates)
         self.assertEqual([30, 30, 30], [summary[n]["created"] for n in ("CustomersV1", "Properties", "WorkHistory")])
+        self.assertNotIn("ActivityLogs", summary)                      # plan-only: execute() does not write the new list
 
     def test_rerun_is_idempotent(self):
         c = FakeClient()
@@ -699,10 +702,175 @@ class MutationResistanceTests(Workspace):
 @unittest.skipUnless((ROOT / "provisioning" / "sample" / "customers.csv").is_file()
                      and (ROOT / "provisioning" / "schema" / "lists.json").is_file(),
                      "repo sample/schema not present (PR #25 not merged in this tree)")
+class ActivityLogsLoaderTests(Workspace):
+    """Issue #95 Sprint 1: the new ActivityLogs list (Lookup CustomersV1, optional Lookup WorkHistory, Person, DateTime, Number, Note)."""
+
+    def edit(self, idx=0, **cols):
+        """Overwrite columns of one data row of the fixture activity_logs.csv (idx = 0-based data row)."""
+        p = self.sample / "activity_logs.csv"
+        with open(p, encoding="utf-8-sig", newline="") as fh:
+            rd = csv.DictReader(fh)
+            head, rows = rd.fieldnames, list(rd)
+        rows[idx].update(cols)
+        with open(p, "w", encoding="utf-8-sig", newline="") as fh:
+            w = csv.DictWriter(fh, fieldnames=head, lineterminator="\n")
+            w.writeheader()
+            w.writerows(rows)
+        return rows
+
+    def row(self, idx=0):
+        with open(self.sample / "activity_logs.csv", encoding="utf-8-sig", newline="") as fh:
+            return list(csv.DictReader(fh))[idx]
+
+    def fails_with(self, code, **cols):
+        self.edit(0, **cols)
+        self.assertIn(code, self.codes()[0])
+
+    def linked_idx(self):
+        return next(i for i in range(30) if self.row(i)["WorkId"])
+
+    def test_loads_after_its_parents_and_maps_the_payload(self):
+        rows, _ = self.loaded()
+        self.assertEqual(30, len(rows["ActivityLogs"]))
+        src = self.row(0)
+        first = rows["ActivityLogs"][0]
+        self.assertEqual("A0001", first["key"])
+        self.assertEqual(("CustomersV1", src["CustomerId"]), first["lookups"]["CustomerId"])
+        self.assertEqual(("WorkHistory", src["WorkId"]), first["lookups"]["WorkId"])
+        self.assertEqual(src["ActivityType"], first["fields"]["ActivityType"])
+        self.assertEqual(src["ActivityDateTime"], first["fields"]["ActivityDateTime"])   # a DateTime keeps its time
+        self.assertIn("T", first["fields"]["ActivityDateTime"])
+        self.assertEqual(src["AssignedTo"], first["fields"]["AssignedTo"])                # Person: resolved by the client
+        self.assertEqual(int(src["DurationMinutes"]), first["fields"]["DurationMinutes"])  # Number becomes a number
+        self.assertNotIn("CustomerId", first["fields"])                                   # lookups are resolved by the client
+        blank = next(r for r in rows["ActivityLogs"] if "WorkId" not in r["lookups"])
+        self.assertNotIn("WorkId", blank["fields"])                                       # blank optional values are omitted
+        self.assertEqual(["CustomerId"], list(blank["lookups"]))
+
+    def test_dry_run_plan_lists_activity_logs_last_and_stays_value_free(self):
+        rows, manifest = self.loaded()
+        plan = loader.build_plan(rows, manifest, SITE)
+        last = plan["lists"][-1]
+        self.assertEqual(("ActivityLogs", 4, 30, 0, False), (last["list"], last["order"], last["rows"], last["wouldCreate"], last["executeSupported"]))
+        self.assertEqual(["A%04d" % (i + 1) for i in range(30)], last["ids"])
+        text = json.dumps(plan, ensure_ascii=False)
+        for secret in ("架空", self.row(0)["AssignedTo"], self.row(0)["ActivityDateTime"][:10], self.row(0)["Title"][:4]):
+            self.assertNotIn(secret, text)
+
+    def test_execute_does_not_write_activity_logs_yet(self):
+        # no real-client support and no #11 approval: the new list is validated + planned only
+        c = FakeClient()
+        loader.execute(c, SITE, APPROVAL)
+        self.assertEqual(0, [x[1] for x in c.calls].count("ActivityLogs"))
+        self.assertEqual(90, c.writes())
+        self.assertEqual(("ActivityLogs", False), ("ActivityLogs", "ActivityLogs" in {k[0] for k in c.items}))
+
+    def test_invalid_activity_logs_block_execute_before_any_client_call(self):
+        self.edit(0, CustomerId="C9999")
+        c = FakeClient()
+        with self.assertRaises(loader.LoaderError):
+            loader.execute(c, SITE, APPROVAL)
+        self.assertEqual([], c.calls)
+
+    def test_missing_activity_file_or_header_fails_closed(self):
+        (self.sample / "activity_logs.csv").unlink()
+        self.assertIn("CSV_MISSING", self.codes()[0])
+        self.setUp()
+        self.rewrite("activity_logs.csv", "DurationMinutes", "Minutes")
+        self.assertIn("HEADER_MISMATCH", self.codes()[0])
+
+    def test_orphan_customer_and_work(self):
+        self.fails_with("ORPHAN_REFERENCE", CustomerId="C9999")
+        self.setUp()
+        self.fails_with("ORPHAN_REFERENCE", WorkId="W99999")
+
+    def test_work_must_belong_to_the_same_customer(self):
+        i = self.linked_idx()
+        other = next(c for c in ("C1001", "C1002", "C1003") if c != self.row(i)["CustomerId"])
+        self.edit(i, CustomerId=other)
+        self.assertIn("WORK_CUSTOMER_MISMATCH", self.codes()[0])
+
+    def test_required_columns(self):
+        for col in ("CustomerId", "ActivityType", "AssignedTo", "ActivityDateTime"):
+            with self.subTest(col=col):
+                self.setUp()
+                self.fails_with("REQUIRED_MISSING", **{col: ""})
+
+    def test_choice_values_are_enforced(self):
+        self.fails_with("VALUE_INVALID", ActivityType="来訪")
+        self.setUp()
+        self.fails_with("VALUE_INVALID", Outcome="失敗")
+
+    def test_every_documented_choice_value_loads(self):
+        for i, t in enumerate(("訪問", "電話", "メール", "商談", "契約", "その他")):
+            self.edit(i, ActivityType=t)
+        for i, o in enumerate(("成果あり", "情報収集", "不在", "継続", "その他")):
+            self.edit(10 + i, Outcome=o)
+        self.edit(20, Outcome="")                                    # Outcome is optional
+        self.loaded()
+
+    def test_duration_range_0_to_720(self):
+        for bad in ("721", "-1", "abc"):
+            with self.subTest(v=bad):
+                self.setUp()
+                self.fails_with("VALUE_INVALID", DurationMinutes=bad)
+        for ok in ("0", "720", ""):
+            with self.subTest(v=ok):
+                self.setUp()
+                self.edit(0, DurationMinutes=ok)
+                self.loaded()
+
+    def test_note_length_limits(self):
+        self.fails_with("VALUE_INVALID", Summary="あ" * 10001)
+        self.setUp()
+        self.fails_with("VALUE_INVALID", NextActionNote="い" * 2001)
+        self.setUp()
+        self.edit(0, Summary="あ" * 10000, NextActionNote="い" * 2000)
+        self.loaded()
+
+    def test_bad_datetime(self):
+        for bad in ("2026-13-45T10:30:00", "yesterday", "2026-04-15T25:00:00"):
+            with self.subTest(v=bad):
+                self.setUp()
+                self.fails_with("VALUE_INVALID", ActivityDateTime=bad)
+        self.setUp()
+        self.fails_with("VALUE_INVALID", NextActionDate="2026-02-30")
+
+    def test_date_only_values_still_behave_for_existing_lists(self):
+        rows, _ = self.loaded()
+        self.assertEqual("2026-05-19", rows["WorkHistory"][0]["fields"]["StartDate"])
+        self.rewrite("work_history.csv", "2026-05-19", "2026-02-30")
+        self.assertIn("VALUE_INVALID", self.codes()[0])
+
+    def test_duplicate_activity_synthetic_marker_and_pii(self):
+        src = self.row(0)
+        self.edit(1, **{k: src[k] for k in ("Title", "CustomerId", "ActivityDateTime")})
+        self.assertIn("DUPLICATE_ID", self.codes()[0])
+        self.setUp()
+        self.fails_with("NOT_MARKED_SYNTHETIC", Title="定期訪問")
+        self.setUp()
+        self.fails_with("PII_PATTERN", AssignedTo="tamura@example.com")
+
+    def test_findings_never_echo_values(self):
+        self.edit(0, CustomerId="C9999")
+        _, exc = self.codes()
+        text = repr(exc.findings)
+        for secret in ("C9999", self.row(0)["AssignedTo"], self.row(0)["Summary"][:6]):
+            self.assertNotIn(secret, text)
+
+    def test_schema_without_the_list_is_refused(self):
+        d = json.loads(self.schema.read_text(encoding="utf-8"))
+        d["lists"] = [l for l in d["lists"] if l["internalName"] != "ActivityLogs"]
+        self.schema.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+        with self.assertRaises(loader.LoaderError) as ctx:
+            self.validate()
+        self.assertIn("SCHEMA_LIST_MISSING", {c for c, _, _ in ctx.exception.findings})
+
+
 class RepoSampleTests(unittest.TestCase):
     def test_real_sample_validates_and_loads_into_fake(self):
         rows, manifest = loader.validate()  # also runs tools/dq/validate_seed.py when present
-        self.assertEqual({"CustomersV1": 30, "Properties": 30, "WorkHistory": 30}, manifest["rowCounts"])
+        self.assertEqual({"CustomersV1": 30, "Properties": 30, "WorkHistory": 30, "ActivityLogs": 30}, manifest["rowCounts"])
         d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, d, True)
         allow = Path(d) / "allow.txt"

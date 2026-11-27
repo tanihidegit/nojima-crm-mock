@@ -185,8 +185,8 @@ class CleanMatchTests(Base):
 
     def test_the_committed_schema_has_the_expected_shape(self):
         m = model()
-        self.assertEqual(["CustomersV1", "Properties", "WorkHistory"], [l["name"] for l in m])
-        self.assertEqual(43, sum(len(l["columns"]) for l in m))
+        self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs"], [l["name"] for l in m])
+        self.assertEqual(53, sum(len(l["columns"]) for l in m))
 
     def test_pre_run_id_snapshot_gets_an_additive_only_fix_plan(self):
         # live Lists made before the RunId / SalesRecordedOn columns (PO decisions 2026-11-22): add only, never delete/recreate
@@ -220,6 +220,42 @@ class CleanMatchTests(Base):
         self.assertFalse(plan["destructive"] or any(a["destructive"] for a in plan["actions"]))
         self.assertEqual([], plan["manual"])
 
+    def test_pre_activity_logs_snapshot_gets_an_add_list_and_add_column_only_fix_plan(self):
+        # Issue #95 Sprint 1: live Lists made before the new ActivityLogs list: create it with its 10 columns, touch nothing else
+        cols = {c["internal"] for c in listof(model(), "ActivityLogs")["columns"]}
+        self.assertEqual(10, len(cols))
+        for fmt in RENDERERS:
+            with self.subTest(fmt=fmt):
+                m = model()
+                m.remove(listof(m, "ActivityLogs"))
+                plan_path = self.tmp / ("fix_%s.json" % fmt)
+                code, out = self.run_tool(self.write(RENDERERS[fmt](m)), "--fix-plan", str(plan_path))
+                self.assertEqual(1, code, out)
+                self.assertIn("LIST_MISSING", out)
+                plan = json.loads(plan_path.read_text(encoding="utf-8"))
+                self.assertEqual({"create_list", "add_column"}, {a["action"] for a in plan["actions"]})
+                self.assertEqual(1, sum(a["action"] == "create_list" for a in plan["actions"]))
+                self.assertEqual({"ActivityLogs"}, {a["list"] for a in plan["actions"]})
+                self.assertEqual(cols, {a["column"] for a in plan["actions"] if a["action"] == "add_column"})
+                self.assertFalse(plan["destructive"] or any(a["destructive"] for a in plan["actions"]))
+                self.assertEqual([], plan["manual"])
+                self.assertFalse([a for a in plan["actions"] if any(w in a["action"] for w in sd.FORBIDDEN_ACTION_WORDS)])
+
+    def test_activity_logs_column_specs_in_the_fix_plan(self):
+        m = model()
+        m.remove(listof(m, "ActivityLogs"))
+        plan_path = self.tmp / "fix_spec.json"
+        self.run_tool(self.write(render_simple(m)), "--fix-plan", str(plan_path))
+        spec = {a["column"]: a["detail"]["spec"] for a in json.loads(plan_path.read_text(encoding="utf-8"))["actions"]
+                if a["action"] == "add_column"}
+        self.assertEqual("User", spec["AssignedTo"]["type"])
+        self.assertTrue(spec["AssignedTo"]["required"])
+        self.assertEqual(["訪問", "電話", "メール", "商談", "契約", "その他"], spec["ActivityType"]["choices"])
+        self.assertEqual(["成果あり", "情報収集", "不在", "継続", "その他"], spec["Outcome"]["choices"])
+        self.assertEqual(("CustomersV1", "CustomerId"), (spec["CustomerId"]["lookupList"], spec["CustomerId"]["lookupField"]))
+        self.assertEqual(("WorkHistory", "WorkId", False), (spec["WorkId"]["lookupList"], spec["WorkId"]["lookupField"], spec["WorkId"]["required"]))
+        self.assertTrue(spec["ActivityDateTime"]["indexed"] and spec["CustomerId"]["indexed"])
+
     def test_a_utf8_bom_is_accepted(self):
         p = self.tmp / "bom.json"
         p.write_bytes(b"\xef\xbb\xbf" + json.dumps(render_simple(model()), ensure_ascii=False).encode("utf-8"))
@@ -239,6 +275,20 @@ class DiscrepancyTests(Base):
 
     def test_missing_list(self):
         self.assert_detected(lambda m: m.remove(listof(m, "Properties")), "LIST_MISSING", "Properties", None)
+
+    def test_missing_activity_logs_list(self):
+        self.assert_detected(lambda m: m.remove(listof(m, "ActivityLogs")), "LIST_MISSING", "ActivityLogs", None)
+
+    def test_activity_logs_column_drift(self):
+        def person_as_text(m):
+            find(m, "ActivityLogs", "AssignedTo")["type"] = "Text"
+        self.assert_detected(person_as_text, "TYPE_MISMATCH", "ActivityLogs", "AssignedTo")
+        self.assert_detected(lambda m: find(m, "ActivityLogs", "ActivityType")["choices"].remove("商談"), "CHOICE_MISSING", "ActivityLogs", "ActivityType")
+        self.assert_detected(lambda m: find(m, "ActivityLogs", "Outcome")["choices"].remove("不在"), "CHOICE_MISSING", "ActivityLogs", "Outcome")
+        self.assert_detected(lambda m: find(m, "ActivityLogs", "ActivityDateTime").update(indexed=False), "INDEXED_DIFF", "ActivityLogs", "ActivityDateTime")
+        self.assert_detected(lambda m: find(m, "ActivityLogs", "CustomerId").update(indexed=False), "INDEXED_DIFF", "ActivityLogs", "CustomerId")
+        self.assert_detected(lambda m: find(m, "ActivityLogs", "WorkId").update(lookup_list="Properties", lookup_field="PropertyId"),
+                             "LOOKUP_TARGET_MISMATCH", "ActivityLogs", "WorkId")
 
     def test_extra_list_is_informational(self):
         self.assert_detected(lambda m: m.append({"name": "Other", "id": "0000000f-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "columns": []}),
