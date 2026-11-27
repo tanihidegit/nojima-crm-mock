@@ -3,6 +3,9 @@
 Usage:
   python -I tools/seed/gen_seed.py [--out tools/seed/out] [--sample provisioning/sample] [--count 1000]
 
+  python -I tools/seed/gen_seed.py --activity-only [--sample provisioning/sample] [--count 30]
+      (re)writes ONLY activity_logs.csv, referencing the customers/works already in the sample dir
+
 Output columns use the schema internalNames (provisioning/schema/lists.json).
 Lookup columns hold the target business ID (CustomerId / PropertyId).
 No phone numbers and no street-level addresses are generated.
@@ -50,7 +53,25 @@ HEADERS = {
                      "AssignedTo", "Source", "SalesRecordedOn", "RunId",
                      "OpportunityPhase", "OpportunityExpectedCloseOn", "ContractStatus", "ContractSignedOn",
                      "PlannerName", "DesignerName", "AfterServiceStatus", "AfterCompletedOn"],
+    "activity_logs": ["Title", "ActivityType", "ActivityDateTime", "AssignedTo", "CustomerId", "WorkId",
+                      "DurationMinutes", "Summary", "NextActionDate", "NextActionNote", "Outcome"],
 }
+
+# ActivityLogs (Issue #95 Sprint 1).  Fictional activities; every Title/Summary/Note carries the (架空) marker.
+ACT_TYPE_W = [("訪問", 30), ("電話", 25), ("メール", 15), ("商談", 20), ("契約", 5), ("その他", 5)]
+ACT_TITLES = {
+    "訪問": ["定期訪問", "アフター点検訪問", "近隣挨拶訪問", "現地調査訪問"],
+    "電話": ["進捗確認の電話", "日程調整の電話", "アフター確認の電話"],
+    "メール": ["見積書の送付", "資料の送付", "工程表の共有"],
+    "商談": ["リフォーム提案の商談", "見積内容の打合せ", "仕様確認の商談"],
+    "契約": ["工事請負契約の締結"],
+    "その他": ["書類整理", "現地確認の下見"],
+}
+ACT_MINUTES = {"訪問": (30, 180), "電話": (5, 30), "メール": (5, 20), "商談": (45, 240), "契約": (60, 180), "その他": (10, 60)}
+ACT_OUTCOMES = {"訪問": ["成果あり", "情報収集", "不在", "継続"], "電話": ["成果あり", "情報収集", "不在", "継続"],
+                "メール": ["情報収集", "継続", "その他"], "商談": ["成果あり", "情報収集", "継続"],
+                "契約": ["成果あり"], "その他": ["情報収集", "その他"]}
+ACT_NEXT = ["見積書を持参する", "資料を再送する", "日程を再調整する", "現地を再確認する", "提案内容を修正して説明する"]
 
 
 def normalize_name(name):
@@ -59,6 +80,49 @@ def normalize_name(name):
     for tok in ("(架空)", "株式会社", "有限会社", "(株)", "(有)"):
         s = s.replace(tok, "")
     return "".join(s.split()).lower()
+
+
+def make_activities(customers, works, count=None, seed=SEED + 1):
+    """Deterministic ActivityLogs rows for `customers` (dicts with CustomerId/RegisteredOn/SalesRep) and `works`.
+
+    count=None: 0..3 activities per customer (full seed).  count=N: exactly N rows, spread over the customers
+    in round-robin order (committed sample).  A separate Random keeps the other lists' seed output unchanged."""
+    r = random.Random(seed)
+    by_cust = {}
+    for w in works:
+        by_cust.setdefault(w["CustomerCode"], []).append(w["WorkId"])
+    if count is None:
+        plan = [c for c in customers for _ in range(r.choice([0, 1, 1, 2, 3]))]
+    else:
+        plan = [customers[i % len(customers)] for i in range(count)] if customers else []
+    types = [t for t, w in ACT_TYPE_W for _ in range(w)]
+    rows = []
+    for i, c in enumerate(plan):
+        atype = r.choice(types)
+        if count is not None and i < len(ACT_TYPE_W):
+            atype = ACT_TYPE_W[i][0]               # a fixed-size sample shows every ActivityType at least once
+        reg = date.fromisoformat(c["RegisteredOn"])
+        day = _d(r, max(reg, date(2026, 4, 1)), TODAY)
+        stamp = "%sT%02d:%02d:00" % (day.isoformat(), r.randint(9, 18), r.choice([0, 15, 30, 45]))
+        outcome = r.choice(ACT_OUTCOMES[atype])
+        title = r.choice(ACT_TITLES[atype])
+        lo, hi = ACT_MINUTES[atype]
+        minutes = r.randint(10, 20) if outcome == "不在" else r.randint(lo, hi)
+        wid = r.choice(by_cust[c["CustomerId"]]) if by_cust.get(c["CustomerId"]) and r.random() < 0.4 else ""
+        has_next = r.random() < 0.55
+        nxt = (day + timedelta(days=r.randint(7, 60))).isoformat() if has_next else ""
+        rows.append({"Title": "%s(架空)" % title, "ActivityType": atype, "ActivityDateTime": stamp,
+                     "AssignedTo": c["SalesRep"], "CustomerId": c["CustomerId"], "WorkId": wid,
+                     "DurationMinutes": minutes, "Summary": "%s。要点を記録(架空)" % title,
+                     "NextActionDate": nxt, "NextActionNote": ("%s(架空)" % r.choice(ACT_NEXT)) if has_next else "",
+                     "Outcome": outcome})
+    rows.sort(key=lambda a: (a["ActivityDateTime"], a["CustomerId"], a["Title"]))
+    return rows
+
+
+def read_csv_rows(path):
+    with open(path, encoding="utf-8-sig", newline="") as fh:
+        return list(csv.DictReader(fh))
 
 
 def _d(r, lo, hi):
@@ -172,6 +236,11 @@ def generate(count=1000, seed=SEED):
     return {"customers": customers, "properties": properties, "work_history": works}
 
 
+def generate_activity_logs(data):
+    """Full-scale ActivityLogs for generate()'s output (kept out of generate() so its pinned digest stays valid)."""
+    return make_activities(data["customers"], data["work_history"])
+
+
 def write_csv(path, header, rows):
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", encoding="utf-8-sig", newline="") as fh:
@@ -218,15 +287,29 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=str(here / "out"))
     ap.add_argument("--sample", default=str(here.parent.parent / "provisioning" / "sample"))
-    ap.add_argument("--count", type=int, default=1000)
+    ap.add_argument("--count", type=int, default=None, help="customers (default 1000); with --activity-only: activity rows (default 30)")
+    ap.add_argument("--activity-only", action="store_true", help="write only the ActivityLogs sample CSV")
     a = ap.parse_args()
-    data = generate(a.count)
+    sample = Path(a.sample)
+    if a.activity_only:
+        # ActivityLogs sample: customers C1001..C1030 that exist in the sample dir; works are linked only when they exist there too
+        cust = [c for c in read_csv_rows(sample / "customers.csv") if c["CustomerId"] <= "C1030"]
+        cust.sort(key=lambda c: c["CustomerId"])
+        rows = make_activities(cust, read_csv_rows(sample / "work_history.csv"), count=a.count or 30)
+        write_csv(sample / "activity_logs.csv", HEADERS["activity_logs"], rows)
+        print("activity_logs sample:", len(rows))
+        return
+    data = generate(a.count or 1000)
     for k, rows in data.items():
         write_csv(Path(a.out) / (k + ".csv"), HEADERS[k], rows)
+    activities = generate_activity_logs(data)
+    write_csv(Path(a.out) / "activity_logs.csv", HEADERS["activity_logs"], activities)
     s = pick_sample(data)
     for k, rows in s.items():
-        write_csv(Path(a.sample) / (k + ".csv"), HEADERS[k], rows)
-    print({k: len(v) for k, v in data.items()}, "sample:", {k: len(v) for k, v in s.items()})
+        write_csv(sample / (k + ".csv"), HEADERS[k], rows)
+    write_csv(sample / "activity_logs.csv", HEADERS["activity_logs"],
+              make_activities(s["customers"], s["work_history"], count=min(30, 3 * len(s["customers"]))))
+    print({k: len(v) for k, v in data.items()}, "activity_logs:", len(activities), "sample:", {k: len(v) for k, v in s.items()})
 
 
 if __name__ == "__main__":

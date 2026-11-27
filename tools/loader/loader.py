@@ -13,7 +13,7 @@ import importlib.util
 import json
 import re
 import sys
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
@@ -31,6 +31,13 @@ DATASETS = (
     ("Properties", "properties.csv", "PropertyId"),
     ("WorkHistory", "work_history.csv", "WorkId"),
 )
+# Lists that are validated and shown in the dry-run plan but NOT written by execute() yet: ActivityLogs (Issue #95 Sprint 1)
+# has no real-client support (graph_client / sandbox runbooks are 3-list), and applying it needs the PO approval (#11).
+# It has no business key column (auto item Id), so rows are keyed by file order: A0001..
+PLAN_ONLY = (
+    ("ActivityLogs", "activity_logs.csv", None),
+)
+ALL_DATASETS = DATASETS + PLAN_ONLY
 FICTION_MARKER = "架空"
 ID_RE = re.compile(r"[CBW][0-9]{4,}")
 PII_RE = re.compile(r"@|(?<![0-9])0[0-9]{1,4}-[0-9]{1,4}-[0-9]{3,4}(?![0-9])|〒|[0-9]{3}-[0-9]{4}")
@@ -63,8 +70,8 @@ def load_schema(schema_path):
         lists = {item["internalName"]: item for item in schema["lists"]}
     except (OSError, ValueError, KeyError, TypeError):
         raise LoaderError("schema is not readable/parseable", [("SCHEMA_INVALID", "-", "-")])
-    for name, _, key in DATASETS:
-        if name not in lists or key not in {f["internalName"] for f in lists[name]["fields"]}:
+    for name, _, key in ALL_DATASETS:
+        if name not in lists or (key is not None and key not in {f["internalName"] for f in lists[name]["fields"]}):
             raise LoaderError("schema lacks a required list/key", [("SCHEMA_LIST_MISSING", name, "-")])
     return lists, _sha(raw)
 
@@ -84,12 +91,18 @@ def _convert(field, value):
             raise ValueError("choice")
         return value
     if t == "DateTime":
+        if "T" in value:  # date-time (ActivityLogs.ActivityDateTime); a date-only value keeps its old handling
+            return datetime.fromisoformat(value).isoformat()
         return date.fromisoformat(value).isoformat()
     if t in ("Number", "Currency"):
         d = Decimal(value)
         if not d.is_finite():
             raise ValueError("number")
+        if ("min" in field and d < field["min"]) or ("max" in field and d > field["max"]):
+            raise ValueError("range")
         return int(d) if d == d.to_integral_value() else str(d)
+    if t == "Note" and len(value) > field.get("maxLength", len(value)):
+        raise ValueError("length")
     return value
 
 
@@ -101,7 +114,7 @@ def validate(schema_path=DEFAULT_SCHEMA, sample_dir=DEFAULT_SAMPLE, use_dq=None)
     """
     lists, schema_sha = load_schema(schema_path)
     findings, parsed, csv_shas = [], {}, {}
-    for name, filename, _ in DATASETS:
+    for name, filename, _ in ALL_DATASETS:
         path = Path(sample_dir) / filename
         if not path.is_file():
             findings.append(("CSV_MISSING", name, "-"))
@@ -121,21 +134,31 @@ def validate(schema_path=DEFAULT_SCHEMA, sample_dir=DEFAULT_SAMPLE, use_dq=None)
     if findings:
         raise LoaderError("input files invalid", findings)
 
-    keys, out = {}, {}
-    for name, _, key_col in DATASETS:
+    keys, out, seen_idents = {}, {}, {}
+    for name, _, key_col in ALL_DATASETS:
         keys[name], out[name] = set(), []
         for i, row in enumerate(parsed[name]):
             if None in row:
                 findings.append(("ROW_SHAPE_INVALID", name, "<row#%d>" % (i + 2)))
                 continue
-            key = row.get(key_col) or ""
-            label = key if ID_RE.fullmatch(key) else "<row#%d>" % (i + 2)
-            if not ID_RE.fullmatch(key):
-                findings.append(("ID_INVALID", name, label))
-                continue
-            if key in keys[name]:
-                findings.append(("DUPLICATE_ID", name, label))
-                continue
+            if key_col is None:
+                key = "A%04d" % (i + 1)
+                label = key
+                # natural identity of an activity: same customer, same moment, same subject = a duplicated row
+                ident = (row.get("CustomerId"), row.get("ActivityDateTime"), row.get("Title"))
+                if ident in seen_idents.setdefault(name, set()):
+                    findings.append(("DUPLICATE_ID", name, label))
+                    continue
+                seen_idents[name].add(ident)
+            else:
+                key = row.get(key_col) or ""
+                label = key if ID_RE.fullmatch(key) else "<row#%d>" % (i + 2)
+                if not ID_RE.fullmatch(key):
+                    findings.append(("ID_INVALID", name, label))
+                    continue
+                if key in keys[name]:
+                    findings.append(("DUPLICATE_ID", name, label))
+                    continue
             keys[name].add(key)
             if FICTION_MARKER not in (row.get("Title") or ""):
                 findings.append(("NOT_MARKED_SYNTHETIC", name, label))
@@ -163,7 +186,8 @@ def validate(schema_path=DEFAULT_SCHEMA, sample_dir=DEFAULT_SAMPLE, use_dq=None)
 
     # referential integrity (parents first, in load order)
     prop_customer = {r["key"]: r["lookups"].get("Customer", (None, None))[1] for r in out["Properties"]}
-    for name in ("Properties", "WorkHistory"):
+    work_customer = {r["key"]: r["lookups"].get("Customer", (None, None))[1] for r in out["WorkHistory"]}
+    for name in ("Properties", "WorkHistory", "ActivityLogs"):
         for r in out[name]:
             row = r["_row"]
             for fname, (plist, pkey) in r["lookups"].items():
@@ -172,6 +196,10 @@ def validate(schema_path=DEFAULT_SCHEMA, sample_dir=DEFAULT_SAMPLE, use_dq=None)
             for fname, code in (("Customer", "CustomerCode"), ("Property", "PropertyCode")):
                 if fname in r["lookups"] and (row.get(code) or "") != r["lookups"][fname][1]:
                     findings.append(("CODE_MIRROR_MISMATCH", name, r["key"]))
+            if name == "ActivityLogs" and "WorkId" in r["lookups"]:
+                wk = r["lookups"]["WorkId"][1]
+                if wk in work_customer and work_customer[wk] != r["lookups"].get("CustomerId", (None, None))[1]:
+                    findings.append(("WORK_CUSTOMER_MISMATCH", name, r["key"]))
             if name == "WorkHistory" and "Property" in r["lookups"]:
                 pk = r["lookups"]["Property"][1]
                 if pk in prop_customer and prop_customer[pk] != r["lookups"].get("Customer", (None, None))[1]:
@@ -192,14 +220,14 @@ def validate(schema_path=DEFAULT_SCHEMA, sample_dir=DEFAULT_SAMPLE, use_dq=None)
     if findings:
         raise LoaderError("validation failed", sorted(set(findings)))
 
-    for name, _, _ in DATASETS:
+    for name, _, _ in ALL_DATASETS:
         for r in out[name]:
             r["hash"] = row_hash(r["fields"], r["lookups"])
             del r["_row"]
     manifest = {
         "schemaSha256": schema_sha,
         "csvSha256": csv_shas,
-        "rowCounts": {n: len(out[n]) for n, _, _ in DATASETS},
+        "rowCounts": {n: len(out[n]) for n, _, _ in ALL_DATASETS},
     }
     return out, manifest
 
@@ -207,6 +235,7 @@ def validate(schema_path=DEFAULT_SCHEMA, sample_dir=DEFAULT_SAMPLE, use_dq=None)
 # -------------------------------------------------------------------- plan
 def build_plan(rows, manifest, canonical_site):
     """Plan with counts and business IDs only (no field values)."""
+    loadable = {n for n, _, _ in DATASETS}
     run_id = _sha(json.dumps([manifest["schemaSha256"], manifest["csvSha256"], canonical_site],
                              sort_keys=True).encode("utf-8"))[:16]
     return {
@@ -215,9 +244,9 @@ def build_plan(rows, manifest, canonical_site):
         "targetUrlFingerprint": _sha(canonical_site.encode("utf-8"))[:12],
         "schemaSha256": manifest["schemaSha256"][:12],
         "lists": [
-            {"list": n, "order": i + 1, "rows": len(rows[n]), "wouldCreate": len(rows[n]),
-             "ids": [r["key"] for r in rows[n]]}
-            for i, (n, _, _) in enumerate(DATASETS)
+            dict({"list": n, "order": i + 1, "rows": len(rows[n]), "wouldCreate": len(rows[n]) if n in loadable else 0,
+                  "ids": [r["key"] for r in rows[n]]}, **({} if n in loadable else {"executeSupported": False}))
+            for i, (n, _, _) in enumerate(ALL_DATASETS)
         ],
     }
 

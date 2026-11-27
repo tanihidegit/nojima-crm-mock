@@ -27,7 +27,21 @@
 | 1-2 | `lists.json` に ActivityLogs を追加（schema PR） | **HIGH** | 追加のみ。schema_diff テスト緑。既存 List に差分なし |
 | 1-3 | 独立レビュー（Codex）→ 指摘対応 | **HIGH** | BLOCKER/MAJOR 0。ロールバック（List 削除）手順が PR に明記 |
 
-**列案（要レビュー）**
+**Day 1–2 進捗記録（ActivityLogs schema PR）— 完了**
+
+| 項目 | 状態 |
+|---|---|
+| `lists.json` に ActivityLogs を追加（10 列・追加のみ。既存 3 List 無変更） | **完了**（HIGH・要独立レビュー） |
+| `crm_contract.json` 再生成・contract／schema_diff／loader／seed のテスト追加 | **完了**（新規テストは旧 main で失敗・新実装で全通過） |
+| 架空 30 件の sample／fixtures・`gen_seed.py` 対応 | **完了** |
+| マッピング方針（LEGACY_TO_V1_MAPPING §10.1）・seed 方針（MIGRATION_SEED_SPEC §8-3） | **完了** |
+| 独立レビュー（Codex）→ 指摘対応（1-3） | **未了**（PR 起票後。マージは PO 判断） |
+| 実機適用 | **未実施**（#11 承認後。本 PR では行わない） |
+
+- **確定した列定義は [LEGACY_TO_V1_MAPPING §10.1](../mapping/LEGACY_TO_V1_MAPPING.md) を正とする。** 下の「列案」は初期案で、PO 指定により**業務キー（`ActivityId`）・`CustomerCode` 等のテキスト複製列・`Property`・`SourceSystem`／`SourceId`／`RunId` は採用していない**（`Id` 自動採番＋`CustomerId`／`WorkId` の Lookup）。
+- 既知の課題（#11 前に解消）: `provision.py` は `min`／`max`／`maxLength` を列設定へ反映しない。loader は ActivityLogs を検証・計画するだけで書き込まない。
+
+**列案（初期案・上記の確定定義に置換済み）**
 
 | 列（案） | 型 | 備考 |
 |---|---|---|

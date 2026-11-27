@@ -52,6 +52,14 @@ def work(i=1, **over):
     return d
 
 
+def activity(i=1, **over):
+    d = {"Id": i, "Title": "定期訪問(架空)", "ActivityType": "訪問", "ActivityDateTime": "2026-10-05T10:30:00Z",
+         "AssignedTo": {"Id": 12, "Title": "佐藤一郎"}, "CustomerId": {"Id": 7, "CustomerId": "C1001"},
+         "WorkId": None, "DurationMinutes": 45, "Summary": "近況確認(架空)", "NextActionDate": None, "NextActionNote": None, "Outcome": None}
+    d.update(over)
+    return d
+
+
 def valid_choice(name, field):
     return C.SCHEMA[name]["fields"][field]["choices"][0]
 
@@ -214,6 +222,8 @@ class QueryTests(unittest.TestCase):
 
     def test_schema_invariants_the_contract_relies_on(self):
         for name, key in C.KEY_FIELD.items():
+            if C.KEY_PATTERN[name] is None:
+                continue                                             # ActivityLogs: auto item Id, no business key
             f = C.SCHEMA[name]["fields"][key]
             self.assertTrue(f["unique"] and f["indexed"] and f["required"] and f["type"] == "Text", name)
         for name in ("Properties", "WorkHistory"):
@@ -284,7 +294,8 @@ class SalesforceRetirePhase1SchemaTests(unittest.TestCase):
             self.assertFalse(x["required"] or x["unique"], col)          # optional: blank is allowed
             self.assertNotIn("default", x, col)                          # blank by default (no implicit default)
             self.assertIsNone(x["lookupList"])
-        self.assertEqual(len(ADDED_COLUMNS), sum(len(l["fields"]) - EXISTING_COLUMNS[l["internalName"]][1] for l in self.doc["lists"]))
+        self.assertEqual(len(ADDED_COLUMNS), sum(len(l["fields"]) - EXISTING_COLUMNS[l["internalName"]][1] for l in self.doc["lists"]
+                                                  if l["internalName"] in EXISTING_COLUMNS))
 
     def test_views_are_unchanged(self):
         self.assertEqual(["顧客検索", "ステータス別"], [v["name"] for v in self.lists["CustomersV1"]["views"]])
@@ -328,6 +339,120 @@ class SalesforceRetirePhase1SchemaTests(unittest.TestCase):
         with self.assertRaises(CE) as cm:
             C.validate_item(name, item)
         self.assertEqual(str(cm.exception), code)
+
+
+# Issue #95 Sprint 1: the new ActivityLogs list (add-only: the 3 existing lists keep their columns, order and views).
+ACTIVITY_COLUMNS = [   # (internalName, type, required, indexed)
+    ("ActivityType", "Choice", True, False), ("ActivityDateTime", "DateTime", True, True), ("AssignedTo", "User", True, False),
+    ("CustomerId", "Lookup", True, True), ("WorkId", "Lookup", False, True), ("DurationMinutes", "Number", False, False),
+    ("Summary", "Note", False, False), ("NextActionDate", "DateTime", False, False), ("NextActionNote", "Note", False, False),
+    ("Outcome", "Choice", False, False),
+]
+
+
+class ActivityLogsTests(unittest.TestCase):
+    def assertFails(self, item, code):
+        with self.assertRaises(CE) as cm:
+            C.validate_item("ActivityLogs", item)
+        self.assertEqual(str(cm.exception), code)
+
+    def test_schema_is_exactly_as_specified(self):
+        f = C.SCHEMA["ActivityLogs"]["fields"]
+        self.assertEqual([c[0] for c in ACTIVITY_COLUMNS], list(f))
+        for name, typ, required, indexed in ACTIVITY_COLUMNS:
+            self.assertEqual((typ, required, indexed, False), (f[name]["type"], f[name]["required"], f[name]["indexed"], f[name]["unique"]), name)
+        self.assertEqual(["訪問", "電話", "メール", "商談", "契約", "その他"], f["ActivityType"]["choices"])
+        self.assertEqual(["成果あり", "情報収集", "不在", "継続", "その他"], f["Outcome"]["choices"])
+        self.assertEqual(("CustomersV1", "CustomerId"), (f["CustomerId"]["lookupList"], f["CustomerId"]["lookupField"]))
+        self.assertEqual(("WorkHistory", "WorkId"), (f["WorkId"]["lookupList"], f["WorkId"]["lookupField"]))
+        self.assertEqual((0, 720), (f["DurationMinutes"]["min"], f["DurationMinutes"]["max"]))
+        self.assertEqual((10000, 2000), (f["Summary"]["maxLength"], f["NextActionNote"]["maxLength"]))
+        self.assertEqual([], C.SCHEMA["ActivityLogs"]["views"])
+
+    def test_existing_lists_are_untouched(self):
+        doc = json.loads(C.SCHEMA_PATH.read_text(encoding="utf-8-sig"))
+        self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs"], [l["internalName"] for l in doc["lists"]])
+        by = {l["internalName"]: l for l in doc["lists"]}
+        for name, (_digest, n) in EXISTING_COLUMNS.items():
+            self.assertEqual(n + sum(1 for c in ADDED_COLUMNS if c[0] == name), len(by[name]["fields"]), name)
+            for fld in by[name]["fields"]:
+                for k in ("min", "max", "maxLength"):
+                    self.assertNotIn(k, fld)                         # the new optional limits exist only on ActivityLogs
+
+    def test_contract_exposes_activity_logs(self):
+        c = C.build_contract()
+        a = c["lists"]["ActivityLogs"]
+        self.assertEqual(("Lists/ActivityLogs", "Id", None), (a["urlName"], a["keyField"], a["keyPattern"]))
+        self.assertEqual("Id,Title,ActivityType,ActivityDateTime,AssignedTo/Id,AssignedTo/Title,CustomerId/Id,CustomerId/CustomerId,"
+                         "WorkId/Id,WorkId/WorkId,DurationMinutes,Summary,NextActionDate,NextActionNote,Outcome", a["select"])
+        self.assertEqual("AssignedTo,CustomerId,WorkId", a["expand"])
+        dur = next(x for x in a["fields"] if x["name"] == "DurationMinutes")
+        self.assertEqual((0, 720), (dur["min"], dur["max"]))
+        self.assertNotIn("min", next(x for x in a["fields"] if x["name"] == "ActivityDateTime"))
+        self.assertEqual("^C[0-9]{4,}$", c["lists"]["CustomersV1"]["keyPattern"])    # existing lists are unchanged
+        self.assertEqual({"customerSearchPrefix", "customerById", "propertiesByCustomer", "workByCustomer"}, set(c["queries"]))
+
+    def test_valid_item_becomes_a_dto(self):
+        d = C.validate_item("ActivityLogs", activity(WorkId={"Id": 3, "WorkId": "W00001"}, NextActionDate="2026-11-01T00:00:00Z",
+                                                     NextActionNote="見積提出(架空)", Outcome="継続"))
+        self.assertEqual(({"id": 12, "title": "佐藤一郎"}, {"id": 7, "key": "C1001"}, {"id": 3, "key": "W00001"}),
+                         (d["AssignedTo"], d["CustomerId"], d["WorkId"]))
+        self.assertEqual((45, "継続", "訪問"), (d["DurationMinutes"], d["Outcome"], d["ActivityType"]))
+        self.assertIsNone(C.validate_item("ActivityLogs", activity())["WorkId"])     # optional columns may be blank
+
+    def test_every_activity_type_and_outcome_is_accepted(self):
+        for t in ("訪問", "電話", "メール", "商談", "契約", "その他"):
+            C.validate_item("ActivityLogs", activity(ActivityType=t))
+        for o in ("成果あり", "情報収集", "不在", "継続", "その他"):
+            C.validate_item("ActivityLogs", activity(Outcome=o))
+        self.assertFails(activity(ActivityType="来訪"), "CHOICE_UNKNOWN")
+        self.assertFails(activity(Outcome="成功"), "CHOICE_UNKNOWN")
+
+    def test_required_columns(self):
+        for col in ("ActivityType", "ActivityDateTime", "AssignedTo", "CustomerId"):
+            self.assertFails(activity(**{col: None}), "REQUIRED_MISSING")
+        self.assertFails(activity(Title=None), "FIELD_TYPE")                 # Title is the built-in, always required
+
+    def test_duration_range_is_0_to_720(self):
+        for ok in (0, 1, 720, 45.5):
+            C.validate_item("ActivityLogs", activity(DurationMinutes=ok))
+        for bad in (-1, 721, 1e9):
+            self.assertFails(activity(DurationMinutes=bad), "FIELD_RANGE")
+        for bad in ("45", True, float("nan")):
+            self.assertFails(activity(DurationMinutes=bad), "FIELD_TYPE")
+
+    def test_note_limits(self):
+        C.validate_item("ActivityLogs", activity(Summary="あ" * 10000, NextActionNote="い" * 2000))
+        self.assertFails(activity(Summary="あ" * 10001), "FIELD_TYPE")
+        self.assertFails(activity(NextActionNote="い" * 2001), "FIELD_TYPE")
+        self.assertFails(activity(Summary=5), "FIELD_TYPE")
+
+    def test_lookup_and_person_shapes(self):
+        self.assertFails(activity(CustomerId={"Id": 7, "CustomerId": "bad"}), "LOOKUP_KEY")
+        self.assertFails(activity(CustomerId=7), "LOOKUP_SHAPE")                      # a flat lookup id is not accepted
+        self.assertFails(activity(WorkId={"Id": 3, "WorkId": "C1001"}), "LOOKUP_KEY")  # wrong target list key
+        self.assertFails(activity(AssignedTo="佐藤一郎"), "USER_SHAPE")
+        self.assertFails(activity(AssignedTo={"Id": 0, "Title": "x"}), "USER_SHAPE")
+        self.assertFails(activity(AssignedTo={"Id": 5}), "USER_SHAPE")
+        self.assertFails(activity(ActivityDateTime="yesterday"), "FIELD_TYPE")
+
+    def test_page_uses_the_item_id_as_the_key(self):
+        p = C.parse_page("ActivityLogs", {"value": [activity(1), activity(2)]})
+        self.assertEqual([1, 2], [i["Id"] for i in p["items"]])
+        with self.assertRaises(CE) as cm:
+            C.parse_page("ActivityLogs", {"value": [activity(1), activity(1)]})
+        self.assertEqual("KEY_DUPLICATE", str(cm.exception))
+        nxt = "/_api/web/lists/getbyurl('Lists/ActivityLogs')/items?$skiptoken=Paged%3dTRUE"
+        self.assertEqual(nxt, C.parse_page("ActivityLogs", {"value": [], "odata.nextLink": nxt})["next"])
+        with self.assertRaises(CE):
+            C.parse_page("ActivityLogs", {"value": [], "odata.nextLink": nxt.replace("ActivityLogs", "Properties")})
+
+    def test_threshold_safety_holds_for_the_new_list(self):
+        # ActivityLogs has no query builder yet; anything built over it may sort/filter on indexed columns only
+        with self.assertRaises(CE) as cm:
+            C._build("ActivityLogs", "", "Outcome,Id", 10)
+        self.assertEqual("NOT_INDEXED", str(cm.exception))
+        self.assertIn("ActivityDateTime%20desc", C._build("ActivityLogs", "", "ActivityDateTime desc,Id", 10))
 
 
 class PolicyTests(unittest.TestCase):

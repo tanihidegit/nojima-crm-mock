@@ -505,3 +505,33 @@ Salesforce 廃止の移行に向け、`lists.json` へ**追加のみ**で次の 
   - 工事に紐づく契約、契約に紐づく顧客が存在しないレコードがゼロ件であることをスクリプトで事前検証したか。
 - [ ] **7. 金額および日付の論理整合性**:
   - 着工日 ≦ 完成引渡日 となっているか。金額が負数（値引き・変更以外）や文字列になっていないか。
+
+### 10.1 ActivityLogs（活動履歴）のマッピング方針（Issue #95 Sprint 1・HIGH・要独立レビュー・**実機未適用**）
+
+連絡・訪問・商談の履歴を残す**新 List** `ActivityLogs`（表示名「活動履歴」）を `lists.json` に**追加のみ**で定義した。既存 3 List（CustomersV1／Properties／WorkHistory）の列・順序・選択肢・索引・ビューは**無変更**（`tools/contract/tests` が既存列の指紋で固定）。
+
+| # | 列（内部名） | 表示名 | 型 | 必須 | 索引 | 備考 |
+|---|---|---|---|:---:|:---:|---|
+| - | `Id` | ID | 自動採番 | - | - | SharePoint 標準。業務キー列は持たない |
+| - | `Title` | 件名 | 1行テキスト | ✓ | - | 活動の件名（標準列。`lists.json` には書かない） |
+| 1 | `ActivityType` | 活動種別 | Choice | ✓ | - | 訪問／電話／メール／商談／契約／その他 |
+| 2 | `ActivityDateTime` | 発生日時 | DateTime | ✓ | ✓ | 時刻付き |
+| 3 | `AssignedTo` | 担当者 | Person（`User`） | ✓ | - | 実在ユーザーに解決できること |
+| 4 | `CustomerId` | 顧客ID | Lookup → `CustomersV1.CustomerId` | ✓ | ✓ | |
+| 5 | `WorkId` | 関連工事ID | Lookup → `WorkHistory.WorkId` | - | ✓ | 任意（工事に紐づく活動のみ） |
+| 6 | `DurationMinutes` | 所要時間(分) | Number（0〜720） | - | - | `min`=0／`max`=720 |
+| 7 | `Summary` | 内容 | Note（複数行・最大10000文字） | - | - | `maxLength`=10000 |
+| 8 | `NextActionDate` | 次のアクション予定日 | DateTime | - | - | |
+| 9 | `NextActionNote` | 次のアクションメモ | Note（最大2000文字） | - | - | `maxLength`=2000 |
+| 10 | `Outcome` | 成果 | Choice | - | - | 成果あり／情報収集／不在／継続／その他 |
+
+- **参照**: 顧客は必須の Lookup（`CustomerId`）、工事は任意の Lookup（`WorkId`）。Properties／WorkHistory にある `CustomerCode` のような**テキスト複製列は持たない**（名前どおり Lookup 列そのものを索引する）。`WorkId` を入れる場合、その工事は同じ顧客のものでなければならない（`loader` が `WORK_CUSTOMER_MISMATCH` で拒否）。
+- **今回の移行・変換では ActivityLogs を出力しない**: `tools/mapping`（旧→seed 変換）は ActivityLogs を生成しない。旧5 Lists／Salesforce の活動・ToDo・商談メモとの項目対応は**未確定**（Salesforce の実項目は未提供）。確定後に別 Issue／別 PR（HIGH）で「変換規則の追加」として扱う。
+- **`LastContactNote`／`LastContactOn` との関係**: 追加済みの `CustomersV1.LastContactNote`（最新連絡メモ・第1弾）は無変更で残す。`LastContactOn` を ActivityLogs から集計するかは未決（既定は手入力のまま。Sprint 計画の判断ポイント）。
+- **担当者（Person）**: 移行時は表示名→実在ユーザーの突合が必要。解決できない行は取込を保留し、推測で埋めない。seed／sample の `AssignedTo` は架空の表示名（実在ユーザーに解決されない）なので、**実機の Person 列へは、サンドボックスに該当ユーザーを用意するまで投入しない**。
+- **日時**: CSV は ISO-8601（秒まで・タイムゾーンなし。例 `2026-10-05T10:30:00`）。実機でのタイムゾーン扱い（サイト時刻）は適用時に確認する（未検証）。
+- **値の上限**: `DurationMinutes` 0〜720、`Summary` 10000 文字、`NextActionNote` 2000 文字は、contract（`validate_item`）と loader の検証で強制する。`lists.json` の `min`／`max`／`maxLength` は ActivityLogs の新列にだけ付く任意キー。**プロビジョニング（`provision.py`／`Invoke-Provision.ps1`）はこれらを列設定へ反映しない**ため、実機適用時は列の検証設定（数値の最小・最大）を別途確認する（適用前の課題。#11 承認後の手順に含める）。
+- **選択肢**: 暫定値（PO 指定どおり）。変更は**追加のみ**（既存値を変えない）。
+- **dry-run 計画（`provision.py`）**: 追加は `create_list` 1 ＋ `add_field` 10 ＋ `set_index` 3（`ActivityDateTime`／`CustomerId`／`WorkId`）のみ。**削除・改名・既存列の変更は 0**。`schema_diff` の修正計画も `create_list` ＋ `add_column`（10 列）のみで、`destructive: false`。
+- **実機適用**: 初回 live 承認（#11）後。本 PR では適用しない。**ロールバック**: ActivityLogs List を削除すれば戻る（他の List から ActivityLogs を参照していないため、既存 List に影響しない）。
+- **loader の扱い**: `tools/loader` は ActivityLogs の CSV を**検証し dry-run 計画に載せる**（`wouldCreate: 0`・`executeSupported: false`）が、`execute()` では**書き込まない**（実クライアント未対応・#11 承認前）。書込対応は別 PR（HIGH）。

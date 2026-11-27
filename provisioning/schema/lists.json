@@ -622,6 +622,141 @@
           "rowLimit": 100
         }
       ]
+    },
+    {
+      "name": "活動履歴",
+      "internalName": "ActivityLogs",
+      "template": "genericList",
+      "fields": [
+        {
+          "internalName": "ActivityType",
+          "displayName": "活動種別",
+          "type": "Choice",
+          "required": true,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "訪問",
+            "電話",
+            "メール",
+            "商談",
+            "契約",
+            "その他"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "ActivityDateTime",
+          "displayName": "発生日時",
+          "type": "DateTime",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "AssignedTo",
+          "displayName": "担当者",
+          "type": "User",
+          "required": true,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "CustomerId",
+          "displayName": "顧客ID",
+          "type": "Lookup",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "CustomersV1",
+          "lookupField": "CustomerId"
+        },
+        {
+          "internalName": "WorkId",
+          "displayName": "関連工事ID",
+          "type": "Lookup",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "WorkHistory",
+          "lookupField": "WorkId"
+        },
+        {
+          "internalName": "DurationMinutes",
+          "displayName": "所要時間(分)",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 0,
+          "max": 720
+        },
+        {
+          "internalName": "Summary",
+          "displayName": "内容",
+          "type": "Note",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "maxLength": 10000
+        },
+        {
+          "internalName": "NextActionDate",
+          "displayName": "次のアクション予定日",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "NextActionNote",
+          "displayName": "次のアクションメモ",
+          "type": "Note",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "maxLength": 2000
+        },
+        {
+          "internalName": "Outcome",
+          "displayName": "成果",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "成果あり",
+            "情報収集",
+            "不在",
+            "継続",
+            "その他"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        }
+      ],
+      "views": []
     }
   ]
 }

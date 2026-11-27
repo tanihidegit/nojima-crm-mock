@@ -27,6 +27,7 @@ spec.loader.exec_module(gen)
 
 TYPES = {"Text", "Note", "Choice", "DateTime", "Number", "Currency", "Lookup", "Boolean", "User"}
 FIELD_KEYS = {"internalName", "displayName", "type", "required", "indexed", "unique", "choices", "lookupList", "lookupField"}
+LIMIT_KEYS = {"min", "max", "maxLength"}  # optional value limits (ActivityLogs only)
 VIEW_KEYS = {"name", "query", "fields", "rowLimit"}
 LIST_KEYS = {"name", "internalName", "template", "fields", "views"}
 NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,31}$")
@@ -38,7 +39,7 @@ class SchemaTests(unittest.TestCase):
     def test_top_level(self):
         self.assertEqual(set(SCHEMA_DOC), {"schemaVersion", "lists"})
         self.assertEqual(SCHEMA_DOC["schemaVersion"], 1)
-        self.assertEqual({l["name"] for l in SCHEMA_DOC["lists"]}, {"顧客V1(検証用)", "物件", "工事履歴"})
+        self.assertEqual({l["name"] for l in SCHEMA_DOC["lists"]}, {"顧客V1(検証用)", "物件", "工事履歴", "活動履歴"})
 
     def test_lists_and_fields(self):
         self.assertEqual(len(LISTS), len(SCHEMA_DOC["lists"]), "list internalNames unique")
@@ -50,7 +51,9 @@ class SchemaTests(unittest.TestCase):
             self.assertEqual(len(names), len(set(names)), l["name"] + ": internalNames unique")
             self.assertLessEqual(sum(1 for f in l["fields"] if f["indexed"]), 20, "index limit 20")
             for f in l["fields"]:
-                self.assertIn(set(f), (FIELD_KEYS, FIELD_KEYS | {"default"}), f["internalName"])
+                self.assertIn(set(f) - LIMIT_KEYS, (FIELD_KEYS, FIELD_KEYS | {"default"}), f["internalName"])
+                if set(f) & LIMIT_KEYS:
+                    self.assertEqual("ActivityLogs", l["internalName"], "limits are new-list only (existing columns are untouched)")
                 self.assertRegex(f["internalName"], NAME_RE)
                 self.assertTrue(f["internalName"].isascii() and len(f["internalName"]) <= 32)
                 self.assertIn(f["type"], TYPES)
@@ -126,6 +129,7 @@ class SchemaTests(unittest.TestCase):
 
 
 DATA = gen.generate()
+ACTIVITY_DIGEST = "4b220211c64dd66c5901de1f539b5d309e9488f4bb2448a921b734d6453bb6f0"
 
 
 def by(rows, key):
@@ -281,6 +285,81 @@ class SeedTests(unittest.TestCase):
                 txt = txt.replace(bad.pattern, "")
                 txt = "\n".join(l for l in txt.splitlines() if "bad = re.compile" not in l)
             self.assertIsNone(bad.search(txt), str(f.relative_to(ROOT)))
+
+
+class ActivityLogsSeedTests(unittest.TestCase):
+    """Issue #95 Sprint 1: ActivityLogs sample/seed (fictional rows that reference the existing sample customers/works)."""
+
+    COLS = ["Title", "ActivityType", "ActivityDateTime", "AssignedTo", "CustomerId", "WorkId", "DurationMinutes",
+            "Summary", "NextActionDate", "NextActionNote", "Outcome"]
+
+    @staticmethod
+    def read(path):
+        with open(path, encoding="utf-8-sig", newline="") as fh:
+            return list(csv.DictReader(fh))
+
+    def test_headers_are_title_plus_schema_order(self):
+        self.assertEqual(self.COLS, gen.HEADERS["activity_logs"])
+        self.assertEqual(["Title"] + [f["internalName"] for f in LISTS["ActivityLogs"]["fields"]], gen.HEADERS["activity_logs"])
+
+    def check_rows(self, rows, customers, works):
+        types = set(LISTS["ActivityLogs"]["fields"][0]["choices"])
+        outcomes = set(next(f for f in LISTS["ActivityLogs"]["fields"] if f["internalName"] == "Outcome")["choices"])
+        for r in rows:
+            self.assertTrue(r["Title"].endswith("(架空)"), r["Title"])
+            self.assertIn(r["ActivityType"], types)
+            self.assertRegex(r["ActivityDateTime"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00$")
+            self.assertLessEqual(date.fromisoformat(r["ActivityDateTime"][:10]), gen.TODAY)
+            self.assertTrue(r["AssignedTo"])
+            self.assertIn(r["CustomerId"], customers)
+            self.assertTrue(0 <= int(r["DurationMinutes"]) <= 720)
+            self.assertLessEqual(len(r["Summary"]), 10000)
+            self.assertLessEqual(len(r["NextActionNote"]), 2000)
+            if r["WorkId"]:
+                self.assertEqual(r["CustomerId"], works[r["WorkId"]], "a linked work belongs to the same customer")
+            if r["NextActionDate"]:
+                self.assertGreater(date.fromisoformat(r["NextActionDate"]), date.fromisoformat(r["ActivityDateTime"][:10]))
+            if r["Outcome"]:
+                self.assertIn(r["Outcome"], outcomes)
+        self.assertIsNone(re.compile(r"@|0[0-9]{1,4}-[0-9]{1,4}-[0-9]{3,4}|〒").search(" ".join(" ".join(str(v) for v in r.values()) for r in rows)))
+
+    def test_full_seed_is_deterministic_and_consistent(self):
+        data = gen.generate()
+        rows = gen.generate_activity_logs(data)
+        self.assertEqual(rows, gen.generate_activity_logs(gen.generate()))
+        self.assertGreater(len(rows), 0)
+        self.check_rows(rows, {c["CustomerId"] for c in data["customers"]}, {w["WorkId"]: w["CustomerCode"] for w in data["work_history"]})
+
+    def test_1000_scale_activity_logs_are_pinned(self):
+        data = gen.generate(count=1000, seed=gen.SEED)
+        rows = gen.generate_activity_logs(data)
+        self.assertEqual(1406, len(rows))
+        self.assertEqual(rows, gen.generate_activity_logs(gen.generate(count=1000, seed=gen.SEED)))
+        self.assertEqual(ACTIVITY_DIGEST, hashlib.sha256(repr(rows).encode("utf-8")).hexdigest())
+
+    def test_generate_keeps_the_existing_three_lists_only(self):
+        self.assertEqual({"customers", "properties", "work_history"}, set(gen.generate()))   # existing digest stays valid
+
+    def test_committed_sample(self):
+        rows = self.read(SAMPLE / "activity_logs.csv")
+        self.assertEqual(30, len(rows))
+        customers = {c["CustomerId"] for c in self.read(SAMPLE / "customers.csv")}
+        works = {w["WorkId"]: w["CustomerCode"] for w in self.read(SAMPLE / "work_history.csv")}
+        self.check_rows(rows, customers, works)
+        self.assertTrue(all("C1001" <= r["CustomerId"] <= "C1030" for r in rows))
+        self.assertEqual({"訪問", "電話", "メール", "商談", "契約", "その他"}, {r["ActivityType"] for r in rows})
+        self.assertEqual({"成果あり", "情報収集", "不在", "継続", "その他"}, {r["Outcome"] for r in rows})
+        self.assertTrue(any(r["WorkId"] for r in rows) and any(not r["WorkId"] for r in rows))
+
+    def test_sample_is_reproducible_from_the_generator(self):
+        cust = sorted((c for c in self.read(SAMPLE / "customers.csv") if c["CustomerId"] <= "C1030"), key=lambda c: c["CustomerId"])
+        rows = gen.make_activities(cust, self.read(SAMPLE / "work_history.csv"), count=30)
+        self.assertEqual(rows, [{k: r[k] for k in gen.HEADERS["activity_logs"]} for r in rows])
+        got = self.read(SAMPLE / "activity_logs.csv")
+        self.assertEqual([{k: str(v) for k, v in r.items()} for r in rows], got)
+
+    def test_loader_fixture_matches_the_sample(self):
+        self.assertEqual((SAMPLE / "activity_logs.csv").read_bytes(), (ROOT / "tools" / "loader" / "tests" / "fixtures" / "activity_logs.csv").read_bytes())
 
 
 if __name__ == "__main__":

@@ -21,8 +21,9 @@ ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_PATH = ROOT / "provisioning" / "schema" / "lists.json"
 CONTRACT_JSON = ROOT / "docs" / "contract" / "crm_contract.json"
 
-KEY_PATTERN = {"CustomersV1": r"C[0-9]{4,}", "Properties": r"B[0-9]{4,}", "WorkHistory": r"W[0-9]{4,}"}
-KEY_FIELD = {"CustomersV1": "CustomerId", "Properties": "PropertyId", "WorkHistory": "WorkId"}
+KEY_PATTERN = {"CustomersV1": r"C[0-9]{4,}", "Properties": r"B[0-9]{4,}", "WorkHistory": r"W[0-9]{4,}",
+               "ActivityLogs": None}                       # ActivityLogs has no business key: the auto item Id is its key
+KEY_FIELD = {"CustomersV1": "CustomerId", "Properties": "PropertyId", "WorkHistory": "WorkId", "ActivityLogs": "Id"}
 DEFAULT_TOP, MAX_TOP, MAX_PAGES, MAX_SEARCH_LEN, MAX_TEXT = 50, 100, 50, 60, 2000
 MAX_NOTE = 20000                 # multi-line Note column (CustomersV1.LastContactNote); generous, still bounded
 LIST_URL = "Lists/%s"            # list URL name = internalName; confirm with the first real snapshot (docs/contract)
@@ -58,7 +59,8 @@ def key_field(name):
 
 
 def is_key(name, value):
-    return type(value) is str and re.fullmatch(KEY_PATTERN[_list(name)["internal"]], value) is not None
+    pat = KEY_PATTERN[_list(name)["internal"]]
+    return pat is not None and type(value) is str and re.fullmatch(pat, value) is not None
 
 
 # ------------------------------------------------------------------ select / expand
@@ -68,6 +70,9 @@ def select_expand(name):
     for f in _list(name)["fields"].values():
         if f["type"] == "Lookup":
             sel += ["%s/Id" % f["internalName"], "%s/%s" % (f["internalName"], f["lookupField"])]
+            exp.append(f["internalName"])
+        elif f["type"] == "User":                 # Person column: expanded to the user's item id + display name
+            sel += ["%s/Id" % f["internalName"], "%s/Title" % f["internalName"]]
             exp.append(f["internalName"])
         else:
             sel.append(f["internalName"])
@@ -85,7 +90,7 @@ def _check_value(f, v, strict_choices):
         if type(v) is not str or len(v) > MAX_TEXT:
             raise ContractError("FIELD_TYPE")
     elif t == "Note":
-        if type(v) is not str or len(v) > MAX_NOTE:
+        if type(v) is not str or len(v) > min(MAX_NOTE, f.get("maxLength", MAX_NOTE)):
             raise ContractError("FIELD_TYPE")
     elif t == "Choice":
         if type(v) is not str:
@@ -98,6 +103,8 @@ def _check_value(f, v, strict_choices):
     elif t in ("Number", "Currency"):
         if not _num(v):
             raise ContractError("FIELD_TYPE")
+        if v < f.get("min", v) or v > f.get("max", v):
+            raise ContractError("FIELD_RANGE")
     else:
         raise ContractError("FIELD_TYPE")
 
@@ -127,7 +134,12 @@ def validate_item(name, item, strict_choices=True):
                 raise ContractError("REQUIRED_MISSING")
             dto[fname] = None
             continue
-        if f["type"] == "Lookup":
+        if f["type"] == "User":
+            if (type(v) is not dict or type(v.get("Id")) is not int or v["Id"] < 1 or type(v.get("Title")) is not str
+                    or not v["Title"] or len(v["Title"]) > MAX_TEXT):
+                raise ContractError("USER_SHAPE")
+            dto[fname] = {"id": v["Id"], "title": v["Title"]}
+        elif f["type"] == "Lookup":
             if type(v) is not dict or type(v.get("Id")) is not int or v["Id"] < 1:
                 raise ContractError("LOOKUP_SHAPE")
             key = v.get(f["lookupField"])
@@ -140,6 +152,8 @@ def validate_item(name, item, strict_choices=True):
         else:
             _check_value(f, v, strict_choices)
             dto[fname] = v
+    if KEY_PATTERN[name] is None:
+        return dto                                    # ActivityLogs: no business key (the auto item Id is the key)
     if not is_key(name, dto[key_field(name)]):
         raise ContractError("KEY_FORMAT")
     return dto
@@ -257,11 +271,14 @@ def build_contract():
     lists = {}
     for name, l in SCHEMA.items():
         sel, exp = select_expand(name)
-        lists[name] = {"urlName": LIST_URL % name, "keyField": KEY_FIELD[name], "keyPattern": "^%s$" % KEY_PATTERN[name],
+        pat = KEY_PATTERN[name]
+        lists[name] = {"urlName": LIST_URL % name, "keyField": KEY_FIELD[name], "keyPattern": None if pat is None else "^%s$" % pat,
                        "select": sel, "expand": exp,
-                       "fields": [{"name": f["internalName"], "type": f["type"], "required": f["required"], "indexed": f["indexed"],
-                                   "unique": f["unique"], "choices": f["choices"], "lookupList": f["lookupList"],
-                                   "lookupField": f["lookupField"]} for f in l["fields"].values()]}
+                       "fields": [dict({"name": f["internalName"], "type": f["type"], "required": f["required"], "indexed": f["indexed"],
+                                        "unique": f["unique"], "choices": f["choices"], "lookupList": f["lookupList"],
+                                        "lookupField": f["lookupField"]},
+                                       **{k: f[k] for k in ("min", "max", "maxLength") if k in f})   # optional limits, only where declared
+                                  for f in l["fields"].values()]}
     return {"contractVersion": 1, "schemaVersion": 1, "limits": {"defaultTop": DEFAULT_TOP, "maxTop": MAX_TOP, "maxPages": MAX_PAGES,
                                                                  "maxSearchLength": MAX_SEARCH_LEN},
             "queries": {"customerSearchPrefix": "startswith(NameNormalized,{v}) orderby NameNormalized,Id",
