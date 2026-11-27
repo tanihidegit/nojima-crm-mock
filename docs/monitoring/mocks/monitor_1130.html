@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>11/30 当日モニタリング（ローカルモック・手入力）</title>
+<style>
+:root{--bg:#faf9f8;--card:#fff;--ink:#323130;--sub:#605e5c;--line:#e1dfdd;--pri:#0078d4;--p1:#a4262c;--p2:#8a5a00;--p3:#005a9e}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Segoe UI","Yu Gothic UI","Meiryo UI",sans-serif}
+header{background:#0078d4;color:#fff;padding:8px 16px;font-weight:600;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+header small{font-weight:400}
+.banner{background:#fff4ce;border-bottom:1px solid #e8d79a;color:#5c4300;padding:6px 16px;font-size:12.5px}
+main{max-width:1280px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:4px 0 12px;font-weight:600}
+h2{font-size:15px;margin:0 0 6px}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(3,1fr);margin-bottom:12px}
+.card{background:var(--card);border:1px solid var(--line);padding:10px 14px;min-width:0}
+.big{font-size:28px;font-weight:600;line-height:1.2}
+.sub{color:var(--sub);font-size:12px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{border:1px solid var(--line);padding:3px 6px;text-align:left;vertical-align:middle}
+th{background:#f3f2f1;font-weight:600}
+input,select{font:inherit;padding:2px 4px;border:1px solid #8a8886;background:#fff;color:var(--ink);max-width:100%}
+input.n{width:72px;text-align:right}
+input.w{width:100%}
+button{font:inherit;padding:3px 10px;border:1px solid var(--pri);background:#fff;color:#005a9e;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid #005a9e;outline-offset:1px}
+a{color:#005a9e}
+.pill{display:inline-block;min-width:28px;text-align:center;padding:0 6px;font-weight:600;border:1px solid currentColor}
+.p1{color:var(--p1)}.p2{color:var(--p2)}.p3{color:var(--p3)}
+.rb{display:block;background:#a4262c;color:#fff;text-decoration:none;font-weight:600;padding:10px 14px;text-align:center}
+.off{color:var(--sub)}
+@media(max-width:900px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>野島 CRM 11/30 当日モニタリング <small>PO が 1 時間ごとに眺める 1 画面（手入力・実データ連動なし）</small><nav aria-label="関連文書"><a href="../MONITOR_1130_DESIGN.md" style="color:#fff">設計メモ</a></nav></header>
+<div class="banner">ローカルHTMLのモック。外部通信なし・データ連動なし。入力値はこのブラウザの localStorage にのみ保存（使えない環境ではメモリのみ）。氏名・電話番号・メールアドレス等の実値は入力しない。</div>
+<main>
+<h1>11/30 限定利用 モニタリング</h1>
+
+<div class="grid">
+ <section class="card" aria-labelledby="t-time">
+  <h2 id="t-time">現在時刻 / 開始からの経過</h2>
+  <div class="big" id="now">--:--:--</div>
+  <div class="sub" id="nowdate"></div>
+  <div style="margin-top:6px">開始(09:00)からの経過: <b id="elapsed">-</b></div>
+  <div class="sub">緊急時対応モード 08:00〜18:00（DAY_OF_TIMELINE_1130）。開始日時は下で変更可。</div>
+  <label class="sub">開始日時 <input id="start" type="datetime-local" value="2026-11-30T09:00"></label>
+ </section>
+
+ <section class="card" aria-labelledby="t-cnt">
+  <h2 id="t-cnt">リスト別レコード件数（手入力）</h2>
+  <table>
+   <tr><th scope="col">リスト</th><th scope="col">件数</th></tr>
+   <tr><td>CustomersV1</td><td><input class="n" type="number" min="0" aria-label="CustomersV1 件数" data-k="cust"></td></tr>
+   <tr><td>Properties</td><td><input class="n" type="number" min="0" aria-label="Properties 件数" data-k="prop"></td></tr>
+   <tr><td>WorkHistory</td><td><input class="n" type="number" min="0" aria-label="WorkHistory 件数" data-k="work"></td></tr>
+   <tr><td>ActivityLogs</td><td class="off">対象外（11/30 スコープ外）</td></tr>
+  </table>
+  <div class="sub">合計(3リスト): <b id="c-sum">0</b> ／ ActivityLogs は Sprint 2（12/15〜）で実機適用（docs/gates/ACTIVITY_LOGS_SCOPE_1130.md）。</div>
+ </section>
+
+ <section class="card" aria-labelledby="t-act">
+  <h2 id="t-act">直近24時間のアクティビティ件数（手入力）</h2>
+  <div class="big"><input class="n" type="number" min="0" aria-label="直近24時間のアクティビティ件数" data-k="act"> 件</div>
+  <div class="sub">ActivityLogs は 11/30 対象外のため自動集計なし。SharePoint の利用状況・利用者の申告から PO が手入力。</div>
+  <div class="sub">最終更新: <span id="upd">未入力</span></div>
+ </section>
+</div>
+
+<div class="grid">
+ <section class="card" aria-labelledby="t-sev">
+  <h2 id="t-sev">問題件数（P1/P2/P3・下の一覧から自動集計）</h2>
+  <table>
+   <tr><th scope="col">区分</th><th scope="col">件数</th><th scope="col">一次応答の目安</th></tr>
+   <tr><td><span class="pill p1">P1</span> データ・権限・安全境界</td><td class="big" id="n-P1">0</td><td>1 時間以内 → ロールバック Phase 1 へ</td></tr>
+   <tr><td><span class="pill p2">P2</span> 画面が使えない</td><td class="big" id="n-P2">0</td><td>1 営業日以内</td></tr>
+   <tr><td><span class="pill p3">P3</span> 操作の疑問・要望</td><td class="big" id="n-P3">0</td><td>1 週間以内</td></tr>
+  </table>
+  <div class="sub">解決済み以外を数える。迷ったら小さい番号（重い方）で扱う（SUPPORT_RUNBOOK_1130 §3）。</div>
+ </section>
+
+ <section class="card" aria-labelledby="t-rb">
+  <h2 id="t-rb">ロールバック・手順書</h2>
+  <a class="rb" href="../../ops/ROLLBACK_PROCEDURE_1130.md">ロールバック手順書を開く（P1 は Phase 1 から）</a>
+  <ul class="sub">
+   <li><a href="../../ops/SUPPORT_RUNBOOK_1130.md">サポート運用手順（P1/P2/P3 の定義）</a></li>
+   <li><a href="../../ops/ESCALATION_MATRIX.md">エスカレーション表</a></li>
+   <li><a href="../../go-nogo/DAY_OF_TIMELINE_1130.md">当日タイムライン</a></li>
+  </ul>
+  <div class="sub">P1 の手順: 利用者に操作を止めてもらい画面保存 → PO が Phase 1 → Issue #60 に記録。</div>
+ </section>
+
+ <section class="card" aria-labelledby="t-ct">
+  <h2 id="t-ct">緊急連絡先（PO 手元の別紙を参照）</h2>
+  <table>
+   <tr><th scope="col">役割</th><th scope="col">別紙の記入</th></tr>
+   <tr><td>PO（一次判断・窓口）</td><td><select data-k="ct0" aria-label="PO の記入状況"><option>未確認</option><option>記入済み</option><option>未定あり</option></select></td></tr>
+   <tr><td>PO の代理</td><td><select data-k="ct1" aria-label="代理の記入状況"><option>未確認</option><option>記入済み</option><option>なし</option></select></td></tr>
+   <tr><td>IT／セキュリティ窓口</td><td><select data-k="ct2" aria-label="IT窓口の記入状況"><option>未確認</option><option>記入済み</option><option>なし</option></select></td></tr>
+   <tr><td>SharePoint 管理者権限者</td><td><select data-k="ct3" aria-label="管理者権限者の記入状況"><option>未確認</option><option>記入済み</option><option>未定あり</option></select></td></tr>
+   <tr><td>ロールバック実行権限者</td><td><select data-k="ct4" aria-label="ロールバック実行権限者の記入状況"><option>未確認</option><option>記入済み</option><option>未定あり</option></select></td></tr>
+  </table>
+  <div class="sub">実値（氏名・電話・メール）はここに書かない。書式と保管方法は <a href="../../go-nogo/EMERGENCY_CONTACTS_1130.md">EMERGENCY_CONTACTS_1130</a>。</div>
+ </section>
+</div>
+
+<section class="card" aria-labelledby="t-iss">
+ <h2 id="t-iss">問題発生リスト（手入力・最新5件）</h2>
+ <table id="issues">
+  <thead><tr><th scope="col">時刻</th><th scope="col">区分</th><th scope="col">概要（個人名・実値は書かない）</th><th scope="col">状態</th></tr></thead>
+  <tbody></tbody>
+ </table>
+ <p style="margin:8px 0 0"><button id="add" type="button" aria-label="問題を先頭に追加">問題を追加（先頭へ）</button> <button id="clr" type="button" aria-label="入力をすべて消去">入力をすべて消去</button>
+ <span class="sub">6件目以降は自動で古いものから消えます。記録の正本は Issue #60。</span></p>
+</section>
+</main>
+<footer class="sub" style="padding:0 16px 16px;max-width:1280px;margin:0 auto">ローカルモック。判定基準は ROLLOUT_CHECKLIST_1130 が正。</footer>
+<script>
+(function(){
+ var KEY="monitor_1130_v1", S={v:{},issues:[]};
+ function load(){try{var r=localStorage.getItem(KEY);if(r)S=JSON.parse(r)}catch(e){}}
+ function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+ function pad(n){return n<10?"0"+n:""+n}
+ function tick(){
+  var d=new Date();
+  document.getElementById("now").textContent=pad(d.getHours())+":"+pad(d.getMinutes())+":"+pad(d.getSeconds());
+  document.getElementById("nowdate").textContent=d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+  var st=new Date(document.getElementById("start").value),el=document.getElementById("elapsed");
+  if(isNaN(st)){el.textContent="-";return}
+  var s=Math.floor((d-st)/1000),neg=s<0;s=Math.abs(s);
+  el.textContent=(neg?"開始まであと ":"")+Math.floor(s/3600)+"時間"+pad(Math.floor(s%3600/60))+"分";
+ }
+ function sum(){
+  var t=0;["cust","prop","work"].forEach(function(k){t+=parseInt(S.v[k],10)||0});
+  document.getElementById("c-sum").textContent=t;
+ }
+ function stamp(){var d=new Date();S.v.upd=pad(d.getHours())+":"+pad(d.getMinutes());document.getElementById("upd").textContent=S.v.upd}
+ function bind(){
+  Array.prototype.forEach.call(document.querySelectorAll("[data-k]"),function(e){
+   if(S.v[e.dataset.k]!==undefined)e.value=S.v[e.dataset.k];
+   e.addEventListener("input",function(){S.v[e.dataset.k]=e.value;stamp();sum();save()});
+   e.addEventListener("change",function(){S.v[e.dataset.k]=e.value;save()});
+  });
+  document.getElementById("upd").textContent=S.v.upd||"未入力";
+ }
+ function opts(arr,cur,label){
+  var s=document.createElement("select");s.setAttribute("aria-label",label);
+  arr.forEach(function(p){var o=document.createElement("option");o.textContent=p;if(p===cur)o.selected=true;s.appendChild(o)});
+  return s;
+ }
+ function render(){
+  var tb=document.querySelector("#issues tbody"),n={P1:0,P2:0,P3:0};
+  tb.innerHTML="";
+  S.issues.slice(0,5).forEach(function(it){
+   var tr=document.createElement("tr");
+   function cell(el,cls){var td=document.createElement("td");if(cls)td.className=cls;td.appendChild(el);tr.appendChild(td)}
+   var t=document.createElement("input");t.value=it.t;t.className="w";t.setAttribute("aria-label","時刻");
+   var m=document.createElement("input");m.value=it.m;m.className="w";m.setAttribute("aria-label","概要");
+   var sev=opts(["P1","P2","P3"],it.p,"区分"),st=opts(["未解決","対応中","解決済み"],it.s,"状態");
+   t.addEventListener("input",function(){it.t=t.value;save()});
+   m.addEventListener("input",function(){it.m=m.value;save()});
+   sev.addEventListener("change",function(){it.p=sev.value;save();render()});
+   st.addEventListener("change",function(){it.s=st.value;save();render()});
+   cell(t);cell(sev,it.p.toLowerCase());cell(m);cell(st);
+   tb.appendChild(tr);
+   if(it.s!=="解決済み")n[it.p]++;
+  });
+  if(!S.issues.length){var tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=4;td.className="off";td.textContent="記録なし（問題が起きたら「問題を追加」）";tr.appendChild(td);tb.appendChild(tr)}
+  ["P1","P2","P3"].forEach(function(p){document.getElementById("n-"+p).textContent=n[p]});
+ }
+ load();bind();sum();render();tick();setInterval(tick,1000);
+ document.getElementById("start").addEventListener("input",tick);
+ document.getElementById("add").addEventListener("click",function(){
+  var d=new Date();S.issues.unshift({t:pad(d.getHours())+":"+pad(d.getMinutes()),p:"P3",m:"",s:"未解決"});
+  S.issues=S.issues.slice(0,5);save();render();
+ });
+ document.getElementById("clr").addEventListener("click",function(){
+  S={v:{},issues:[]};save();
+  Array.prototype.forEach.call(document.querySelectorAll("[data-k]"),function(e){if(e.tagName==="SELECT")e.selectedIndex=0;else e.value=""});
+  document.getElementById("upd").textContent="未入力";sum();render();
+ });
+})();
+</script>
+</body>
+</html>
