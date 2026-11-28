@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-label="建設業をイメージした抽象ヒーロー背景"><title>hero-construction</title>
+<defs><linearGradient id="sky" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#005a9e"/><stop offset="1" stop-color="#0078d4"/></linearGradient></defs>
+<rect width="1200" height="320" fill="url(#sky)"/>
+<circle cx="1040" cy="70" r="46" fill="#ffffff" fill-opacity="0.12"/>
+<g fill="#ffffff" fill-opacity="0.14"><rect x="60" y="120" width="70" height="200"/><rect x="140" y="80" width="90" height="240"/><rect x="240" y="150" width="60" height="170"/></g>
+<g fill="#ffffff" fill-opacity="0.28"><path d="M420 320V200l90-70 90 70v120z"/><path d="M640 320V170l70-50 70 50v150z"/></g>
+<rect x="470" y="240" width="40" height="80" fill="#005a9e" fill-opacity="0.5"/>
+<g stroke="#ffffff" stroke-opacity="0.35" stroke-width="6" stroke-linecap="round" fill="none"><path d="M880 320V110h120M880 110l-40 30M1000 110v50"/><path d="M880 150h100M880 190h100"/></g>
+<g fill="#ffffff" fill-opacity="0.35"><path d="M1080 300l40-90 14 6-30 84z"/><circle cx="1148" cy="206" r="16"/></g>
+<rect y="300" width="1200" height="20" fill="#ffffff" fill-opacity="0.18"/></svg>
