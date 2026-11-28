@@ -3,10 +3,10 @@
 > `python -I tools/mock_nav/validate_links.py --write-docs` で再生成。手編集しない。
 > 実通信なし・架空データのモック群の相互リンク一覧(HTML→HTML の相対リンクのみ)。
 
-- HTML ファイル数: 64
+- HTML ファイル数: 65
 - HTML→HTML リンク(重複除く): 140
-- 検証した相対リンク: 233 / 対象外(外部・絶対・動的): 22
-- エラー: 0 / 既知リンク切れ(baseline): 0 / 警告(未参照): 32
+- 検証した相対リンク: 235 / 対象外(外部・絶対・動的): 22
+- エラー: 0 / 既知リンク切れ(baseline): 0 / 警告(未参照): 33
 
 ## 一覧
 
@@ -62,6 +62,7 @@
 | `karte/mocks/karte_v2_proposal.html` | 6 | 1 | `karte/mocks/karte_mvp_workaround.html` |
 | `karte/prototype/karte_v2_local.html` | 1 | 0 | — |
 | `karte/prototype/mocks/karte_v3_unified.html` | 0 | 0 | — |
+| `kpi/mocks/kpi_dashboard.html` | 0 | 0 | — |
 | `mobile/mocks/dashboard_mobile.html` | 2 | 2 | `mobile/mocks/home_mobile.html`<br>`mobile/mocks/karte_mobile.html` |
 | `mobile/mocks/home_mobile.html` | 2 | 2 | `mobile/mocks/dashboard_mobile.html`<br>`mobile/mocks/karte_mobile.html` |
 | `mobile/mocks/karte_mobile.html` | 2 | 2 | `mobile/mocks/dashboard_mobile.html`<br>`mobile/mocks/home_mobile.html` |
@@ -105,6 +106,7 @@
 - `home/post_change_CollabHome_canvas.html`
 - `home/pre_change_CollabHome_canvas.html`
 - `karte/prototype/mocks/karte_v3_unified.html`
+- `kpi/mocks/kpi_dashboard.html`
 - `monitoring/mocks/monitor_1130.html`
 - `notifications/mocks/notification_sample_email.html`
 - `notifications/mocks/notification_sample_teams.html`

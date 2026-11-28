@@ -66,6 +66,7 @@
 - `home/pre_change_CollabHome_canvas.html`
 - `karte/prototype/karte_v2_local.html`
 - `karte/prototype/mocks/karte_v3_unified.html`
+- `kpi/mocks/kpi_dashboard.html`
 - `mobile/mocks/dashboard_mobile.html`
 - `mobile/mocks/home_mobile.html`
 - `mobile/mocks/karte_mobile.html`
@@ -135,6 +136,7 @@ graph LR
   n_docs_karte_mocks_karte_v2_proposal_html["karte/mocks/karte_v2_proposal.html"]
   n_docs_karte_prototype_karte_v2_local_html["karte/prototype/karte_v2_local.html"]
   n_docs_karte_prototype_mocks_karte_v3_unified_html["karte/prototype/mocks/karte_v3_unified.html"]
+  n_docs_kpi_mocks_kpi_dashboard_html["kpi/mocks/kpi_dashboard.html"]
   n_docs_mobile_mocks_dashboard_mobile_html["mobile/mocks/dashboard_mobile.html"]
   n_docs_mobile_mocks_home_mobile_html["mobile/mocks/home_mobile.html"]
   n_docs_mobile_mocks_karte_mobile_html["mobile/mocks/karte_mobile.html"]

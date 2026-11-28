@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>野島建設CRM 利用KPIダッシュボード(ローカルモック・合成データ)</title>
+<style>
+:root{--crm-bg:#faf9f8;--crm-card:#fff;--crm-ink:#323130;--crm-sub:#605e5c;--crm-line:#e1dfdd;--crm-primary:#0078d4;--crm-primary-dark:#005a9e;--crm-primary-tint:#e1ecf7;--crm-accent:#b45309;--crm-accent-tint:#fff4ce;--crm-ok:#107c10;--crm-ok-text:#0b4d1a;--crm-ok-bg:#dff3e3;--crm-muted:#edebe9;--crm-radius:8px;--crm-gap:16px}
+@media (prefers-color-scheme:dark){:root{--crm-bg:#1b1a19;--crm-card:#252423;--crm-ink:#f3f2f1;--crm-sub:#c8c6c4;--crm-line:#484644;--crm-primary:#6cb8f6;--crm-primary-dark:#9fd0f9;--crm-primary-tint:#0f2a42;--crm-accent:#f2a65a;--crm-accent-tint:#3d2f0a;--crm-ok:#6ccb6c;--crm-ok-text:#b6e8b6;--crm-ok-bg:#12331a;--crm-muted:#3b3a39}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--crm-bg);color:var(--crm-ink);font:16px/1.6 -apple-system,"Segoe UI","Yu Gothic UI","Hiragino Sans","Noto Sans JP",sans-serif}
+a{color:var(--crm-primary-dark)}
+a:focus-visible,button:focus-visible,select:focus-visible{outline:3px solid var(--crm-ink);outline-offset:2px}
+header{background:var(--crm-primary-dark);color:#fff;padding:12px 16px}
+header h1{margin:0;font-size:20px}
+header p{margin:0;font-size:13px}
+.banner{background:var(--crm-accent-tint);color:var(--crm-ink);border-bottom:1px solid var(--crm-line);padding:8px 16px;font-size:13px}
+main{max-width:1100px;margin:0 auto;padding:16px}
+.bar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-bottom:16px}
+.bar label{font-size:14px}
+.bar select{min-height:44px;padding:0 8px;font:inherit;background:var(--crm-card);color:var(--crm-ink);border:1px solid var(--crm-sub)}
+h2{font-size:18px;margin:24px 0 8px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:var(--crm-gap)}
+.tile,.panel{background:var(--crm-card);border:1px solid var(--crm-line);border-radius:var(--crm-radius);padding:12px 16px}
+.tile .k{font-size:13px;color:var(--crm-sub)}
+.tile .v{font-size:28px;font-weight:700;line-height:1.2}
+.tile .d{font-size:13px;color:var(--crm-ok-text)}
+.tile .d.warn{color:var(--crm-accent)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:var(--crm-gap)}
+.panel h3{font-size:15px;margin:0 0 8px}
+svg{width:100%;height:auto;display:block}
+svg text{fill:var(--crm-sub);font-size:11px}
+.bars{list-style:none;margin:0;padding:0}
+.bars li{display:grid;grid-template-columns:7em 1fr 3.5em;align-items:center;gap:8px;font-size:14px;margin:6px 0}
+.bars .t{height:14px;background:var(--crm-muted);border-radius:7px;overflow:hidden}
+.bars .t i{display:block;height:100%;background:var(--crm-primary)}
+.bars .t i.a{background:var(--crm-accent)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:6px 8px;border-bottom:1px solid var(--crm-line);text-align:left}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+caption{text-align:left;font-weight:600;padding-bottom:4px}
+.pill{display:inline-block;padding:0 8px;border-radius:10px;font-size:12px;background:var(--crm-ok-bg);color:var(--crm-ok-text)}
+.note{font-size:13px;color:var(--crm-sub)}
+@media (max-width:480px){.bars li{grid-template-columns:5.5em 1fr 3em}}
+</style>
+</head>
+<body>
+<header>
+<h1>野島建設CRM 利用KPIダッシュボード</h1>
+<p>対象期間 2026-12-01 〜 2026-12-07(第1週)</p>
+</header>
+<div class="banner" role="note">ローカルモック・合成データ(架空)。実機の SharePoint / M365 には接続していません。指標の定義は <a href="../KPI_DEFINITION.md">KPI定義</a>、計画は <a href="../KPI_IMPLEMENTATION_PLAN.md">実装計画</a> を参照。</div>
+<main>
+<div class="bar">
+<label for="period">集計単位</label>
+<select id="period"><option>週次(第1週)</option><option>月次(11月)</option><option>日次(12/7)</option></select>
+<span class="pill">dry-run</span>
+</div>
+
+<h2>利用度</h2>
+<div class="tiles">
+<div class="tile"><div class="k">DAU(最終日)</div><div class="v">7</div><div class="d">想定利用者 9 人中</div></div>
+<div class="tile"><div class="k">WAU</div><div class="v">8</div><div class="d">目安 8 割 = 7 人 以上</div></div>
+<div class="tile"><div class="k">MAU</div><div class="v">9</div><div class="d">全員が利用</div></div>
+<div class="tile"><div class="k">顧客検索 / 日</div><div class="v">38</div><div class="d warn">先週比 −4</div></div>
+<div class="tile"><div class="k">カード更新 / 日</div><div class="v">12</div><div class="d">先週比 +3</div></div>
+<div class="tile"><div class="k">活動ログ / 週</div><div class="v">46</div><div class="d">先週比 +9</div></div>
+</div>
+
+<div class="grid2">
+<section class="panel" aria-labelledby="dau-h">
+<h3 id="dau-h">DAU の推移(日次)</h3>
+<svg viewBox="0 0 320 140" role="img" aria-label="DAU の推移。月曜 6、火曜 7、水曜 7、木曜 8、金曜 7、土曜 2、日曜 1">
+<line x1="30" y1="110" x2="310" y2="110" stroke="var(--crm-line)"/>
+<polyline fill="none" stroke="var(--crm-primary)" stroke-width="2.5" points="45,50 85,40 125,40 165,30 205,40 245,95 285,102"/>
+<g fill="var(--crm-primary)"><circle cx="45" cy="50" r="3.5"/><circle cx="85" cy="40" r="3.5"/><circle cx="125" cy="40" r="3.5"/><circle cx="165" cy="30" r="3.5"/><circle cx="205" cy="40" r="3.5"/><circle cx="245" cy="95" r="3.5"/><circle cx="285" cy="102" r="3.5"/></g>
+<g text-anchor="middle"><text x="45" y="128">月</text><text x="85" y="128">火</text><text x="125" y="128">水</text><text x="165" y="128">木</text><text x="205" y="128">金</text><text x="245" y="128">土</text><text x="285" y="128">日</text></g>
+<g text-anchor="end"><text x="26" y="34">8</text><text x="26" y="114">0</text></g>
+</svg>
+<p class="note">平日 6〜8 人、週末は少数。</p>
+</section>
+<section class="panel" aria-labelledby="usr-h">
+<h3 id="usr-h">ユーザー別アクセス日数(週)</h3>
+<ul class="bars">
+<li><span>小川美咲</span><span class="t"><i style="width:100%"></i></span><span>7 日</span></li>
+<li><span>谷口和夫</span><span class="t"><i style="width:86%"></i></span><span>6 日</span></li>
+<li><span>佐藤一郎</span><span class="t"><i style="width:71%"></i></span><span>5 日</span></li>
+<li><span>鈴木花子</span><span class="t"><i style="width:57%"></i></span><span>4 日</span></li>
+<li><span>田村誠</span><span class="t"><i class="a" style="width:14%"></i></span><span>1 日</span></li>
+</ul>
+<p class="note">橙は週 3 日未満。声かけの目安(評価ではなく利用支援)。</p>
+</section>
+</div>
+
+<h2>業務</h2>
+<div class="tiles">
+<div class="tile"><div class="k">契約転換率(商談→契約)</div><div class="v">32%</div><div class="d">商談 25 顧客 / 契約 8 顧客</div></div>
+<div class="tile"><div class="k">平均工期</div><div class="v">53 日</div><div class="d">完成引渡済 5 件</div></div>
+<div class="tile"><div class="k">完成金額(合計)</div><div class="v">1.2 億円</div><div class="d warn">会計上の売上ではない</div></div>
+</div>
+
+<div class="grid2">
+<section class="panel" aria-labelledby="perf-h">
+<h3 id="perf-h">担当営業別パフォーマンス</h3>
+<table>
+<thead><tr><th scope="col">担当営業</th><th scope="col" class="n">完成工事</th><th scope="col" class="n">完成金額(万円)</th><th scope="col" class="n">活動件数</th></tr></thead>
+<tbody>
+<tr><th scope="row">小川美咲</th><td class="n">2</td><td class="n">5,239</td><td class="n">14</td></tr>
+<tr><th scope="row">鈴木花子</th><td class="n">2</td><td class="n">929</td><td class="n">9</td></tr>
+<tr><th scope="row">森本健太</th><td class="n">1</td><td class="n">6</td><td class="n">11</td></tr>
+<tr><th scope="row">田村誠</th><td class="n">0</td><td class="n">0</td><td class="n">7</td></tr>
+</tbody>
+</table>
+</section>
+<section class="panel" aria-labelledby="dens-h">
+<h3 id="dens-h">顧客別活動密度(上位)</h3>
+<ul class="bars">
+<li><span>C1002</span><span class="t"><i style="width:100%"></i></span><span>5 件</span></li>
+<li><span>C1007</span><span class="t"><i style="width:80%"></i></span><span>4 件</span></li>
+<li><span>C1011</span><span class="t"><i style="width:60%"></i></span><span>3 件</span></li>
+<li><span>C1015</span><span class="t"><i style="width:40%"></i></span><span>2 件</span></li>
+</ul>
+<p class="note">顧客名は個人情報を避け顧客IDで表示(モック)。</p>
+</section>
+</div>
+
+<h2>データの出どころと更新頻度</h2>
+<section class="panel">
+<table>
+<caption>指標と算出元</caption>
+<thead><tr><th scope="col">指標</th><th scope="col">算出元</th><th scope="col">頻度</th></tr></thead>
+<tbody>
+<tr><th scope="row">DAU / WAU / MAU</th><td>M365 監査ログ(Timestamp, User)</td><td>日次・週次・月次</td></tr>
+<tr><th scope="row">検索・カード更新</th><td>M365 監査ログ(EventType)</td><td>日次</td></tr>
+<tr><th scope="row">活動ログ件数・活動密度</th><td>ActivityLogs</td><td>週次</td></tr>
+<tr><th scope="row">契約転換率・担当営業別</th><td>ActivityLogs / WorkHistory</td><td>月次</td></tr>
+<tr><th scope="row">平均工期</th><td>WorkHistory(StartDate, CompletedOn)</td><td>月次</td></tr>
+</tbody>
+</table>
+</section>
+</main>
+<footer class="banner">合成データのモックです。実運用の数値ではありません。</footer>
+</body>
+</html>
