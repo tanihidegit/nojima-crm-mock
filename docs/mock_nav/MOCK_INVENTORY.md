@@ -3,10 +3,10 @@
 > `python -I tools/mock_nav/validate_links.py --write-docs` で再生成。手編集しない。
 > 実通信なし・架空データのモック群の相互リンク一覧(HTML→HTML の相対リンクのみ)。
 
-- HTML ファイル数: 49
-- HTML→HTML リンク(重複除く): 134
-- 検証した相対リンク: 207 / 対象外(外部・絶対・動的): 20
-- エラー: 0 / 既知リンク切れ(baseline): 0 / 警告(未参照): 20
+- HTML ファイル数: 64
+- HTML→HTML リンク(重複除く): 140
+- 検証した相対リンク: 233 / 対象外(外部・絶対・動的): 22
+- エラー: 0 / 既知リンク切れ(baseline): 0 / 警告(未参照): 32
 
 ## 一覧
 
@@ -30,6 +30,18 @@
 | `dashboard/live/src/properties.html` | 0 | 0 | — |
 | `dashboard/live/src/sales.html` | 0 | 0 | — |
 | `dashboard/live/src/work.html` | 0 | 0 | — |
+| `dashboard/live-v2/dash_live_v2_activity.html` | 0 | 0 | — |
+| `dashboard/live-v2/dash_live_v2_after.html` | 0 | 0 | — |
+| `dashboard/live-v2/dash_live_v2_area.html` | 0 | 0 | — |
+| `dashboard/live-v2/dash_live_v2_company.html` | 0 | 0 | — |
+| `dashboard/live-v2/dash_live_v2_contract.html` | 0 | 0 | — |
+| `dashboard/live-v2/dash_live_v2_design.html` | 0 | 0 | — |
+| `dashboard/live-v2/dash_live_v2_monthly.html` | 0 | 0 | — |
+| `dashboard/live-v2/dash_live_v2_opportunity.html` | 0 | 0 | — |
+| `dashboard/live-v2/dash_live_v2_properties.html` | 0 | 0 | — |
+| `dashboard/live-v2/dash_live_v2_sales.html` | 0 | 0 | — |
+| `dashboard/live-v2/dash_live_v2_work.html` | 0 | 0 | — |
+| `dashboard/live-v2/src/shell.html` | 0 | 0 | — |
 | `dashboard/mock/dashboard_design.html` | 12 | 3 | `dashboard/mock/dashboard_sales.html`<br>`dashboard/mock/dashboard_work.html`<br>`dashboard/mock/index.html` |
 | `dashboard/mock/dashboard_sales.html` | 12 | 3 | `dashboard/mock/dashboard_design.html`<br>`dashboard/mock/dashboard_work.html`<br>`dashboard/mock/index.html` |
 | `dashboard/mock/dashboard_work.html` | 12 | 3 | `dashboard/mock/dashboard_design.html`<br>`dashboard/mock/dashboard_sales.html`<br>`dashboard/mock/index.html` |
@@ -53,6 +65,9 @@
 | `mobile/mocks/dashboard_mobile.html` | 2 | 2 | `mobile/mocks/home_mobile.html`<br>`mobile/mocks/karte_mobile.html` |
 | `mobile/mocks/home_mobile.html` | 2 | 2 | `mobile/mocks/dashboard_mobile.html`<br>`mobile/mocks/karte_mobile.html` |
 | `mobile/mocks/karte_mobile.html` | 2 | 2 | `mobile/mocks/dashboard_mobile.html`<br>`mobile/mocks/home_mobile.html` |
+| `mobile-app/mocks/pwa_activity.html` | 2 | 2 | `mobile-app/mocks/pwa_customer.html`<br>`mobile-app/mocks/pwa_home.html` |
+| `mobile-app/mocks/pwa_customer.html` | 2 | 2 | `mobile-app/mocks/pwa_activity.html`<br>`mobile-app/mocks/pwa_home.html` |
+| `mobile-app/mocks/pwa_home.html` | 2 | 2 | `mobile-app/mocks/pwa_activity.html`<br>`mobile-app/mocks/pwa_customer.html` |
 | `monitoring/mocks/monitor_1130.html` | 0 | 0 | — |
 | `notifications/mocks/notification_sample_email.html` | 0 | 0 | — |
 | `notifications/mocks/notification_sample_teams.html` | 0 | 0 | — |
@@ -73,6 +88,18 @@
 - `dashboard/live/src/properties.html`
 - `dashboard/live/src/sales.html`
 - `dashboard/live/src/work.html`
+- `dashboard/live-v2/dash_live_v2_activity.html`
+- `dashboard/live-v2/dash_live_v2_after.html`
+- `dashboard/live-v2/dash_live_v2_area.html`
+- `dashboard/live-v2/dash_live_v2_company.html`
+- `dashboard/live-v2/dash_live_v2_contract.html`
+- `dashboard/live-v2/dash_live_v2_design.html`
+- `dashboard/live-v2/dash_live_v2_monthly.html`
+- `dashboard/live-v2/dash_live_v2_opportunity.html`
+- `dashboard/live-v2/dash_live_v2_properties.html`
+- `dashboard/live-v2/dash_live_v2_sales.html`
+- `dashboard/live-v2/dash_live_v2_work.html`
+- `dashboard/live-v2/src/shell.html`
 - `home/mocks/home_v3.html`
 - `home/mocks/home_v3_mobile.html`
 - `home/post_change_CollabHome_canvas.html`

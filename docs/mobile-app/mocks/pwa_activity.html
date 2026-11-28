@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<title>営業活動の記録 スマホ PWA（ローカルモック・合成データ）</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#0078d4">
+<link rel="manifest" href="../manifest.json">
+<style>
+:root{--bg:#faf9f8;--ink:#323130;--sub:#605e5c;--line:#e1dfdd;--pri:#0078d4;--pri-d:#005a9e;--wip:#5c4300;--wip-bg:#fff4ce;--plan:#0b3c6f;--plan-bg:#e1ecf7;--gr-bg:#edebe9;--ok:#0b5a0b;--ok-bg:#dff6dd;--off:#323130}
+*{box-sizing:border-box;-webkit-tap-highlight-color:rgba(0,120,212,.18)}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;background:#d2d0ce;color:var(--ink);font:16px/1.5 -apple-system,"Segoe UI","Yu Gothic UI","Hiragino Sans",Roboto,"Noto Sans JP",sans-serif}
+a{color:var(--pri-d)}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid #323130;outline-offset:2px}
+.sizes{display:flex;gap:6px;justify-content:center;align-items:center;padding:6px;background:#323130;color:#fff;font-size:12px}
+.sizes button{min-width:56px;min-height:32px;border:1px solid #fff;background:transparent;color:#fff;font:inherit;font-size:12px}
+.sizes button[aria-pressed=true]{background:#fff;color:#323130;font-weight:700}
+.frame{width:100%;max-width:375px;margin:0 auto;background:var(--bg);min-height:100vh;position:relative;display:flex;flex-direction:column}
+.frame.w390{max-width:390px}.frame.w412{max-width:412px}
+@media (max-width:420px){.sizes{display:none}.frame{max-width:none!important}}
+.top{position:sticky;top:0;z-index:10;background:var(--pri);color:#fff;padding:env(safe-area-inset-top) 12px 0 12px;min-height:56px;display:flex;align-items:center;gap:8px}
+.top b{font-size:17px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top a,.top button{color:#fff;min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;font-size:14px;text-decoration:none;padding:0 8px;background:transparent;border:0;font-family:inherit}
+.conn{display:flex;align-items:center;gap:8px;padding:6px 12px;font-size:12px;background:var(--ok-bg);color:var(--ok);border-bottom:1px solid #b6e3b2}
+.conn button{margin-left:auto;min-height:44px;min-width:88px;border:1px solid currentColor;background:#fff;color:inherit;font:inherit;font-size:12px;font-weight:600}
+body.offline .conn{background:var(--off);color:#fff;border-bottom-color:#000}
+body.offline .conn button{background:#fff;color:var(--off)}
+.only-off{display:none}body.offline .only-off{display:block}body.offline .only-on{display:none}
+.banner{background:var(--wip-bg);border-bottom:1px solid #e8d79a;color:var(--wip);padding:6px 12px;font-size:12px}
+main{padding:12px 12px 24px;flex:1}
+h1{font-size:20px;margin:4px 0}h2{font-size:16px;margin:20px 0 8px}h3{font-size:15px;margin:0 0 4px}
+.meta{font-size:12px;color:var(--sub)}
+.card{background:#fff;border:1px solid var(--line);padding:12px;margin-bottom:8px}
+.btn{display:flex;align-items:center;justify-content:center;min-height:48px;padding:0 14px;background:var(--pri);color:#fff;border:0;font:inherit;font-weight:600;text-decoration:none;width:100%}
+.btn.sec{background:#fff;color:var(--pri-d);border:1px solid var(--pri)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pill{display:inline-block;padding:0 8px;border-radius:10px;font-size:12px;white-space:nowrap}
+.p-OB{background:#efe6f7;color:#4b2a73}.p-商談中{background:var(--wip-bg);color:var(--wip)}.p-見込み{background:var(--plan-bg);color:var(--plan)}
+.s-計画{background:var(--plan-bg);color:var(--plan)}.s-施工中{background:var(--wip-bg);color:var(--wip)}.s-完成引渡済{background:var(--ok-bg);color:var(--ok)}
+.tab{position:sticky;bottom:0;z-index:10;display:grid;grid-template-columns:repeat(4,1fr);background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.tab a{min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-decoration:none;color:var(--sub);font-size:12px;font-weight:600;position:relative}
+.tab a .ic{font-size:18px;line-height:1}
+.tab a[aria-current=page]{color:var(--pri-d);box-shadow:inset 0 3px var(--pri)}
+.badge{position:absolute;top:4px;left:calc(50% + 6px);background:#a4262c;color:#fff;border-radius:9px;min-width:18px;padding:0 5px;font-size:11px;line-height:18px;text-align:center}
+.search{display:flex;gap:8px}.search input{flex:1;min-width:0;min-height:48px;padding:0 12px;border:1px solid #8a8886;font:inherit;font-size:16px;border-radius:0;-webkit-appearance:none;appearance:none}
+.search button{min-width:72px;min-height:48px;background:var(--pri);color:#fff;border:0;font:inherit;font-weight:600}
+.sr{position:absolute;left:-999px}
+.list{list-style:none;margin:8px 0 0;padding:0}
+.list li{border-bottom:1px solid var(--line);background:#fff}
+.list a{display:block;padding:10px 12px;min-height:56px;text-decoration:none;color:var(--ink)}
+.list a b{display:block}
+.cache{font-size:11px;color:var(--sub)}
+.act{padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}.act:last-child{border:0}.act .w{display:block;font-size:12px;color:var(--sub)}
+.tl{list-style:none;margin:0;padding:0 0 0 20px;border-left:3px solid var(--line)}
+.tl li{position:relative;padding:0 0 16px 12px}
+.tl li::before{content:"";position:absolute;left:-30px;top:4px;width:14px;height:14px;border-radius:50%;background:#fff;border:3px solid var(--pri)}
+.tl li.done::before{background:#107c10;border-color:#107c10}.tl li.plan::before{border-style:dashed;border-color:#8a8886}
+.tl .d{font-size:12px;color:var(--sub)}
+.f{display:block;margin:0 0 12px}.f>span{display:block;font-size:13px;font-weight:600;margin-bottom:4px}
+.f input,.f select,.f textarea{width:100%;min-height:48px;padding:8px 12px;border:1px solid #8a8886;font:inherit;font-size:16px;border-radius:0;background:#fff;color:var(--ink)}
+.f textarea{min-height:96px}
+.seg{display:flex;flex-wrap:wrap;gap:8px;border:0;padding:0;margin:0 0 12px}
+.seg legend{font-size:13px;font-weight:600;margin-bottom:4px;padding:0}
+.seg label{position:relative}
+.seg input{position:absolute;opacity:0;width:100%;height:100%;margin:0}
+.seg span{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:1px solid #8a8886;background:#fff;border-radius:22px;font-size:14px}
+.seg input:checked+span{background:var(--pri);border-color:var(--pri);color:#fff;font-weight:600}
+.seg input:focus-visible+span{outline:3px solid #323130;outline-offset:2px}
+.toast{margin:8px 0;padding:10px 12px;background:var(--ok-bg);color:var(--ok);font-size:14px}
+.toast.q{background:var(--wip-bg);color:var(--wip)}
+.foot{padding:8px 12px;font-size:11px;color:var(--sub);text-align:center}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="sizes" role="group" aria-label="表示幅の切り替え"><span>幅:</span><button type="button" data-w="375" aria-pressed="true" aria-label="375px幅で表示">375</button><button type="button" data-w="390" aria-pressed="false" aria-label="390px幅で表示">390</button><button type="button" data-w="412" aria-pressed="false" aria-label="412px幅で表示">412</button></div>
+<div class="frame" id="frame">
+<header class="top"><a href="pwa_home.html" aria-label="戻る">‹ 戻る</a><b>活動を記録</b><button type="button" id="installBtn" aria-label="ホーム画面に追加の手順を表示">追加</button></header>
+<div class="conn" role="status"><span id="connTxt"></span><button type="button" id="connBtn" aria-pressed="false" aria-label="オフライン表示の切り替え（モック）">オフラインにする</button></div>
+<div class="banner">合成データ（架空）のローカルモック。通信・認証・書込みは行いません。</div>
+<main>
+  <section id="installHelp" class="card" hidden aria-label="ホーム画面への追加手順">
+<h2 style="margin-top:0">ホーム画面に追加</h2>
+<p class="meta">iOS Safari：共有ボタン →「ホーム画面に追加」。<br>Android Chrome：メニュー →「アプリをインストール」または「ホーム画面に追加」。<br>詳細は PWA_DESIGN.md を参照（実機では未確認）。</p></section>
+  <h1 id="ft">新規の活動</h1>
+  <p class="meta">保存先（将来）: ActivityLogs（提案中）。オフライン時は端末内の送信待ちに保存します。</p>
+  <div id="msg" role="status"></div>
+  <form id="af" aria-labelledby="ft">
+    <label class="f"><span>顧客（必須）</span><select id="cu" required><option value="C1003">C1003 株式会社あおば住建（架空）</option><option value="C1010">C1010 山田 太郎（架空）</option><option value="C1017">C1017 有限会社みどり工務店（架空）</option><option value="C1024">C1024 田中 花子（架空）</option><option value="C1030">C1030 株式会社そら不動産（架空）</option></select></label>
+    <fieldset class="seg"><legend>活動タイプ（必須）</legend>
+      <label><input type="radio" name="t" value="訪問" checked><span>訪問</span></label>
+      <label><input type="radio" name="t" value="電話"><span>電話</span></label>
+      <label><input type="radio" name="t" value="メール"><span>メール</span></label>
+      <label><input type="radio" name="t" value="商談"><span>商談</span></label>
+      <label><input type="radio" name="t" value="契約"><span>契約</span></label>
+    </fieldset>
+    <label class="f"><span>日時（必須）</span><input id="dt" type="datetime-local" value="2026-11-28T10:00" required></label>
+    <label class="f"><span>所要時間（分）</span><input id="du" type="number" inputmode="numeric" min="1" max="600" value="30"></label>
+    <label class="f"><span>概要（必須・500字まで）</span><textarea id="sm" maxlength="500" required></textarea></label>
+    <label class="f"><span>次アクション日</span><input id="nd" type="date"></label>
+    <div class="row2"><button class="btn" type="submit" id="sv" aria-label="活動を保存する">保存</button><button class="btn sec" type="button" id="cl" aria-label="入力を新規に戻す">新規に戻す</button></div>
+  </form>
+
+  <h2>最近の記録（タップで編集）</h2>
+  <ul class="list" id="hist"></ul>
+</main>
+<footer class="foot">PWA 案モック（docs/mobile-app）・外部通信なし</footer>
+<nav class="tab" aria-label="主要画面"><a href="pwa_home.html"><span class="ic" aria-hidden="true">⌂</span>ホーム</a><a href="pwa_customer.html"><span class="ic" aria-hidden="true">☺</span>顧客</a><a href="pwa_activity.html" aria-current="page"><span class="ic" aria-hidden="true">✎</span>活動</a><a href="pwa_home.html#notice"><span class="ic" aria-hidden="true">✉</span>通知<span class="badge" aria-label="未読2件">2</span></a></nav>
+
+</div>
+<script>
+(function(){
+  var b=document.body;
+  function get(k){try{return localStorage.getItem(k)}catch(e){return null}}
+  function put(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+  var off=/[?&]offline=1/.test(location.search)||get('pwaOffline')==='1';
+  function render(){
+    b.classList.toggle('offline',off);
+    var t=document.getElementById('connTxt'),bt=document.getElementById('connBtn');
+    if(t)t.textContent=off?'オフライン：端末内キャッシュを表示中（最終同期 11/28 08:55）':'オンライン：最新データ（最終同期 11/28 09:40）';
+    if(bt){bt.textContent=off?'オンラインに戻す':'オフラインにする';bt.setAttribute('aria-pressed',off?'true':'false')}
+    var q=get('pwaQueue');var n=0;try{n=q?JSON.parse(q).length:0}catch(e){}
+    document.querySelectorAll('[data-queue]').forEach(function(e){e.textContent=n});
+  }
+  var bt=document.getElementById('connBtn');
+  if(bt)bt.addEventListener('click',function(){off=!off;put('pwaOffline',off?'1':'0');render()});
+  document.querySelectorAll('[data-w]').forEach(function(x){x.addEventListener('click',function(){
+    var f=document.getElementById('frame');f.className='frame w'+x.getAttribute('data-w');
+    document.querySelectorAll('[data-w]').forEach(function(y){y.setAttribute('aria-pressed',y===x?'true':'false')});
+  })});
+  window.pwa={isOff:function(){return off},get:get,put:put,render:render};
+  render();
+})();
+
+var ib=document.getElementById('installBtn');
+if(ib)ib.addEventListener('click',function(){
+  var d=document.getElementById('installHelp');
+  if(d){d.hidden=!d.hidden;if(!d.hidden)d.scrollIntoView()}
+});
+
+var KEY='pwaActs',H=[];
+function load(){try{H=JSON.parse(pwa.get(KEY)||'[]')}catch(e){H=[]}
+  if(!H.length)H=[{id:'A000101',c:'C1003',t:'訪問',dt:'2026-11-28T09:40',du:60,sm:'見積の再提示。次回は塗装範囲を確認。',nd:'2026-12-05',q:0},{id:'A000100',c:'C1010',t:'電話',dt:'2026-11-28T08:15',du:10,sm:'点検日程の調整。',nd:'',q:0}]}
+function save(){pwa.put(KEY,JSON.stringify(H))}
+function qcount(){pwa.put('pwaQueue',JSON.stringify(H.filter(function(x){return x.q})))}
+var editing=null,f=document.getElementById('af');
+function $(i){return document.getElementById(i)}
+function draw(){
+  var u=$('hist');u.innerHTML='';
+  H.forEach(function(x){
+    var li=document.createElement('li'),a=document.createElement('a');a.href='#af';
+    var b=document.createElement('b');b.textContent=x.c+' '+x.t+(x.q?'（送信待ち）':'');
+    var s=document.createElement('span');s.className='meta';s.textContent=x.dt.replace('T',' ')+' ・ '+x.sm;
+    a.appendChild(b);a.appendChild(s);
+    a.addEventListener('click',function(){edit(x.id)});
+    li.appendChild(a);u.appendChild(li);
+  });
+  pwa.render();
+}
+function edit(id){
+  var x=H.filter(function(y){return y.id===id})[0];if(!x)return;editing=id;
+  $('cu').value=x.c;$('dt').value=x.dt;$('du').value=x.du;$('sm').value=x.sm;$('nd').value=x.nd;
+  f.querySelectorAll('[name=t]').forEach(function(r){r.checked=r.value===x.t});
+  $('ft').textContent='活動の編集 '+id;
+}
+function reset(){editing=null;f.reset();$('ft').textContent='新規の活動';$('dt').value='2026-11-28T10:00'}
+f.addEventListener('submit',function(e){
+  e.preventDefault();
+  var t=f.querySelector('[name=t]:checked').value;
+  var rec={id:editing||'A'+String(100000+H.length+2).slice(-6),c:$('cu').value,t:t,dt:$('dt').value,du:$('du').value,sm:$('sm').value,nd:$('nd').value,q:pwa.isOff()?1:0};
+  var i=H.map(function(y){return y.id}).indexOf(rec.id);
+  if(i>=0)H[i]=rec;else H.unshift(rec);
+  save();qcount();draw();
+  var m=$('msg');m.className='toast'+(rec.q?' q':'');
+  m.textContent=rec.q?'オフラインのため送信待ちに保存しました（オンライン復帰後に送信：モックでは送信しません）。':'保存しました（モック：端末内のみ）。';
+  reset();
+});
+$('cl').addEventListener('click',reset);
+var m=/[?&]customer=(C\d+)/.exec(location.search);if(m)$('cu').value=m[1];
+load();draw();
+</script>
+</body>
+</html>

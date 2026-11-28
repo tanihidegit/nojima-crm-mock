@@ -1,0 +1,30 @@
+{
+  "$comment": "PWA manifest サンプル（提案のみ・未配備）。実配備時は SharePoint ではなく Azure Static Web Apps 等の HTTPS 配信元に置く（PWA_DESIGN.md §2）。値はすべて仮。",
+  "name": "野島建設CRM（現場用・PoC案）",
+  "short_name": "野島CRM",
+  "description": "営業・工事が外出先で顧客情報を確認し、活動を記録する PWA の PoC 案。",
+  "lang": "ja",
+  "dir": "ltr",
+  "id": "/crm/",
+  "start_url": "/crm/?source=pwa",
+  "scope": "/crm/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait",
+  "background_color": "#faf9f8",
+  "theme_color": "#0078d4",
+  "categories": ["business", "productivity"],
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' fill='%230078d4'/%3E%3Ctext x='256' y='330' font-size='260' text-anchor='middle' fill='white' font-family='sans-serif'%3EN%3C/text%3E%3C/svg%3E",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    { "name": "顧客検索", "short_name": "検索", "url": "/crm/?q=1", "description": "顧客名・顧客IDで検索" },
+    { "name": "活動を記録", "short_name": "活動", "url": "/crm/activity/new", "description": "営業活動を新規入力" }
+  ],
+  "prefer_related_applications": false
+}
