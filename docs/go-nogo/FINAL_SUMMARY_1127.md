@@ -147,3 +147,13 @@ PO決定（2026-11-22、Issue #60 コメント）により、**別AI（Codex）�
 4. **[Issue #19](https://github.com/tanihidegit/nojima-crm-mock/issues/19) カルテUI v2**: 顧客選択連動・選択解除（標準 / Power Apps / SPFx の比較。ローカル試作 #102・#109）。
 5. **ダッシュボード・ホーム v2**: 列書式（#106）・ホーム（#108）・追加ダッシュボード（#103）の適用は PO 承認後。
 6. **整理**: 古い Draft PR 19 本の一括 close 判断、#75 の修正、#57 の MINOR。実データ移行は 11/30 の運用結果を踏まえた PO の明示 GO まで投入禁止。
+
+## 9. 追記: ロールアウト前日状態（2026-11-29）
+
+> 本書の §0〜§8 は 2026-11-25 時点の記録。以下は 11/29 時点の追記のみ（上の記述は書き換えていない）。
+
+- **判定**: 11/27 に **CONDITIONAL-GO**（[FINAL_DECISION_1127](FINAL_DECISION_1127.md)）。Issue #60 への PO 記録・判定書の main 反映は 11/28（#159）。上記 §3 の「現状」列は 11/25 時点のまま
+- **11/28 の PO 記録で §3・§6 の状態が変わった点**: P5 は合成データ確認のうえ許容／QA F は PASS／**QA E1 は UNVERIFIED のまま 12 月（利用者追加時）に実施**／ActivityLogs は 11/30 スコープ外。11/30 の利用者は同記録では **PO 1 名**（既存 docs の「3〜5 名」とは差がある。当日 PO が確認）
+- **前日 preflight**: PASS 8 / FAIL 0 / SKIP 0 → [PREFLIGHT_1130_RESULT](PREFLIGHT_1130_RESULT.md)
+- **GitHub CI**: 課金／支出上限により offline-tests が未起動（コードの失敗ではない）。ローカル実行で代替。CI の緑は証跡に数えない
+- **Issue #60 への最終まとめコメント案**: [ISSUE_60_ROLLOUT_READY_COMMENT](ISSUE_60_ROLLOUT_READY_COMMENT.md)（手動貼り付け用）
