@@ -1,0 +1,133 @@
+{
+  "_note": "参考定義(未インポート・未適用)。接続/サイトURL/宛先はプレースホルダー。実テナントでの互換は未確認。",
+  "properties": {
+    "displayName": "CRM通知_04_顧客ステータス変更",
+    "definition": {
+      "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+      "contentVersion": "1.0.0.0",
+      "parameters": {
+        "$authentication": {
+          "defaultValue": {},
+          "type": "SecureObject"
+        }
+      },
+      "triggers": {
+        "When_a_customer_item_is_created_or_modified": {
+          "type": "OpenApiConnection",
+          "recurrence": {
+            "frequency": "Minute",
+            "interval": 5
+          },
+          "inputs": {
+            "host": {
+              "connectionName": "shared_sharepointonline",
+              "operationId": "GetOnUpdatedItems",
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"
+            },
+            "parameters": {
+              "dataset": "https://<tenant>.sharepoint.com/sites/<sandbox-site>",
+              "table": "CustomersV1"
+            },
+            "authentication": "@parameters('$authentication')"
+          }
+        }
+      },
+      "actions": {
+        "Get_changes": {
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "connectionName": "shared_sharepointonline",
+              "operationId": "GetChanges",
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"
+            },
+            "parameters": {
+              "dataset": "https://<tenant>.sharepoint.com/sites/<sandbox-site>",
+              "table": "CustomersV1",
+              "id": "@triggerOutputs()?['body/ID']",
+              "Since": "@triggerOutputs()?['body/{VersionNumber}']",
+              "Include Drafts": false
+            },
+            "authentication": "@parameters('$authentication')"
+          },
+          "runAfter": {}
+        },
+        "Condition_StatusChanged": {
+          "type": "If",
+          "expression": {
+            "equals": [
+              "@outputs('Get_changes')?['body/HasColumnChanged_CustomerStatus']",
+              true
+            ]
+          },
+          "actions": {
+            "Post_message_to_manager": {
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_teams",
+                  "operationId": "PostMessageToConversation",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_teams"
+                },
+                "parameters": {
+                  "poster": "Flow bot",
+                  "location": "<Chat with Flow bot | Channel>",
+                  "body/recipient": "<assigned-to-email>",
+                  "body/messageBody": "<Adaptive Card: 顧客コード/旧→新/[顧客を開く]>"
+                },
+                "authentication": "@parameters('$authentication')"
+              }
+            }
+          },
+          "else": {
+            "actions": {}
+          },
+          "runAfter": {
+            "Get_changes": [
+              "Succeeded"
+            ]
+          }
+        },
+        "Notify_Owner_On_Failure": {
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "connectionName": "shared_office365",
+              "operationId": "SendEmailV2",
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365"
+            },
+            "parameters": {
+              "emailMessage/To": "<flow-owner@example.invalid>",
+              "emailMessage/Subject": "[CRM通知] フロー失敗",
+              "emailMessage/Body": "<p>フローの実行に失敗しました。実行履歴を確認してください。</p>"
+            },
+            "authentication": "@parameters('$authentication')"
+          },
+          "runAfter": {
+            "Condition_StatusChanged": [
+              "Failed",
+              "TimedOut"
+            ]
+          }
+        }
+      }
+    },
+    "connectionReferences": {
+      "shared_sharepointonline": {
+        "connectionName": "<placeholder>",
+        "source": "Invoker",
+        "id": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"
+      },
+      "shared_office365": {
+        "connectionName": "<placeholder>",
+        "source": "Invoker",
+        "id": "/providers/Microsoft.PowerApps/apis/shared_office365"
+      },
+      "shared_teams": {
+        "connectionName": "<placeholder>",
+        "source": "Invoker",
+        "id": "/providers/Microsoft.PowerApps/apis/shared_teams"
+      }
+    }
+  }
+}

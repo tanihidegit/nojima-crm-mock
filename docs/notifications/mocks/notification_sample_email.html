@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>通知モック: 朝のサマリーメール（架空データ）</title>
+<style>
+  :root { --bg:#eef0f3; --paper:#fff; --ink:#222; --sub:#666; --line:#e2e5ea; --brand:#1f5fa8; --warn:#b3261e; }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:16px; background:var(--bg); color:var(--ink); font-family:"Yu Gothic UI","Meiryo","Segoe UI",sans-serif; font-size:14px; line-height:1.6; }
+  .banner { max-width:640px; margin:0 auto 12px; padding:8px 12px; background:#fff4ce; border:1px solid #f0d58c; border-radius:4px; font-size:12px; }
+  .hdr { max-width:640px; margin:0 auto; background:#fafbfc; border:1px solid var(--line); border-bottom:0; padding:10px 16px; font-size:12px; color:var(--sub); }
+  .hdr b { color:var(--ink); }
+  .mail { max-width:640px; margin:0 auto; background:var(--paper); border:1px solid var(--line); padding:20px 20px 24px; }
+  h1 { margin:0 0 4px; font-size:18px; color:var(--brand); }
+  h2 { margin:20px 0 6px; font-size:15px; border-bottom:2px solid var(--brand); padding-bottom:2px; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { border:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:top; }
+  th { background:#f3f6fa; font-weight:600; white-space:nowrap; }
+  .due { color:var(--warn); font-weight:700; }
+  a { color:var(--brand); }
+  .note { color:var(--sub); font-size:12px; margin-top:16px; }
+  @media (max-width:520px) { th, td { padding:5px 4px; font-size:12px; } }
+</style>
+</head>
+<body>
+<div class="banner">モック（架空データ・外部通信なし）。朝サマリーメールの見た目の想定。リンクは実在しない（#）。</div>
+<div class="hdr">
+  <div><b>件名:</b> 【CRM】今日の予定 3件（12/3）</div>
+  <div><b>宛先:</b> 小川 美咲（架空） &nbsp; <b>送信:</b> 平日 8:00（自動）</div>
+</div>
+<div class="mail">
+  <h1>おはようございます。今日の予定です</h1>
+  <div>小川さんの対応予定は <b>3件</b>（次アクション 2件・工事完成予定 1件）です。</div>
+
+  <h2>次アクション（今日・明日）</h2>
+  <table>
+    <thead><tr><th>期限</th><th>顧客</th><th>内容</th><th>リンク</th></tr></thead>
+    <tbody>
+      <tr><td class="due">今日 12/3</td><td>C1009（架空）</td><td>現地を再確認する（架空）</td><td><a href="#">開く</a></td></tr>
+      <tr><td>明日 12/4</td><td>C1008（架空）</td><td>見積の提出（架空）</td><td><a href="#">開く</a></td></tr>
+    </tbody>
+  </table>
+  <div class="note">期限切れ: <span class="due">2件</span>（<a href="#">一覧を見る</a>）</div>
+
+  <h2>工事完成予定（7日以内）</h2>
+  <table>
+    <thead><tr><th>完成予定</th><th>工事</th><th>顧客</th><th>リンク</th></tr></thead>
+    <tbody>
+      <tr><td>12/5（あと2日）</td><td>W00008（架空）</td><td>C1008（架空）</td><td><a href="#">開く</a></td></tr>
+    </tbody>
+  </table>
+
+  <p class="note">このメールは Power Automate から自動送信されています。氏名・電話・住所・金額は載せていません。対象が0件の日は送信されません。配信停止・変更は管理者へ。</p>
+</div>
+</body>
+</html>
