@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 180" width="240" height="180" role="img" aria-label="データがありません"><title>empty-no-data</title>
+<ellipse cx="120" cy="158" rx="80" ry="10" fill="#edebe9"/>
+<rect x="60" y="40" width="120" height="104" rx="8" fill="#ffffff" stroke="#8a8886" stroke-width="3"/>
+<rect x="76" y="62" width="60" height="8" rx="4" fill="#c8c6c4"/><rect x="76" y="82" width="88" height="8" rx="4" fill="#e1dfdd"/><rect x="76" y="102" width="72" height="8" rx="4" fill="#e1dfdd"/>
+<circle cx="170" cy="128" r="22" fill="#e1ecf7" stroke="#0078d4" stroke-width="3"/><path d="M170 118v20M160 128h20" stroke="#0078d4" stroke-width="3" stroke-linecap="round"/></svg>

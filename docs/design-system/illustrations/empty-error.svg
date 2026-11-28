@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 180" width="240" height="180" role="img" aria-label="エラーが発生しました"><title>empty-error</title>
+<ellipse cx="120" cy="158" rx="80" ry="10" fill="#edebe9"/>
+<path d="M120 28L200 148H40z" fill="#fde7e9" stroke="#a4262c" stroke-width="5" stroke-linejoin="round"/>
+<path d="M120 70v40" stroke="#a4262c" stroke-width="8" stroke-linecap="round"/><circle cx="120" cy="127" r="6" fill="#a4262c"/>
+<path d="M32 60l14 10M208 60l-14 10M120 12v10" stroke="#8a8886" stroke-width="3" stroke-linecap="round"/></svg>
