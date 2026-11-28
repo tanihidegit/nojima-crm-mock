@@ -3,10 +3,10 @@
 > `python -I tools/mock_nav/validate_links.py --write-docs` で再生成。手編集しない。
 > 実通信なし・架空データのモック群の相互リンク一覧(HTML→HTML の相対リンクのみ)。
 
-- HTML ファイル数: 47
+- HTML ファイル数: 49
 - HTML→HTML リンク(重複除く): 134
-- 検証した相対リンク: 207 / 対象外(外部・絶対・動的): 16
-- エラー: 0 / 既知リンク切れ(baseline): 0 / 警告(未参照): 18
+- 検証した相対リンク: 207 / 対象外(外部・絶対・動的): 20
+- エラー: 0 / 既知リンク切れ(baseline): 0 / 警告(未参照): 20
 
 ## 一覧
 
@@ -54,6 +54,8 @@
 | `mobile/mocks/home_mobile.html` | 2 | 2 | `mobile/mocks/dashboard_mobile.html`<br>`mobile/mocks/karte_mobile.html` |
 | `mobile/mocks/karte_mobile.html` | 2 | 2 | `mobile/mocks/dashboard_mobile.html`<br>`mobile/mocks/home_mobile.html` |
 | `monitoring/mocks/monitor_1130.html` | 0 | 0 | — |
+| `notifications/mocks/notification_sample_email.html` | 0 | 0 | — |
+| `notifications/mocks/notification_sample_teams.html` | 0 | 0 | — |
 | `presentations/1127_EXEC_DECK.html` | 0 | 7 | `dashboard/mock/dashboard_design.html`<br>`dashboard/mock/dashboard_sales.html`<br>`dashboard/mock/dashboard_work.html`<br>`dashboard/mocks/dash_area.html`<br>`dashboard/mocks/dash_company.html`<br>`dashboard/mocks/dash_monthly.html`<br>`karte/mocks/karte_v2_proposal.html` |
 | `presentations/1127_EXEC_DECK_VISUAL.html` | 0 | 13 | `dashboard/mock/dashboard_design.html`<br>`dashboard/mock/dashboard_sales.html`<br>`dashboard/mock/dashboard_work.html`<br>`dashboard/mocks/dash_area.html`<br>`dashboard/mocks/dash_company.html`<br>`dashboard/mocks/dash_monthly.html`<br>`home/mocks/home_v2.html`<br>`home/mocks/home_v2_mobile.html`<br>`home/mocks/landing_design.html`<br>`home/mocks/landing_sales.html`<br>`home/mocks/landing_work.html`<br>`karte/mocks/karte_v2_proposal.html`<br>`karte/prototype/karte_v2_local.html` |
 | `presentations/1127_ONE_PAGER.html` | 0 | 0 | — |
@@ -77,6 +79,8 @@
 - `home/pre_change_CollabHome_canvas.html`
 - `karte/prototype/mocks/karte_v3_unified.html`
 - `monitoring/mocks/monitor_1130.html`
+- `notifications/mocks/notification_sample_email.html`
+- `notifications/mocks/notification_sample_teams.html`
 - `presentations/1127_EXEC_DECK.html`
 - `presentations/1127_EXEC_DECK_VISUAL.html`
 - `presentations/1127_ONE_PAGER.html`

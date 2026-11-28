@@ -1,0 +1,215 @@
+{
+  "_note": "参考定義(未インポート・未適用)。接続/サイトURL/宛先はプレースホルダー。実テナントでの互換は未確認。",
+  "properties": {
+    "displayName": "CRM通知_01_朝サマリー",
+    "definition": {
+      "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+      "contentVersion": "1.0.0.0",
+      "parameters": {
+        "$authentication": {
+          "defaultValue": {},
+          "type": "SecureObject"
+        }
+      },
+      "triggers": {
+        "Recurrence": {
+          "type": "Recurrence",
+          "recurrence": {
+            "frequency": "Week",
+            "interval": 1,
+            "schedule": {
+              "weekDays": [
+                "Monday",
+                "Tuesday",
+                "Wednesday",
+                "Thursday",
+                "Friday"
+              ],
+              "hours": [
+                "8"
+              ],
+              "minutes": [
+                0
+              ]
+            },
+            "timeZone": "Tokyo Standard Time"
+          }
+        }
+      },
+      "actions": {
+        "Get_ActivityLogs": {
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "connectionName": "shared_sharepointonline",
+              "operationId": "GetItems",
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"
+            },
+            "parameters": {
+              "dataset": "https://<tenant>.sharepoint.com/sites/<sandbox-site>",
+              "table": "ActivityLogs",
+              "$filter": "NextActionDate ge '@{formatDateTime(convertTimeZone(utcNow(),'UTC','Tokyo Standard Time'),'yyyy-MM-dd')}' and NextActionDate le '@{formatDateTime(addDays(convertTimeZone(utcNow(),'UTC','Tokyo Standard Time'),1),'yyyy-MM-dd')}'",
+              "$top": 500,
+              "$orderby": "AssignedTo"
+            },
+            "authentication": "@parameters('$authentication')"
+          },
+          "runAfter": {}
+        },
+        "Get_WorkHistory": {
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "connectionName": "shared_sharepointonline",
+              "operationId": "GetItems",
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"
+            },
+            "parameters": {
+              "dataset": "https://<tenant>.sharepoint.com/sites/<sandbox-site>",
+              "table": "WorkHistory",
+              "$filter": "CompletedOn ge '@{formatDateTime(convertTimeZone(utcNow(),'UTC','Tokyo Standard Time'),'yyyy-MM-dd')}' and CompletedOn le '@{formatDateTime(addDays(convertTimeZone(utcNow(),'UTC','Tokyo Standard Time'),7),'yyyy-MM-dd')}' and WorkStatus ne '完了'",
+              "$top": 500
+            },
+            "authentication": "@parameters('$authentication')"
+          },
+          "runAfter": {
+            "Get_ActivityLogs": [
+              "Succeeded"
+            ]
+          }
+        },
+        "Select_Assignees": {
+          "type": "Select",
+          "inputs": {
+            "from": "@outputs('Get_ActivityLogs')?['body/value']",
+            "select": "@item()?['AssignedTo/Email']"
+          },
+          "runAfter": {
+            "Get_WorkHistory": [
+              "Succeeded"
+            ]
+          }
+        },
+        "Union_Assignees": {
+          "type": "Compose",
+          "inputs": "@union(body('Select_Assignees'), body('Select_Assignees'))",
+          "runAfter": {
+            "Select_Assignees": [
+              "Succeeded"
+            ]
+          }
+        },
+        "Apply_to_each_Assignee": {
+          "type": "Foreach",
+          "foreach": "@outputs('Union_Assignees')",
+          "actions": {
+            "Filter_Rows": {
+              "type": "Query",
+              "inputs": {
+                "from": "@outputs('Get_ActivityLogs')?['body/value']",
+                "where": "@equals(item()?['AssignedTo/Email'], items('Apply_to_each_Assignee'))"
+              }
+            },
+            "Create_HTML_table": {
+              "type": "Table",
+              "inputs": {
+                "from": "@body('Filter_Rows')",
+                "format": "HTML"
+              },
+              "runAfter": {
+                "Filter_Rows": [
+                  "Succeeded"
+                ]
+              }
+            },
+            "Condition_HasRows": {
+              "type": "If",
+              "expression": {
+                "greater": [
+                  "@length(body('Filter_Rows'))",
+                  0
+                ]
+              },
+              "actions": {
+                "Send_an_email_V2": {
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_office365",
+                      "operationId": "SendEmailV2",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365"
+                    },
+                    "parameters": {
+                      "emailMessage/To": "@items('Apply_to_each_Assignee')",
+                      "emailMessage/Subject": "【CRM】今日の予定 @{length(body('Filter_Rows'))}件",
+                      "emailMessage/Body": "@{body('Create_HTML_table')}",
+                      "emailMessage/IsHtml": true
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                }
+              },
+              "else": {
+                "actions": {}
+              },
+              "runAfter": {
+                "Create_HTML_table": [
+                  "Succeeded"
+                ]
+              }
+            }
+          },
+          "runAfter": {
+            "Union_Assignees": [
+              "Succeeded"
+            ]
+          },
+          "runtimeConfiguration": {
+            "concurrency": {
+              "repetitions": 1
+            }
+          }
+        },
+        "Notify_Owner_On_Failure": {
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "connectionName": "shared_office365",
+              "operationId": "SendEmailV2",
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365"
+            },
+            "parameters": {
+              "emailMessage/To": "<flow-owner@example.invalid>",
+              "emailMessage/Subject": "[CRM通知] フロー失敗",
+              "emailMessage/Body": "<p>フローの実行に失敗しました。実行履歴を確認してください。</p>"
+            },
+            "authentication": "@parameters('$authentication')"
+          },
+          "runAfter": {
+            "Apply_to_each_Assignee": [
+              "Failed",
+              "TimedOut"
+            ]
+          }
+        }
+      }
+    },
+    "connectionReferences": {
+      "shared_sharepointonline": {
+        "connectionName": "<placeholder>",
+        "source": "Invoker",
+        "id": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"
+      },
+      "shared_office365": {
+        "connectionName": "<placeholder>",
+        "source": "Invoker",
+        "id": "/providers/Microsoft.PowerApps/apis/shared_office365"
+      },
+      "shared_teams": {
+        "connectionName": "<placeholder>",
+        "source": "Invoker",
+        "id": "/providers/Microsoft.PowerApps/apis/shared_teams"
+      }
+    }
+  }
+}
