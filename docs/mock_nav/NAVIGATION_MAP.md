@@ -47,6 +47,18 @@
 - `dashboard/live/src/properties.html`
 - `dashboard/live/src/sales.html`
 - `dashboard/live/src/work.html`
+- `dashboard/live-v2/dash_live_v2_activity.html`
+- `dashboard/live-v2/dash_live_v2_after.html`
+- `dashboard/live-v2/dash_live_v2_area.html`
+- `dashboard/live-v2/dash_live_v2_company.html`
+- `dashboard/live-v2/dash_live_v2_contract.html`
+- `dashboard/live-v2/dash_live_v2_design.html`
+- `dashboard/live-v2/dash_live_v2_monthly.html`
+- `dashboard/live-v2/dash_live_v2_opportunity.html`
+- `dashboard/live-v2/dash_live_v2_properties.html`
+- `dashboard/live-v2/dash_live_v2_sales.html`
+- `dashboard/live-v2/dash_live_v2_work.html`
+- `dashboard/live-v2/src/shell.html`
 - `home/mocks/home_v2_mobile.html`
 - `home/mocks/home_v3.html`
 - `home/mocks/home_v3_mobile.html`
@@ -57,6 +69,9 @@
 - `mobile/mocks/dashboard_mobile.html`
 - `mobile/mocks/home_mobile.html`
 - `mobile/mocks/karte_mobile.html`
+- `mobile-app/mocks/pwa_activity.html`
+- `mobile-app/mocks/pwa_customer.html`
+- `mobile-app/mocks/pwa_home.html`
 - `monitoring/mocks/monitor_1130.html`
 - `notifications/mocks/notification_sample_email.html`
 - `notifications/mocks/notification_sample_teams.html`
@@ -88,6 +103,18 @@ graph LR
   n_docs_dashboard_live_src_properties_html["dashboard/live/src/properties.html"]
   n_docs_dashboard_live_src_sales_html["dashboard/live/src/sales.html"]
   n_docs_dashboard_live_src_work_html["dashboard/live/src/work.html"]
+  n_docs_dashboard_live_v2_dash_live_v2_activity_html["dashboard/live-v2/dash_live_v2_activity.html"]
+  n_docs_dashboard_live_v2_dash_live_v2_after_html["dashboard/live-v2/dash_live_v2_after.html"]
+  n_docs_dashboard_live_v2_dash_live_v2_area_html["dashboard/live-v2/dash_live_v2_area.html"]
+  n_docs_dashboard_live_v2_dash_live_v2_company_html["dashboard/live-v2/dash_live_v2_company.html"]
+  n_docs_dashboard_live_v2_dash_live_v2_contract_html["dashboard/live-v2/dash_live_v2_contract.html"]
+  n_docs_dashboard_live_v2_dash_live_v2_design_html["dashboard/live-v2/dash_live_v2_design.html"]
+  n_docs_dashboard_live_v2_dash_live_v2_monthly_html["dashboard/live-v2/dash_live_v2_monthly.html"]
+  n_docs_dashboard_live_v2_dash_live_v2_opportunity_html["dashboard/live-v2/dash_live_v2_opportunity.html"]
+  n_docs_dashboard_live_v2_dash_live_v2_properties_html["dashboard/live-v2/dash_live_v2_properties.html"]
+  n_docs_dashboard_live_v2_dash_live_v2_sales_html["dashboard/live-v2/dash_live_v2_sales.html"]
+  n_docs_dashboard_live_v2_dash_live_v2_work_html["dashboard/live-v2/dash_live_v2_work.html"]
+  n_docs_dashboard_live_v2_src_shell_html["dashboard/live-v2/src/shell.html"]
   n_docs_dashboard_mock_dashboard_design_html["dashboard/mock/dashboard_design.html"]
   n_docs_dashboard_mock_dashboard_sales_html["dashboard/mock/dashboard_sales.html"]
   n_docs_dashboard_mock_dashboard_work_html["dashboard/mock/dashboard_work.html"]
@@ -111,6 +138,9 @@ graph LR
   n_docs_mobile_mocks_dashboard_mobile_html["mobile/mocks/dashboard_mobile.html"]
   n_docs_mobile_mocks_home_mobile_html["mobile/mocks/home_mobile.html"]
   n_docs_mobile_mocks_karte_mobile_html["mobile/mocks/karte_mobile.html"]
+  n_docs_mobile_app_mocks_pwa_activity_html["mobile-app/mocks/pwa_activity.html"]
+  n_docs_mobile_app_mocks_pwa_customer_html["mobile-app/mocks/pwa_customer.html"]
+  n_docs_mobile_app_mocks_pwa_home_html["mobile-app/mocks/pwa_home.html"]
   n_docs_monitoring_mocks_monitor_1130_html["monitoring/mocks/monitor_1130.html"]
   n_docs_notifications_mocks_notification_sample_email_html["notifications/mocks/notification_sample_email.html"]
   n_docs_notifications_mocks_notification_sample_teams_html["notifications/mocks/notification_sample_teams.html"]
@@ -231,6 +261,12 @@ graph LR
   n_docs_mobile_mocks_home_mobile_html --> n_docs_mobile_mocks_karte_mobile_html
   n_docs_mobile_mocks_karte_mobile_html --> n_docs_mobile_mocks_dashboard_mobile_html
   n_docs_mobile_mocks_karte_mobile_html --> n_docs_mobile_mocks_home_mobile_html
+  n_docs_mobile_app_mocks_pwa_activity_html --> n_docs_mobile_app_mocks_pwa_customer_html
+  n_docs_mobile_app_mocks_pwa_activity_html --> n_docs_mobile_app_mocks_pwa_home_html
+  n_docs_mobile_app_mocks_pwa_customer_html --> n_docs_mobile_app_mocks_pwa_activity_html
+  n_docs_mobile_app_mocks_pwa_customer_html --> n_docs_mobile_app_mocks_pwa_home_html
+  n_docs_mobile_app_mocks_pwa_home_html --> n_docs_mobile_app_mocks_pwa_activity_html
+  n_docs_mobile_app_mocks_pwa_home_html --> n_docs_mobile_app_mocks_pwa_customer_html
   n_docs_presentations_1127_EXEC_DECK_html --> n_docs_dashboard_mock_dashboard_design_html
   n_docs_presentations_1127_EXEC_DECK_html --> n_docs_dashboard_mock_dashboard_sales_html
   n_docs_presentations_1127_EXEC_DECK_html --> n_docs_dashboard_mock_dashboard_work_html
