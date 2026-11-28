@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>野島建設CRM ホーム v3 案（ビジュアルリッチ・ローカルモック・合成データ）</title>
+<style>
+:root{
+  --navy:#0b2545;--navy2:#13376b;--navy3:#1d4f91;--accent:#ffc233;--accent-ink:#8a5a00;
+  --bg:#eef3fa;--bg2:#dfe9f6;--ink:#14213d;--sub:#42526e;
+  --glass:rgba(255,255,255,.72);--glass-line:rgba(255,255,255,.9);--glass-shadow:0 8px 28px rgba(11,37,69,.14);
+  --focus:#0b2545;--c1:#1d4f91;--c2:#0f7b6c;--c3:#b45309;--c4:#6d4aa8;
+  --live:#0b4d1a;--manual:#7a3e00;--later:#555b66;
+}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#07111f;--bg2:#0c1d36;--ink:#eaf1fb;--sub:#b4c3d9;
+  --glass:rgba(20,38,68,.62);--glass-line:rgba(160,190,235,.28);--glass-shadow:0 8px 28px rgba(0,0,0,.45);
+  --focus:#ffc233;--accent-ink:#ffc233;--c1:#7fb2ff;--c2:#4fd1b8;--c3:#ffb15c;--c4:#c3a6ff;
+  --live:#7be08f;--manual:#ffc27a;--later:#c0c7d2}}
+:root[data-theme="dark"]{
+  --bg:#07111f;--bg2:#0c1d36;--ink:#eaf1fb;--sub:#b4c3d9;
+  --glass:rgba(20,38,68,.62);--glass-line:rgba(160,190,235,.28);--glass-shadow:0 8px 28px rgba(0,0,0,.45);
+  --focus:#ffc233;--accent-ink:#ffc233;--c1:#7fb2ff;--c2:#4fd1b8;--c3:#ffb15c;--c4:#c3a6ff;
+  --live:#7be08f;--manual:#ffc27a;--later:#c0c7d2}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;color:var(--ink);font:15px/1.65 "Segoe UI","Yu Gothic UI","Meiryo UI",sans-serif;
+  background:var(--bg);background-image:radial-gradient(900px 500px at 8% 30%,var(--bg2),transparent 70%),radial-gradient(700px 420px at 95% 55%,var(--bg2),transparent 70%);background-attachment:fixed}
+a{color:inherit}
+a:focus-visible,input:focus-visible,button:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+.skip{position:absolute;left:-999px}.skip:focus{left:8px;top:8px;background:#fff;color:#0b2545;padding:8px 12px;z-index:99;border-radius:6px}
+.banner{background:#fff4ce;color:#5c4300;padding:6px 16px;font-size:12.5px;text-align:center}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .banner{background:#3a2e08;color:#ffe9a8}}
+:root[data-theme="dark"] .banner{background:#3a2e08;color:#ffe9a8}
+/* ヒーロー */
+.hero{position:relative;overflow:hidden;color:#fff;background:linear-gradient(135deg,#0b2545 0%,#13376b 48%,#1d4f91 100%)}
+.hero svg.deco{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.topbar{position:relative;display:flex;gap:16px;align-items:center;max-width:1200px;margin:0 auto;padding:14px 24px;font-size:13px}
+.topbar .logo{font-weight:700;letter-spacing:.08em}.topbar .r{margin-left:auto;display:flex;gap:16px;align-items:center}
+.theme{background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.55);border-radius:20px;padding:4px 14px;font:inherit;cursor:pointer}
+.theme:hover{background:rgba(255,255,255,.28)}
+.hero-in{position:relative;max-width:1200px;margin:0 auto;padding:44px 24px 96px}
+.eyebrow{display:inline-block;border:1px solid rgba(255,194,51,.8);color:#ffc233;border-radius:20px;padding:2px 14px;font-size:12.5px;letter-spacing:.12em}
+.hero h1{margin:14px 0 6px;font-size:clamp(32px,5vw,58px);line-height:1.15;font-weight:700;letter-spacing:.02em}
+.hero h1 em{font-style:normal;color:#ffc233}
+.hero p.lead{margin:0;max-width:640px;color:#dbe7f8;font-size:16px}
+main{position:relative;max-width:1200px;margin:-64px auto 0;padding:0 24px 40px}
+/* グラスカード共通 */
+.glass{background:var(--glass);border:1px solid var(--glass-line);box-shadow:var(--glass-shadow);border-radius:20px;-webkit-backdrop-filter:blur(14px) saturate(140%);backdrop-filter:blur(14px) saturate(140%);transition:transform .25s ease,box-shadow .25s ease}
+.glass:hover{transform:translateY(-4px);box-shadow:0 14px 36px rgba(11,37,69,.28)}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+.kpi{padding:22px 24px;position:relative;overflow:hidden}
+.kpi .l{font-size:14px;color:var(--sub);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.stat{font-size:56px;font-weight:700;line-height:1.1;margin-top:6px;font-variant-numeric:tabular-nums}
+.stat small{font-size:18px;font-weight:600;color:var(--sub);margin-left:4px}
+.kpi .spark{position:absolute;right:14px;bottom:12px;width:96px;height:36px;opacity:.9}
+.kpi .delta{font-size:12.5px;color:var(--sub)}
+.tag{font-size:11px;padding:0 8px;border:1px dashed;border-radius:10px;white-space:nowrap}
+.tag.live{color:var(--live);border-color:var(--live)}.tag.man{color:var(--manual);border-color:var(--manual)}.tag.later{color:var(--later);border-color:var(--later)}
+h2{font-size:22px;margin:44px 0 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+h2::before{content:"";width:6px;height:24px;border-radius:3px;background:linear-gradient(var(--accent),#e08a00)}
+.meta{color:var(--sub);font-size:13px}
+/* 役割別入口 */
+.roles{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+.role{position:relative;display:block;overflow:hidden;min-height:210px;padding:26px;text-decoration:none;color:#fff;border-radius:22px;box-shadow:var(--glass-shadow);transition:transform .25s ease,box-shadow .25s ease}
+.role:hover{transform:translateY(-6px) scale(1.01);box-shadow:0 18px 40px rgba(11,37,69,.35)}
+.role.s{background:linear-gradient(140deg,#0b2545,#1d4f91 70%,#3b7bd1)}
+.role.w{background:linear-gradient(140deg,#073b36,#0f7b6c 70%,#2fae9a)}
+.role.d{background:linear-gradient(140deg,#2d1b5e,#5a3da8 70%,#8b6fd6)}
+.role .badge{display:inline-block;background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.55);border-radius:14px;padding:0 12px;font-size:13px;font-weight:600}
+.role .t{font-size:26px;font-weight:700;margin:12px 0 4px}
+.role .dd{font-size:14px;color:#f1f5fc;max-width:80%}
+.role .go{position:absolute;left:26px;bottom:22px;font-weight:700;color:#ffd666}
+.role svg{position:absolute;right:-8px;bottom:-8px;width:130px;height:130px;opacity:.28;transition:transform .35s ease}
+.role:hover svg{transform:rotate(-8deg) scale(1.12)}
+.landings{margin-top:12px}.landings a{margin-right:6px}
+/* 検索 */
+.search{padding:34px 28px;text-align:center}
+.search h2{justify-content:center;margin-top:0}.search h2::before{display:none}
+.search-box{display:flex;gap:10px;max-width:720px;margin:12px auto 0}
+.search-box input{flex:1;min-width:0;font:inherit;font-size:19px;padding:15px 22px;border-radius:30px;border:2px solid var(--navy3);background:#fff;color:#14213d}
+.search-box button{font:inherit;font-weight:700;font-size:16px;padding:0 30px;border-radius:30px;border:0;background:linear-gradient(135deg,#ffc233,#f2a100);color:#0b2545;cursor:pointer;transition:transform .2s}
+.search-box button:hover{transform:scale(1.05)}
+.res{list-style:none;margin:16px auto 0;padding:0;max-width:720px;text-align:left;display:grid;gap:8px}
+.res li{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 16px;border-radius:12px;background:var(--glass);border:1px solid var(--glass-line)}
+.res a{font-weight:600}.res .st{font-size:12.5px;color:var(--sub)}
+/* タイムライン */
+.two{display:grid;grid-template-columns:3fr 2fr;gap:20px;align-items:start}
+.panel{padding:24px 26px}
+.panel h2{margin-top:0}
+.tl{list-style:none;margin:0;padding:0 0 0 6px;position:relative}
+.tl::before{content:"";position:absolute;left:21px;top:12px;bottom:12px;width:3px;border-radius:2px;background:linear-gradient(var(--accent),var(--c1),transparent)}
+.tl li{position:relative;display:flex;gap:16px;padding:10px 0;animation:rise .6s ease both}
+.tl .dot{flex:0 0 32px;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:12px;font-weight:700;z-index:1;box-shadow:0 0 0 4px var(--bg)}
+.tl .tx b{display:block}.tl .tx .m{font-size:12.5px;color:var(--sub)}
+.tl .chip{display:inline-block;font-size:11.5px;padding:0 8px;border-radius:10px;border:1px solid var(--sub);color:var(--sub);margin-left:6px}
+.t-商談{background:#1d4f91}.t-訪問{background:#0b6b5d}.t-電話{background:#8a4a00}.t-メール{background:#5b3fa0}.t-契約{background:#a1221f}.t-その他{background:#4a5568}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+/* ミニグラフ */
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+.chart{padding:20px 22px}.chart h3{margin:0 0 2px;font-size:16px}.chart svg{width:100%;height:auto;display:block;margin-top:8px}
+.chart .lg{list-style:none;margin:6px 0 0;padding:0;display:flex;gap:4px 14px;flex-wrap:wrap;font-size:12.5px;color:var(--sub)}
+.sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
+.chart text{fill:var(--sub);font-size:10px}.chart .ax{stroke:var(--sub);opacity:.35}
+.draw{stroke-dasharray:600;stroke-dashoffset:600;animation:draw 1.6s ease forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+/* お知らせ */
+.news-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+.news{overflow:hidden;padding:0}
+.news .img{height:130px;display:grid;place-items:center;color:#fff;font-size:12.5px;letter-spacing:.1em}
+.news .img span{border:1px dashed rgba(255,255,255,.8);padding:2px 10px;border-radius:6px;background:rgba(0,0,0,.25)}
+.news .body{padding:16px 20px 20px}.news .when{font-size:12.5px;color:var(--sub)}.news h3{margin:2px 0 4px;font-size:16px}.news p{margin:0;font-size:14px}
+.i1{background:linear-gradient(135deg,#1d4f91,#5aa0f0)}.i2{background:linear-gradient(135deg,#0f7b6c,#52c7b0)}.i3{background:linear-gradient(135deg,#7a4a00,#e09a2b)}
+footer{max-width:1200px;margin:0 auto;padding:20px 24px 40px;color:var(--sub);font-size:13px;display:flex;gap:18px;flex-wrap:wrap}
+@media(max-width:900px){.kpis,.roles,.grid3,.news-grid,.two{grid-template-columns:1fr}.role .dd{max-width:70%}}
+@media(max-width:480px){.hero-in{padding:28px 18px 80px}main{padding:0 14px 30px}.topbar{padding:12px 16px}.topbar .r span{display:none}.stat{font-size:46px}.search-box{flex-direction:column}.search-box button{padding:14px}.search{padding:26px 16px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.draw{stroke-dashoffset:0}html{scroll-behavior:auto}}
+html.static *{animation:none!important;transition:none!important}html.static .draw{stroke-dashoffset:0}
+.kpis>*,.roles>*,.two>*,.grid3>*,.news-grid>*{min-width:0}
+/*MOBILE*/
+</style>
+</head>
+<body>
+<a class="skip" href="#main">本文へスキップ</a>
+<div class="banner">合成データ（架空）のみ。個人名・数値は実在しません。ローカルHTMLモックで、SharePointへは何も適用していません。</div>
+<header class="hero">
+  <svg class="deco" viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+    <defs><linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffc233" stop-opacity=".35"/><stop offset="1" stop-color="#ffc233" stop-opacity="0"/></linearGradient></defs>
+    <circle cx="1030" cy="90" r="210" fill="url(#g1)"/>
+    <circle cx="140" cy="380" r="150" fill="#3b7bd1" opacity=".25"/>
+    <g fill="none" stroke="#fff" stroke-opacity=".14" stroke-width="2"><path d="M700 400V250l90-70 90 70v150M760 400V300h60v100M880 250h120l60 50v100"/><path d="M0 400h1200"/></g>
+  </svg>
+  <div class="topbar">
+    <span class="logo">野島建設</span><span>検証用サイト（sandbox）</span>
+    <div class="r"><span>2026年11月28日（土）</span><span>ユーザー名: 〇〇 〇〇（プレースホルダー）</span>
+      <button class="theme" id="theme" type="button" aria-label="表示テーマを切り替え（ライト／ダーク）">🌓 テーマ</button></div>
+  </div>
+  <div class="hero-in">
+    <span class="eyebrow">NOJIMA CONSTRUCTION</span>
+    <h1>野島建設 <em>CRM</em></h1>
+    <p class="lead">顧客・工事・活動をひとつに。今日の状況をひと目で確認して、次の一手へ。</p>
+  </div>
+</header>
+<main id="main">
+  <section aria-labelledby="h-kpi">
+    <h2 id="h-kpi" class="skip">今日のKPI</h2>
+    <div class="kpis">
+      <div class="kpi glass"><div class="l">今月の新規顧客 <span class="tag live">リスト自動</span></div>
+        <div class="stat"><span class="cnt" data-to="4">4</span><small>件</small></div>
+        <div class="delta">前月比 +1 件（見本）</div>
+        <svg class="spark" viewBox="0 0 96 36" aria-hidden="true" focusable="false"><polyline class="draw" fill="none" stroke="var(--c1)" stroke-width="3" stroke-linecap="round" points="2,28 18,24 34,26 50,16 66,18 82,8 94,6"/></svg></div>
+      <div class="kpi glass"><div class="l">進行中工事 <span class="tag live">リスト自動</span></div>
+        <div class="stat"><span class="cnt" data-to="11">11</span><small>件</small></div>
+        <div class="delta">今週着工 2 件（見本）</div>
+        <svg class="spark" viewBox="0 0 96 36" aria-hidden="true" focusable="false"><polyline class="draw" fill="none" stroke="var(--c2)" stroke-width="3" stroke-linecap="round" points="2,20 18,22 34,14 50,18 66,10 82,14 94,8"/></svg></div>
+      <div class="kpi glass"><div class="l">完成予定（今月） <span class="tag man">Excel手入力</span></div>
+        <div class="stat"><span class="cnt" data-to="3">3</span><small>件</small></div>
+        <div class="delta">基準日 2026-11-28（見本）</div>
+        <svg class="spark" viewBox="0 0 96 36" aria-hidden="true" focusable="false"><polyline class="draw" fill="none" stroke="var(--c3)" stroke-width="3" stroke-linecap="round" points="2,10 18,14 34,12 50,22 66,18 82,26 94,24"/></svg></div>
+    </div>
+  </section>
+
+  <h2 id="h-roles">役割別クイック入口</h2>
+  <nav class="roles" aria-labelledby="h-roles">
+    <a class="role s" data-nav="dash_sales" href="../../dashboard/mock/dashboard_sales.html"><span class="badge">営業</span><div class="t">営業ダッシュボード</div><div class="dd">顧客・担当営業別の状況と商談の動きを確認</div><div class="go">開く →</div>
+      <svg viewBox="0 0 100 100" aria-hidden="true" focusable="false"><g fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 80l25-30 20 15 35-45"/><path d="M62 20h28v28"/></g></svg></a>
+    <a class="role w" data-nav="dash_work" href="../../dashboard/mock/dashboard_work.html"><span class="badge">工事</span><div class="t">工事ダッシュボード</div><div class="dd">工事のステータス別件数と完成予定を確認</div><div class="go">開く →</div>
+      <svg viewBox="0 0 100 100" aria-hidden="true" focusable="false"><g fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 88V45l38-30 38 30v43z"/><path d="M38 88V60h24v28"/></g></svg></a>
+    <a class="role d" data-nav="dash_design" href="../../dashboard/mock/dashboard_design.html"><span class="badge">設計</span><div class="t">設計ダッシュボード</div><div class="dd">設計中の案件の状況（担当の割当は11/30後）</div><div class="go">開く →</div>
+      <svg viewBox="0 0 100 100" aria-hidden="true" focusable="false"><g fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 86l6-22L68 16l16 16-48 48z"/><path d="M58 26l16 16"/></g></svg></a>
+  </nav>
+  <p class="meta landings">役割別ランディング: <a data-nav="land_sales" href="landing_sales.html">営業</a> ／ <a data-nav="land_work" href="landing_work.html">工事</a> ／ <a data-nav="land_design" href="landing_design.html">設計</a>　追加ダッシュボード: <a data-nav="dash_company" href="../../dashboard/mocks/dash_company.html">全社KPI</a> ／ <a data-nav="dash_monthly" href="../../dashboard/mocks/dash_monthly.html">月次売上</a> ／ <a data-nav="dash_area" href="../../dashboard/mocks/dash_area.html">地域別</a></p>
+
+  <section class="search glass" aria-labelledby="h-search" style="margin-top:44px">
+    <h2 id="h-search">顧客を探す</h2>
+    <div class="meta">顧客名または顧客ID（C1003 など）。結果から顧客カルテ v2 へ移動します。</div>
+    <form class="search-box" role="search" id="sf"><label for="q" class="skip">顧客名または顧客ID</label>
+      <input id="q" type="search" autocomplete="off" placeholder="例: C1003 / あおば"><button type="submit" aria-label="顧客を検索">検索</button></form>
+    <ul class="res" id="res" aria-live="polite"></ul>
+  </section>
+
+  <div class="two" style="margin-top:44px">
+    <section class="panel glass" aria-labelledby="h-act">
+      <h2 id="h-act">最近の活動 <span class="tag live">ActivityLogs 最新6件</span></h2>
+      <ol class="tl" id="tl"></ol>
+      <div class="meta">活動履歴リスト（ActivityLogs）の最新6件。種類ごとに色とアイコン文字を変えています（合成データ）。</div>
+    </section>
+    <section class="panel glass" aria-labelledby="h-kpi2">
+      <h2 id="h-kpi2">全社KPI要約 <span class="tag man">見本</span></h2>
+      <div class="chart"><h3>活動件数の月別推移</h3><div class="meta">折れ線（ActivityLogs 全件を月別集計）</div><div id="c-line"></div></div>
+      <div class="chart"><h3>顧客ステータス構成</h3><div class="meta">円グラフ（顧客30件）</div><div id="c-pie"></div></div>
+      <div class="chart"><h3>工事状況別件数</h3><div class="meta">棒グラフ（見本値）</div><div id="c-bar"></div></div>
+    </section>
+  </div>
+
+  <h2 id="h-news">お知らせ</h2>
+  <div class="news-grid">
+    <article class="news glass"><div class="img i1" role="img" aria-label="画像プレースホルダー"><span>IMAGE 16:9</span></div><div class="body"><div class="when">11/25</div><h3>11/30 から限定利用を開始</h3><p>操作は「<a data-nav="manual" href="../../ops/ROLE_USAGE_GUIDE.md">役割別マニュアル</a>」を確認してください。</p></div></article>
+    <article class="news glass"><div class="img i2" role="img" aria-label="画像プレースホルダー"><span>IMAGE 16:9</span></div><div class="body"><div class="when">11/20</div><h3>「担当営業別」ビューを追加</h3><p>顧客リストに担当営業別のビューを追加しました（見本）。</p></div></article>
+    <article class="news glass"><div class="img i3" role="img" aria-label="画像プレースホルダー"><span>IMAGE 16:9</span></div><div class="body"><div class="when">11/10</div><h3>データは合成です</h3><p>検証用の合成データです。実顧客の入力はしないでください。</p></div></article>
+  </div>
+  <p class="meta">お知らせは手動管理（テキスト Webパーツ）。画像は実装時に差し替える枠です。</p>
+</main>
+<footer>
+  <span><b>問い合わせ先</b>：CRM管理者（PO）〔担当者名・連絡先をここに記入〕</span>
+  <a data-nav="checklist" href="../../go-nogo/ROLLOUT_CHECKLIST_1130.md">11/30 開始チェックリスト</a>
+  <a data-nav="karte" href="../../karte/mocks/karte_v2_proposal.html">顧客カルテ v2</a>
+</footer>
+<script id="home-data" type="application/json">{"custs": [["C1001", "株式会社ＡＢＣ住建(架空)"], ["C1002", "株式会社ｱｵﾊﾞ住建(架空)"], ["C1003", "株式会社あおば住建(架空)"], ["C1004", "株式会社アオバ住建(架空)"], ["C1005", "株式会社野島建設リフォームアフターサービス統括管理部埼玉北支店(架空)"], ["C1007", "株式会社あおば不動産(架空)"], ["C1015", "土屋 智子(架空)"], ["C1020", "川口 友美(架空)"], ["C1030", "株式会社やまと工業(架空)"], ["C1059", "関口 幸子(架空)"], ["C1175", "井上 剛(架空)"], ["C1378", "株式会社いずみ産業(架空)"], ["C1436", "加藤 典子(架空)"], ["C1006", "株式会社みなと食品(架空)"], ["C1008", "緒方沢 俊樹(架空)"], ["C1009", "梅田原 敏子(架空)"], ["C1010", "桐生野 正(架空)"], ["C1011", "株式会社ほくりく建物管理(架空)"], ["C1012", "蓮見沢 彩(架空)"], ["C1013", "椎葉野 美代(架空)"], ["C1014", "戸出浦 健(架空)"], ["C1016", "株式会社あさひ商店(架空)"], ["C1017", "岩渕田 浩二(架空)"], ["C1018", "大栗 雅彦(架空)"], ["C1019", "株式会社たてやまライフ(架空)"], ["C1021", "柏木沢 修(架空)"], ["C1022", "川端野 美智(架空)"], ["C1023", "株式会社しんえつ電機(架空)"], ["C1024", "宮野入 俊夫(架空)"], ["C1025", "久世浦 良子(架空)"]], "acts": [{"t": "2026-11-15T10:00:00", "type": "電話", "title": "アフター確認の電話(架空)", "cust": "久世浦 良子(架空)", "id": "C1025", "who": "佐藤一郎", "out": "継続"}, {"t": "2026-11-12T17:45:00", "type": "商談", "title": "仕様確認の商談(架空)", "cust": "蓮見沢 彩(架空)", "id": "C1012", "who": "谷口和夫", "out": "継続"}, {"t": "2026-11-12T09:15:00", "type": "訪問", "title": "近隣挨拶訪問(架空)", "cust": "柏木沢 修(架空)", "id": "C1021", "who": "小川美咲", "out": "継続"}, {"t": "2026-11-10T10:15:00", "type": "電話", "title": "日程調整の電話(架空)", "cust": "宮野入 俊夫(架空)", "id": "C1024", "who": "鈴木花子", "out": "成果あり"}, {"t": "2026-11-02T11:00:00", "type": "その他", "title": "書類整理(架空)", "cust": "株式会社アオバ住建(架空)", "id": "C1004", "who": "田村誠", "out": "情報収集"}, {"t": "2026-10-30T12:30:00", "type": "訪問", "title": "定期訪問(架空)", "cust": "株式会社ＡＢＣ住建(架空)", "id": "C1001", "who": "小川美咲", "out": "成果あり"}], "status": {"OB": 13, "見込み": 7, "小口のみ": 7, "商談中": 3}, "months": [["04月", 3], ["05月", 2], ["06月", 7], ["07月", 4], ["08月", 4], ["09月", 4], ["10月", 1], ["11月", 5]]}</script>
+<script>
+(function(){
+var D=JSON.parse(document.getElementById("home-data").textContent);
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+var NS="http://www.w3.org/2000/svg";
+function sv(t,a){var e=document.createElementNS(NS,t);for(var k in a)e.setAttribute(k,a[k]);return e}
+var reduce=(window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches)||location.hash==="#static";
+if(location.hash==="#static")document.documentElement.className="static";
+// テーマ切替（保存はせず、その場限り）
+var root=document.documentElement;
+document.getElementById("theme").addEventListener("click",function(){
+  var dark=root.getAttribute("data-theme")==="dark"||(root.getAttribute("data-theme")!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches);
+  root.setAttribute("data-theme",dark?"light":"dark");
+});
+// 数字カウントアップ
+document.querySelectorAll(".cnt").forEach(function(n){
+  var to=+n.getAttribute("data-to");if(reduce){n.textContent=to;return}
+  var t0=null;n.textContent="0";
+  function step(t){if(t0==null)t0=t;var p=Math.min(1,(t-t0)/1100);n.textContent=Math.round(to*(1-Math.pow(1-p,3)));if(p<1)requestAnimationFrame(step)}
+  requestAnimationFrame(step);
+});
+// タイムライン
+var ICON={"商談":"商","訪問":"訪","電話":"電","メール":"メ","契約":"契","その他":"他"};
+var tl=document.getElementById("tl");
+D.acts.forEach(function(a,i){
+  var li=el("li");li.style.animationDelay=(i*90)+"ms";
+  var cls="t-"+(ICON[a.type]?a.type:"その他");
+  var dot=el("span","dot "+cls,ICON[a.type]||"他");dot.setAttribute("aria-hidden","true");
+  var tx=el("div","tx");var b=el("b",null,a.title);b.appendChild(el("span","chip",a.type));
+  tx.appendChild(b);
+  tx.appendChild(el("div","m",a.t.slice(0,10).replace(/-/g,"/")+" "+a.t.slice(11,16)+"　"+a.cust+"（"+a.id+"）　担当: "+a.who+"　結果: "+a.out));
+  li.appendChild(dot);li.appendChild(tx);tl.appendChild(li);
+});
+// 検索（デモ: 活動に登場する顧客から検索）
+var people={};D.acts.forEach(function(a){people[a.id]=a.cust});
+(D.custs||[]).forEach(function(c){people[c[0]]=c[1]});
+function norm(s){return String(s).normalize("NFKC").toLowerCase().replace(/\s+/g,"")}
+document.getElementById("sf").addEventListener("submit",function(e){
+  e.preventDefault();var q=norm(document.getElementById("q").value),ul=document.getElementById("res");ul.textContent="";
+  var hit=Object.keys(people).filter(function(id){return q&&(norm(id).indexOf(q)>=0||norm(people[id]).indexOf(q)>=0)}).slice(0,5);
+  if(!hit.length){ul.appendChild(el("li",null,q?"該当する顧客がありません。名前・IDを変えてください。":"顧客名または顧客IDを入力してください。"));return}
+  hit.forEach(function(id){var li=el("li"),a=el("a",null,people[id]);a.href="../../karte/mocks/karte_v2_proposal.html?customer="+encodeURIComponent(id);
+    li.appendChild(a);li.appendChild(el("span","st",id+"　カルテを開く"));ul.appendChild(li)});
+});
+// グラフ
+function legend(items){var u=el("ul","lg");items.forEach(function(it){var l=el("li");var s=el("span","sw");s.style.background=it[1];l.appendChild(s);l.appendChild(document.createTextNode(it[0]));u.appendChild(l)});return u}
+// 折れ線
+(function(){var m=D.months,W=300,H=130,P=22,mx=Math.max.apply(null,m.map(function(x){return x[1]}))+1;
+  var s=sv("svg",{viewBox:"0 0 "+W+" "+H,role:"img","aria-label":"活動件数の月別推移の折れ線グラフ。"+m.map(function(x){return x[0]+x[1]+"件"}).join("、")});
+  s.appendChild(sv("line",{x1:P,y1:H-P,x2:W-6,y2:H-P,"class":"ax"}));
+  var pts=m.map(function(x,i){return[P+i*(W-P-12)/(m.length-1),H-P-(x[1]/mx)*(H-P-12)]});
+  var area=sv("polygon",{points:pts.map(function(p){return p.join(",")}).join(" ")+" "+pts[pts.length-1][0]+","+(H-P)+" "+pts[0][0]+","+(H-P),fill:"var(--c1)",opacity:".15"});s.appendChild(area);
+  s.appendChild(sv("polyline",{points:pts.map(function(p){return p.join(",")}).join(" "),fill:"none",stroke:"var(--c1)","stroke-width":"3","stroke-linecap":"round","stroke-linejoin":"round","class":"draw"}));
+  pts.forEach(function(p,i){s.appendChild(sv("circle",{cx:p[0],cy:p[1],r:"3.5",fill:"var(--c1)"}));var t=sv("text",{x:p[0],y:H-6,"text-anchor":"middle"});t.textContent=m[i][0];s.appendChild(t)});
+  document.getElementById("c-line").appendChild(s)})();
+// 円
+(function(){var st=D.status,keys=Object.keys(st),cols=["var(--c1)","var(--c2)","var(--c3)","var(--c4)"],tot=0;keys.forEach(function(k){tot+=st[k]});
+  var s=sv("svg",{viewBox:"0 0 160 160",role:"img","aria-label":"顧客ステータス構成の円グラフ。"+keys.map(function(k){return k+st[k]+"件"}).join("、"),style:"max-width:170px;margin:8px auto 0"}),R=56,C=2*Math.PI*R,off=0;
+  keys.forEach(function(k,i){var len=st[k]/tot*C;var c=sv("circle",{cx:80,cy:80,r:R,fill:"none",stroke:cols[i%4],"stroke-width":"28","stroke-dasharray":len+" "+(C-len),"stroke-dashoffset":-off,transform:"rotate(-90 80 80)"});off+=len;s.appendChild(c)});
+  var t=sv("text",{x:80,y:86,"text-anchor":"middle",style:"font-size:20px;font-weight:700;fill:var(--ink)"});t.textContent=tot+"件";s.appendChild(t);
+  var box=document.getElementById("c-pie");box.appendChild(s);box.appendChild(legend(keys.map(function(k,i){return[k+" "+st[k],cols[i%4]]})))})();
+// 棒
+(function(){var b=[["計画",6,"var(--c4)"],["進行中",11,"var(--c1)"],["完成",3,"var(--c2)"],["保留",2,"var(--c3)"]],W=300,H=130,P=22,mx=12;
+  var s=sv("svg",{viewBox:"0 0 "+W+" "+H,role:"img","aria-label":"工事状況別件数の棒グラフ（見本値）。"+b.map(function(x){return x[0]+x[1]+"件"}).join("、")});
+  s.appendChild(sv("line",{x1:P,y1:H-P,x2:W-6,y2:H-P,"class":"ax"}));
+  b.forEach(function(x,i){var w=44,gap=(W-P-6-b.length*w)/b.length,xx=P+gap/2+i*(w+gap),h=x[1]/mx*(H-P-18);
+    var r=sv("rect",{x:xx,y:H-P-h,width:w,height:h,rx:5,fill:x[2]});if(!reduce){r.appendChild(sv("animate",{attributeName:"height",from:0,to:h,dur:"0.9s",fill:"freeze"}));r.appendChild(sv("animate",{attributeName:"y",from:H-P,to:H-P-h,dur:"0.9s",fill:"freeze"}))}
+    s.appendChild(r);var v=sv("text",{x:xx+w/2,y:H-P-h-4,"text-anchor":"middle",style:"font-weight:700"});v.textContent=x[1];s.appendChild(v);
+    var l=sv("text",{x:xx+w/2,y:H-6,"text-anchor":"middle"});l.textContent=x[0];s.appendChild(l)});
+  document.getElementById("c-bar").appendChild(s)})();
+})();
+</script>
+</body>
+</html>
