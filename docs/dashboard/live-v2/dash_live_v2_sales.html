@@ -1,0 +1,654 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>野島建設CRM ダッシュボード v2 - 営業(ローカルモック・合成データ)</title>
+<style>/* ダッシュボード v2 スタイル。色は docs/design-system/CRM_COLOR_PALETTE.md の --crm-* トークン(直書きしない)。ダークは OS 設定 or data-theme */
+:root{--crm-primary:#0078d4;--crm-primary-dark:#005a9e;--crm-primary-tint:#e1ecf7;--crm-accent:#b45309;--crm-accent-tint:#fff4ce;
+--crm-ink:#323130;--crm-sub:#605e5c;--crm-line:#e1dfdd;--crm-edge:#8a8886;--crm-bg:#faf9f8;--crm-card:#ffffff;--crm-muted:#edebe9;
+--crm-ok:#107c10;--crm-ok-text:#0b4d1a;--crm-ok-bg:#dff3e3;--crm-warn-text:#5c4300;--crm-warn-bg:#fff4ce;
+--crm-danger:#a4262c;--crm-danger-bg:#fde7e9;--crm-info-text:#0b3c6f;--crm-info-bg:#e1ecf7;
+--hero-a:#00294d;--hero-b:#005a9e;--shadow:0 6px 20px rgba(0,41,77,.12);
+--s1:#0078d4;--s2:#107c10;--s3:#b45309;--s4:#6d4aa8;--s5:#a4262c;--s6:#0b6b5d;--s7:#8a8886;--s8:#605e5c}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--crm-primary:#479ef5;--crm-primary-dark:#62abf5;--crm-primary-tint:#0b2a4a;
+--crm-accent:#ffd335;--crm-accent-tint:#3b2f00;--crm-ink:#f3f2f1;--crm-sub:#c8c6c4;--crm-line:#484644;--crm-bg:#1b1a19;--crm-card:#292827;--crm-muted:#3b3a39;
+--crm-ok:#6ccb5f;--crm-ok-text:#6ccb5f;--crm-ok-bg:#0b2e10;--crm-warn-text:#ffd335;--crm-warn-bg:#3b2f00;--crm-danger:#ff99a4;--crm-danger-bg:#3d0f12;
+--crm-info-text:#479ef5;--crm-info-bg:#0b2a4a;--shadow:0 6px 20px rgba(0,0,0,.5);
+--s1:#479ef5;--s2:#6ccb5f;--s3:#ffd335;--s4:#c3a6ff;--s5:#ff99a4;--s6:#4fd1b8;--s7:#ffb15c;--s8:#c8c6c4}}
+:root[data-theme="dark"]{--crm-primary:#479ef5;--crm-primary-dark:#62abf5;--crm-primary-tint:#0b2a4a;
+--crm-accent:#ffd335;--crm-accent-tint:#3b2f00;--crm-ink:#f3f2f1;--crm-sub:#c8c6c4;--crm-line:#484644;--crm-bg:#1b1a19;--crm-card:#292827;--crm-muted:#3b3a39;
+--crm-ok:#6ccb5f;--crm-ok-text:#6ccb5f;--crm-ok-bg:#0b2e10;--crm-warn-text:#ffd335;--crm-warn-bg:#3b2f00;--crm-danger:#ff99a4;--crm-danger-bg:#3d0f12;
+--crm-info-text:#479ef5;--crm-info-bg:#0b2a4a;--shadow:0 6px 20px rgba(0,0,0,.5);
+--s1:#479ef5;--s2:#6ccb5f;--s3:#ffd335;--s4:#c3a6ff;--s5:#ff99a4;--s6:#4fd1b8;--s7:#ffb15c;--s8:#c8c6c4}
+*{box-sizing:border-box}
+body{margin:0;background:var(--crm-bg);color:var(--crm-ink);font:14px/1.6 "Segoe UI","Yu Gothic UI","Meiryo UI",sans-serif}
+a:focus-visible,button:focus-visible,select:focus-visible{outline:3px solid var(--crm-primary);outline-offset:2px}
+.ic{width:20px;height:20px;flex:none;vertical-align:-4px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+/* ヒーロー */
+.hero{position:relative;overflow:hidden;padding-bottom:56px;color:#fff;background:linear-gradient(135deg,var(--hero-a),var(--hero-b))}
+.hero .deco{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:.5}
+.top{position:relative;display:flex;align-items:center;gap:12px;max-width:1200px;margin:0 auto;padding:12px 20px;font-size:13px}
+.top .logo{font-weight:700;letter-spacing:.06em}.top .sp{flex:1}
+.pill{display:inline-flex;gap:6px;align-items:center;border:1px solid rgba(255,255,255,.6);background:rgba(255,255,255,.14);color:#fff;border-radius:16px;padding:2px 12px;font:inherit;font-size:12.5px}
+button.pill{cursor:pointer}button.pill:hover{background:rgba(255,255,255,.26)}
+.hero-in{position:relative;max-width:1200px;margin:0 auto;padding:18px 20px 14px}
+.hero h1{margin:6px 0 4px;font-size:clamp(26px,4vw,40px);line-height:1.2}
+.hero .lead{margin:0;max-width:680px;color:#dbe7f8}
+.chips{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.chip{display:flex;gap:8px;align-items:center;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.35);border-radius:12px;padding:6px 14px}
+.chip b{font-size:20px;font-variant-numeric:tabular-nums}.chip span{font-size:12.5px;color:#dbe7f8}
+/* タブ */
+.tabs{position:relative;display:flex;gap:4px;max-width:1200px;margin:0 auto;padding:0 20px;overflow-x:auto;scrollbar-width:thin}
+.tabs a{display:inline-flex;gap:6px;align-items:center;white-space:nowrap;padding:8px 14px;border-radius:10px 10px 0 0;color:#e6eefb;text-decoration:none;font-size:13.5px}
+.tabs a:hover{background:rgba(255,255,255,.14)}
+.tabs a[aria-current="page"]{background:var(--crm-bg);color:var(--crm-primary);font-weight:700}
+main{position:relative;max-width:1200px;margin:-40px auto 0;padding:0 20px 28px}
+/* KPI */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:18px}
+.kpi{position:relative;overflow:hidden;background:var(--crm-card);border:1px solid var(--crm-line);border-radius:14px;box-shadow:var(--shadow);padding:14px 16px;transition:transform .2s}
+.kpi:hover{transform:translateY(-3px)}
+.kpi .l{display:flex;gap:6px;align-items:center;color:var(--crm-sub);font-size:13px}
+.kpi .l .ic{color:var(--crm-primary)}
+.kpi .v{font-size:32px;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}.kpi .v small{font-size:14px;color:var(--crm-sub);margin-left:3px}
+.kpi .s{color:var(--crm-sub);font-size:12px}
+.kpi svg.spark{position:absolute;right:10px;bottom:8px;width:80px;height:28px}
+.kpi.t-ok .l .ic{color:var(--crm-ok)}.kpi.t-warn .l .ic{color:var(--crm-accent)}.kpi.t-danger .l .ic{color:var(--crm-danger)}
+/* カード */
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px}
+.card{min-width:0;background:var(--crm-card);border:1px solid var(--crm-line);border-radius:14px;box-shadow:var(--shadow);padding:14px 16px}
+.card.wide{grid-column:1/-1}
+.card h2{display:flex;gap:8px;align-items:center;margin:0 0 8px;font-size:15px}
+.card h2 .ic{color:var(--crm-primary)}
+.note{color:var(--crm-sub);font-size:12px;margin:6px 0 0}
+.badge{display:inline-flex;gap:4px;align-items:center;border-radius:10px;padding:0 10px;font-size:12px;font-weight:600;background:var(--crm-warn-bg);color:var(--crm-warn-text)}
+.badge.info{background:var(--crm-info-bg);color:var(--crm-info-text)}.badge.ok{background:var(--crm-ok-bg);color:var(--crm-ok-text)}.badge.danger{background:var(--crm-danger-bg);color:var(--crm-danger)}
+.warn{display:flex;gap:8px;align-items:center;background:var(--crm-warn-bg);color:var(--crm-warn-text);border-radius:10px;padding:6px 12px;font-size:12.5px;margin-bottom:14px}
+/* グラフ */
+svg.chart{width:100%;height:auto;display:block}
+svg.chart .ax{font-size:13px;fill:var(--crm-ink)}svg.chart .val{font-size:12px;fill:var(--crm-sub)}svg.chart .tot{font-size:28px;font-weight:700;fill:var(--crm-ink)}
+svg.chart .grid-l{stroke:var(--crm-line)}svg.chart .mut{font-size:12px;fill:var(--crm-sub)}
+.empty{display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--crm-sub);padding:18px 0}.empty .ic{width:44px;height:44px;color:var(--crm-edge)}
+/* テーブル・フィルタ */
+.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:6px 10px;border-bottom:1px solid var(--crm-line);text-align:left;white-space:nowrap}
+th{color:var(--crm-sub);font-weight:600;font-size:12px}tbody tr:hover{background:var(--crm-primary-tint)}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.tools label{display:flex;gap:6px;align-items:center;color:var(--crm-sub);font-size:13px}
+.tools select{padding:5px 10px;border:1px solid var(--crm-edge);border-radius:8px;background:var(--crm-card);color:var(--crm-ink);font:inherit}
+.heat td.h{text-align:center;font-variant-numeric:tabular-nums}
+footer{max-width:1200px;margin:0 auto;padding:6px 20px 30px;color:var(--crm-sub);font-size:12px}
+@media(max-width:640px){.hero-in{padding:10px 14px 12px}.top,.tabs,main,footer{padding-left:14px;padding-right:14px}.grid{grid-template-columns:1fr}.kpi .v{font-size:26px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body data-page="sales">
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><symbol id="i-aftercare" viewBox="0 0 24 24"><path d="M12 21s-8-5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 6-8 11-8 11z" fill="none"/></symbol><symbol id="i-building" viewBox="0 0 24 24"><path d="M5 21V3h9v18" fill="none"/><path d="M14 9h5v12" fill="none"/><path d="M8 7h3M8 11h3M8 15h3M3 21h18" fill="none"/></symbol><symbol id="i-calendar" viewBox="0 0 24 24"><path d="M4 5h16v16H4z" fill="none"/><path d="M4 10h16M8 3v4M16 3v4" fill="none"/></symbol><symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20h16" fill="none"/><path d="M6 20v-7h3v7M11 20V8h3v12M16 20v-10h3v10" fill="none"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7" fill="none"/></symbol><symbol id="i-construction" viewBox="0 0 24 24"><path d="M3 20h18" fill="none"/><path d="M5 20V9l7-5 7 5v11" fill="none"/><path d="M9 20v-5h6v5" fill="none"/><path d="M12 4V2" fill="none"/></symbol><symbol id="i-contract" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z" fill="none"/><path d="M15 3v4h4" fill="none"/><path d="M9 12h7M9 16h7" fill="none"/></symbol><symbol id="i-customer" viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" fill="none"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7z" fill="none"/></symbol><symbol id="i-dashboard" viewBox="0 0 24 24"><path d="M3 3h8v10H3z" fill="none"/><path d="M13 3h8v6h-8z" fill="none"/><path d="M13 11h8v10h-8z" fill="none"/><path d="M3 15h8v6H3z" fill="none"/></symbol><symbol id="i-deal" viewBox="0 0 24 24"><path d="M3 12l4-4 4 2 4-2 6 5-6 5-3-1-2 2-4-3z" fill="none"/></symbol><symbol id="i-document" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z" fill="none"/><path d="M15 3v4h4" fill="none"/></symbol><symbol id="i-filter" viewBox="0 0 24 24"><path d="M3 4h18l-7 9v6l-4 2v-8z" fill="none"/></symbol><symbol id="i-map-pin" viewBox="0 0 24 24"><path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11z" fill="none"/><path d="M12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" fill="none"/></symbol><symbol id="i-money" viewBox="0 0 24 24"><path d="M3 6h18v12H3z" fill="none"/><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z" fill="none"/></symbol><symbol id="i-phone" viewBox="0 0 24 24"><path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z" fill="none"/></symbol><symbol id="i-property" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8" fill="none"/><path d="M5 9.5V21h14V9.5z" fill="none"/><path d="M10 21v-6h4v6" fill="none"/></symbol><symbol id="i-role" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z" fill="none"/><path d="M9 12l2 2 4-4" fill="none"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><path d="M10.5 18a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15z" fill="none"/><path d="M16 16l5 5" fill="none"/></symbol><symbol id="i-task" viewBox="0 0 24 24"><path d="M4 4h16v16H4z" fill="none"/><path d="M8 12l3 3 5-6" fill="none"/></symbol><symbol id="i-tool" viewBox="0 0 24 24"><path d="M14.5 6.5a4 4 0 0 0 5 5l-9 9a2.1 2.1 0 0 1-3-3z" fill="none"/><path d="M14.5 6.5l3-3" fill="none"/></symbol><symbol id="i-warning" viewBox="0 0 24 24"><path d="M12 3l10 18H2z" fill="none"/><path d="M12 10v5M12 18v.5" fill="none"/></symbol></svg>
+<header class="hero">
+  <svg class="deco" viewBox="0 0 1200 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <g fill="none" stroke="#fff" stroke-opacity=".18" stroke-width="2"><path d="M700 300V190l60-40 60 40v110M840 300V120h70v180M930 300V210h90v90M1040 300V90l50 30v180"/><path d="M0 250h1200" stroke-opacity=".12"/></g>
+    <g fill="#ffc233" fill-opacity=".5"><circle cx="1100" cy="50" r="22"/></g>
+  </svg>
+  <div class="top"><span class="logo">野島建設 CRM</span><span class="pill">プロトタイプ・合成データ</span><span class="sp"></span>
+    <button class="pill" id="theme" type="button" aria-label="表示テーマを切り替え">テーマ切替</button></div>
+  <div class="hero-in" id="hero"></div>
+  <nav class="tabs" id="tabs" aria-label="ダッシュボード画面"></nav>
+</header>
+<main id="main"></main>
+<footer>docs/dashboard/live-v2 ・ 完全ローカル(外部通信なし)・ SSOT=provisioning/sample ・ SharePoint 実機には未適用</footer>
+<script id="v2-data" type="application/json">{"customers":[{"CustomerId":"C1001","Title":"株式会社ＡＢＣ住建(架空)","CustomerType":"法人","CustomerStatus":"OB","SalesRep":"小川美咲","Area":"草加市","RegisteredOn":"2020-01-21","LastContactOn":"2026-07-19","LastContactNote":""},{"CustomerId":"C1002","Title":"株式会社ｱｵﾊﾞ住建(架空)","CustomerType":"法人","CustomerStatus":"見込み","SalesRep":"谷口和夫","Area":"川越市","RegisteredOn":"2023-02-10","LastContactOn":"2025-11-13","LastContactNote":""},{"CustomerId":"C1003","Title":"株式会社あおば住建(架空)","CustomerType":"法人","CustomerStatus":"OB","SalesRep":"小川美咲","Area":"越谷市","RegisteredOn":"2018-12-10","LastContactOn":"2026-07-11","LastContactNote":""},{"CustomerId":"C1004","Title":"株式会社アオバ住建(架空)","CustomerType":"法人","CustomerStatus":"小口のみ","SalesRep":"田村誠","Area":"春日部市","RegisteredOn":"2019-06-06","LastContactOn":"2026-10-06","LastContactNote":""},{"CustomerId":"C1005","Title":"株式会社野島建設リフォームアフターサービス統括管理部埼玉北支店(架空)","CustomerType":"法人","CustomerStatus":"小口のみ","SalesRep":"田村誠","Area":"草加市","RegisteredOn":"2021-07-17","LastContactOn":"2023-11-16","LastContactNote":""},{"CustomerId":"C1007","Title":"株式会社あおば不動産(架空)","CustomerType":"法人","CustomerStatus":"小口のみ","SalesRep":"小川美咲","Area":"熊谷市","RegisteredOn":"2019-11-19","LastContactOn":"2021-06-21","LastContactNote":""},{"CustomerId":"C1015","Title":"土屋 智子(架空)","CustomerType":"個人","CustomerStatus":"見込み","SalesRep":"佐藤一郎","Area":"草加市","RegisteredOn":"2021-09-26","LastContactOn":"2021-09-26","LastContactNote":""},{"CustomerId":"C1020","Title":"川口 友美(架空)","CustomerType":"個人","CustomerStatus":"見込み","SalesRep":"佐藤一郎","Area":"上尾市","RegisteredOn":"2021-11-29","LastContactOn":"2025-04-10","LastContactNote":""},{"CustomerId":"C1030","Title":"株式会社やまと工業(架空)","CustomerType":"法人","CustomerStatus":"OB","SalesRep":"森本健太","Area":"狭山市","RegisteredOn":"2023-02-03","LastContactOn":"2026-08-03","LastContactNote":""},{"CustomerId":"C1059","Title":"関口 幸子(架空)","CustomerType":"個人","CustomerStatus":"OB","SalesRep":"小川美咲","Area":"所沢市","RegisteredOn":"2020-06-01","LastContactOn":"2025-06-17","LastContactNote":""},{"CustomerId":"C1175","Title":"井上 剛(架空)","CustomerType":"個人","CustomerStatus":"OB","SalesRep":"鈴木花子","Area":"川越市","RegisteredOn":"2025-10-17","LastContactOn":"2026-04-24","LastContactNote":""},{"CustomerId":"C1378","Title":"株式会社いずみ産業(架空)","CustomerType":"法人","CustomerStatus":"OB","SalesRep":"鈴木花子","Area":"草加市","RegisteredOn":"2024-04-04","LastContactOn":"2026-11-12","LastContactNote":""},{"CustomerId":"C1436","Title":"加藤 典子(架空)","CustomerType":"個人","CustomerStatus":"OB","SalesRep":"佐藤一郎","Area":"朝霞市","RegisteredOn":"2020-08-27","LastContactOn":"2024-07-24","LastContactNote":""},{"CustomerId":"C1006","Title":"株式会社みなと食品(架空)","CustomerType":"法人","CustomerStatus":"OB","SalesRep":"森本健太","Area":"魚津市","RegisteredOn":"2019-04-12","LastContactOn":"2026-09-24","LastContactNote":"外壁塗装の引渡し完了。冬前の点検を提案(架空)"},{"CustomerId":"C1008","Title":"緒方沢 俊樹(架空)","CustomerType":"個人","CustomerStatus":"OB","SalesRep":"佐藤一郎","Area":"黒部市","RegisteredOn":"2021-03-08","LastContactOn":"2026-08-30","LastContactNote":"内装工事の引渡し後、仕上がりに満足とのこと(架空)"},{"CustomerId":"C1009","Title":"梅田原 敏子(架空)","CustomerType":"個人","CustomerStatus":"OB","SalesRep":"小川美咲","Area":"滑川市","RegisteredOn":"2022-05-17","LastContactOn":"2026-10-02","LastContactNote":""},{"CustomerId":"C1010","Title":"桐生野 正(架空)","CustomerType":"個人","CustomerStatus":"OB","SalesRep":"鈴木花子","Area":"入善町","RegisteredOn":"2020-09-14","LastContactOn":"2026-11-10","LastContactNote":"屋根工事の進捗を電話で報告済み(架空)"},{"CustomerId":"C1011","Title":"株式会社ほくりく建物管理(架空)","CustomerType":"法人","CustomerStatus":"OB","SalesRep":"田村誠","Area":"富山市","RegisteredOn":"2018-07-03","LastContactOn":"2026-11-05","LastContactNote":""},{"CustomerId":"C1012","Title":"蓮見沢 彩(架空)","CustomerType":"個人","CustomerStatus":"OB","SalesRep":"谷口和夫","Area":"上市町","RegisteredOn":"2023-01-24","LastContactOn":"2026-11-12","LastContactNote":"来年1月着工予定。仕様書を再送付(架空)"},{"CustomerId":"C1013","Title":"椎葉野 美代(架空)","CustomerType":"個人","CustomerStatus":"小口のみ","SalesRep":"田村誠","Area":"立山町","RegisteredOn":"2022-10-11","LastContactOn":"2026-10-07","LastContactNote":""},{"CustomerId":"C1014","Title":"戸出浦 健(架空)","CustomerType":"個人","CustomerStatus":"小口のみ","SalesRep":"森本健太","Area":"朝日町","RegisteredOn":"2021-06-29","LastContactOn":"2026-07-15","LastContactNote":""},{"CustomerId":"C1016","Title":"株式会社あさひ商店(架空)","CustomerType":"法人","CustomerStatus":"小口のみ","SalesRep":"小川美咲","Area":"黒部市","RegisteredOn":"2020-02-18","LastContactOn":"2026-09-09","LastContactNote":"店内照明の交換のみ。次回は他の店舗も相談したいとのこと(架空)"},{"CustomerId":"C1017","Title":"岩渕田 浩二(架空)","CustomerType":"個人","CustomerStatus":"小口のみ","SalesRep":"鈴木花子","Area":"魚津市","RegisteredOn":"2023-08-04","LastContactOn":"2026-11-12","LastContactNote":""},{"CustomerId":"C1018","Title":"大栗 雅彦(架空)","CustomerType":"個人","CustomerStatus":"商談中","SalesRep":"佐藤一郎","Area":"黒部市","RegisteredOn":"2024-02-09","LastContactOn":"2026-11-11","LastContactNote":"見積書を提示。家族で検討中との返事(架空)"},{"CustomerId":"C1019","Title":"株式会社たてやまライフ(架空)","CustomerType":"法人","CustomerStatus":"商談中","SalesRep":"田村誠","Area":"富山市","RegisteredOn":"2022-12-05","LastContactOn":"2026-11-09","LastContactNote":"事務所改修の相見積もり中(架空)"},{"CustomerId":"C1021","Title":"柏木沢 修(架空)","CustomerType":"個人","CustomerStatus":"商談中","SalesRep":"小川美咲","Area":"入善町","RegisteredOn":"2025-04-21","LastContactOn":"2026-11-06","LastContactNote":""},{"CustomerId":"C1022","Title":"川端野 美智(架空)","CustomerType":"個人","CustomerStatus":"見込み","SalesRep":"谷口和夫","Area":"朝日町","RegisteredOn":"2026-09-03","LastContactOn":"2026-09-03","LastContactNote":"展示会で来場。連絡先の交換のみ(架空)"},{"CustomerId":"C1023","Title":"株式会社しんえつ電機(架空)","CustomerType":"法人","CustomerStatus":"見込み","SalesRep":"森本健太","Area":"魚津市","RegisteredOn":"2025-11-18","LastContactOn":"2026-02-27","LastContactNote":""},{"CustomerId":"C1024","Title":"宮野入 俊夫(架空)","CustomerType":"個人","CustomerStatus":"見込み","SalesRep":"鈴木花子","Area":"上市町","RegisteredOn":"2026-05-14","LastContactOn":"2026-05-14","LastContactNote":""},{"CustomerId":"C1025","Title":"久世浦 良子(架空)","CustomerType":"個人","CustomerStatus":"見込み","SalesRep":"佐藤一郎","Area":"立山町","RegisteredOn":"2026-10-22","LastContactOn":"2026-10-22","LastContactNote":"問い合わせフォームから外壁の相談(架空)"}],"properties":[{"PropertyId":"B0001","CustomerId":"C1001","Title":"C1001 物件1(架空)","City":"草加市","BuildingType":"その他","BuiltYear":"2011"},{"PropertyId":"B0002","CustomerId":"C1002","Title":"C1002 物件1(架空)","City":"川越市","BuildingType":"マンション","BuiltYear":"1978"},{"PropertyId":"B0003","CustomerId":"C1003","Title":"C1003 物件1(架空)","City":"越谷市","BuildingType":"店舗","BuiltYear":"1976"},{"PropertyId":"B0004","CustomerId":"C1004","Title":"C1004 物件1(架空)","City":"春日部市","BuildingType":"事務所","BuiltYear":"1966"},{"PropertyId":"B0005","CustomerId":"C1004","Title":"C1004 物件2(架空)","City":"入間市","BuildingType":"その他","BuiltYear":"1979"},{"PropertyId":"B0006","CustomerId":"C1005","Title":"C1005 物件1(架空)","City":"草加市","BuildingType":"アパート","BuiltYear":"1976"},{"PropertyId":"B0007","CustomerId":"C1005","Title":"C1005 物件2(架空)","City":"上尾市","BuildingType":"工場・倉庫","BuiltYear":"1997"},{"PropertyId":"B0008","CustomerId":"C1005","Title":"C1005 物件3(架空)","City":"草加市","BuildingType":"その他","BuiltYear":"1974"},{"PropertyId":"B0011","CustomerId":"C1007","Title":"C1007 物件1(架空)","City":"熊谷市","BuildingType":"マンション","BuiltYear":"1965"},{"PropertyId":"B0012","CustomerId":"C1007","Title":"C1007 物件2(架空)","City":"狭山市","BuildingType":"その他","BuiltYear":"2011"},{"PropertyId":"B0013","CustomerId":"C1007","Title":"C1007 物件3(架空)","City":"狭山市","BuildingType":"マンション","BuiltYear":"2011"},{"PropertyId":"B0027","CustomerId":"C1015","Title":"C1015 物件1(架空)","City":"草加市","BuildingType":"戸建","BuiltYear":"1986"},{"PropertyId":"B0028","CustomerId":"C1015","Title":"C1015 物件2(架空)","City":"狭山市","BuildingType":"戸建","BuiltYear":"2012"},{"PropertyId":"B0037","CustomerId":"C1020","Title":"C1020 物件1(架空)","City":"上尾市","BuildingType":"戸建","BuiltYear":"2021"},{"PropertyId":"B0055","CustomerId":"C1030","Title":"C1030 物件1(架空)","City":"狭山市","BuildingType":"その他","BuiltYear":"2015"},{"PropertyId":"B0107","CustomerId":"C1059","Title":"C1059 物件1(架空)","City":"所沢市","BuildingType":"アパート","BuiltYear":"2005"},{"PropertyId":"B0312","CustomerId":"C1175","Title":"C1175 物件1(架空)","City":"川越市","BuildingType":"戸建","BuiltYear":"2009"},{"PropertyId":"B0313","CustomerId":"C1175","Title":"C1175 物件2(架空)","City":"草加市","BuildingType":"戸建","BuiltYear":"2020"},{"PropertyId":"B0649","CustomerId":"C1378","Title":"C1378 物件1(架空)","City":"草加市","BuildingType":"店舗","BuiltYear":"2014"},{"PropertyId":"B0744","CustomerId":"C1436","Title":"C1436 物件1(架空)","City":"朝霞市","BuildingType":"戸建","BuiltYear":"1965"},{"PropertyId":"B0009","CustomerId":"C1006","Title":"C1006 物件1(架空)","City":"魚津市","BuildingType":"事務所","BuiltYear":"1998"},{"PropertyId":"B0010","CustomerId":"C1008","Title":"C1008 物件1(架空)","City":"黒部市","BuildingType":"戸建","BuiltYear":"1989"},{"PropertyId":"B0014","CustomerId":"C1009","Title":"C1009 物件1(架空)","City":"滑川市","BuildingType":"戸建","BuiltYear":"1992"},{"PropertyId":"B0015","CustomerId":"C1010","Title":"C1010 物件1(架空)","City":"入善町","BuildingType":"戸建","BuiltYear":"1984"},{"PropertyId":"B0016","CustomerId":"C1011","Title":"C1011 物件1(架空)","City":"富山市","BuildingType":"マンション","BuiltYear":"2003"},{"PropertyId":"B0017","CustomerId":"C1012","Title":"C1012 物件1(架空)","City":"上市町","BuildingType":"戸建","BuiltYear":"1995"},{"PropertyId":"B0018","CustomerId":"C1013","Title":"C1013 物件1(架空)","City":"立山町","BuildingType":"戸建","BuiltYear":"1987"},{"PropertyId":"B0019","CustomerId":"C1014","Title":"C1014 物件1(架空)","City":"朝日町","BuildingType":"戸建","BuiltYear":"1979"},{"PropertyId":"B0020","CustomerId":"C1016","Title":"C1016 物件1(架空)","City":"黒部市","BuildingType":"店舗","BuiltYear":"2001"},{"PropertyId":"B0021","CustomerId":"C1017","Title":"C1017 物件1(架空)","City":"魚津市","BuildingType":"戸建","BuiltYear":"1991"}],"work_history":[{"WorkId":"W00001","CustomerId":"C1001","PropertyId":"B0001","Title":"浴室改修(架空)","WorkType":"水回り","StartDate":"2026-05-19","CompletedOn":"2026-07-19","WorkStatus":"完成引渡済","SalesRep":"小川美咲","OpportunityExpectedCloseOn":"","ContractSignedOn":"2026-05-05","Amount":1200000,"AfterCompletedOn":"2026-07-22","OpportunityPhase":"成約","ContractStatus":"完了","AfterServiceStatus":"完了"},{"WorkId":"W00002","CustomerId":"C1001","PropertyId":"B0001","Title":"設備更新(架空)","WorkType":"設備","StartDate":"2026-12-01","CompletedOn":"","WorkStatus":"計画","SalesRep":"小川美咲","OpportunityExpectedCloseOn":"2026-11-10","ContractSignedOn":"","Amount":"","AfterCompletedOn":"","OpportunityPhase":"見込み","ContractStatus":"未契約","AfterServiceStatus":""},{"WorkId":"W00003","CustomerId":"C1003","PropertyId":"B0003","Title":"増築(架空)","WorkType":"増改築","StartDate":"2026-05-23","CompletedOn":"2026-07-11","WorkStatus":"完成引渡済","SalesRep":"小川美咲","OpportunityExpectedCloseOn":"","ContractSignedOn":"2026-05-07","Amount":5200000,"AfterCompletedOn":"2026-07-16","OpportunityPhase":"成約","ContractStatus":"完了","AfterServiceStatus":"完了"},{"WorkId":"W00004","CustomerId":"C1004","PropertyId":"B0005","Title":"照明器具交換(架空)","WorkType":"設備","StartDate":"2026-09-28","CompletedOn":"2026-10-06","WorkStatus":"完成引渡済","SalesRep":"田村誠","OpportunityExpectedCloseOn":"","ContractSignedOn":"2026-09-11","Amount":700000,"AfterCompletedOn":"","OpportunityPhase":"成約","ContractStatus":"完了","AfterServiceStatus":"対応中"},{"WorkId":"W00005","CustomerId":"C1005","PropertyId":"B0006","Title":"雨どい補修(架空)","WorkType":"補修・点検","StartDate":"2023-11-13","CompletedOn":"2023-11-16","WorkStatus":"完成引渡済","SalesRep":"田村誠","OpportunityExpectedCloseOn":"","ContractSignedOn":"2023-10-26","Amount":1150000,"AfterCompletedOn":"","OpportunityPhase":"成約","ContractStatus":"完了","AfterServiceStatus":"再訪予定"},{"WorkId":"W00006","CustomerId":"C1007","PropertyId":"B0012","Title":"網戸張替え(架空)","WorkType":"補修・点検","StartDate":"2021-06-17","CompletedOn":"2021-06-21","WorkStatus":"完成引渡済","SalesRep":"小川美咲","OpportunityExpectedCloseOn":"","ContractSignedOn":"2021-06-03","Amount":1350000,"AfterCompletedOn":"","OpportunityPhase":"成約","ContractStatus":"完了","AfterServiceStatus":"対応不要"},{"WorkId":"W00036","CustomerId":"C1030","PropertyId":"B0055","Title":"キッチン改修(架空)","WorkType":"水回り","StartDate":"2024-09-05","CompletedOn":"2024-12-21","WorkStatus":"完成引渡済","SalesRep":"森本健太","OpportunityExpectedCloseOn":"","ContractSignedOn":"2024-08-21","Amount":1300000,"AfterCompletedOn":"2024-12-30","OpportunityPhase":"成約","ContractStatus":"完了","AfterServiceStatus":"完了"},{"WorkId":"W00037","CustomerId":"C1030","PropertyId":"B0055","Title":"照明器具交換(架空)","WorkType":"設備","StartDate":"2026-08-01","CompletedOn":"2026-08-03","WorkStatus":"完成引渡済","SalesRep":"森本健太","OpportunityExpectedCloseOn":"","ContractSignedOn":"2026-07-16","Amount":950000,"AfterCompletedOn":"2026-08-13","OpportunityPhase":"成約","ContractStatus":"完了","AfterServiceStatus":"完了"},{"WorkId":"W00038","CustomerId":"C1030","PropertyId":"B0055","Title":"設備更新(架空)","WorkType":"設備","StartDate":"2026-10-18","CompletedOn":"","WorkStatus":"施工中","SalesRep":"森本健太","OpportunityExpectedCloseOn":"","ContractSignedOn":"2026-10-01","Amount":1150000,"AfterCompletedOn":"","OpportunityPhase":"成約","ContractStatus":"本契約","AfterServiceStatus":"対応不要"},{"WorkId":"W00086","CustomerId":"C1059","PropertyId":"B0107","Title":"キッチン改修(架空)","WorkType":"水回り","StartDate":"2025-04-03","CompletedOn":"2025-06-17","WorkStatus":"完成引渡済","SalesRep":"小川美咲","OpportunityExpectedCloseOn":"","ContractSignedOn":"2025-03-16","Amount":1350000,"AfterCompletedOn":"2025-06-20","OpportunityPhase":"成約","ContractStatus":"完了","AfterServiceStatus":"完了"},{"WorkId":"W00087","CustomerId":"C1059","PropertyId":"B0107","Title":"網戸張替え(架空)","WorkType":"補修・点検","StartDate":"2024-01-10","CompletedOn":"2024-01-13","WorkStatus":"完成引渡済","SalesRep":"小川美咲","OpportunityExpectedCloseOn":"","ContractSignedOn":"2023-12-27","Amount":1250000,"AfterCompletedOn":"","OpportunityPhase":"成約","ContractStatus":"完了","AfterServiceStatus":"対応中"},{"WorkId":"W00088","CustomerId":"C1059","PropertyId":"B0107","Title":"設備更新(架空)","WorkType":"設備","StartDate":"2026-12-28","CompletedOn":"","WorkStatus":"計画","SalesRep":"小川美咲","OpportunityExpectedCloseOn":"2026-12-07","ContractSignedOn":"","Amount":"","AfterCompletedOn":"","OpportunityPhase":"提案中","ContractStatus":"未契約","AfterServiceStatus":""},{"WorkId":"W00234","CustomerId":"C1175","PropertyId":"B0312","Title":"外壁塗装(架空)","WorkType":"外壁・屋根","StartDate":"2026-01-13","CompletedOn":"2026-04-22","WorkStatus":"完成引渡済","SalesRep":"鈴木花子","OpportunityExpectedCloseOn":"","ContractSignedOn":"2025-12-28","Amount":1100000,"AfterCompletedOn":"","OpportunityPhase":"成約","ContractStatus":"完了","AfterServiceStatus":"再訪予定"},{"WorkId":"W00235","CustomerId":"C1175","PropertyId":"B0313","Title":"屋根改修(架空)","WorkType":"外壁・屋根","StartDate":"2026-02-27","CompletedOn":"2026-04-24","WorkStatus":"完成引渡済","SalesRep":"鈴木花子","OpportunityExpectedCloseOn":"","ContractSignedOn":"2026-02-10","Amount":1300000,"AfterCompletedOn":"","OpportunityPhase":"成約","ContractStatus":"完了","AfterServiceStatus":"対応不要"},{"WorkId":"W00236","CustomerId":"C1175","PropertyId":"B0312","Title":"設備更新(架空)","WorkType":"設備","StartDate":"2026-12-20","CompletedOn":"","WorkStatus":"計画","SalesRep":"鈴木花子","OpportunityExpectedCloseOn":"2026-11-29","ContractSignedOn":"","Amount":700000,"AfterCompletedOn":"","OpportunityPhase":"商談中","ContractStatus":"仮契約","AfterServiceStatus":""},{"WorkId":"W00516","CustomerId":"C1378","PropertyId":"B0649","Title":"内装リフォーム(架空)","WorkType":"内装リフォーム","StartDate":"2026-07-17","CompletedOn":"2026-11-12","WorkStatus":"完成引渡済","SalesRep":"鈴木花子","OpportunityExpectedCloseOn":"","ContractSignedOn":"2026-07-03","Amount":1150000,"AfterCompletedOn":"2026-11-21","OpportunityPhase":"成約","ContractStatus":"完了","AfterServiceStatus":"完了"},{"WorkId":"W00517","CustomerId":"C1378","PropertyId":"B0649","Title":"設備更新(架空)","WorkType":"設備","StartDate":"2026-10-30","CompletedOn":"","WorkStatus":"施工中","SalesRep":"鈴木花子","OpportunityExpectedCloseOn":"","ContractSignedOn":"2026-10-15","Amount":1100000,"AfterCompletedOn":"","OpportunityPhase":"成約","ContractStatus":"本契約","AfterServiceStatus":"対応不要"},{"WorkId":"W00582","CustomerId":"C1436","PropertyId":"B0744","Title":"浴室改修(架空)","WorkType":"水回り","StartDate":"2024-06-20","CompletedOn":"2024-07-24","WorkStatus":"完成引渡済","SalesRep":"佐藤一郎","OpportunityExpectedCloseOn":"","ContractSignedOn":"2024-06-04","Amount":1300000,"AfterCompletedOn":"2024-08-04","OpportunityPhase":"成約","ContractStatus":"完了","AfterServiceStatus":"完了"},{"WorkId":"W00583","CustomerId":"C1436","PropertyId":"B0744","Title":"照明器具交換(架空)","WorkType":"設備","StartDate":"2024-04-12","CompletedOn":"2024-04-13","WorkStatus":"完成引渡済","SalesRep":"佐藤一郎","OpportunityExpectedCloseOn":"","ContractSignedOn":"2024-03-26","Amount":950000,"AfterCompletedOn":"2024-04-16","OpportunityPhase":"成約","ContractStatus":"完了","AfterServiceStatus":"完了"},{"WorkId":"W00584","CustomerId":"C1436","PropertyId":"B0744","Title":"設備更新(架空)","WorkType":"設備","StartDate":"2026-11-01","CompletedOn":"","WorkStatus":"施工中","SalesRep":"佐藤一郎","OpportunityExpectedCloseOn":"","ContractSignedOn":"2026-10-14","Amount":1150000,"AfterCompletedOn":"","OpportunityPhase":"成約","ContractStatus":"本契約","AfterServiceStatus":"対応不要"},{"WorkId":"W00007","CustomerId":"C1006","PropertyId":"B0009","Title":"外壁塗装(架空)","WorkType":"外壁・屋根","StartDate":"2026-06-02","CompletedOn":"2026-09-24","WorkStatus":"完成引渡済","SalesRep":"森本健太","OpportunityExpectedCloseOn":"","ContractSignedOn":"2026-05-19","Amount":1050000,"AfterCompletedOn":"","OpportunityPhase":"成約","ContractStatus":"完了","AfterServiceStatus":"対応中"},{"WorkId":"W00008","CustomerId":"C1008","PropertyId":"B0010","Title":"内装リフォーム(架空)","WorkType":"内装リフォーム","StartDate":"2026-06-20","CompletedOn":"2026-08-30","WorkStatus":"完成引渡済","SalesRep":"佐藤一郎","OpportunityExpectedCloseOn":"","ContractSignedOn":"2026-06-05","Amount":1250000,"AfterCompletedOn":"","OpportunityPhase":"成約","ContractStatus":"完了","AfterServiceStatus":"再訪予定"},{"WorkId":"W00009","CustomerId":"C1009","PropertyId":"B0014","Title":"浴室改修(架空)","WorkType":"水回り","StartDate":"2026-08-10","CompletedOn":"2026-10-02","WorkStatus":"完成引渡済","SalesRep":"小川美咲","OpportunityExpectedCloseOn":"","ContractSignedOn":"2026-07-25","Amount":1200000,"AfterCompletedOn":"","OpportunityPhase":"成約","ContractStatus":"完了","AfterServiceStatus":"対応不要"},{"WorkId":"W00010","CustomerId":"C1010","PropertyId":"B0015","Title":"屋根改修(架空)","WorkType":"外壁・屋根","StartDate":"2026-10-26","CompletedOn":"","WorkStatus":"施工中","SalesRep":"鈴木花子","OpportunityExpectedCloseOn":"","ContractSignedOn":"2026-10-09","Amount":1100000,"AfterCompletedOn":"","OpportunityPhase":"成約","ContractStatus":"本契約","AfterServiceStatus":"対応不要"},{"WorkId":"W00011","CustomerId":"C1011","PropertyId":"B0016","Title":"設備更新(架空)","WorkType":"設備","StartDate":"2026-11-02","CompletedOn":"","WorkStatus":"施工中","SalesRep":"田村誠","OpportunityExpectedCloseOn":"","ContractSignedOn":"2026-10-15","Amount":1050000,"AfterCompletedOn":"","OpportunityPhase":"成約","ContractStatus":"本契約","AfterServiceStatus":"対応不要"},{"WorkId":"W00012","CustomerId":"C1012","PropertyId":"B0017","Title":"キッチン改修(架空)","WorkType":"水回り","StartDate":"2027-01-12","CompletedOn":"","WorkStatus":"計画","SalesRep":"谷口和夫","OpportunityExpectedCloseOn":"2026-12-22","ContractSignedOn":"","Amount":"","AfterCompletedOn":"","OpportunityPhase":"失注","ContractStatus":"解約","AfterServiceStatus":""},{"WorkId":"W00013","CustomerId":"C1013","PropertyId":"B0018","Title":"水栓交換(架空)","WorkType":"水回り","StartDate":"2026-10-05","CompletedOn":"2026-10-07","WorkStatus":"完成引渡済","SalesRep":"田村誠","OpportunityExpectedCloseOn":"","ContractSignedOn":"2026-09-20","Amount":1450000,"AfterCompletedOn":"2026-10-18","OpportunityPhase":"成約","ContractStatus":"完了","AfterServiceStatus":"完了"},{"WorkId":"W00014","CustomerId":"C1014","PropertyId":"B0019","Title":"網戸張替え(架空)","WorkType":"補修・点検","StartDate":"2026-07-13","CompletedOn":"2026-07-15","WorkStatus":"完成引渡済","SalesRep":"森本健太","OpportunityExpectedCloseOn":"","ContractSignedOn":"2026-06-27","Amount":1350000,"AfterCompletedOn":"2026-07-18","OpportunityPhase":"成約","ContractStatus":"完了","AfterServiceStatus":"完了"},{"WorkId":"W00015","CustomerId":"C1016","PropertyId":"B0020","Title":"照明器具交換(架空)","WorkType":"設備","StartDate":"2026-09-07","CompletedOn":"2026-09-09","WorkStatus":"完成引渡済","SalesRep":"小川美咲","OpportunityExpectedCloseOn":"","ContractSignedOn":"2026-08-21","Amount":750000,"AfterCompletedOn":"2026-09-13","OpportunityPhase":"成約","ContractStatus":"完了","AfterServiceStatus":"完了"},{"WorkId":"W00016","CustomerId":"C1017","PropertyId":"B0021","Title":"ドア調整(架空)","WorkType":"補修・点検","StartDate":"2026-11-10","CompletedOn":"2026-11-12","WorkStatus":"完成引渡済","SalesRep":"鈴木花子","OpportunityExpectedCloseOn":"","ContractSignedOn":"2026-10-23","Amount":1200000,"AfterCompletedOn":"","OpportunityPhase":"成約","ContractStatus":"完了","AfterServiceStatus":"対応中"}],"activity_logs":[{"Title":"定期訪問(架空)","ActivityType":"訪問","ActivityDateTime":"2026-04-05T17:00:00","AssignedTo":"小川美咲","CustomerId":"C1009","WorkId":"W00009","DurationMinutes":71,"Summary":"定期訪問。要点を記録(架空)","NextActionDate":"2026-05-03","NextActionNote":"現地を再確認する(架空)","Outcome":"継続"},{"Title":"アフター確認の電話(架空)","ActivityType":"電話","ActivityDateTime":"2026-04-11T10:45:00","AssignedTo":"佐藤一郎","CustomerId":"C1008","WorkId":"W00008","DurationMinutes":18,"Summary":"アフター確認の電話。要点を記録(架空)","NextActionDate":"2026-06-10","NextActionNote":"現地を再確認する(架空)","Outcome":"不在"},{"Title":"現地確認の下見(架空)","ActivityType":"その他","ActivityDateTime":"2026-04-29T12:30:00","AssignedTo":"森本健太","CustomerId":"C1006","WorkId":"W00007","DurationMinutes":50,"Summary":"現地確認の下見。要点を記録(架空)","NextActionDate":"2026-06-22","NextActionNote":"提案内容を修正して説明する(架空)","Outcome":"その他"},{"Title":"見積内容の打合せ(架空)","ActivityType":"商談","ActivityDateTime":"2026-05-13T09:00:00","AssignedTo":"佐藤一郎","CustomerId":"C1020","WorkId":"","DurationMinutes":46,"Summary":"見積内容の打合せ。要点を記録(架空)","NextActionDate":"2026-06-16","NextActionNote":"提案内容を修正して説明する(架空)","Outcome":"継続"},{"Title":"書類整理(架空)","ActivityType":"その他","ActivityDateTime":"2026-05-16T12:45:00","AssignedTo":"小川美咲","CustomerId":"C1003","WorkId":"W00003","DurationMinutes":17,"Summary":"書類整理。要点を記録(架空)","NextActionDate":"2026-06-02","NextActionNote":"見積書を持参する(架空)","Outcome":"その他"},{"Title":"現地調査訪問(架空)","ActivityType":"訪問","ActivityDateTime":"2026-06-01T10:45:00","AssignedTo":"田村誠","CustomerId":"C1019","WorkId":"","DurationMinutes":90,"Summary":"現地調査訪問。要点を記録(架空)","NextActionDate":"2026-06-09","NextActionNote":"提案内容を修正して説明する(架空)","Outcome":"継続"},{"Title":"見積内容の打合せ(架空)","ActivityType":"商談","ActivityDateTime":"2026-06-05T18:15:00","AssignedTo":"田村誠","CustomerId":"C1004","WorkId":"W00004","DurationMinutes":229,"Summary":"見積内容の打合せ。要点を記録(架空)","NextActionDate":"","NextActionNote":"","Outcome":"情報収集"},{"Title":"日程調整の電話(架空)","ActivityType":"電話","ActivityDateTime":"2026-06-12T17:15:00","AssignedTo":"谷口和夫","CustomerId":"C1002","WorkId":"","DurationMinutes":21,"Summary":"日程調整の電話。要点を記録(架空)","NextActionDate":"","NextActionNote":"","Outcome":"成果あり"},{"Title":"近隣挨拶訪問(架空)","ActivityType":"訪問","ActivityDateTime":"2026-06-15T11:45:00","AssignedTo":"鈴木花子","CustomerId":"C1017","WorkId":"W00016","DurationMinutes":11,"Summary":"近隣挨拶訪問。要点を記録(架空)","NextActionDate":"","NextActionNote":"","Outcome":"不在"},{"Title":"仕様確認の商談(架空)","ActivityType":"商談","ActivityDateTime":"2026-06-24T09:00:00","AssignedTo":"森本健太","CustomerId":"C1014","WorkId":"","DurationMinutes":103,"Summary":"仕様確認の商談。要点を記録(架空)","NextActionDate":"2026-07-29","NextActionNote":"資料を再送する(架空)","Outcome":"情報収集"},{"Title":"工事請負契約の締結(架空)","ActivityType":"契約","ActivityDateTime":"2026-06-27T18:45:00","AssignedTo":"田村誠","CustomerId":"C1005","WorkId":"W00005","DurationMinutes":155,"Summary":"工事請負契約の締結。要点を記録(架空)","NextActionDate":"","NextActionNote":"","Outcome":"成果あり"},{"Title":"リフォーム提案の商談(架空)","ActivityType":"商談","ActivityDateTime":"2026-06-28T16:00:00","AssignedTo":"森本健太","CustomerId":"C1023","WorkId":"","DurationMinutes":192,"Summary":"リフォーム提案の商談。要点を記録(架空)","NextActionDate":"","NextActionNote":"","Outcome":"成果あり"},{"Title":"書類整理(架空)","ActivityType":"その他","ActivityDateTime":"2026-07-06T10:45:00","AssignedTo":"佐藤一郎","CustomerId":"C1018","WorkId":"","DurationMinutes":57,"Summary":"書類整理。要点を記録(架空)","NextActionDate":"2026-08-06","NextActionNote":"見積書を持参する(架空)","Outcome":"情報収集"},{"Title":"日程調整の電話(架空)","ActivityType":"電話","ActivityDateTime":"2026-07-06T16:45:00","AssignedTo":"小川美咲","CustomerId":"C1007","WorkId":"W00006","DurationMinutes":17,"Summary":"日程調整の電話。要点を記録(架空)","NextActionDate":"","NextActionNote":"","Outcome":"成果あり"},{"Title":"工程表の共有(架空)","ActivityType":"メール","ActivityDateTime":"2026-07-17T15:15:00","AssignedTo":"小川美咲","CustomerId":"C1016","WorkId":"","DurationMinutes":20,"Summary":"工程表の共有。要点を記録(架空)","NextActionDate":"2026-08-25","NextActionNote":"資料を再送する(架空)","Outcome":"その他"},{"Title":"見積書の送付(架空)","ActivityType":"メール","ActivityDateTime":"2026-07-31T15:15:00","AssignedTo":"森本健太","CustomerId":"C1030","WorkId":"W00036","DurationMinutes":19,"Summary":"見積書の送付。要点を記録(架空)","NextActionDate":"2026-08-17","NextActionNote":"見積書を持参する(架空)","Outcome":"継続"},{"Title":"アフター確認の電話(架空)","ActivityType":"電話","ActivityDateTime":"2026-08-09T17:15:00","AssignedTo":"小川美咲","CustomerId":"C1001","WorkId":"W00002","DurationMinutes":19,"Summary":"アフター確認の電話。要点を記録(架空)","NextActionDate":"","NextActionNote":"","Outcome":"不在"},{"Title":"見積書の送付(架空)","ActivityType":"メール","ActivityDateTime":"2026-08-11T12:45:00","AssignedTo":"小川美咲","CustomerId":"C1003","WorkId":"W00003","DurationMinutes":12,"Summary":"見積書の送付。要点を記録(架空)","NextActionDate":"2026-09-16","NextActionNote":"資料を再送する(架空)","Outcome":"情報収集"},{"Title":"日程調整の電話(架空)","ActivityType":"電話","ActivityDateTime":"2026-08-22T11:45:00","AssignedTo":"田村誠","CustomerId":"C1013","WorkId":"W00013","DurationMinutes":19,"Summary":"日程調整の電話。要点を記録(架空)","NextActionDate":"","NextActionNote":"","Outcome":"不在"},{"Title":"見積内容の打合せ(架空)","ActivityType":"商談","ActivityDateTime":"2026-08-23T16:15:00","AssignedTo":"田村誠","CustomerId":"C1011","WorkId":"W00011","DurationMinutes":83,"Summary":"見積内容の打合せ。要点を記録(架空)","NextActionDate":"2026-10-14","NextActionNote":"提案内容を修正して説明する(架空)","Outcome":"継続"},{"Title":"日程調整の電話(架空)","ActivityType":"電話","ActivityDateTime":"2026-09-21T09:15:00","AssignedTo":"谷口和夫","CustomerId":"C1002","WorkId":"","DurationMinutes":5,"Summary":"日程調整の電話。要点を記録(架空)","NextActionDate":"2026-10-20","NextActionNote":"見積書を持参する(架空)","Outcome":"成果あり"},{"Title":"日程調整の電話(架空)","ActivityType":"電話","ActivityDateTime":"2026-09-21T17:15:00","AssignedTo":"谷口和夫","CustomerId":"C1022","WorkId":"","DurationMinutes":21,"Summary":"日程調整の電話。要点を記録(架空)","NextActionDate":"","NextActionNote":"","Outcome":"情報収集"},{"Title":"アフター確認の電話(架空)","ActivityType":"電話","ActivityDateTime":"2026-09-26T13:15:00","AssignedTo":"鈴木花子","CustomerId":"C1010","WorkId":"","DurationMinutes":16,"Summary":"アフター確認の電話。要点を記録(架空)","NextActionDate":"2026-10-24","NextActionNote":"提案内容を修正して説明する(架空)","Outcome":"不在"},{"Title":"仕様確認の商談(架空)","ActivityType":"商談","ActivityDateTime":"2026-09-30T12:15:00","AssignedTo":"佐藤一郎","CustomerId":"C1015","WorkId":"","DurationMinutes":146,"Summary":"仕様確認の商談。要点を記録(架空)","NextActionDate":"","NextActionNote":"","Outcome":"成果あり"},{"Title":"定期訪問(架空)","ActivityType":"訪問","ActivityDateTime":"2026-10-30T12:30:00","AssignedTo":"小川美咲","CustomerId":"C1001","WorkId":"W00002","DurationMinutes":34,"Summary":"定期訪問。要点を記録(架空)","NextActionDate":"2026-12-03","NextActionNote":"資料を再送する(架空)","Outcome":"成果あり"},{"Title":"書類整理(架空)","ActivityType":"その他","ActivityDateTime":"2026-11-02T11:00:00","AssignedTo":"田村誠","CustomerId":"C1004","WorkId":"W00004","DurationMinutes":19,"Summary":"書類整理。要点を記録(架空)","NextActionDate":"","NextActionNote":"","Outcome":"情報収集"},{"Title":"日程調整の電話(架空)","ActivityType":"電話","ActivityDateTime":"2026-11-10T10:15:00","AssignedTo":"鈴木花子","CustomerId":"C1024","WorkId":"","DurationMinutes":14,"Summary":"日程調整の電話。要点を記録(架空)","NextActionDate":"2026-11-18","NextActionNote":"資料を再送する(架空)","Outcome":"成果あり"},{"Title":"近隣挨拶訪問(架空)","ActivityType":"訪問","ActivityDateTime":"2026-11-12T09:15:00","AssignedTo":"小川美咲","CustomerId":"C1021","WorkId":"","DurationMinutes":50,"Summary":"近隣挨拶訪問。要点を記録(架空)","NextActionDate":"","NextActionNote":"","Outcome":"継続"},{"Title":"仕様確認の商談(架空)","ActivityType":"商談","ActivityDateTime":"2026-11-12T17:45:00","AssignedTo":"谷口和夫","CustomerId":"C1012","WorkId":"W00012","DurationMinutes":166,"Summary":"仕様確認の商談。要点を記録(架空)","NextActionDate":"","NextActionNote":"","Outcome":"継続"},{"Title":"アフター確認の電話(架空)","ActivityType":"電話","ActivityDateTime":"2026-11-15T10:00:00","AssignedTo":"佐藤一郎","CustomerId":"C1025","WorkId":"","DurationMinutes":10,"Summary":"アフター確認の電話。要点を記録(架空)","NextActionDate":"2026-11-27","NextActionNote":"資料を再送する(架空)","Outcome":"継続"}],"refDate":"2026-11-26"}</script>
+<script id="v2-tabs" type="application/json">[{"href": "dash_live_v2_company.html", "label": "会社全体", "icon": "dashboard", "key": "company"}, {"href": "dash_live_v2_sales.html", "label": "営業", "icon": "customer", "key": "sales"}, {"href": "dash_live_v2_work.html", "label": "工事", "icon": "construction", "key": "work"}, {"href": "dash_live_v2_design.html", "label": "設計", "icon": "document", "key": "design"}, {"href": "dash_live_v2_monthly.html", "label": "月次", "icon": "calendar", "key": "monthly"}, {"href": "dash_live_v2_area.html", "label": "地域", "icon": "map-pin", "key": "area"}, {"href": "dash_live_v2_opportunity.html", "label": "商談", "icon": "deal", "key": "opportunity"}, {"href": "dash_live_v2_contract.html", "label": "契約", "icon": "contract", "key": "contract"}, {"href": "dash_live_v2_after.html", "label": "アフター", "icon": "aftercare", "key": "after"}, {"href": "dash_live_v2_activity.html", "label": "活動", "icon": "task", "key": "activity"}, {"href": "dash_live_v2_properties.html", "label": "物件", "icon": "property", "key": "properties"}]</script>
+<script>/* ダッシュボード v2 共通ロジック(vanilla JS・外部通信なし)。
+   集計と描画は DOM 非依存の純関数(HTML 文字列を返す)。node からも検証できる。 */
+var V2 = (function () {
+  var SERIES = ["s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8"];
+  // 意味を持つ区分は固定色(色だけに頼らずラベルも併記する)
+  var TONE = { "OB": "s2", "商談中": "s1", "見込み": "s3", "小口のみ": "s8", "計画": "s3", "施工中": "s1", "完成引渡済": "s2",
+               "失注": "s5", "成約": "s2", "解約": "s5", "完了": "s2", "対応中": "s1", "再訪予定": "s3", "対応不要": "s8" };
+  var PHASES = ["見込み", "提案中", "商談中", "成約", "失注"];
+  var FUNNEL = ["見込み", "提案中", "商談中", "成約"];
+  var CONTRACTS = ["未契約", "仮契約", "本契約", "完了", "解約"];
+  var AFTERS = ["対応不要", "対応中", "完了", "再訪予定"];
+  var COUNTED = { "本契約": 1, "完了": 1 }; // 成約金額に含める契約状況(仮契約・解約は除く)
+  var TYPES = ["訪問", "電話", "メール", "商談", "契約"];
+  var DAY = 86400000;
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function icon(name, cls) {
+    return '<svg class="ic' + (cls ? " " + cls : "") + '" aria-hidden="true" focusable="false"><use href="#i-' + name + '"></use></svg>';
+  }
+  function color(label, i) {
+    return "var(--" + (TONE[label] || (/^その他/.test(label) ? "s7" : SERIES[i % SERIES.length])) + ")";
+  }
+
+  /* ---------- 集計(DOM 非依存) ---------- */
+  function countBy(rows, key) {
+    var m = {};
+    rows.forEach(function (r) { var k = r[key] || "(未設定)"; m[k] = (m[k] || 0) + 1; });
+    return Object.keys(m).map(function (k) { return [k, m[k]]; })
+      .sort(function (a, b) { return b[1] - a[1] || (a[0] < b[0] ? -1 : 1); });
+  }
+  function fixed(rows, key, order) {
+    return order.map(function (k) { return [k, rows.filter(function (r) { return r[key] === k; }).length]; });
+  }
+  function sum(xs) { return xs.reduce(function (a, b) { return a + b; }, 0); }
+  function ym(s) { return (s || "").slice(0, 7); }
+  function days(a, b) { return Math.round((Date.parse(b) - Date.parse(a)) / DAY); }
+  function addDays(s, n) { return new Date(Date.parse(s) + n * DAY).toISOString().slice(0, 10); }
+
+  // 基準月: ?month=YYYY-MM 指定が無ければデータ内の最新 LastContactOn の月(決定的な表示のため)
+  function baseMonth(customers, search) {
+    var q = /[?&]month=(\d{4}-\d{2})/.exec(search || "");
+    if (q) return q[1];
+    return customers.map(function (c) { return c.LastContactOn || ""; }).sort().pop().slice(0, 7);
+  }
+  // 終端月までの直近 n か月(古い順)
+  function monthList(endMonth, n) {
+    var out = [], y = Number(endMonth.slice(0, 4)), mo = Number(endMonth.slice(5, 7));
+    for (var i = n - 1; i >= 0; i--) {
+      var t = y * 12 + (mo - 1) - i;
+      out.push(Math.floor(t / 12) + "-" + ("0" + (t % 12 + 1)).slice(-2));
+    }
+    return out;
+  }
+  function monthSeries(rows, field, months, weight) {
+    var m = {};
+    rows.forEach(function (r) { var k = ym(r[field]); if (k) m[k] = (m[k] || 0) + (weight ? weight(r) : 1); });
+    return months.map(function (k) { return [k, m[k] || 0]; });
+  }
+  function worksWithCustomer(d) {
+    var byId = {};
+    d.customers.forEach(function (c) { byId[c.CustomerId] = c; });
+    return d.work_history.map(function (w) {
+      var c = byId[w.CustomerId] || {};
+      return Object.assign({}, w, { Area: c.Area, CustomerTitle: c.Title, CustomerStatus: c.CustomerStatus });
+    });
+  }
+  function kpis(d, month) {
+    var w = d.work_history, st = function (s) { return w.filter(function (x) { return x.WorkStatus === s; }).length; };
+    return {
+      month: month, customers: d.customers.length, works: w.length, properties: d.properties.length,
+      touchedThisMonth: d.customers.filter(function (c) { return ym(c.LastContactOn) === month; }).length,
+      inProgress: st("施工中"), completed: st("完成引渡済"), planned: st("計画")
+    };
+  }
+  // 失注は「提案中」まで到達した扱い(ダミー定義)
+  function funnel(rows) {
+    return FUNNEL.map(function (s, i) {
+      return [s, rows.filter(function (r) {
+        var p = r.OpportunityPhase === "失注" ? 1 : FUNNEL.indexOf(r.OpportunityPhase);
+        return p >= i;
+      }).length];
+    });
+  }
+  // 成約率 = 成約 /(成約+失注)。分母0は null
+  function winRate(rows) {
+    var w = rows.filter(function (r) { return r.OpportunityPhase === "成約"; }).length;
+    var l = rows.filter(function (r) { return r.OpportunityPhase === "失注"; }).length;
+    return w + l ? w / (w + l) : null;
+  }
+  function counted(rows) {
+    return rows.filter(function (r) { return COUNTED[r.ContractStatus] && r.ContractSignedOn && r.Amount !== ""; });
+  }
+  function openElapsed(rows, ref) {
+    return rows.filter(function (r) { return r.AfterServiceStatus === "対応中" || r.AfterServiceStatus === "再訪予定"; })
+      .map(function (r) { return { WorkId: r.WorkId, Title: r.Title, status: r.AfterServiceStatus, days: days(r.CompletedOn, ref) }; })
+      .sort(function (a, b) { return b.days - a.days || (a.WorkId < b.WorkId ? -1 : 1); });
+  }
+  // 平均対応日数 = アフター完了日 − 完成日 の平均。完了0件は null
+  function avgResponse(rows) {
+    var xs = rows.filter(function (r) { return r.AfterServiceStatus === "完了" && r.AfterCompletedOn && r.CompletedOn; })
+      .map(function (r) { return days(r.CompletedOn, r.AfterCompletedOn); });
+    return xs.length ? sum(xs) / xs.length : null;
+  }
+  function ageBucket(builtYear, refYear) {
+    var a = refYear - Number(builtYear);
+    return a < 20 ? "築20年未満" : a < 40 ? "築20〜39年" : a < 60 ? "築40〜59年" : "築60年以上";
+  }
+  var AGE_ORDER = ["築20年未満", "築20〜39年", "築40〜59年", "築60年以上"];
+
+  // 上位 n 件 + 残りを「その他(k)」にまとめる(縦に長くなりすぎないように)
+  function topN(pairs, n, unit) {
+    if (pairs.length <= n + 1) return pairs;
+    var rest = pairs.slice(n);
+    return pairs.slice(0, n).concat([["その他(" + rest.length + (unit || "") + ")", sum(rest.map(function (p) { return p[1]; }))]]);
+  }
+  function yen(n) { return "¥" + Number(n).toLocaleString("ja-JP"); }
+  function man(n) { return Math.round(n / 10000).toLocaleString("ja-JP") + "万円"; }
+  function pct(x) { return x == null ? "—" : Math.round(x * 1000) / 10 + "%"; }
+  function oku(n) { return (n / 100000000).toFixed(2) + "億円"; }
+
+  /* ---------- 描画部品(HTML/SVG 文字列) ---------- */
+  function emptyState(msg) {
+    return '<div class="empty">' + icon("search") + '<span>' + esc(msg || "該当するデータがありません") + '</span></div>';
+  }
+  function kpiTile(o) {
+    var s = "";
+    if (o.spark && o.spark.length > 1) {
+      var max = Math.max.apply(null, o.spark.concat([1])), n = o.spark.length;
+      var pts = o.spark.map(function (v, i) { return (i * 80 / (n - 1)).toFixed(1) + "," + (26 - 24 * v / max).toFixed(1); }).join(" ");
+      s = '<svg class="spark" viewBox="0 0 80 28" aria-hidden="true"><polyline points="' + pts + '" fill="none" stroke="var(--s1)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></polyline></svg>';
+    }
+    return '<div class="kpi' + (o.tone ? " t-" + o.tone : "") + '"><div class="l">' + icon(o.icon || "chart") + '<span>' + esc(o.label) + '</span></div>' +
+      '<div class="v">' + esc(o.value) + (o.unit ? '<small>' + esc(o.unit) + '</small>' : "") + '</div>' +
+      (o.sub ? '<div class="s">' + esc(o.sub) + '</div>' : "") + s + '</div>';
+  }
+  function kpiRow(tiles) { return '<div class="kpis">' + tiles.map(kpiTile).join("") + '</div>'; }
+  function card(title, body, o) {
+    o = o || {};
+    return '<section class="card' + (o.wide ? " wide" : "") + '"><h2>' + (o.icon ? icon(o.icon) : "") + esc(title) + '</h2>' + body +
+      (o.note ? '<p class="note">' + esc(o.note) + '</p>' : "") + '</section>';
+  }
+  function dummyWarn() {
+    return '<p class="warn">' + icon("warning") + '<span>#95列(商談・契約・アフター)はダミー値です。実データは Issue #11 承認後に実機から流れます。</span></p>';
+  }
+  function table(headers, rows, numCols) {
+    numCols = numCols || [];
+    if (!rows.length) return emptyState();
+    return '<div class="tw"><table><thead><tr>' + headers.map(function (h, i) {
+      return '<th' + (numCols.indexOf(i) >= 0 ? ' class="n"' : "") + '>' + esc(h) + '</th>';
+    }).join("") + '</tr></thead><tbody>' + rows.map(function (r) {
+      return '<tr>' + r.map(function (c, i) { return '<td' + (numCols.indexOf(i) >= 0 ? ' class="n"' : "") + '>' + esc(c) + '</td>'; }).join("") + '</tr>';
+    }).join("") + '</tbody></table></div>';
+  }
+  function select(id, label, options, value) {
+    return '<label>' + esc(label) + '<select data-f="' + id + '">' + options.map(function (o) {
+      return '<option value="' + esc(o) + '"' + (o === value ? " selected" : "") + '>' + esc(o) + '</option>';
+    }).join("") + '</select></label>';
+  }
+
+  // 横棒。pairs=[[label,count],...]。ゼロ件の区分も表示する
+  function bars(pairs, o) {
+    o = o || {};
+    if (!pairs.length) return emptyState();
+    var rowH = 28, left = o.left || 96, w = 400, right = 56, h = pairs.length * rowH + 8, fmt = o.fmt || String;
+    var max = Math.max.apply(null, pairs.map(function (p) { return p[1]; }).concat([1]));
+    var s = '<svg class="chart" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="' + esc(o.label || "棒グラフ") + '">';
+    var maxCh = Math.floor((left - 8) / 12.5); // ラベルが左に切れないよう長い名前は省略(全文は title)
+    pairs.forEach(function (p, i) {
+      var y = i * rowH + 4, bw = Math.round((w - left - right) * p[1] / max), lb = p[0].length > maxCh ? p[0].slice(0, maxCh - 1) + "…" : p[0];
+      s += '<text x="' + (left - 8) + '" y="' + (y + 15) + '" text-anchor="end" class="ax"><title>' + esc(p[0]) + '</title>' + esc(lb) + '</text>' +
+        '<rect x="' + left + '" y="' + y + '" width="' + Math.max(bw, p[1] ? 2 : 0) + '" height="20" rx="4" fill="' + color(p[0], i) + '"><title>' + esc(p[0]) + ': ' + esc(fmt(p[1])) + '</title></rect>' +
+        '<text x="' + (left + bw + 6) + '" y="' + (y + 15) + '" class="val">' + esc(fmt(p[1])) + '</text>';
+    });
+    return s + '</svg>';
+  }
+  // ドーナツ。中央に合計。合計0でも空の輪を描く
+  function donut(pairs, o) {
+    o = o || {};
+    var total = sum(pairs.map(function (p) { return p[1]; })), r = 62, cx = 80, cy = 80, circ = 2 * Math.PI * r, off = 0;
+    var s = '<svg class="chart" viewBox="0 0 330 160" role="img" aria-label="' + esc(o.label || "ドーナツグラフ") + '">' +
+      '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="none" stroke="var(--crm-muted)" stroke-width="26"></circle>';
+    pairs.forEach(function (p, i) {
+      var len = total ? circ * p[1] / total : 0;
+      if (len > 0) {
+        s += '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="none" stroke="' + color(p[0], i) + '" stroke-width="26" ' +
+          'stroke-dasharray="' + len.toFixed(2) + ' ' + (circ - len).toFixed(2) + '" stroke-dashoffset="' + (-off).toFixed(2) +
+          '" transform="rotate(-90 ' + cx + ' ' + cy + ')"><title>' + esc(p[0]) + ': ' + p[1] + '件</title></circle>';
+        off += len;
+      }
+      s += '<rect x="170" y="' + (14 + i * 24) + '" width="12" height="12" rx="3" fill="' + color(p[0], i) + '"></rect>' +
+        '<text x="190" y="' + (24 + i * 24) + '" class="ax">' + esc(p[0]) + ' ' + p[1] + '件</text>';
+    });
+    return s + '<text x="' + cx + '" y="' + (cy + 4) + '" text-anchor="middle" class="tot">' + total +
+      '</text><text x="' + cx + '" y="' + (cy + 24) + '" text-anchor="middle" class="val">合計</text></svg>';
+  }
+  // 縦棒(月次・日次)。labelOf で軸ラベル、every で間引き
+  function columns(pairs, o) {
+    o = o || {};
+    if (!pairs.length) return emptyState();
+    var w = o.w || 480, h = 190, base = 150, n = pairs.length, slot = (w - 20) / n, bw = Math.min(26, slot * 0.7), fmt = o.fmt || String;
+    var max = Math.max.apply(null, pairs.map(function (p) { return p[1]; }).concat([1]));
+    var s = '<svg class="chart" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="' + esc(o.label || "縦棒グラフ") + '">' +
+      '<line class="grid-l" x1="10" y1="' + base + '" x2="' + (w - 10) + '" y2="' + base + '"></line>';
+    pairs.forEach(function (p, i) {
+      var bh = Math.round(112 * p[1] / max), x = 10 + i * slot + (slot - bw) / 2, cx = (x + bw / 2).toFixed(1);
+      s += '<rect x="' + x.toFixed(1) + '" y="' + (base - bh) + '" width="' + bw.toFixed(1) + '" height="' + bh + '" rx="3" fill="var(--' + (o.tone || "s1") + ')"><title>' + esc(p[0]) + ': ' + esc(fmt(p[1])) + '</title></rect>';
+      if (p[1] && (o.values !== false)) s += '<text x="' + cx + '" y="' + (base - bh - 5) + '" text-anchor="middle" class="mut">' + esc(fmt(p[1])) + '</text>';
+      if (i % (o.every || 1) === 0 || i === n - 1) s += '<text x="' + cx + '" y="' + (base + 16) + '" text-anchor="middle" class="mut">' + esc(o.labelOf ? o.labelOf(p[0]) : p[0]) + '</text>';
+    });
+    return s + '</svg>';
+  }
+  // 折れ線(2本まで)。series=[{name,tone,pairs}]。軸ラベルは先頭系列から
+  function lines(series, o) {
+    o = o || {};
+    var w = o.w || 480, h = 190, base = 150, left = 24, n = series[0].pairs.length, step = n > 1 ? (w - left - 16) / (n - 1) : 0;
+    var max = Math.max.apply(null, [1].concat([].concat.apply([], series.map(function (s) { return s.pairs.map(function (p) { return p[1]; }); }))));
+    var s = '<svg class="chart" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="' + esc(o.label || "折れ線グラフ") + '">' +
+      '<line class="grid-l" x1="' + left + '" y1="' + base + '" x2="' + (w - 8) + '" y2="' + base + '"></line>' +
+      '<line class="grid-l" x1="' + left + '" y1="' + (base - 112) + '" x2="' + (w - 8) + '" y2="' + (base - 112) + '" stroke-dasharray="3 4"></line>' +
+      '<text x="2" y="' + (base - 108) + '" class="mut">' + max + '</text>';
+    series.forEach(function (se, k) {
+      var pts = se.pairs.map(function (p, i) { return (left + i * step).toFixed(1) + "," + (base - 112 * p[1] / max).toFixed(1); });
+      s += '<polyline points="' + pts.join(" ") + '" fill="none" stroke="var(--' + se.tone + ')" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"' + (k ? ' stroke-dasharray="6 4"' : "") + '></polyline>';
+      se.pairs.forEach(function (p, i) {
+        s += '<circle cx="' + (left + i * step).toFixed(1) + '" cy="' + (base - 112 * p[1] / max).toFixed(1) + '" r="3.5" fill="var(--' + se.tone + ')"><title>' + esc(se.name) + ' ' + esc(p[0]) + ': ' + p[1] + '</title></circle>';
+      });
+    });
+    series[0].pairs.forEach(function (p, i) {
+      s += '<text x="' + (left + i * step).toFixed(1) + '" y="' + (base + 16) + '" text-anchor="middle" class="mut">' + p[0].slice(5) + '月</text>';
+    });
+    series.forEach(function (se, k) {
+      s += '<line x1="' + (w / 2 - 110 + k * 120) + '" y1="182" x2="' + (w / 2 - 88 + k * 120) + '" y2="182" stroke="var(--' + se.tone + ')" stroke-width="2.5"' + (k ? ' stroke-dasharray="6 4"' : "") + '></line>' +
+        '<text x="' + (w / 2 - 82 + k * 120) + '" y="186" class="mut">' + esc(se.name) + '</text>';
+    });
+    return s + '</svg>';
+  }
+
+  /* ---------- 画面定義 ---------- */
+  // 各関数は {title, lead, chips, body} を返す。c = {month, ref, f(フィルタ値)}
+  var pages = {};
+
+  pages.company = function (d, c) {
+    var k = kpis(d, c.month), w = worksWithCustomer(d), months = monthList(c.month, 6);
+    var spark = monthSeries(d.work_history, "CompletedOn", months).map(function (p) { return p[1]; });
+    var prog = w.filter(function (x) { return x.WorkStatus === "施工中"; });
+    return {
+      title: "会社全体", lead: "顧客と工事の現在地を、ひと目で。基準月 " + k.month + "(?month=YYYY-MM で変更可)",
+      chips: [{ icon: "customer", label: "顧客", value: k.customers }, { icon: "construction", label: "工事", value: k.works }, { icon: "property", label: "物件", value: k.properties }],
+      body: kpiRow([
+        { icon: "customer", label: "顧客数", value: k.customers, sub: "customers" },
+        { icon: "phone", label: "今月の接触顧客", value: k.touchedThisMonth, sub: "LastContactOn が基準月" },
+        { icon: "construction", label: "進行中工事", value: k.inProgress, sub: "施工中", tone: "warn" },
+        { icon: "check", label: "完成工事", value: k.completed, sub: "完成引渡済", tone: "ok", spark: spark },
+        { icon: "calendar", label: "計画中工事", value: k.planned, sub: "計画" }]) +
+        '<div class="grid">' +
+        card("顧客ステータス別", donut(countBy(d.customers, "CustomerStatus"), { label: "顧客ステータス別" }), { icon: "customer" }) +
+        card("工事ステータス別", donut(countBy(d.work_history, "WorkStatus"), { label: "工事ステータス別" }), { icon: "construction" }) +
+        card("工種別(件数)", bars(countBy(d.work_history, "WorkType"), { label: "工種別" }), { icon: "tool" }) +
+        card("地域別 顧客数", bars(topN(countBy(d.customers, "Area"), 8, "地域"), { label: "地域別", left: 100 }), { icon: "map-pin" }) +
+        card("進行中工事一覧", table(["WorkId", "工事名", "顧客", "地域", "工種"],
+          prog.map(function (x) { return [x.WorkId, x.Title, x.CustomerTitle, x.Area, x.WorkType]; })), { icon: "construction", wide: true }) + '</div>'
+    };
+  };
+
+  pages.sales = function (d, c) {
+    var reps = ["すべて"].concat(countBy(d.customers, "SalesRep").map(function (p) { return p[0]; }).sort());
+    var sts = ["すべて"].concat(countBy(d.customers, "CustomerStatus").map(function (p) { return p[0]; }).sort());
+    var f = c.f || {}, rep = f.rep || "すべて", st = f.status || "すべて";
+    var rows = d.customers.filter(function (x) { return (rep === "すべて" || x.SalesRep === rep) && (st === "すべて" || x.CustomerStatus === st); });
+    return {
+      title: "営業", lead: "担当者ごとの顧客数とステータスの内訳。",
+      chips: [{ icon: "role", label: "担当者", value: reps.length - 1 }, { icon: "customer", label: "顧客", value: d.customers.length }],
+      body: kpiRow([
+        { icon: "role", label: "担当者数", value: reps.length - 1 }, { icon: "customer", label: "顧客数", value: d.customers.length },
+        { icon: "deal", label: "商談中", value: d.customers.filter(function (x) { return x.CustomerStatus === "商談中"; }).length, tone: "warn" },
+        { icon: "check", label: "OB顧客", value: d.customers.filter(function (x) { return x.CustomerStatus === "OB"; }).length, tone: "ok" }]) +
+        '<div class="grid">' +
+        card("担当者別 顧客数", bars(countBy(d.customers, "SalesRep"), { label: "担当者別", left: 80 }), { icon: "role" }) +
+        card("顧客ステータス別", donut(countBy(d.customers, "CustomerStatus"), { label: "顧客ステータス別" }), { icon: "customer" }) +
+        card("顧客リスト(" + rows.length + "件)",
+          '<div class="tools">' + icon("filter") + select("rep", "担当", reps, rep) + select("status", "ステータス", sts, st) + '</div>' +
+          table(["ID", "顧客名", "種別", "ステータス", "担当", "地域", "最終接触"],
+            rows.map(function (x) { return [x.CustomerId, x.Title, x.CustomerType, x.CustomerStatus, x.SalesRep, x.Area, x.LastContactOn]; })), { icon: "customer", wide: true }) + '</div>'
+    };
+  };
+
+  pages.work = function (d, c) {
+    var w = worksWithCustomer(d), k = kpis(d, c.month);
+    var sts = ["すべて", "計画", "施工中", "完成引渡済"], st = (c.f || {}).status || "すべて";
+    var rows = w.filter(function (x) { return st === "すべて" || x.WorkStatus === st; });
+    return {
+      title: "工事", lead: "工事の進み具合を状況・工種・担当で見る。",
+      chips: [{ icon: "construction", label: "工事", value: k.works }, { icon: "tool", label: "施工中", value: k.inProgress }],
+      body: kpiRow([
+        { icon: "construction", label: "工事数", value: k.works }, { icon: "tool", label: "施工中", value: k.inProgress, tone: "warn" },
+        { icon: "check", label: "完成引渡済", value: k.completed, tone: "ok" }, { icon: "calendar", label: "計画", value: k.planned }]) +
+        '<div class="grid">' +
+        card("工事ステータス別", donut(countBy(d.work_history, "WorkStatus"), { label: "工事ステータス別" }), { icon: "construction" }) +
+        card("工種別", bars(countBy(d.work_history, "WorkType"), { label: "工種別" }), { icon: "tool" }) +
+        card("担当別 工事数", bars(countBy(d.work_history, "SalesRep"), { label: "担当別", left: 80 }), { icon: "role" }) +
+        card("工事一覧(" + rows.length + "件)",
+          '<div class="tools">' + icon("filter") + select("status", "ステータス", sts, st) + '</div>' +
+          table(["WorkId", "工事名", "顧客", "工種", "状況", "着工", "完成", "担当"],
+            rows.map(function (x) { return [x.WorkId, x.Title, x.CustomerTitle, x.WorkType, x.WorkStatus, x.StartDate, x.CompletedOn, x.SalesRep]; })), { icon: "construction", wide: true }) + '</div>'
+    };
+  };
+
+  pages.design = function (d, c) {
+    var w = worksWithCustomer(d), pm = {}, refY = Number(c.ref.slice(0, 4));
+    d.properties.forEach(function (p) { pm[p.PropertyId] = p; });
+    var plan = w.filter(function (x) { return x.WorkStatus === "計画"; }).map(function (x) {
+      var p = pm[x.PropertyId] || {};
+      return Object.assign({}, x, { BuildingType: p.BuildingType || "(未設定)", BuiltYear: p.BuiltYear, Age: p.BuiltYear ? refY - Number(p.BuiltYear) : null });
+    }).sort(function (a, b) { return a.StartDate < b.StartDate ? -1 : 1; });
+    var soon = plan.filter(function (x) { var n = days(c.ref, x.StartDate); return n >= 0 && n <= 30; }).length;
+    var old = plan.filter(function (x) { return x.Age != null && x.Age >= 40; }).length;
+    var next = monthSeries(plan, "StartDate", monthList(addMonths(ym(c.ref), 5), 6)); // 着工予定月(基準月から6か月)
+    return {
+      title: "設計", lead: "これから着工する工事と、設計で気を付けたい築年・用途を整理。",
+      chips: [{ icon: "document", label: "計画中", value: plan.length }, { icon: "warning", label: "築40年以上", value: old }],
+      body: kpiRow([
+        { icon: "document", label: "計画中工事", value: plan.length, sub: "WorkStatus=計画" },
+        { icon: "calendar", label: "30日以内に着工", value: soon, sub: "基準日 " + c.ref, tone: soon ? "warn" : "" },
+        { icon: "warning", label: "築40年以上の物件", value: old, sub: "計画中工事の対象", tone: old ? "danger" : "" },
+        { icon: "role", label: "設計担当割当", value: 0, sub: "DesignerName は #95適用後" }]) +
+        '<div class="grid">' +
+        card("着工予定(今後6か月)", columns(next, { label: "着工予定月別", labelOf: function (m) { return m.slice(5) + "月"; } }), { icon: "calendar" }) +
+        card("工種別(計画中)", bars(countBy(plan, "WorkType"), { label: "計画の工種別" }), { icon: "tool" }) +
+        card("建物種別(計画中)", donut(countBy(plan, "BuildingType"), { label: "計画の建物種別" }), { icon: "building" }) +
+        card("築年数別(計画中)", bars(fixed(plan.map(function (x) { return { b: x.Age == null ? "(不明)" : ageBucket(x.BuiltYear, refY) }; }), "b", AGE_ORDER), { label: "築年数別", left: 100 }), { icon: "property" }) +
+        card("計画中工事一覧", table(["WorkId", "工事名", "顧客", "工種", "建物", "築年", "着工予定"],
+          plan.map(function (x) { return [x.WorkId, x.Title, x.CustomerTitle, x.WorkType, x.BuildingType, x.Age == null ? "—" : x.Age + "年", x.StartDate]; })), { icon: "document", wide: true }) + '</div>'
+    };
+  };
+  function addMonths(m, n) { var t = Number(m.slice(0, 4)) * 12 + Number(m.slice(5, 7)) - 1 + n; return Math.floor(t / 12) + "-" + ("0" + (t % 12 + 1)).slice(-2); }
+
+  pages.monthly = function (d, c) {
+    var months = monthList(c.month, 12), w = d.work_history;
+    var start = monthSeries(w, "StartDate", months), done = monthSeries(w, "CompletedOn", months);
+    var amt = monthSeries(counted(w), "ContractSignedOn", months, function (r) { return Number(r.Amount); });
+    var cur = months.length - 1;
+    return {
+      title: "月次", lead: "直近12か月の着工・完成・契約金額の推移(基準月 " + c.month + ")。",
+      chips: [{ icon: "calendar", label: "基準月", value: c.month }, { icon: "check", label: "12か月の完成", value: sum(done.map(function (p) { return p[1]; })) }],
+      body: dummyWarn() + kpiRow([
+        { icon: "construction", label: "今月の着工", value: start[cur][1], spark: start.map(function (p) { return p[1]; }) },
+        { icon: "check", label: "今月の完成", value: done[cur][1], tone: "ok", spark: done.map(function (p) { return p[1]; }) },
+        { icon: "money", label: "今月の契約金額", value: man(amt[cur][1]), sub: "ダミー(本契約/完了)" },
+        { icon: "chart", label: "12か月の契約金額", value: oku(sum(amt.map(function (p) { return p[1]; }))), sub: "ダミー" }]) +
+        '<div class="grid">' +
+        card("着工と完成の推移", lines([{ name: "着工", tone: "s1", pairs: start }, { name: "完成", tone: "s2", pairs: done }], { label: "着工と完成の推移" }), { icon: "chart" }) +
+        card("月次の契約金額", columns(amt.map(function (p) { return [p[0], Math.round(p[1] / 100000) / 10]; }), { label: "月次契約金額", tone: "s4", labelOf: function (m) { return m.slice(5) + "月"; } }),
+          { icon: "money", note: "単位: 百万円(契約日の月ごと・本契約/完了のみ・ダミー)" }) +
+        card("月別一覧", table(["月", "着工", "完成", "契約金額(ダミー)"], months.map(function (m, i) { return [m, start[i][1], done[i][1], man(amt[i][1])]; }), [1, 2, 3]), { icon: "calendar" }) + '</div>'
+    };
+  };
+
+  pages.area = function (d, c) {
+    var w = worksWithCustomer(d), areas = countBy(d.customers, "Area");
+    var rows = areas.map(function (a) {
+      var ws = w.filter(function (x) { return x.Area === a[0]; });
+      var st = function (s) { return ws.filter(function (x) { return x.WorkStatus === s; }).length; };
+      return [a[0], a[1], ws.length, st("計画"), st("施工中"), st("完成引渡済")];
+    });
+    var top = areas[0] || ["—", 0];
+    var peak = Math.max.apply(null, [1].concat(rows.map(function (r) { return Math.max(r[3], r[4], r[5]); })));
+    var heat = '<div class="tw"><table class="heat"><thead><tr><th>地域</th><th class="n">顧客</th><th class="n">工事</th><th>計画</th><th>施工中</th><th>完成引渡済</th></tr></thead><tbody>' +
+      rows.map(function (r) {
+        var cell = function (v) { return '<td class="h" style="background:color-mix(in srgb,var(--s1) ' + Math.round(70 * v / peak) + '%,transparent)">' + v + '</td>'; };
+        return '<tr><td>' + esc(r[0]) + '</td><td class="n">' + r[1] + '</td><td class="n">' + r[2] + '</td>' + cell(r[3]) + cell(r[4]) + cell(r[5]) + '</tr>';
+      }).join("") + '</tbody></table></div>';
+    return {
+      title: "地域", lead: "どの地域に顧客と工事が集まっているか。",
+      chips: [{ icon: "map-pin", label: "地域数", value: areas.length }, { icon: "customer", label: "最多", value: top[0] }],
+      body: kpiRow([
+        { icon: "map-pin", label: "地域数", value: areas.length }, { icon: "customer", label: "最多の地域", value: top[0], sub: top[1] + "件" },
+        { icon: "chart", label: "地域あたり顧客", value: areas.length ? (d.customers.length / areas.length).toFixed(1) : "—", sub: "平均" },
+        { icon: "property", label: "物件の市区町村", value: countBy(d.properties, "City").length }]) +
+        '<div class="grid">' +
+        card("地域別 顧客数", bars(topN(areas, 8, "地域"), { label: "地域別顧客数", left: 100 }), { icon: "map-pin" }) +
+        card("地域別 工事数", bars(topN(countBy(w, "Area"), 8, "地域"), { label: "地域別工事数", left: 100 }), { icon: "construction" }) +
+        card("地域 × 工事状況(濃いほど多い)", heat, { icon: "chart", wide: true, note: "色の濃さに加えて数値も表示(色だけに頼らない)" }) + '</div>'
+    };
+  };
+
+  pages.opportunity = function (d, c) {
+    var w = d.work_history, open = w.filter(function (x) { return x.OpportunityPhase !== "成約" && x.OpportunityPhase !== "失注"; });
+    var wr = winRate(w);
+    return {
+      title: "商談", lead: "商談フェーズの分布と、見込みから成約までの絞り込み。",
+      chips: [{ icon: "deal", label: "商談中", value: open.length }, { icon: "check", label: "成約率", value: pct(wr) }],
+      body: dummyWarn() + kpiRow([
+        { icon: "deal", label: "進行中の商談", value: open.length, sub: "成約・失注を除く", tone: "warn" },
+        { icon: "check", label: "成約", value: w.filter(function (x) { return x.OpportunityPhase === "成約"; }).length, tone: "ok" },
+        { icon: "warning", label: "失注", value: w.filter(function (x) { return x.OpportunityPhase === "失注"; }).length, tone: "danger" },
+        { icon: "chart", label: "成約率", value: pct(wr), sub: "成約 /(成約+失注)" }]) +
+        '<div class="grid">' +
+        card("商談フェーズ別", bars(fixed(w, "OpportunityPhase", PHASES), { label: "商談フェーズ別" }), { icon: "deal" }) +
+        card("ステージ移行ファネル", bars(funnel(w), { label: "ファネル" }), { icon: "filter", note: "失注は提案中まで到達した扱い(ダミー定義)" }) +
+        card("進行中の商談", table(["WorkId", "案件", "フェーズ", "受注見込み日", "担当"],
+          open.map(function (x) { return [x.WorkId, x.Title, x.OpportunityPhase, x.OpportunityExpectedCloseOn, x.SalesRep]; })), { icon: "deal", wide: true }) + '</div>'
+    };
+  };
+
+  pages.contract = function (d, c) {
+    var w = d.work_history, cn = counted(w), months = monthList(c.month, 12);
+    var amt = monthSeries(cn, "ContractSignedOn", months, function (r) { return Number(r.Amount); });
+    var total = sum(cn.map(function (r) { return Number(r.Amount); }));
+    return {
+      title: "契約", lead: "契約状況と、月ごとの成約金額。",
+      chips: [{ icon: "contract", label: "契約件数", value: cn.length }, { icon: "money", label: "成約金額", value: oku(total) }],
+      body: dummyWarn() + kpiRow([
+        { icon: "money", label: "成約金額合計", value: oku(total), sub: "本契約/完了・ダミー" },
+        { icon: "contract", label: "本契約・完了", value: cn.length, tone: "ok" },
+        { icon: "document", label: "仮契約", value: w.filter(function (x) { return x.ContractStatus === "仮契約"; }).length, tone: "warn" },
+        { icon: "chart", label: "平均単価", value: cn.length ? man(total / cn.length) : "—", sub: "ダミー" }]) +
+        '<div class="grid">' +
+        card("契約状況別", donut(fixed(w, "ContractStatus", CONTRACTS), { label: "契約状況別" }), { icon: "contract" }) +
+        card("月次の成約金額", columns(amt.map(function (p) { return [p[0], Math.round(p[1] / 100000) / 10]; }), { label: "月次成約金額", tone: "s4", labelOf: function (m) { return m.slice(5) + "月"; } }),
+          { icon: "money", note: "単位: 百万円(契約日の月ごと・直近12か月)" }) + '</div>'
+    };
+  };
+
+  pages.after = function (d, c) {
+    var w = d.work_history, open = openElapsed(w, c.ref), avg = avgResponse(w);
+    return {
+      title: "アフター", lead: "引渡し後の対応状況と、未完了案件の経過日数。",
+      chips: [{ icon: "aftercare", label: "未完了", value: open.length }, { icon: "calendar", label: "平均対応日数", value: avg == null ? "—" : avg.toFixed(1) }],
+      body: dummyWarn() + kpiRow([
+        { icon: "aftercare", label: "未完了のアフター", value: open.length, sub: "対応中・再訪予定", tone: open.length ? "warn" : "ok" },
+        { icon: "check", label: "完了", value: w.filter(function (x) { return x.AfterServiceStatus === "完了"; }).length, tone: "ok" },
+        { icon: "calendar", label: "平均対応日数", value: avg == null ? "—" : avg.toFixed(1), unit: avg == null ? "" : "日", sub: "完成日→対応完了日" },
+        { icon: "warning", label: "最長の経過", value: open.length ? open[0].days : "—", unit: open.length ? "日" : "", sub: "基準日 " + c.ref, tone: open.length ? "danger" : "" }]) +
+        '<div class="grid">' +
+        card("対応状況別", donut(fixed(w, "AfterServiceStatus", AFTERS), { label: "アフター対応状況別" }), { icon: "aftercare" }) +
+        card("未完了の経過日数", bars(open.map(function (x) { return [x.WorkId, x.days]; }), { label: "未完了の経過日数", fmt: function (v) { return v + "日"; } }), { icon: "warning" }) +
+        card("未完了一覧", table(["WorkId", "案件", "状況", "経過日数"], open.map(function (x) { return [x.WorkId, x.Title, x.status, x.days + "日"]; }), [3]), { icon: "aftercare", wide: true }) + '</div>'
+    };
+  };
+
+  pages.activity = function (d, c) {
+    var A = d.activity_logs, ref = c.ref, month = ym(ref), cust = {};
+    d.customers.forEach(function (x) { cust[x.CustomerId] = x.Title; });
+    var inMonth = A.filter(function (a) { return ym(a.ActivityDateTime) === month; });
+    var nexts = A.filter(function (a) { return a.NextActionDate && a.NextActionDate >= ref; })
+      .sort(function (a, b) { return a.NextActionDate < b.NextActionDate ? -1 : 1; });
+    var perDay = {};
+    A.forEach(function (a) { var k = a.ActivityDateTime.slice(0, 10); perDay[k] = (perDay[k] || 0) + 1; });
+    var tl = []; for (var i = 29; i >= 0; i--) { var k = addDays(ref, -i); tl.push([k, perDay[k] || 0]); }
+    var reps = countBy(A, "AssignedTo");
+    var topCust = countBy(A, "CustomerId").slice(0, 8).map(function (p) { return [cust[p[0]] || p[0], p[1]]; });
+    return {
+      title: "活動", lead: "訪問・電話・商談など、営業活動の量と成果。基準日 " + ref + "。",
+      chips: [{ icon: "task", label: "今月の活動", value: inMonth.length }, { icon: "calendar", label: "次アクション", value: nexts.length }],
+      body: kpiRow([
+        { icon: "task", label: "今月の活動", value: inMonth.length, sub: month, spark: tl.map(function (p) { return p[1]; }) },
+        { icon: "chart", label: "全活動", value: A.length },
+        { icon: "role", label: "担当者数", value: reps.length },
+        { icon: "calendar", label: "今後の次アクション", value: nexts.length, sub: "基準日以降", tone: "warn" }]) +
+        '<div class="grid">' +
+        card("活動の種類別(全期間)", bars(fixed(A, "ActivityType", TYPES).concat(A.some(function (a) { return a.ActivityType === "その他"; }) ? [["その他", A.filter(function (a) { return a.ActivityType === "その他"; }).length]] : []), { label: "活動の種類別" }), { icon: "task" }) +
+        card("成果の分布", donut(countBy(A, "Outcome"), { label: "成果の分布" }), { icon: "check" }) +
+        card("担当者別の活動件数", bars(reps, { label: "担当者別活動", left: 80 }), { icon: "role" }) +
+        card("顧客別の活動頻度 Top 8", bars(topCust, { label: "顧客別活動頻度", left: 150 }), { icon: "customer" }) +
+        card("直近30日の活動", columns(tl, { label: "日別活動件数", w: 960, every: 3, labelOf: function (m) { return m.slice(5); }, values: true }), { icon: "calendar", wide: true, note: tl[0][0] + " 〜 " + ref }) +
+        card("次アクション予定", table(["予定日", "顧客", "担当", "内容"],
+          nexts.slice(0, 10).map(function (a) { return [a.NextActionDate, cust[a.CustomerId] || a.CustomerId, a.AssignedTo, a.NextActionNote]; })), { icon: "task", wide: true }) + '</div>'
+    };
+  };
+
+  pages.properties = function (d, c) {
+    var P = d.properties, refY = Number(c.ref.slice(0, 4)), cust = {}, worksBy = {};
+    d.customers.forEach(function (x) { cust[x.CustomerId] = x.Title; });
+    d.work_history.forEach(function (x) { worksBy[x.PropertyId] = (worksBy[x.PropertyId] || 0) + 1; });
+    var ages = P.map(function (p) { return refY - Number(p.BuiltYear); });
+    var withWork = P.filter(function (p) { return worksBy[p.PropertyId]; }).length;
+    var old = ages.filter(function (a) { return a >= 40; }).length;
+    return {
+      title: "物件", lead: "管理している物件の用途・築年・工事履歴の有無。",
+      chips: [{ icon: "property", label: "物件", value: P.length }, { icon: "warning", label: "築40年以上", value: old }],
+      body: kpiRow([
+        { icon: "property", label: "物件数", value: P.length },
+        { icon: "calendar", label: "平均築年数", value: P.length ? Math.round(sum(ages) / P.length) : "—", unit: "年" },
+        { icon: "warning", label: "築40年以上", value: old, tone: old ? "warn" : "" },
+        { icon: "construction", label: "工事履歴のある物件", value: P.length ? pct(withWork / P.length) : "—", sub: withWork + " / " + P.length }]) +
+        '<div class="grid">' +
+        card("建物種別", donut(countBy(P, "BuildingType"), { label: "建物種別" }), { icon: "building" }) +
+        card("築年数別", bars(fixed(P.map(function (p) { return { b: ageBucket(p.BuiltYear, refY) }; }), "b", AGE_ORDER), { label: "築年数別", left: 100 }), { icon: "calendar" }) +
+        card("市区町村別", bars(topN(countBy(P, "City"), 8, "地域"), { label: "市区町村別", left: 100 }), { icon: "map-pin" }) +
+        card("物件一覧", table(["PropertyId", "顧客", "市区町村", "建物", "築年", "工事"],
+          P.map(function (p) { return [p.PropertyId, cust[p.CustomerId] || p.CustomerId, p.City, p.BuildingType, p.BuiltYear + "年(築" + (refY - Number(p.BuiltYear)) + ")", worksBy[p.PropertyId] || 0]; })), { icon: "property", wide: true }) + '</div>'
+    };
+  };
+
+  function tabsHtml(tabs, key) {
+    return tabs.map(function (t) {
+      return '<a href="' + esc(t.href) + '"' + (t.key === key ? ' aria-current="page"' : "") + '>' + icon(t.icon) + esc(t.label) + '</a>';
+    }).join("");
+  }
+  function heroHtml(p) {
+    return '<h1>' + esc(p.title) + '</h1><p class="lead">' + esc(p.lead) + '</p><div class="chips">' + p.chips.map(function (x) {
+      return '<div class="chip">' + icon(x.icon) + '<b>' + esc(x.value) + '</b><span>' + esc(x.label) + '</span></div>';
+    }).join("") + '</div>';
+  }
+  // 画面全体(ヒーロー/タブ/本文)を HTML 文字列で返す。node からも呼べる
+  function render(key, d, c, tabs) {
+    var p = pages[key](d, c);
+    return { hero: heroHtml(p), tabs: tabsHtml(tabs || [], key), body: p.body, title: p.title };
+  }
+  function ctxFor(d, search) { return { month: baseMonth(d.customers, search), ref: d.refDate, f: {} }; }
+
+  function boot() {
+    var d = JSON.parse(document.getElementById("v2-data").textContent), tabs = JSON.parse(document.getElementById("v2-tabs").textContent);
+    var key = document.body.getAttribute("data-page"), c = ctxFor(d, location.search);
+    function paint() {
+      var r = render(key, d, c, tabs);
+      document.getElementById("hero").innerHTML = r.hero;
+      document.getElementById("tabs").innerHTML = r.tabs;
+      document.getElementById("main").innerHTML = r.body;
+    }
+    document.getElementById("main").addEventListener("change", function (e) {
+      var id = e.target.getAttribute && e.target.getAttribute("data-f");
+      if (!id) return;
+      c.f[id] = e.target.value; paint();
+      var again = document.querySelector('[data-f="' + id + '"]'); if (again) again.focus();
+    });
+    function setTheme(t) { document.documentElement.setAttribute("data-theme", t); try { localStorage.setItem("v2-theme", t); } catch (e) { /* 保存できなくても動作に影響なし */ } }
+    var q = /[?&]theme=(dark|light)/.exec(location.search); // 確認・スクリーンショット用の強制指定
+    if (q) document.documentElement.setAttribute("data-theme", q[1]);
+    else try { var saved = localStorage.getItem("v2-theme"); if (saved) document.documentElement.setAttribute("data-theme", saved); } catch (e) { /* 無視 */ }
+    document.getElementById("theme").addEventListener("click", function () {
+      var cur = document.documentElement.getAttribute("data-theme") || (window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      setTheme(cur === "dark" ? "light" : "dark");
+    });
+    document.title = "野島建設CRM ダッシュボード v2 - " + render(key, d, c, tabs).title + "(ローカルモック・合成データ)";
+    paint();
+  }
+  if (typeof document !== "undefined" && document.getElementById && document.getElementById("v2-data")) { boot(); }
+
+  return { esc: esc, icon: icon, countBy: countBy, fixed: fixed, baseMonth: baseMonth, monthList: monthList, monthSeries: monthSeries,
+           worksWithCustomer: worksWithCustomer, kpis: kpis, funnel: funnel, winRate: winRate, counted: counted, openElapsed: openElapsed,
+           avgResponse: avgResponse, topN: topN, ageBucket: ageBucket, yen: yen, man: man, pct: pct, bars: bars, donut: donut, columns: columns, lines: lines,
+           table: table, kpiTile: kpiTile, card: card, render: render, ctxFor: ctxFor, pages: pages, tabsHtml: tabsHtml, heroHtml: heroHtml,
+           PHASES: PHASES, CONTRACTS: CONTRACTS, AFTERS: AFTERS };
+})();
+if (typeof module !== "undefined") { module.exports = V2; }
+</script>
+</body>
+</html>
