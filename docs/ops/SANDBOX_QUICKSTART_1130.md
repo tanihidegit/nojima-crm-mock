@@ -10,26 +10,27 @@
 
 ## 1. アクセス方法
 
-ホームページは現在下書き状態（未公開）のため、以下のURLから直接アクセスする:
+ホーム v2.0 は公開済み。各画面には以下のURLから直接アクセスできる:
 
 | 画面 | URL |
 |---|---|
-| 顧客一覧（CustomersV1） | https://nojimak.sharepoint.com/sites/nojima-crm-sandbox/Lists/CustomersV1 |
-| 物件一覧（Properties） | https://nojimak.sharepoint.com/sites/nojima-crm-sandbox/Lists/Properties |
-| 工事履歴（WorkHistory） | https://nojimak.sharepoint.com/sites/nojima-crm-sandbox/Lists/WorkHistory |
+| ホーム v2.0 | https://nojimak.sharepoint.com/sites/nojima-crm-sandbox/SitePages/TopicHome.aspx |
+| 顧客一覧（顧客V1） | https://nojimak.sharepoint.com/sites/nojima-crm-sandbox/Lists/V1 |
+| 物件一覧 | https://nojimak.sharepoint.com/sites/nojima-crm-sandbox/Lists/List |
+| 工事履歴 | https://nojimak.sharepoint.com/sites/nojima-crm-sandbox/Lists/List1 |
+| 商談 | https://nojimak.sharepoint.com/sites/nojima-crm-sandbox/Lists/Opportunities/view.aspx |
+| 顧客カルテ（検証用） | https://nojimak.sharepoint.com/sites/nojima-crm-sandbox/SitePages/顧客カルテ（検証用）.aspx |
 
 ## 2. 顧客カルテの見方
 
-顧客カルテへの直接リンクはない。ボードまたは一覧から顧客を開いて遷移する。
+顧客カルテ（検証用）.aspx は公開済み。上記の直接リンクから開ける。
 
-1. CustomersV1リストを開く
-2. 顧客名をクリック → 詳細画面が顧客カルテ
-3. 関連物件・工事履歴はLookup列から確認
-4. ボードビューに切り替えると、ステータス別のカンバン表示になる
+1. 顧客カルテ（検証用）.aspx を開く。
+2. 顧客を選ぶと、物件・工事履歴が動的に絞り込まれる。
+3. 顧客一覧や工事履歴は各リストの直接リンクからも確認できる。
 
 注記:
-- 顧客を選んでも物件・工事が連動して絞り込まれることはない（既知の制限）。物件・工事は各リストで同じC番号を検索して確認する。詳細は ROLE_USAGE_GUIDE §1.1・§5 を参照。
-- 公開済みページ「顧客カルテ（検証用）.aspx」の扱いは ROLE_USAGE_GUIDE §5 を参照。
+- 顧客カルテの顧客選択による物件・工事履歴の動的絞り込みは実機で動作確認済み。詳細は ROLE_USAGE_GUIDE §1.1・§5 を参照。
 - 建物種別が空の合成データが2件ある（無視してよい）。
 
 ## 3. ボードビューの使い方
@@ -37,7 +38,7 @@
 - CustomersV1リストのビュー切替 →「顧客ステータス別ボード」を選択（工事履歴は「工事状況別ボード」）
 - カードをクリックして詳細確認（**ドラッグはしない**。ドラッグはステータスを書き換える編集操作になる）
 - ボード上の「商談中」は顧客ステータスの区分であり、商談フェーズではない（ROLE_USAGE_GUIDE §1.2 を参照）
-- 実機で適用が確認できているビューはボード2本のみ。他のビューが無い場合は検索・列フィルターで代替（SUPPORT_RUNBOOK §2.2 を参照）
+- 顧客ステータス別ボードと工事状況別ボード（工事履歴の8段階）の実機適用を確認済み。他のビューが無い場合は検索・列フィルターで代替（SUPPORT_RUNBOOK §2.2 を参照）
 
 > **物件の表示（2026-11-29 PO決定）**: 物件は基本的に住宅のみのため『物件種別ボード』は作らない。物件リストは一覧ビュー（「すべてのアイテム」「顧客別物件」）で確認する。ボードは「顧客ステータス別ボード」「工事状況別ボード」の2種のみ。
 
@@ -48,7 +49,7 @@
 - 商談フェーズ管理（Opportunitiesリスト: 12月以降）
 - 実顧客データの投入（別途PO承認後）
 - 閲覧者ロールの追加（12月以降）
-- ホームページ公開（準備中）
+- 役割別 Excel v3 の sandbox へのアップロード（未実施）
 
 注記: 12月以降の各機能の提供時期は確約ではない。12/7（月）の1週間後レビューでPOが次段階を判断する（SUPPORT_RUNBOOK を参照。商談・契約・粗利・アフター等は Issue #95）。
 
@@ -56,7 +57,7 @@
 
 1. 合成データを実顧客データに差し替え（POが判断）
 2. 幹部ユーザーを閲覧者として追加（QA E1実施後。閲覧のみアカウントでのドラッグ編集不可は未確認のため、確認が済むまで幹部には公開しない: ROLE_USAGE_GUIDE §5）
-3. ホームページを公開して入口を整備
+3. 役割別 Excel v3 をアップロード（PO判断後）
 
 ---
 *このQuickStartは合成データ確認済みの限定利用手順です。実データ投入前にPO確認が必要です。*

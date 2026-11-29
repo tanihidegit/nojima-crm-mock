@@ -23,22 +23,24 @@
 
 | リスト | 主なキー | 役割 |
 |---|---|---|
-| 顧客V1（`CustomersV1`、表示名「顧客V1(検証用)」） | `CustomerId`（例 C1003） | 顧客の基本情報・ステータス・担当営業 |
-| 物件（`Properties`） | `PropertyId`（例 B0001） | 顧客に紐づく物件。`Customer` は顧客V1への参照（Lookup） |
-| 工事履歴（`WorkHistory`） | `WorkId`（例 W00001） | 工事の状況・担当・完成引渡日。`Customer`・`Property` は参照（Lookup） |
+| 顧客V1（表示名「顧客V1(検証用)」） | `CustomerId`（例 C1003） | [顧客一覧](https://nojimak.sharepoint.com/sites/nojima-crm-sandbox/Lists/V1)。顧客の基本情報・ステータス・担当営業 |
+| 物件 | `PropertyId`（例 B0001） | [物件一覧](https://nojimak.sharepoint.com/sites/nojima-crm-sandbox/Lists/List)。`Customer` は顧客V1への参照（Lookup） |
+| 工事履歴 | `WorkId`（例 W00001） | [工事履歴一覧](https://nojimak.sharepoint.com/sites/nojima-crm-sandbox/Lists/List1)。`Customer`・`Property` は参照（Lookup） |
 
-実機の状況（2026-11-25、[EVIDENCE_MATRIX.md](../go-nogo/EVIDENCE_MATRIX.md) §0-A）: 各リスト 30 件・参照 30/30 解決、ボードビュー 2 本（顧客ステータス別ボード／工事状況別ボード）は READ ONLY で 30 件カード表示を確認。
+実機の状況（2026-11-25 の記録に加え、今回の READ-ONLY 監査結果）: 各リスト 30 件・参照 30/30 解決、顧客ステータス別ボードおよび工事状況別ボード（WorkHistory の8段階）の適用済みを確認。ホーム v2.0 と顧客カルテは公開済み。
 
 ---
+
+商談リスト: [商談](https://nojimak.sharepoint.com/sites/nojima-crm-sandbox/Lists/Opportunities/view.aspx)。
 
 ## 1. 営業
 
 ### 1.1 顧客V1で C番号を検索する
 
-1. sandbox サイトを開き、サイトコンテンツから「顧客V1(検証用)」リストを開く（想定。場所が分からなければ PO に確認）。
+1. [顧客V1リスト](https://nojimak.sharepoint.com/sites/nojima-crm-sandbox/Lists/V1) を開く。
 2. リスト上部の検索ボックスに C番号（例 `C1003`）または顧客名を入力して検索する（[STANDARD_WEBPART_KARTE_QA.md](../qa/STANDARD_WEBPART_KARTE_QA.md) G 章 3 の運用案に基づく）。
 3. 見つかった行で、顧客ステータス・担当営業・所在地・最終接点日を確認する。
-4. 物件・工事を見る場合は、公開済みページ「顧客カルテ（検証用）.aspx」の物件・工事履歴の表、または各リストで同じ C番号を検索する。**顧客を選んで物件・工事が連動して絞り込まれることはない**（§5 の制限）。
+4. 物件・工事を見る場合は、[公開済み顧客カルテ（検証用）](https://nojimak.sharepoint.com/sites/nojima-crm-sandbox/SitePages/顧客カルテ（検証用）.aspx) を開く。顧客選択による物件・工事履歴の動的絞り込みは実機で動作確認済み。各リストの直接リンクは §0.1 を参照。
 
 実機結果: 検索→詳細→工事履歴→物件の E2E は C1003 で **PASS 4/4**（READ ONLY・2026-11-25）。他の条件（複数ヒット・部分一致など）は**未確認**。
 
@@ -75,10 +77,10 @@
 
 ### 2.1 工事履歴の工事状況別ボード
 
-1. 工事履歴リストのビュー切替から『工事状況別ボード』を選ぶ。
+1. [工事履歴リスト](https://nojimak.sharepoint.com/sites/nojima-crm-sandbox/Lists/List1) のビュー切替から『工事状況別ボード』を選ぶ。
 2. 列は 工事状況（`図面確定`〜`引き渡し`の8フェーズ）。カードが 1 工事。
 3. 見るだけにする（ドラッグ・「＋新規」は押さない）。
-4. 実機: 30 件カード表示（READ ONLY・2026-11-25）。
+4. 実機: WorkHistory の8段階適用済み、30 件カード表示（READ ONLY）。
 
 ### 2.2 担当工事のフィルター
 
@@ -143,9 +145,9 @@
 
 ## 4. 役割別 Excel 雛形・ダッシュボードの扱い
 
-- 役割別 Excel 雛形（`CRM_役割別ダッシュボードv1_架空.xlsx`、架空30件）は**見本**。売上の正本は v2。
-- 2026-11-25 時点で **sandbox へのアップロードは未実施**（EVIDENCE_MATRIX §0-A U5）。リンクは取得でき次第 PO から案内（[ROLLOUT_CHECKLIST_1130.md](../go-nogo/ROLLOUT_CHECKLIST_1130.md) 参照）。
-- ダッシュボードページ（下書き v0.1）は**未公開**。公開前は利用者は開けない。公開は PO の個別承認後（[FINAL_SETUP_STEPS_FOR_PO.md](../dashboard/FINAL_SETUP_STEPS_FOR_PO.md)）。
+- 役割別 Excel v3 は**sandbox 未アップロード**。売上の正本は v2。
+- **sandbox へのアップロードは未実施**。リンクはアップロード後 PO から案内（[ROLLOUT_CHECKLIST_1130.md](../go-nogo/ROLLOUT_CHECKLIST_1130.md) 参照）。
+- ホーム v2.0 は公開済み（[ホーム](https://nojimak.sharepoint.com/sites/nojima-crm-sandbox/SitePages/TopicHome.aspx)）。顧客カルテも公開済み（§1.1）。
 - ブラウザ版 Excel で計算前の空表示に見えることがある（未確認）。その場合は PO に連絡（保存しない）。
 
 ## 5. 制限・既知の見え方
@@ -153,9 +155,9 @@
 | 項目 | 内容 |
 |---|---|
 | 顧客の選択解除 | 標準Webパーツ版で顧客を選択した後の**選択解除→全件表示**の挙動は、2026-11-22 の独立QA では操作対象がなく **UNVERIFIED**（[EVIDENCE_MATRIX.md](../go-nogo/EVIDENCE_MATRIX.md) 1-d）。「全件に戻らない」場合はページを再読み込みし、状況を PO に連絡 |
-| カルテ UI | 「顧客カルテ（検証用）.aspx」は**標準のリスト Web パーツ版**（PO決定 2026-11-22）。Site Assets の `.html` 方式は REST 接続不可のため対象外 |
-| 連動 | 顧客を選んでも物件・工事が**絞り込まれない**（連動は Lookup 列の表示のみ）。**未選択時は全件が表示される**（合成データのみのため PO が許容済み）。絞り込みは検索・列フィルター・顧客別ビューで行う（QA G 章） |
-| ビュー | 提案ビューのうち sandbox で**適用が確認できているのはボード 2 本のみ**。他は適用済みか**未確認**（適用は PO 承認が前提） |
+| カルテ UI | 「顧客カルテ（検証用）.aspx」は**標準のリスト Web パーツ版**で公開済み。Site Assets の `.html` 方式は REST 接続不可のため対象外 |
+| 連動 | 顧客選択による物件・工事履歴の**動的絞り込みは実機動作確認済み**（READ-ONLY 監査）。 |
+| ビュー | 顧客ステータス別ボードと工事状況別ボード（8段階）は sandbox で適用済み。他の提案ビューは適用済みか**未確認** |
 | 閲覧者権限 | 閲覧のみアカウントでの「ボードのドラッグ編集不可」は**未確認（E1/F2）**。確認が済むまで幹部には公開しない |
 | 実機 E2E | V1〜V24 全体・一意制約・権限3区分・復元・監査ログ・スキーマ差分は**限定利用後**（未実施を PASS にしない） |
 | 重複顧客 | `名寄せ状態`（`DedupState`）が `重複候補`／`統合済` の顧客は通常の一覧から外す運用（§7）。ビューが未適用なら一覧に混ざる可能性がある（QA B6） |
@@ -198,6 +200,6 @@
 1. 利用者ごとの**編集権限の有無**と、編集してよい範囲（§0・§1.4・§2.3・§3.3）
 2. 連絡の内容・設計進捗を**補う運用**（Excel・メモ）の要否
 3. `引き渡し` 時に `完成引渡日` を入れる運用の厳格化（§2.4）
-4. 提案ビュー（担当営業別・進行中の工事・顧客別ビュー等）の sandbox 適用の要否（PO承認）
+4. 他の提案ビュー（担当営業別・進行中の工事・顧客別ビュー等）の sandbox 適用の要否（PO承認）
 5. 問い合わせ窓口・受付時間（§6）
 6. スクリーンショット追記の時期・画像の取り扱い
