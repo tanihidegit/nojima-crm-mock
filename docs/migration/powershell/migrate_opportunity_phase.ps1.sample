@@ -10,6 +10,16 @@
     2. 検証用サイトで dry-run（既定）→ 少量での実行 → 件数照合 を行う。
     3. 実行前に WorkHistory / Opportunities の全件バックアップ（Excel/CSV。本スクリプトも -BackupPath に CSV を書き出す）を取る。
     4. PO 承認済みの移行写像（docs/migration/OPPORTUNITY_PHASE_MIGRATION.md §2・§2.1）と本スクリプトの $Map が一致していること。
+  【件数の定義（docs/migration/OPPORTUNITY_PHASE_MIGRATION.md §6.2-1・§6.5）】
+    A       = 旧 OpportunityPhase を持つ全アイテム数（旧5値 + 写像表にない未知値 U）
+    A_known = 旧5値（写像表の見込み/提案中/商談中/成約 + 失注）のアイテム数。 A = A_known + U
+    U       = 写像表にない未知値のアイテム数（Forward 保留に完全に含まれる）
+    L       = 旧 失注 の総数 = B + C_lost
+    B       = Lost で商談を特定でき Outcome 更新＋空欄化した件数 / C_lost = Lost 未特定でキュー出力した件数
+    S       = Forward の -SkipIds で PO が個別判定した（旧5値の失注以外の）行数
+    C_fwd   = S + U（Forward の保留。手動確認_FORWARD_UNRESOLVED.csv）  / C = C_lost + C_fwd
+    新フェーズへ自動変換される件数 = A_known - B - C_lost - S = A - B - C   （S=0 なら A_known - B - C_lost）
+  Forward は A_known / U / S / L から期待値を計算し、変換件数と突合して不一致なら警告する（dry-run 既定）。
   接続情報（テナント URL・資格情報・トークン）は一切含まない。呼び出し側で Connect-PnPOnline を実行しておく。
   既定は dry-run（変更しない）。実際に書き込むには -Execute を明示する。
 
@@ -113,6 +123,18 @@ $summary = @{}
 
 if ($Mode -eq 'Forward') {
     if ($UnresolvedPath -eq '') { $UnresolvedPath = '手動確認_FORWARD_UNRESOLVED.csv' }
+
+    # --- 件数（A / A_known / U / L / S）と期待値 ---
+    $oldItems = @($items | Where-Object { $p = Get-Text $_['OpportunityPhase']; $p -ne '' -and ($NewValues -notcontains $p) })
+    $cntA = $oldItems.Count
+    $cntAKnown = @($oldItems | Where-Object { $p = Get-Text $_['OpportunityPhase']; $Map.ContainsKey($p) -or $p -eq '失注' }).Count
+    $cntU = $cntA - $cntAKnown
+    $cntL = @($oldItems | Where-Object { (Get-Text $_['OpportunityPhase']) -eq '失注' }).Count
+    $cntS = @($oldItems | Where-Object { $Map.ContainsKey((Get-Text $_['OpportunityPhase'])) -and ($SkipIds -contains $_.Id) }).Count
+    $newPre = @($items | Where-Object { $NewValues -contains (Get-Text $_['OpportunityPhase']) }).Count
+    $expectedNew = $cntAKnown - $cntL - $cntS          # = A_known - B - C_lost - S  （L = B + C_lost）
+    $plannedNew = 0
+
     foreach ($it in $items) {
         $old = Get-Text $it['OpportunityPhase']
         if ($old -eq '' -or $old -eq '失注') { continue }                  # 空欄・失注 は対象外（失注 は -Mode Lost）
@@ -130,6 +152,7 @@ if ($Mode -eq 'Forward') {
             continue
         }
         $new = $Map[$old]
+        $plannedNew++
         $summary[$old] = 1 + [int]$summary[$old]
         $report.Add((ConvertTo-Row $it @{ Result = $(if ($Execute) { 'UPDATED' } else { 'DRY-RUN' }); NewPhase = $new }))
         if ($Execute -and $PSCmdlet.ShouldProcess("$ListName ID=$($it.Id)", "OpportunityPhase '$old' -> '$new'")) {
@@ -228,6 +251,34 @@ else {
             Set-PnPListItem -List $ListName -Identity $it.Id -Values $vals2 | Out-Null
         }
     }
+}
+
+if ($Mode -eq 'Forward') {
+    Write-Host '--- Forward 件数突合（A / A_known / U / S / C_fwd / 期待値）---'
+    Write-Host ("A={0}  A_known={1}  U={2}  L(旧失注総数)={3}  S(SkipIds)={4}  C_fwd(S+U)={5}" -f $cntA, $cntAKnown, $cntU, $cntL, $cntS, $unresolved.Count)
+    Write-Host ("A_known_count={0} U_count={1} C_fwd_count={2}" -f $cntAKnown, $cntU, $unresolved.Count)
+    if ($unresolved.Count -ne ($cntS + $cntU)) { Write-Warning "C_fwd(=$($unresolved.Count)) != S+U(=$($cntS + $cntU))。保留の集計を確認してください" }
+    Write-Host ("期待: 新フェーズ変換件数 = A_known - B - C_lost - S = {0}（L={1}, S={2}）  /  今回の変換対象={3}" -f $expectedNew, $cntL, $cntS, $plannedNew)
+    if ($plannedNew -ne $expectedNew) { Write-Warning "期待値との差分あり: 変換対象 $plannedNew != 期待 $expectedNew （差分 $($plannedNew - $expectedNew)）。工程6に進まないこと" }
+    else { Write-Host '期待値と一致（変換対象 = A_known - B - C_lost - S）' }
+    if ($Execute) {
+        $after = Get-PnPListItem -List $ListName -PageSize 500 -Fields 'ID', 'OpportunityPhase'
+        $newAfter = @($after | Where-Object { $NewValues -contains (Get-Text $_['OpportunityPhase']) }).Count
+        $oldAfter = @($after | Where-Object { $p = Get-Text $_['OpportunityPhase']; $p -ne '' -and ($NewValues -notcontains $p) })
+        $unkAfter = @($oldAfter | Where-Object { -not ($Map.ContainsKey((Get-Text $_['OpportunityPhase'])) -or (Get-Text $_['OpportunityPhase']) -eq '失注') }).Count
+        Write-Host ("事後: 新値合計={0}（期待 {1} + 事前の新値 {2} = {3}）/ 未知値 U の残り={4}（期待 0）/ 旧値の残り={5}（失注={6} は -Mode Lost で空欄化）" -f `
+            $newAfter, $plannedNew, $newPre, ($plannedNew + $newPre), $unkAfter, $oldAfter.Count, $cntL)
+        if ($newAfter -ne ($plannedNew + $newPre)) { Write-Warning '事後の新値合計が一致しません。バックアップから照合してください' }
+        if ($unkAfter -ne 0) { Write-Warning '未知値 U が残っています（Forward 保留で空欄化されているはずです）' }
+    }
+}
+else {
+    # Lost: B / C_lost / L の突合
+    $cB = [int]$summary['失注(特定成功)']; $cC = [int]$summary['失注(手動確認キュー)']
+    $cLost = @($items | Where-Object { (Get-Text $_['OpportunityPhase']) -eq '失注' }).Count
+    Write-Host '--- Lost 件数突合（B / C_lost / L）---'
+    Write-Host ("B_count={0} C_lost_count={1} L(旧失注総数)={2}" -f $cB, $cC, $cLost)
+    if (($cB + $cC) -ne $cLost) { Write-Warning "B + C_lost (=$($cB + $cC)) != L (=$cLost)。失注の取りこぼしを確認してください" }
 }
 
 $report | Export-Csv -Path $ReportPath -NoTypeInformation -Encoding UTF8
