@@ -464,7 +464,8 @@
           "unique": false,
           "choices": [
             "システム入力",
-            "過去取込"
+            "過去取込",
+            "Opportunity転記"
           ],
           "lookupList": null,
           "lookupField": null
@@ -595,6 +596,28 @@
           "choices": [],
           "lookupList": null,
           "lookupField": null
+        },
+        {
+          "internalName": "Opportunity",
+          "displayName": "元商談",
+          "type": "Lookup",
+          "lookupList": "Opportunities",
+          "lookupField": "OpportunityId",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": []
+        },
+        {
+          "internalName": "OpportunityCode",
+          "displayName": "商談ID(文字列)",
+          "type": "Text",
+          "lookupList": null,
+          "lookupField": null,
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": []
         }
       ],
       "views": [

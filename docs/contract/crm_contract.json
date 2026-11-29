@@ -246,8 +246,8 @@
       "urlName": "Lists/WorkHistory",
       "keyField": "WorkId",
       "keyPattern": "^W[0-9]{4,}$",
-      "select": "Id,Title,WorkId,Customer/Id,Customer/CustomerId,CustomerCode,Property/Id,Property/PropertyId,PropertyCode,ContractCode,WorkClass,WorkType,StartDate,CompletedOn,WorkStatus,Amount,AssignedTo,Source,SalesRecordedOn,RunId,OpportunityPhase,OpportunityExpectedCloseOn,ContractStatus,ContractSignedOn,PlannerName,DesignerName,AfterServiceStatus,AfterCompletedOn",
-      "expand": "Customer,Property",
+      "select": "Id,Title,WorkId,Customer/Id,Customer/CustomerId,CustomerCode,Property/Id,Property/PropertyId,PropertyCode,ContractCode,WorkClass,WorkType,StartDate,CompletedOn,WorkStatus,Amount,AssignedTo,Source,SalesRecordedOn,RunId,OpportunityPhase,OpportunityExpectedCloseOn,ContractStatus,ContractSignedOn,PlannerName,DesignerName,AfterServiceStatus,AfterCompletedOn,Opportunity/Id,Opportunity/OpportunityId,OpportunityCode",
+      "expand": "Customer,Property,Opportunity",
       "fields": [
         {
           "name": "WorkId",
@@ -407,7 +407,8 @@
           "unique": false,
           "choices": [
             "システム入力",
-            "過去取込"
+            "過去取込",
+            "Opportunity転記"
           ],
           "lookupList": null,
           "lookupField": null
@@ -524,6 +525,26 @@
           "type": "DateTime",
           "required": false,
           "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "Opportunity",
+          "type": "Lookup",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "Opportunities",
+          "lookupField": "OpportunityId"
+        },
+        {
+          "name": "OpportunityCode",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
           "unique": false,
           "choices": [],
           "lookupList": null,
@@ -661,8 +682,8 @@
       "urlName": "Lists/Opportunities",
       "keyField": "OpportunityId",
       "keyPattern": "^OPP-[0-9]{4,}$",
-      "select": "Id,Title,OpportunityId,CustomerId/Id,CustomerId/CustomerId,CustomerCode,Phase,Outcome,LostReason,WorkCategory,SalesOwner,YomiRank,Probability,ExpectedCloseOn,DesiredTiming,DecisionMaker,LeadSource,EstimatedAmount,NextActionNote,WorkId/Id,WorkId/WorkId",
-      "expand": "CustomerId,WorkId",
+      "select": "Id,Title,OpportunityId,CustomerId/Id,CustomerId/CustomerId,CustomerCode,Phase,Outcome,LostReason,WorkCategory,SalesOwner,YomiRank,Probability,ExpectedCloseOn,DesiredTiming,DecisionMaker,LeadSource,EstimatedAmount,NextActionNote,WorkId/Id,WorkId/WorkId,Property/Id,Property/PropertyId,PropertyCode",
+      "expand": "CustomerId,WorkId,Property",
       "fields": [
         {
           "name": "OpportunityId",
@@ -885,6 +906,26 @@
           "choices": [],
           "lookupList": "WorkHistory",
           "lookupField": "WorkId"
+        },
+        {
+          "name": "Property",
+          "type": "Lookup",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "Properties",
+          "lookupField": "PropertyId"
+        },
+        {
+          "name": "PropertyCode",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
         }
       ]
     }

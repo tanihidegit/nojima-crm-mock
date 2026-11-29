@@ -38,6 +38,7 @@ PLAN_ONLY = (
     ("ActivityLogs", "activity_logs.csv", None),
 )
 ALL_DATASETS = DATASETS + PLAN_ONLY
+_LOADED_LISTS = {d[0] for d in ALL_DATASETS}
 FICTION_MARKER = "架空"
 ID_RE = re.compile(r"[CBW][0-9]{4,}")
 PII_RE = re.compile(r"@|(?<![0-9])0[0-9]{1,4}-[0-9]{1,4}-[0-9]{3,4}(?![0-9])|〒|[0-9]{3}-[0-9]{4}")
@@ -169,6 +170,8 @@ def validate(schema_path=DEFAULT_SCHEMA, sample_dir=DEFAULT_SAMPLE, use_dq=None)
                 n = f["internalName"]
                 v = (row.get(n) or "").strip()
                 if f["type"] == "Lookup":
+                    if f["lookupList"] not in _LOADED_LISTS:
+                        continue  # target list (Opportunities) is not loaded by this tool: column is not written, not checked
                     if v:
                         lookups[n] = (f["lookupList"], v)
                     elif f["required"]:

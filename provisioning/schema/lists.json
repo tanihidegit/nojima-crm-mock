@@ -464,7 +464,8 @@
           "unique": false,
           "choices": [
             "システム入力",
-            "過去取込"
+            "過去取込",
+            "Opportunity転記"
           ],
           "lookupList": null,
           "lookupField": null
@@ -591,6 +592,28 @@
           "type": "DateTime",
           "required": false,
           "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Opportunity",
+          "displayName": "元商談",
+          "type": "Lookup",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "Opportunities",
+          "lookupField": "OpportunityId"
+        },
+        {
+          "internalName": "OpportunityCode",
+          "displayName": "商談ID(文字列)",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
           "unique": false,
           "choices": [],
           "lookupList": null,
@@ -1008,6 +1031,28 @@
           "choices": [],
           "lookupList": "WorkHistory",
           "lookupField": "WorkId"
+        },
+        {
+          "internalName": "Property",
+          "displayName": "物件",
+          "type": "Lookup",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "Properties",
+          "lookupField": "PropertyId"
+        },
+        {
+          "internalName": "PropertyCode",
+          "displayName": "物件ID(文字列)",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
         }
       ],
       "views": [

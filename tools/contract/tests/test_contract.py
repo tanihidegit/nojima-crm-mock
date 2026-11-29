@@ -257,7 +257,8 @@ EXISTING_COLUMNS = {   # sha256 of the canonical JSON of the fields as of main e
     "CustomersV1": ("962b9b19888ae6636d4b0c9e7988fe944ebb5fcf7db56eff87254dab7bd01bf8", 11),
     "Properties": ("5a362ba7cfd587082615aebe31a0e7c143cafe560e92327df0f4eaa6c4beb0c2", 7),
     # WorkHistory: 8フェーズ化(WorkStatus.choices を 計画/施工中/完成引渡済 → 図面確定〜引き渡し の8値へ)に伴い再計測。変更はこの1列の choices のみ。
-    "WorkHistory": ("fc902704e6a6e9049722edae0c71b0d1fe4b654c828e9675c7de18a1cda9bc37", 16),
+    # 商談↔工事紐づき: Source.choices に『Opportunity転記』を追加（この1列の choices のみ。HIGH, Refs #60 #45）。
+    "WorkHistory": ("134fe5c5ca0bf2dab31ab9186b2f43bf975e49e8aa23244c991b5b39e5f7083c", 16),
 }
 # (list, internalName, type, indexed, choices)
 ADDED_COLUMNS = [
@@ -270,6 +271,11 @@ ADDED_COLUMNS = [
     ("WorkHistory", "AfterServiceStatus", "Choice", False, ["対応不要", "対応中", "完了", "再訪予定"]),
     ("WorkHistory", "AfterCompletedOn", "DateTime", False, []),
     ("CustomersV1", "LastContactNote", "Note", False, []),
+]
+# 商談↔工事紐づき（Opportunities.Property/PropertyCode, WorkHistory.Opportunity/OpportunityCode）。追加のみ・任意・索引あり。
+LINKAGE_COLUMNS = [
+    ("WorkHistory", "Opportunity", "Lookup", "Opportunities", "OpportunityId"),
+    ("WorkHistory", "OpportunityCode", "Text", None, None),
 ]
 
 
@@ -285,6 +291,14 @@ class SalesforceRetirePhase1SchemaTests(unittest.TestCase):
             got = hashlib.sha256(json.dumps(head, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
             self.assertEqual(digest, got, "%s: an existing column was changed (add-only rule)" % name)
 
+    def test_linkage_columns_are_appended_optional_indexed_lookups(self):
+        for lst, col, typ, target, key in LINKAGE_COLUMNS:
+            x = next(f for f in self.lists[lst]["fields"][EXISTING_COLUMNS[lst][1]:] if f["internalName"] == col)
+            self.assertEqual((typ, True, False, False, target, key),
+                             (x["type"], x["indexed"], x["required"], x["unique"], x["lookupList"], x["lookupField"]), col)
+        src = next(f for f in self.lists["WorkHistory"]["fields"] if f["internalName"] == "Source")
+        self.assertEqual(["システム入力", "過去取込", "Opportunity転記"], src["choices"])
+
     def test_new_columns_are_appended_optional_and_exactly_as_specified(self):
         for lst, col, typ, indexed, choices in ADDED_COLUMNS:
             f = self.lists[lst]["fields"][EXISTING_COLUMNS[lst][1]:]
@@ -295,7 +309,7 @@ class SalesforceRetirePhase1SchemaTests(unittest.TestCase):
             self.assertFalse(x["required"] or x["unique"], col)          # optional: blank is allowed
             self.assertNotIn("default", x, col)                          # blank by default (no implicit default)
             self.assertIsNone(x["lookupList"])
-        self.assertEqual(len(ADDED_COLUMNS), sum(len(l["fields"]) - EXISTING_COLUMNS[l["internalName"]][1] for l in self.doc["lists"]
+        self.assertEqual(len(ADDED_COLUMNS) + len(LINKAGE_COLUMNS), sum(len(l["fields"]) - EXISTING_COLUMNS[l["internalName"]][1] for l in self.doc["lists"]
                                                   if l["internalName"] in EXISTING_COLUMNS))
 
     def test_views_are_unchanged(self):
@@ -375,7 +389,7 @@ class ActivityLogsTests(unittest.TestCase):
         self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities"], [l["internalName"] for l in doc["lists"]])
         by = {l["internalName"]: l for l in doc["lists"]}
         for name, (_digest, n) in EXISTING_COLUMNS.items():
-            self.assertEqual(n + sum(1 for c in ADDED_COLUMNS if c[0] == name), len(by[name]["fields"]), name)
+            self.assertEqual(n + sum(1 for c in ADDED_COLUMNS + LINKAGE_COLUMNS if c[0] == name), len(by[name]["fields"]), name)
             for fld in by[name]["fields"]:
                 for k in ("min", "max", "maxLength"):
                     self.assertNotIn(k, fld)                         # the new optional limits exist only on ActivityLogs
@@ -603,7 +617,7 @@ class OpportunitiesContractTests(unittest.TestCase):
         self.assertIn("LostReason", o["select"].split(","))
         self.assertIn("LeadSource", o["select"].split(","))
         self.assertIn("WorkId/Id,WorkId/WorkId", o["select"])
-        self.assertEqual("CustomerId,WorkId", o["expand"])
+        self.assertEqual("CustomerId,WorkId,Property", o["expand"])
         self.assertTrue(C.is_key("Opportunities", "OPP-0001"))
         self.assertFalse(C.is_key("Opportunities", "C1001"))
         by_name = {f["name"]: f for f in o["fields"]}
@@ -665,7 +679,7 @@ class OpportunitiesContractTests(unittest.TestCase):
         q = unquote(C.opportunities_by_customer("C1001", top=10))
         self.assertIn("$filter=CustomerCode eq 'C1001'", q)
         self.assertIn("$orderby=ExpectedCloseOn,Id", q)
-        self.assertIn("$expand=CustomerId,WorkId", q)
+        self.assertIn("$expand=CustomerId,WorkId,Property", q)
         self.assertNotIn("$filter=CustomerId ", q)
 
 

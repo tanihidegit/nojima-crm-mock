@@ -1,8 +1,8 @@
-Title,WorkId,Customer,CustomerCode,Property,PropertyCode,ContractCode,WorkClass,WorkType,StartDate,CompletedOn,WorkStatus,Amount,AssignedTo,Source,SalesRecordedOn,RunId,OpportunityPhase,OpportunityExpectedCloseOn,ContractStatus,ContractSignedOn,PlannerName,DesignerName,AfterServiceStatus,AfterCompletedOn
-青空邸 外壁塗装(架空),W00001,C001,C001,B0001,B0001,CT-0001,通常,,,,図面確定,,,過去取込,2025-06-05,SF-DRYRUN-001,成約,2025-06-30,本契約,2025-06-01,計画 花子,設計 次郎,完了,2025-09-15
-みどりビル 改修(架空),W00002,C002,C002,B0002,B0002,,通常,,,,図面確定,,,過去取込,,SF-DRYRUN-001,商談中,2026-01-31,,,計画 花子,,,
-山川邸 水回り(架空),W00003,C003,C003,B0003,B0003,,通常,,,,図面確定,,,過去取込,,SF-DRYRUN-001,見込み,2026-03-31,,,,,,
-みどり倉庫 補修(架空),W00004,C005,C005,B0004,B0004,,通常,,,,図面確定,,,過去取込,,SF-DRYRUN-001,失注,2025-05-01,,,,,,
-川村邸 増築(架空),W00005,C006,C006,B0005,B0005,CT-0006,通常,,,,図面確定,,,過去取込,,SF-DRYRUN-001,,2026-02-28,未契約,,,,,
-森田邸 内装(架空),W00006,C007,C007,B0006,B0006,CT-0007,通常,,,,図面確定,,,過去取込,2025-04-05,SF-DRYRUN-001,成約,2025-04-10,本契約,2025-04-01,,設計 次郎,対応中,
-石川商店 店舗改装(架空),W00007,C008,C008,B0007,B0007,CT-0008,通常,,,,図面確定,,,過去取込,2025-12-12,SF-DRYRUN-001,成約,2025-12-20,本契約,2025-12-10,,,再訪予定,
+Title,WorkId,Customer,CustomerCode,Property,PropertyCode,ContractCode,WorkClass,WorkType,StartDate,CompletedOn,WorkStatus,Amount,AssignedTo,Source,SalesRecordedOn,RunId,OpportunityPhase,OpportunityExpectedCloseOn,ContractStatus,ContractSignedOn,PlannerName,DesignerName,AfterServiceStatus,AfterCompletedOn,Opportunity,OpportunityCode
+青空邸 外壁塗装(架空),W00001,C001,C001,B0001,B0001,CT-0001,通常,,,,図面確定,,,過去取込,2025-06-05,SF-DRYRUN-001,成約,2025-06-30,本契約,2025-06-01,計画 花子,設計 次郎,完了,2025-09-15,,
+みどりビル 改修(架空),W00002,C002,C002,B0002,B0002,,通常,,,,図面確定,,,過去取込,,SF-DRYRUN-001,商談中,2026-01-31,,,計画 花子,,,,,
+山川邸 水回り(架空),W00003,C003,C003,B0003,B0003,,通常,,,,図面確定,,,過去取込,,SF-DRYRUN-001,見込み,2026-03-31,,,,,,,,
+みどり倉庫 補修(架空),W00004,C005,C005,B0004,B0004,,通常,,,,図面確定,,,過去取込,,SF-DRYRUN-001,失注,2025-05-01,,,,,,,,
+川村邸 増築(架空),W00005,C006,C006,B0005,B0005,CT-0006,通常,,,,図面確定,,,過去取込,,SF-DRYRUN-001,,2026-02-28,未契約,,,,,,,
+森田邸 内装(架空),W00006,C007,C007,B0006,B0006,CT-0007,通常,,,,図面確定,,,過去取込,2025-04-05,SF-DRYRUN-001,成約,2025-04-10,本契約,2025-04-01,,設計 次郎,対応中,,,
+石川商店 店舗改装(架空),W00007,C008,C008,B0007,B0007,CT-0008,通常,,,,図面確定,,,過去取込,2025-12-12,SF-DRYRUN-001,成約,2025-12-20,本契約,2025-12-10,,,再訪予定,,,

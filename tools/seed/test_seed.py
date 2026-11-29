@@ -388,6 +388,32 @@ class OpportunitiesSampleTests(unittest.TestCase):
         with open(SAMPLE / name, encoding="utf-8-sig", newline="") as fh:
             return list(csv.DictReader(fh))
 
+    def test_opportunity_work_property_links_are_bidirectional_and_consistent(self):
+        f = {x["internalName"]: x for x in LISTS["Opportunities"]["fields"]}
+        self.assertEqual(("Properties", "PropertyId"), (f["Property"]["lookupList"], f["Property"]["lookupField"]))
+        self.assertFalse(f["Property"]["required"] or f["PropertyCode"]["required"])
+        w = {x["internalName"]: x for x in LISTS["WorkHistory"]["fields"]}
+        self.assertEqual(("Opportunities", "OpportunityId"), (w["Opportunity"]["lookupList"], w["Opportunity"]["lookupField"]))
+        self.assertIn("Opportunity転記", w["Source"]["choices"])
+        opps = {r["OpportunityId"]: r for r in self.read("opportunities.csv")}
+        works = {r["WorkId"]: r for r in self.read("work_history.csv")}
+        props = {r["PropertyId"]: r for r in self.read("properties.csv")}
+        linked = 0
+        for o in opps.values():
+            self.assertEqual(o["Property"], o["PropertyCode"], o["OpportunityId"])
+            if o["Property"]:
+                self.assertEqual(o["CustomerCode"], props[o["Property"]]["CustomerCode"], o["OpportunityId"])
+        for wk in works.values():
+            self.assertEqual(wk["Opportunity"], wk["OpportunityCode"], wk["WorkId"])
+            if wk["Opportunity"]:
+                linked += 1
+                o = opps[wk["Opportunity"]]
+                self.assertEqual(wk["WorkId"], o["WorkId"], "WorkHistory.Opportunity <-> Opportunities.WorkId")
+                self.assertEqual((o["Phase"], o["Outcome"]), ("7.契約", "成約"))
+                self.assertEqual(wk["CustomerCode"], o["CustomerCode"])
+                self.assertEqual(wk["PropertyCode"], o["PropertyCode"])
+        self.assertGreaterEqual(linked, 3)
+
     def test_phase_outcome_and_sf_choices_match_spec(self):
         f = {x["internalName"]: x for x in LISTS["Opportunities"]["fields"]}
         self.assertEqual(self.PHASES, f["Phase"]["choices"])
@@ -424,7 +450,7 @@ class OpportunitiesSampleTests(unittest.TestCase):
         self.assertEqual((0, 100), (f["Probability"]["min"], f["Probability"]["max"]))
         indexed_count = sum(1 for x in fields if x["indexed"])
         self.assertLessEqual(indexed_count, 20, "SharePoint index limit (20) exceeded")
-        self.assertEqual(13, indexed_count)
+        self.assertEqual(15, indexed_count)
 
     def test_views_are_threshold_safe_no_neq_and_within_lookup_limit(self):
         views = LISTS["Opportunities"]["views"]

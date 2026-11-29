@@ -293,6 +293,7 @@ def convert(rows, schema, value_map=None, run_id="SF-DRYRUN-001"):
             ("ContractStatus", mapped["ContractStatus"]), ("ContractSignedOn", dates["ContractSignedOn"]),
             ("PlannerName", r.get("Planner__c", "")), ("DesignerName", r.get("Designer__c", "")),
             ("AfterServiceStatus", mapped["AfterServiceStatus"]), ("AfterCompletedOn", dates["AfterCompletedOn"]),
+            ("Opportunity", ""), ("OpportunityCode", ""),  # 過去取込は元商談Lookupなし（商談→工事遷移フロー専用列）
         ]))
 
     outputs = {"CustomersV1": customers, "Properties": properties, "WorkHistory": work_rows}
