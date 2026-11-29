@@ -29,14 +29,17 @@
 | C2 | 系統1 実行後に系統2（手動ボタン）を押す | 件数不変 |
 | C3 | 系統1 と系統2 をほぼ同時に起動（同一商談、`WorkCreationLock` 配備環境） | `WorkCreationLock` の ETag 条件付き更新により**一方のみ成功**、他方は `LOCK_HELD` で冪等スキップ（系統2は「別の処理が実行中/完了」表示）。**最終的に WorkHistory は1件のみ**。ActivityLogs に失敗行なし |
 | C3b | ロック列**未配備**の旧環境（フォールバック G1〜G5）で C3 を 10 回反復 | 非原子の窓があるため、2件作成され得る。その場合 G5 が `DUPLICATE_WORKID` を警告ログに記録し、SharePoint ID 最小の行が WorkId に採用され、人が余剰行を削除して**最終的に1件へ収束** |
-| C3c | ロック取得の二重試行耐性: 同一商談で L2（ETag 条件付き更新）を2プロセスから同時に実行／ロック保持中に再実行／ロック保持者が異常終了 | 成功は1プロセスのみ（他は 412→`LOCK_HELD`）。保持中の再実行は作成なし。異常終了で残ったロックは 10 分経過後に上書き取得でき、復旧後に1件作成 |
+| C3c | ロック取得の二重試行耐性: 同一商談で L2（ETag 条件付き更新）を2プロセスから同時に実行／ロック保持中に再実行 | 成功は1プロセスのみ（他は 412→`LOCK_HELD`）。保持中の再実行は作成なし。成功時に `LockToken` がちょうど +1 される |
+| C3d | **fencing**: 保持者Aを L3（作成直後）で一時停止 → 期限(10分)超過後に保持者Bが奪取（`LockToken` +1、ETag 条件付き）→ Bが完了 → Aを再開 | A は L4/L5 のいずれかで必ず fencing 失敗（`LOCK_FENCED`）し、自分の行を（Bが採用していなければ）ロールバック。**最終的な WorkHistory は1件**、`WorkId` は B のコミット値のまま、ActivityLogs に `ErrorCode=LOCK_FENCED` 1件。**ロック奪取後の旧保持者は必ず最終書込で fencing 失敗し、最終1件が保証される** |
+| C3e | 奪取後、Bが A の残した行を採用（adopt）した状態で A が再開 | A は fencing 失敗し、`WorkId` が A の行を指しているため**A は行を削除しない**（採用済み行を壊さない）。最終1件 |
+| C3f | 実装レビュー項目: 期限切れ奪取で `LockToken` を +1 せず上書きしていないか | L2 は期限切れ奪取でも +1 必須。+1 しないと旧保持者を fencing できない |
 | C4 | WorkId をわざと空にして再実行（書き戻し失敗の模擬） | 既存 `OpportunityCode` を検出し**新規作成せず**書き戻しのみ |
 
 ## D. 失敗/欠損
 | # | 状況 | 期待 |
 |---|---|---|
 | D1 | Property 未設定 | WorkHistory は Property 空で作成（非エラー）。ActivityLogs に `PROPERTY_EMPTY`（警告）、通知なし |
-| D2 | Lookup 先物件が削除/無効、または PropertyCode が Properties に存在しない | Property/PropertyCode 空で作成を続行、`PROPERTY_NOT_FOUND` を ActivityLogs に記録。SharePoint ビュー「要物件確認」に表示される（メール通知なし） |
+| D2 | Lookup 先物件が削除/無効、または PropertyCode が Properties に存在しない | Property/PropertyCode 空で作成を続行。ActivityLogs に `ActivityType=PropertyIssue`・`ErrorCode=PROPERTY_NOT_FOUND` で記録され、ビュー「要物件確認」（ErrorCode の Choice 等価フィルター）に表示される（メール通知なし）。Summary の部分一致には依存しない |
 | D3 | 物件の顧客≠商談の顧客 | **作成されない**。`PROPERTY_CUSTOMER_MISMATCH` を ActivityLogs に記録、商談の WorkId は空のまま |
 | D4 | WorkHistory 作成を失敗させる（権限剥奪等の模擬） | `CREATE_FAILED` を記録。商談は不変。復旧後に系統2で再実行し1件作成 |
 | D5 | 書き戻し失敗 | WorkHistory は残る。`WRITEBACK_FAILED` を記録。C4 の手順で復旧 |
