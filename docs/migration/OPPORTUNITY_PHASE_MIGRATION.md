@@ -146,6 +146,13 @@ Content-Type: application/json
 | **II** PowerShell PnP バッチ（**未検証サンプル**） | PnP.PowerShell で WorkHistory を全件取得し、§2 の写像に従い `Set-PnPListItem` で更新。サンプル: [`powershell/migrate_opportunity_phase.ps1.sample`](powershell/migrate_opportunity_phase.ps1.sample)（既定 dry-run、`-Execute` で書込み、変更前 CSV バックアップ。**`-Mode Forward`**＝失注以外を新値へ（工程5）、**`-Mode Lost`**＝失注の照合・商談更新・空欄化・未特定のキュー出力（工程7〜8））。**管理者権限＋PnP モジュール＋検証用サイトでの事前テスト必須**。接続情報はスクリプトに含めない | 件数が多い（目安 50件以上）場合 | 100件で 2〜5分 |
 | III Power Automate フロー（**別PR・本PR範囲外**） | 概要のみ: Scheduled（または手動）トリガー → Get items（WorkHistory、旧値フィルタ）→ Apply to each → 旧値で **Switch**（見込み→1/提案中→5/商談中→6/成約→7/失注→空欄＋商談更新）→ Update item。実体は「Power Automate フロー実装PR」として後続で投入 | 将来の定期移行・再実行用 | — |
 
+**手段I（UI 一括編集）を選んだ場合の未知値 U・保留の扱い**: 手段II/III と異なり**自動の CSV 出力・RunId マーカー付与は行われない**ため、次の**手動管理**で手段II の「手動確認キュー」と同じ記録形式に揃える。
+1. **事前エクスポート**: 移行前に、`OpportunityPhase` が入っている全アイテム（特に**未知値 U**＝§6.4 の CAML で抽出）を **Excel/CSV へエクスポートして保管**する（バックアップを兼ねる。列は ID・WorkId・CustomerCode・OpportunityPhase・OpportunityExpectedCloseOn・SalesRecordedOn・RunId を含める）。
+2. **未知値 U の処理**（UI のクイック編集で1件ずつ）: (a) 内容を確認して**新7値のいずれかへ直接更新**する、または (b) 判断できなければ **`OpportunityPhase` を空欄化し、`RunId` の末尾に `-FORWARD-UNRESOLVED` を手入力**して追跡する（旧値は事前エクスポートに残る。専用列は別PRで検討）。
+3. **保留（`-SkipIds` 相当・S）**: PO が UI 上で個別判断し、(b) と同様に空欄化＋RunId 末尾 `-FORWARD-UNRESOLVED` とする。旧失注の未特定行は `-LOST-UNRESOLVED`。いずれもエクスポートファイルの `Reason` 列に理由を記録する。
+4. **キューの形式**: 手動対応分は、同梱のテンプレート [`templates/manual_unresolved_queue_template.csv`](templates/manual_unresolved_queue_template.csv)（手段II の `手動確認_FORWARD_UNRESOLVED.csv` / `手動確認_LOSTRECORD_UNRESOLVED.csv` と同じ列）に**手動で記入**して管理する（手動管理で統一）。C_fwd = S + U、C_lost の件数もこのファイルから数える。
+5. 工程9 の確認（旧5値0件・未知値 U 0件）は手段I でも同じ CAML で行う。
+
 どの手段でも実行ログ（件数サマリ、RunId/実行日時、実施者）を残し、§6.4 の確認結果とあわせて PO に報告する。**手段IIは未検証のため、実環境の前に検証用サイトで必ず試す**。
 
 ### 6.4 マージ前: 旧値0件の確認
@@ -157,6 +164,39 @@ Content-Type: application/json
 </Values></In></Where>
 ```
 結果が0件で、かつ新値の合計が移行対象件数と一致することを確認する（バックアップの件数と照合）。**この確認が取れるまで PR #187 をマージしない**。
+
+**未知値 U の確認（事前集計＝工程1 と ゲート＝工程9 の両方）**: 旧5値でも新7値でもなく、空でもない `OpportunityPhase` を持つアイテムの件数。**事前集計（工程1）では U の件数、ゲート（工程9）では 0 件**であることを確認する。
+
+```xml
+<!-- 未知値 U = 空でなく、旧5値・新7値のどれでもない（工程1: 件数 U を記録 / 工程9: 0 件を確認） -->
+<Where><And>
+<And>
+<And>
+<And>
+<And>
+<And>
+<And>
+<And>
+<And>
+<And>
+<And>
+<And>
+<IsNotNull><FieldRef Name="OpportunityPhase"/></IsNotNull><Neq><FieldRef Name="OpportunityPhase"/><Value Type="Choice">見込み</Value></Neq>
+</And><Neq><FieldRef Name="OpportunityPhase"/><Value Type="Choice">提案中</Value></Neq>
+</And><Neq><FieldRef Name="OpportunityPhase"/><Value Type="Choice">商談中</Value></Neq>
+</And><Neq><FieldRef Name="OpportunityPhase"/><Value Type="Choice">成約</Value></Neq>
+</And><Neq><FieldRef Name="OpportunityPhase"/><Value Type="Choice">失注</Value></Neq>
+</And><Neq><FieldRef Name="OpportunityPhase"/><Value Type="Choice">1.資料請求/問い合わせ</Value></Neq>
+</And><Neq><FieldRef Name="OpportunityPhase"/><Value Type="Choice">2.初回接客</Value></Neq>
+</And><Neq><FieldRef Name="OpportunityPhase"/><Value Type="Choice">3.資金計画</Value></Neq>
+</And><Neq><FieldRef Name="OpportunityPhase"/><Value Type="Choice">4.土地提案/決定</Value></Neq>
+</And><Neq><FieldRef Name="OpportunityPhase"/><Value Type="Choice">5.プラン申込/概算見積り</Value></Neq>
+</And><Neq><FieldRef Name="OpportunityPhase"/><Value Type="Choice">6.プラン修正/本見積り</Value></Neq>
+</And><Neq><FieldRef Name="OpportunityPhase"/><Value Type="Choice">7.契約</Value></Neq>
+</And></Where>
+```
+
+> CAML には `<Not>` 演算子が無いため、`<Not><In>…</In></Not>` ではなく **`<IsNotNull>` と、旧5値＋新7値それぞれの `<Neq>` を `<And>` で入れ子**にして表現する。工程9 では**新7値も除外**する（Forward 後は新値が入っているため、除外しないと新値が U として数えられる）。工程1（移行前）は新値が 0 件のため結果は同じ。`<Neq>` はインデックスされていない列では大規模リストで閾値に当たり得る（WorkHistory は小規模のため本一回限りの集計用途では許容。ビューとして常設しない）。SharePoint のビューフィルター UI で「OpportunityPhase が空でない」かつ「各値と等しくない」を AND で並べても同じ結果になる。
 
 ### 6.5 マージ運用順序（ゲート）と件数整合式
 **件数整合式**（§6.2-1 の定義）:
