@@ -557,24 +557,116 @@ class MutantTests(unittest.TestCase):
 
 
 class OpportunitiesContractTests(unittest.TestCase):
-    """Opportunities (商談): independent list keyed by OpportunityId; Lookups to CustomersV1 / WorkHistory."""
+    """Opportunities (商談): independent list keyed by OpportunityId; CustomerCode + Lookups; SF-aligned choices & Outcome/LostReason."""
+
+    PHASES = ["1.資料請求/問い合わせ", "2.初回接客", "3.資金計画", "4.土地提案/決定",
+              "5.プラン申込/概算見積り", "6.プラン修正/本見積り", "7.契約"]
+    OUTCOMES = ["進行中", "成約", "失注", "契約解除"]
+    LOST_REASONS = ["融資不可", "競合", "家族の反対", "計画中止", "連絡不通", "その他"]
+    YOMI_RANKS = ["Close", "A", "B", "C"]
+    DESIRED_TIMINGS = ["すぐにでも", "半年以内", "1年以内", "2,3年以内", "未定"]
+    WORK_CATEGORIES = ["新築工事", "リフォーム工事(100万円以上)", "小口工事(100万円未満)", "増改築工事", "大規模リノベーション"]
+    LEAD_SOURCES = ["WEB検索", "LINE", "Instagram", "YouTube", "知人の紹介", "業者からの紹介",
+                    "イエタッグ", "折込チラシ", "建築現場を見て", "その他"]
+
+    def _opp(self, **over):
+        d = {
+            "Id": 1,
+            "Title": "【新築工事】株式会社テスト(架空) / 2.初回接客",
+            "OpportunityId": "OPP-0001",
+            "CustomerId": {"Id": 1, "CustomerId": "C1001"},
+            "CustomerCode": "C1001",
+            "Phase": "2.初回接客",
+            "Outcome": "進行中",
+            "LostReason": None,
+            "WorkCategory": "新築工事",
+            "SalesOwner": "小川美咲",
+            "YomiRank": "B",
+            "Probability": 20,
+            "ExpectedCloseOn": "2027-03-31T00:00:00Z",
+            "DesiredTiming": "1年以内",
+            "DecisionMaker": "夫婦共同決定",
+            "LeadSource": "WEB検索",
+            "EstimatedAmount": 30000000,
+            "NextActionNote": "次回打合せ日程調整(架空)",
+            "WorkId": None,
+        }
+        d.update(over)
+        return d
 
     def test_contract_exposes_opportunities(self):
         o = C.build_contract()["lists"]["Opportunities"]
         self.assertEqual(("Lists/Opportunities", "OpportunityId", "^OPP-[0-9]{4,}$"), (o["urlName"], o["keyField"], o["keyPattern"]))
         self.assertIn("CustomerId/Id,CustomerId/CustomerId", o["select"])
+        self.assertIn("CustomerCode", o["select"].split(","))
+        self.assertIn("Outcome", o["select"].split(","))
+        self.assertIn("LostReason", o["select"].split(","))
+        self.assertIn("LeadSource", o["select"].split(","))
         self.assertIn("WorkId/Id,WorkId/WorkId", o["select"])
         self.assertEqual("CustomerId,WorkId", o["expand"])
         self.assertTrue(C.is_key("Opportunities", "OPP-0001"))
         self.assertFalse(C.is_key("Opportunities", "C1001"))
+        by_name = {f["name"]: f for f in o["fields"]}
+        self.assertEqual("Text", by_name["DecisionMaker"]["type"])
+        self.assertEqual(255, by_name["DecisionMaker"]["maxLength"])
+        self.assertEqual([], by_name["DecisionMaker"]["choices"])
+        self.assertEqual(self.PHASES, by_name["Phase"]["choices"])
+        self.assertEqual(self.OUTCOMES, by_name["Outcome"]["choices"])
+        self.assertEqual(self.LOST_REASONS, by_name["LostReason"]["choices"])
+        self.assertEqual(self.YOMI_RANKS, by_name["YomiRank"]["choices"])
+        self.assertEqual(self.DESIRED_TIMINGS, by_name["DesiredTiming"]["choices"])
+        self.assertEqual(self.WORK_CATEGORIES, by_name["WorkCategory"]["choices"])
+        self.assertEqual(self.LEAD_SOURCES, by_name["LeadSource"]["choices"])
+        self.assertTrue(by_name["CustomerCode"]["required"] and by_name["CustomerCode"]["indexed"])
+        self.assertLessEqual(sum(1 for f in o["fields"] if f["indexed"]), 20)
 
-    def test_phase_and_probability_are_enforced(self):
-        item = {"Id": 1, "Title": "t(架空)", "OpportunityId": "OPP-0001", "CustomerId": {"Id": 1, "CustomerId": "C1001"},
-                "Phase": "2.初回接客", "Probability": 20}
-        self.assertEqual("2.初回接客", C.validate_item("Opportunities", item)["Phase"])
-        for bad in ({"Phase": "契約"}, {"Probability": 101}, {"Probability": -1}):
-            with self.assertRaises(CE):
-                C.validate_item("Opportunities", dict(item, **bad))
+    def test_phase_outcome_sf_choices_and_validation_are_enforced(self):
+        dto = C.validate_item("Opportunities", self._opp())
+        self.assertEqual(("2.初回接客", "進行中", "C1001", "夫婦共同決定"),
+                         (dto["Phase"], dto["Outcome"], dto["CustomerCode"], dto["DecisionMaker"]))
+        for p in self.PHASES:
+            C.validate_item("Opportunities", self._opp(Phase=p))
+        for o in self.OUTCOMES:
+            C.validate_item("Opportunities", self._opp(Outcome=o))
+        for lr in self.LOST_REASONS:
+            C.validate_item("Opportunities", self._opp(Outcome="失注", LostReason=lr))
+        for yr in self.YOMI_RANKS:
+            C.validate_item("Opportunities", self._opp(YomiRank=yr))
+        for dt in self.DESIRED_TIMINGS:
+            C.validate_item("Opportunities", self._opp(DesiredTiming=dt))
+        for wc in self.WORK_CATEGORIES:
+            C.validate_item("Opportunities", self._opp(WorkCategory=wc))
+        for ls in self.LEAD_SOURCES:
+            C.validate_item("Opportunities", self._opp(LeadSource=ls))
+        C.validate_item("Opportunities", self._opp(DecisionMaker="あ" * 255))
+        for bad, code in (
+            ({"Phase": "クローズ済み"}, "CHOICE_UNKNOWN"),
+            ({"Phase": "契約"}, "CHOICE_UNKNOWN"),
+            ({"Outcome": None}, "REQUIRED_MISSING"),
+            ({"Outcome": "保留"}, "CHOICE_UNKNOWN"),
+            ({"LostReason": "価格"}, "CHOICE_UNKNOWN"),
+            ({"YomiRank": "D"}, "CHOICE_UNKNOWN"),
+            ({"YomiRank": "未設定"}, "CHOICE_UNKNOWN"),
+            ({"DesiredTiming": "2年以内"}, "CHOICE_UNKNOWN"),
+            ({"WorkCategory": "その他"}, "CHOICE_UNKNOWN"),
+            ({"LeadSource": "不明媒体"}, "CHOICE_UNKNOWN"),
+            ({"DecisionMaker": "あ" * 256}, "FIELD_TYPE"),
+            ({"DecisionMaker": 123}, "FIELD_TYPE"),
+            ({"CustomerCode": None}, "REQUIRED_MISSING"),
+            ({"CustomerCode": "C9999"}, "LOOKUP_INCONSISTENT"),
+            ({"Probability": 101}, "FIELD_RANGE"),
+            ({"Probability": -1}, "FIELD_RANGE"),
+        ):
+            with self.subTest(bad=bad), self.assertRaises(CE) as cm:
+                C.validate_item("Opportunities", self._opp(**bad))
+            self.assertEqual(code, str(cm.exception))
+
+    def test_opportunities_by_customer_query_uses_indexed_customer_code(self):
+        q = unquote(C.opportunities_by_customer("C1001", top=10))
+        self.assertIn("$filter=CustomerCode eq 'C1001'", q)
+        self.assertIn("$orderby=ExpectedCloseOn,Id", q)
+        self.assertIn("$expand=CustomerId,WorkId", q)
+        self.assertNotIn("$filter=CustomerId ", q)
 
 
 if __name__ == "__main__":

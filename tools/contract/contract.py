@@ -89,7 +89,7 @@ def _num(v):
 def _check_value(f, v, strict_choices):
     t = f["type"]
     if t == "Text":
-        if type(v) is not str or len(v) > MAX_TEXT:
+        if type(v) is not str or len(v) > min(MAX_TEXT, f.get("maxLength", MAX_TEXT)):
             raise ContractError("FIELD_TYPE")
     elif t == "Note":
         if type(v) is not str or len(v) > min(MAX_NOTE, f.get("maxLength", MAX_NOTE)):
@@ -147,7 +147,8 @@ def validate_item(name, item, strict_choices=True):
             key = v.get(f["lookupField"])
             if not is_key(f["lookupList"], key):
                 raise ContractError("LOOKUP_KEY")
-            code = item.get({"Customer": "CustomerCode", "Property": "PropertyCode"}.get(fname, ""))
+            code_field = {"Customer": "CustomerCode", "CustomerId": "CustomerCode", "Property": "PropertyCode"}.get(fname, "")
+            code = item.get(code_field) if code_field in lst["fields"] else None
             if code is not None and code != key:
                 raise ContractError("LOOKUP_INCONSISTENT")
             dto[fname] = {"id": v["Id"], "key": key}
@@ -229,6 +230,10 @@ def properties_by_customer(customer_id, top=DEFAULT_TOP):
 
 def work_by_customer(customer_id, top=DEFAULT_TOP):
     return _by_customer("WorkHistory", customer_id, "CompletedOn desc,Id", top)
+
+
+def opportunities_by_customer(customer_id, top=DEFAULT_TOP):
+    return _by_customer("Opportunities", customer_id, "ExpectedCloseOn,Id", top)
 
 
 # ------------------------------------------------------------------ paging
