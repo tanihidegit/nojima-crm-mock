@@ -86,13 +86,13 @@ class SchemaTests(unittest.TestCase):
         self.assertNotIn("Customers", LISTS)
 
     def test_no_neq_in_views(self):
-        # Neq はインデックスを使えないため原則禁止。例外: PO指示(8フェーズ化)の WorkHistory『進行中の工事』のみ。
-        allowed = {("WorkHistory", "進行中の工事")}
         for l in SCHEMA_DOC["lists"]:
             for v in l["views"]:
-                if (l["internalName"], v["name"]) in allowed:
-                    continue
                 self.assertNotIn("<Neq", v["query"], v["name"])
+        views = json.loads((ROOT / "provisioning" / "views" / "views.json").read_text(encoding="utf-8-sig"))
+        for l in views["lists"]:
+            for v in l["views"]:
+                self.assertNotIn("<Neq", v.get("caml", ""), v["name"])
 
     def test_lookups_resolve(self):
         for l in SCHEMA_DOC["lists"]:
