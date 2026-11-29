@@ -326,10 +326,48 @@ class DiscrepancyTests(Base):
     def test_missing_column(self):
         self.assert_detected(lambda m: listof(m, "CustomersV1")["columns"].remove(find(m, "CustomersV1", "Area")), "COLUMN_MISSING", "CustomersV1", "Area")
 
-    def test_extra_column_is_informational(self):
+    def test_extra_column_is_a_drift(self):
         self.assert_detected(lambda m: listof(m, "CustomersV1")["columns"].append(
             {"internal": "Memo", "display": "メモ", "type": "Text", "required": False, "indexed": False, "unique": False, "choices": None,
-             "default": None, "lookup_list": None, "lookup_field": None, "hidden": False}), "COLUMN_EXTRA", "CustomersV1", "Memo", exit_code=0)
+             "default": None, "lookup_list": None, "lookup_field": None, "hidden": False}), "COLUMN_EXTRA", "CustomersV1", "Memo")
+
+    def test_opportunities_sandbox_drift_fixture_covers_columns_and_contract_properties(self):
+        # Synthetic metadata only: mirrors the reported sandbox schema drift; contains no list items or customer data.
+        m = model()
+        opp = listof(m, "Opportunities")
+        opp["columns"] = [c for c in opp["columns"] if c["internal"] != "NextActionNote"]
+        find(m, "Opportunities", "OpportunityId").update(required=False, indexed=False, unique=False)
+        find(m, "Opportunities", "DecisionMaker")["type"] = "Text"
+        find(m, "Opportunities", "Phase")["choices"].pop()
+        find(m, "Opportunities", "WorkId")["lookup_field"] = "Title"
+        code, found, out = self.codes(m, "simple")
+        self.assertEqual(1, code, out)
+        for expected in (("COLUMN_MISSING", "Opportunities", "NextActionNote"),
+                         ("REQUIRED_DIFF", "Opportunities", "OpportunityId"),
+                         ("INDEXED_DIFF", "Opportunities", "OpportunityId"),
+                         ("UNIQUE_DIFF", "Opportunities", "OpportunityId"),
+                         ("TYPE_MISMATCH", "Opportunities", "DecisionMaker"),
+                         ("CHOICE_MISSING", "Opportunities", "Phase"),
+                         ("LOOKUP_TARGET_MISMATCH", "Opportunities", "WorkId")):
+            self.assertIn(expected, found, expected)
+
+    def test_schema_view_query_and_sharepoint_limits_are_checked(self):
+        expected = sd.load_expected(SCHEMA)
+        actual = sd.parse_snapshot(render_simple(model()))[1]
+        opp = next(x for x in expected if x["internal"] == "Opportunities")
+        opp["views"] = [{"name": "BadQuery", "query": "<Where><Neq><FieldRef Name=\"Phase\"/></Neq></Where>",
+                         "fields": ["CustomerId"] * 13}]
+        # A synthetic oversized contract is also caught before provisioning.
+        opp["columns"] += [copy.deepcopy(opp["columns"][0]) for _ in range(15)]
+        found = sd.compare(expected, actual)
+        codes = {d["code"] for d in found}
+        self.assertTrue({"VIEW_NEQ_FORBIDDEN", "VIEW_LOOKUP_PERSON_LIMIT_EXCEEDED", "INDEX_LIMIT_EXCEEDED"} <= codes, codes)
+
+        snapshot = render_simple(model())
+        customers = next(x for x in snapshot["lists"] if x["internalName"] == "CustomersV1")
+        customers["views"] = [{"name": expected[0]["views"][0]["name"], "query": "<Where><Neq/></Where>"}]
+        view_codes = {d["code"] for d in sd.compare(sd.load_expected(SCHEMA), sd.parse_snapshot(snapshot)[1])}
+        self.assertTrue({"VIEW_QUERY_MISMATCH", "VIEW_NEQ_FORBIDDEN"} <= view_codes, view_codes)
 
     def test_internal_name_mismatch_japanese_encoded(self):
         def mutate(m):
@@ -373,7 +411,7 @@ class DiscrepancyTests(Base):
 
         def extra(m):
             find(m, "CustomersV1", "CustomerStatus")["choices"].append("その他")
-        self.assert_detected(extra, "CHOICE_EXTRA", "CustomersV1", "CustomerStatus", exit_code=0)
+        self.assert_detected(extra, "CHOICE_EXTRA", "CustomersV1", "CustomerStatus")
 
     def test_lookup_target_list_and_field_mismatch(self):
         def wrong_field(m):
@@ -414,7 +452,7 @@ class DiscrepancyTests(Base):
 
         def more_indexed(m):
             find(m, "CustomersV1", "CustomerType")["indexed"] = True
-        self.assert_detected(more_indexed, "INDEXED_EXTRA", "CustomersV1", "CustomerType", exit_code=0)
+        self.assert_detected(more_indexed, "INDEXED_EXTRA", "CustomersV1", "CustomerType")
 
     def test_default_values(self):
         def missing(m):

@@ -26,6 +26,7 @@ DEFAULT_SCHEMA = ROOT / "provisioning" / "schema" / "lists.json"
 MAX_BYTES = 5 * 1024 * 1024
 MAX_DEPTH = 24
 MAX_LISTS, MAX_COLUMNS, MAX_STR, MAX_CHOICES = 200, 1000, 2000, 1000
+MAX_INDEXED_COLUMNS, MAX_VIEW_LOOKUP_PERSON_COLUMNS = 20, 12
 EXIT_OK, EXIT_DIFF, EXIT_INVALID = 0, 1, 2
 TYPES = {"Text", "Note", "Choice", "DateTime", "Number", "Currency", "Lookup", "Boolean", "User"}
 BUILTIN = {"Title", "ID", "Created", "Modified", "Author", "Editor", "ContentType", "ContentTypeId", "Attachments", "LinkTitle",
@@ -138,7 +139,14 @@ def parse_simple(data):
                              None if ch is None else [_s(x) for x in _list(ch, MAX_CHOICES)],
                              _s(c.get("default"), True), _s(c.get("lookupList"), True), _s(c.get("lookupField"), True),
                              _b(c.get("hidden")) or False))
-        out.append({"names": [_s(item.get("internalName"))], "id": _s(item.get("id"), True), "columns": cols})
+        views = None
+        if "views" in item:
+            views = []
+            for v in _list(item["views"], MAX_COLUMNS):
+                if type(v) is not dict:
+                    raise InputError("INPUT_INVALID_FIELD")
+                views.append({"name": _s(v.get("name")), "query": _s(v.get("query", ""))})
+        out.append({"names": [_s(item.get("internalName"))], "id": _s(item.get("id"), True), "columns": cols, "views": views})
     return out
 
 
@@ -169,7 +177,7 @@ def parse_rest(data):
                              None if ch is None else [_s(x) for x in _list(ch, MAX_CHOICES)] if ftype == "Choice" else None,
                              _s(f.get("DefaultValue"), True) or None, target, _s(f.get("LookupField"), True) or None,
                              bool(_b(f.get("Hidden")) or _b(f.get("ReadOnlyField")))))
-        out.append({"names": [_s(item.get("internalName"))], "id": None, "columns": cols})
+        out.append({"names": [_s(item.get("internalName"))], "id": None, "columns": cols, "views": None})
     return out
 
 
@@ -230,7 +238,7 @@ def parse_graph(data):
             cols.append(_col(_s(c.get("name")), _s(c.get("displayName"), True), ctype, _b(c.get("required")), _b(c.get("indexed")),
                              _b(c.get("enforceUniqueValues")), choices, default, lk_list, lk_field,
                              bool(_b(c.get("hidden")) or _b(c.get("readOnly"))), lk_names))
-        out.append({"names": names, "id": None, "columns": cols})
+        out.append({"names": names, "id": None, "columns": cols, "views": None})
     return out
 
 
@@ -258,7 +266,14 @@ def load_expected(path):
                                  bool(_b(f.get("indexed"))), bool(_b(f.get("unique"))),
                                  [_s(x) for x in _list(f.get("choices") or [], MAX_CHOICES)] if f["type"] == "Choice" else None,
                                  _s(f.get("default"), True), _s(f.get("lookupList"), True), _s(f.get("lookupField"), True)))
-            lists.append({"internal": _s(l["internalName"]), "columns": cols})
+            views = _list(l.get("views", []), MAX_COLUMNS)
+            parsed_views = []
+            for v in views:
+                if type(v) is not dict:
+                    raise InputError("INPUT_INVALID_FIELD")
+                parsed_views.append({"name": _s(v.get("name")), "query": _s(v.get("query", "")),
+                                    "fields": [_s(x) for x in _list(v.get("fields", []), MAX_COLUMNS)]})
+            lists.append({"internal": _s(l["internalName"]), "columns": cols, "views": parsed_views})
     except (KeyError, AttributeError, TypeError):
         raise InputError("INPUT_INVALID_FIELD") from None
     return lists
@@ -278,10 +293,38 @@ def compare(expected, actual_lists, allow_unknown=False):
     diffs = []
     expected_names = {l["internal"] for l in expected}
     for exp in expected:
+        indexed = [c["internal"] for c in exp["columns"] if c["indexed"]]
+        if len(indexed) > MAX_INDEXED_COLUMNS:
+            diffs.append(_d("diff", "INDEX_LIMIT_EXCEEDED", exp["internal"], count=len(indexed), limit=MAX_INDEXED_COLUMNS))
+        by_name = {c["internal"]: c for c in exp["columns"]}
+        for view in exp.get("views", []):
+            if re.search(r"<\s*Neq\b", view["query"], re.I):
+                diffs.append(_d("diff", "VIEW_NEQ_FORBIDDEN", exp["internal"], view["name"]))
+            count = sum(by_name.get(name, {}).get("type") in ("Lookup", "User") for name in view["fields"])
+            if count > MAX_VIEW_LOOKUP_PERSON_COLUMNS:
+                diffs.append(_d("diff", "VIEW_LOOKUP_PERSON_LIMIT_EXCEEDED", exp["internal"], view["name"],
+                                count=count, limit=MAX_VIEW_LOOKUP_PERSON_COLUMNS))
         act = next((a for a in actual_lists if exp["internal"] in a["names"]), None)
         if act is None:
             diffs.append(_d("diff", "LIST_MISSING", exp["internal"]))
             continue
+        actual_indexed = [c["internal"] for c in act["columns"] if c["indexed"] is True]
+        if len(actual_indexed) > MAX_INDEXED_COLUMNS:
+            diffs.append(_d("diff", "INDEX_LIMIT_EXCEEDED", exp["internal"], count=len(actual_indexed),
+                            limit=MAX_INDEXED_COLUMNS, source="snapshot"))
+        if act.get("views") is not None:
+            expected_views = {v["name"]: v["query"] for v in exp.get("views", [])}
+            actual_views = {v["name"]: v["query"] for v in act["views"]}
+            for name, query in expected_views.items():
+                if name not in actual_views:
+                    diffs.append(_d("diff", "VIEW_MISSING", exp["internal"], name))
+                elif actual_views[name] != query:
+                    diffs.append(_d("diff", "VIEW_QUERY_MISMATCH", exp["internal"], name))
+            for name, query in actual_views.items():
+                if name not in expected_views:
+                    diffs.append(_d("diff", "VIEW_EXTRA", exp["internal"], name))
+                if re.search(r"<\s*Neq\b", query, re.I):
+                    diffs.append(_d("diff", "VIEW_NEQ_FORBIDDEN", exp["internal"], name))
         by_internal = {c["internal"]: c for c in act["columns"]}
         claimed = set()
         for ec in exp["columns"]:
@@ -302,7 +345,7 @@ def compare(expected, actual_lists, allow_unknown=False):
         known = {c["internal"] for c in exp["columns"]}
         for c in act["columns"]:
             if c["internal"] not in known and c["internal"] not in claimed and not c["hidden"] and c["internal"] not in BUILTIN:
-                diffs.append(_d("info", "COLUMN_EXTRA", exp["internal"], c["internal"], type=c["type"]))
+                diffs.append(_d("diff", "COLUMN_EXTRA", exp["internal"], c["internal"], type=c["type"]))
     for a in actual_lists:
         if not any(e["internal"] in a["names"] for e in expected):
             diffs.append(_d("info", "LIST_EXTRA", (a["names"] or ["?"])[0]))
@@ -321,14 +364,16 @@ def _compare_column(diffs, lst, ec, ac, list_names, allow_unknown):
         elif ec[prop] is True and ac[prop] is None:
             diffs.append(_d(unknown, "INDEXED_UNVERIFIABLE", lst, col))
         elif ec[prop] is False and ac[prop] is True:
-            diffs.append(_d("info", code_extra, lst, col))
+            diffs.append(_d("diff", code_extra, lst, col))
     if ec["unique"] is True and ac["unique"] is False:
         diffs.append(_d("diff", "UNIQUE_DIFF", lst, col))
     elif ec["unique"] is True and ac["unique"] is None:
         diffs.append(_d(unknown, "UNIQUE_UNVERIFIABLE", lst, col))
     elif ec["unique"] is False and ac["unique"] is True:
         diffs.append(_d("diff", "UNIQUE_UNEXPECTED", lst, col))
-    if ec["required"] is True and ac["required"] is False:
+    if ac["required"] is None:
+        diffs.append(_d(unknown, "REQUIRED_UNVERIFIABLE", lst, col))
+    elif ec["required"] is True and ac["required"] is False:
         diffs.append(_d("diff", "REQUIRED_DIFF", lst, col))
     elif ec["required"] is False and ac["required"] is True:
         diffs.append(_d("diff", "REQUIRED_UNEXPECTED", lst, col))
@@ -341,7 +386,7 @@ def _compare_column(diffs, lst, ec, ac, list_names, allow_unknown):
             if missing:
                 diffs.append(_d("diff", "CHOICE_MISSING", lst, col, values=missing))
             if extra:
-                diffs.append(_d("info", "CHOICE_EXTRA", lst, col, values=extra))
+                diffs.append(_d("diff", "CHOICE_EXTRA", lst, col, values=extra))
     if ec["default"] is not None and ac["default"] != ec["default"]:
         diffs.append(_d("diff", "DEFAULT_DIFF", lst, col, expected=ec["default"], has_default=ac["default"] is not None))
     elif ec["default"] is None and ac["default"] is not None:
