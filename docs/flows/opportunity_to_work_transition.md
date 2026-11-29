@@ -129,18 +129,38 @@ WorkHistory 作成成功後、元 Opportunities の `WorkId` に新アイテム�
 | 手順 | 内容 |
 |---|---|
 | L1 読取 | 商談を Get item し、`WorkId`・`WorkCreationLock`・`LockToken`・**ETag** を取得。`WorkId` 非null→冪等スキップ。ロックあり＆期限内→`LOCK_HELD` でスキップ。ロックなし、または**期限切れ**→L2 へ |
-| L2 取得/奪取（原子的） | **L1 の ETag を `If-Match`** にした1回の条件付き更新で、`WorkCreationLock=自分の識別子+新期限` と **`LockToken = 読取値+1`** を**同時に**書く（SharePoint REST `MERGE` + `IF-MATCH`、Power Automate は「SharePoint に HTTP 要求を送信」）。2xx のときだけ成功。成功後の `LockToken` を**自分の fencing token T**として保持。HTTP 412＝先に更新された→`LOCK_HELD` でスキップ。**期限切れロックの奪取も同じ手順**（旧保持者のロックを消す前に必ず LockToken を +1 する。+1 なしの上書きは禁止） |
-| L3 作成 | §6 検証 → §5 の既存検索（`OpportunityCode`）。**直前に商談を再取得し `LockToken == T` かつ `WorkCreationLock` が自分**であることを確認（L3a。不一致→`LOCK_FENCED`）。その後 Create item（WorkHistory）。RunId に `-T{T}` を付ける（例 `OPP2WORK-…-T7`） |
-| L4 検証（コミット直前） | 商談を再取得（新しい ETag を取得）し、**`LockToken == T` かつ `WorkCreationLock` が自分の識別子**、`WorkId` が空であることを再確認。不一致→`LOCK_FENCED`（下記） |
-| L5 コミット（fencing 付き書込） | **1回の条件付き更新**（`If-Match`=L4 で得た ETag）で `WorkId` のセットと `WorkCreationLock` のクリアを同時に行う。**ロック保持中の商談への全書込は `If-Match` ETag を送り、書込直前に LockToken==T を確認する**。412 または LockToken 不一致→`LOCK_FENCED`。成功＝コミット完了（`LockToken` は消さず世代として残す） |
+| L2 取得/奪取（原子的） | **L1 の ETag を `If-Match`** にした1回の条件付き更新で、`WorkCreationLock=自分の識別子+新期限` と **`LockToken = 読取値+1`** を**同時に**書く（SharePoint REST `MERGE` + `IF-MATCH`、Power Automate は「SharePoint に HTTP 要求を送信」）。2xx のときだけ成功。成功後の `LockToken` を**自分の fencing token T**として保持。HTTP 412 は「ロック保持者がいる」とは限らない（通常の商談編集でも ETag は変わる）ため、**412 受領時は L1 から再読取**し、ロックが他者保持・期限内なら `LOCK_HELD` でスキップ、ロックが空/期限切れなら L2 を再試行（§7.1.1 と同じバックオフ、最大 N=3 回）。**期限切れロックの奪取も同じ手順**（旧保持者のロックを消す前に必ず LockToken を +1 する。+1 なしの上書きは禁止） |
+| L3 作成 | §6 検証 → §5 の既存検索（`OpportunityCode`）。**直前に商談を再取得し `LockToken == T` かつ `WorkCreationLock` が自分**であることを確認（L3a。不一致→§7.1.1 の判定）。その後 Create item（WorkHistory）。RunId に `-T{T}` を付ける（例 `OPP2WORK-…-T7`）。作成した行の SharePoint ID と ETag を控える |
+| L4 検証（コミット直前） | 商談を再取得（新しい ETag を取得）し、**`LockToken == T` かつ `WorkCreationLock` が自分の識別子**、`WorkId` が空であることを再確認。不一致→§7.1.1 の判定 |
+| L5 コミット（fencing 付き書込） | **1回の条件付き更新**（`If-Match`=L4 で得た ETag）で `WorkId` のセットと `WorkCreationLock` のクリアを同時に行う。**ロック保持中の商談への全書込は `If-Match` ETag を送り、書込直前に LockToken==T を確認する**。成功＝コミット完了（`LockToken` は消さず世代として残す）。412 の扱いは §7.1.1 |
 
-**LOCK_FENCED（旧保持者が奪取された場合）**: 作成途中/作成済みの自分の WorkHistory を**即ロールバック**し、ActivityLogs に `ErrorCode=LOCK_FENCED` で記録して終了する。ロールバック手順:
-1. 自分が作った行（作成時に控えた SharePoint ID）について、**商談の最新 `WorkId` がその行を指していないことを確認**してから削除する（後続の保持者が既存行を採用＝adopt していた場合は削除しない）。
-2. 商談の `WorkCreationLock`/`WorkId` には**触らない**（新しい保持者のもの）。
+#### 7.1.1 `If-Match` 失敗（412）の分岐 — 通常の更新競合と LOCK_FENCED の区別
+412 は、他者が商談を普通に編集しただけ（担当者・メモの更新など）でも起こる。412 だけで `LOCK_FENCED` と判定してはならない。**412 受領時は必ず次の順で判定**する。
 
-**後続保持者の整合**: 奪取後の保持者は L3 の既存検索で、旧保持者が残した `OpportunityCode` 一致行（`WorkId` 未接続）を**重複作成せず採用（書き戻し）**してよい。旧保持者がその後 L4/L5 で fenced になっても、手順1により採用済みの行は削除されない。いずれの順序でも**最終的に WorkHistory は1件**。
+1. 商談の最新 `LockToken` と `WorkCreationLock` を**再取得**する。
+2. **再取得した `LockToken` が自分の token T と一致し、`WorkCreationLock` の保持者が自分** → **通常の concurrency conflict**。新しい ETag で**短時間バックオフ（1〜3 秒、増加）後に同じ書込を再試行**する（最大 **N=3 回**、推奨値）。この間 LOCK_FENCED にもロールバックにもしない。
+3. **`LockToken` が T と不一致、または `WorkCreationLock` の保持者が別プロセス** → **`LOCK_FENCED`** と判定し、§7.1.2（Abandoned マーク）を実行して終了する。
+4. N 回再試行しても 412 が続く（かつ 2. の状態が続く）→ fenced ではないので**行は削除/廃棄しない**。`WRITEBACK_FAILED` を記録し、ロックは期限で自然失効させる。復旧は §5 / C4（OpportunityCode 検索による書き戻し）。
 
-保証の範囲: SharePoint には複数アイテムにまたがるトランザクションが無く、**WorkHistory の Create 自体は商談の ETag では条件付けできない**。したがって fencing が保証するのは「**コミット点（L5）で成功できる保持者は1つだけ**」であり、旧保持者が fenced になる前に作った行は上記ロールバック/採用で収束させる（一時的に2行になる窓はあり得るが、コミット後に残るのは1行）。
+#### 7.1.2 LOCK_FENCED 時の処理 — **自動削除はしない（Abandoned マーク）**
+旧保持者 A が fenced と判定された場合、A は自分の WorkHistory を**削除しない**。「確認してから削除」を別操作で行うと、その間に後続保持者 B が同じ行を採用して `WorkId` に書く競合（削除済み ID を参照）が起こり、採用/削除を原子化できないため。代わりに:
+
+- A は自分が作成した行（L3 で控えた ID）に**廃棄マークを付ける**: `Source = 'Opportunity転記(廃棄)'`（選択肢は別PRで追加）、および `RunId` の末尾に `-ABANDONED` を付与（RunId は既存の Text 列で、スキーマ追加前でも使える**暫定かつ実効的なマーク**）。この更新は**その WorkHistory 行の ETag を `If-Match`** にして行う（行単位の条件付き更新）。
+- ActivityLogs に `ErrorCode=LOCK_FENCED` を記録する（`WorkId` 列に A の行の WorkId を含める）。
+- **A は商談の `WorkCreationLock`/`WorkId` には触らない**（新しい保持者のもの）。
+
+**採用（adopt）と廃棄の競合の解消**: B が L3 の既存検索で `OpportunityCode` 一致・`WorkId` 未接続の行を見つけた場合、B はその行を使う前に**同じ行へ `-ADOPTED-T{T}` を RunId に付ける行単位の条件付き更新（`If-Match` 行 ETag）**を行い、成功した場合のみ採用する。A の廃棄マークも同じ行 ETag を条件にするため、**同じ行に対して採用と廃棄は同時に成功しない**（先に成功した方が確定）。A は 412 を受けたら行を再読取し、`-ADOPTED-` が付いていれば廃棄しない（`LOCK_FENCED` のログのみ）。`-ABANDONED` の行を B は**採用しない**。
+
+**運用ルール（有効データの判定）**: `Opportunities.WorkId` が参照する WorkHistory が廃棄マーク（`Source='Opportunity転記(廃棄)'` または RunId が `-ABANDONED` で終わる）の場合、その参照は**実データとして無効**とみなす（集計・画面表示から除外し、保守対象として §7.1.3 に載せる）。正式な参照先は B がコミットした行（`WorkId` が指す、廃棄マークなしの行）。
+
+#### 7.1.3 廃棄行の後片付け（スケジュールフロー・設計のみ）
+Power Automate のスケジュールフロー（日次。**本PRは設計のみ**）が次を抽出して一覧化する:
+- `ActivityLogs.ErrorCode = LOCK_FENCED` に紐づく廃棄マーク付き WorkHistory で、**どの `Opportunities.WorkId` からも参照されていない**もの
+- 廃棄マークがなく、`Source='Opportunity転記'` で、どの商談の `WorkId` からも参照されず作成から 24 時間以上経つ孤児行（ロック保持者の異常終了で残ったもの）
+
+削除は **PO が一覧を確認のうえ手動削除**（運用で自動化する場合も、参照ゼロの再確認を同一ステップで行う）。ロールバック手順書の WorkHistory 削除手順に従う。
+
+保証の範囲: SharePoint には複数アイテムにまたがるトランザクションが無く、**WorkHistory の Create 自体は商談の ETag では条件付けできない**。fencing が保証するのは「**コミット点（L5）で成功できる保持者は1つだけ**」であり、`WorkId` が指す正式な行は1件に定まる。fenced になった側が作った行は削除せず廃棄マークで無効化し、後片付けで除去する（一時的に有効でない行が残る窓はあるが、**有効な WorkHistory は1件**）。
 
 原子性の根拠: ETag は項目の更新ごとに変わるため、L1 で読んだ ETag を条件にした L2 は同時起動でも成功するのは1つだけ。新コード: `LOCK_HELD`（スキップ・ログ不要）、`LOCK_FENCED`（旧保持者の中断・ロールバック・要ログ）。
 系統2のボタンは独自実装で WorkHistory を作らず、**系統1と同一のフローを呼ぶだけ**にして L1〜L5 を一箇所に実装する。
@@ -186,7 +206,7 @@ G2〜G4 の間に窓が残り、一時的な重複行が起こり得る（G5 で
 | `PROPERTY_EMPTY` | 警告（非エラー） | Opportunities.Property 未設定。**作成する**（通知なし） |
 | `PROPERTY_NOT_FOUND` | 警告 | Lookup 先物件が削除/無効。Property 空で**作成する**＋ActivityLogs 記録（`ErrorCode` で SharePoint ビュー「要物件確認」に表示。§8.1） |
 | `LOCK_HELD` | スキップ（非エラー） | 他系統がロック保持/先に更新済み。冪等スキップ（§7.1） |
-| `LOCK_FENCED` | 中断（要ログ） | 旧保持者が奪取され fencing 不一致。作成途中の WorkHistory をロールバックして終了（§7.1） |
+| `LOCK_FENCED` | 中断（要ログ） | 再取得した LockToken/保持者が不一致（§7.1.1）。作成済み WorkHistory は**削除せず廃棄マーク**（§7.1.2）して終了 |
 
 警告は遷移自体を止めず、Outcome は `その他` で記録する。
 Power Automate の「失敗時に実行」分岐で記録し、フロー所有者へ通知する（本文に個人情報を載せない）。

@@ -30,9 +30,11 @@
 | C3 | 系統1 と系統2 をほぼ同時に起動（同一商談、`WorkCreationLock` 配備環境） | `WorkCreationLock` の ETag 条件付き更新により**一方のみ成功**、他方は `LOCK_HELD` で冪等スキップ（系統2は「別の処理が実行中/完了」表示）。**最終的に WorkHistory は1件のみ**。ActivityLogs に失敗行なし |
 | C3b | ロック列**未配備**の旧環境（フォールバック G1〜G5）で C3 を 10 回反復 | 非原子の窓があるため、2件作成され得る。その場合 G5 が `DUPLICATE_WORKID` を警告ログに記録し、SharePoint ID 最小の行が WorkId に採用され、人が余剰行を削除して**最終的に1件へ収束** |
 | C3c | ロック取得の二重試行耐性: 同一商談で L2（ETag 条件付き更新）を2プロセスから同時に実行／ロック保持中に再実行 | 成功は1プロセスのみ（他は 412→`LOCK_HELD`）。保持中の再実行は作成なし。成功時に `LockToken` がちょうど +1 される |
-| C3d | **fencing**: 保持者Aを L3（作成直後）で一時停止 → 期限(10分)超過後に保持者Bが奪取（`LockToken` +1、ETag 条件付き）→ Bが完了 → Aを再開 | A は L4/L5 のいずれかで必ず fencing 失敗（`LOCK_FENCED`）し、自分の行を（Bが採用していなければ）ロールバック。**最終的な WorkHistory は1件**、`WorkId` は B のコミット値のまま、ActivityLogs に `ErrorCode=LOCK_FENCED` 1件。**ロック奪取後の旧保持者は必ず最終書込で fencing 失敗し、最終1件が保証される** |
-| C3e | 奪取後、Bが A の残した行を採用（adopt）した状態で A が再開 | A は fencing 失敗し、`WorkId` が A の行を指しているため**A は行を削除しない**（採用済み行を壊さない）。最終1件 |
+| C3d | **fencing**: 保持者Aを L3（作成直後）で一時停止 → 期限(10分)超過後に保持者Bが奪取（`LockToken` +1、ETag 条件付き）→ Bが完了 → Aを再開 | A は L4/L5 で再取得した LockToken 不一致により `LOCK_FENCED` と判定され、自分の行を**削除せず廃棄マーク**（`Source='Opportunity転記(廃棄)'`／RunId `-ABANDONED`）。`WorkId` は B のコミット値のまま。**有効な WorkHistory は1件**、ActivityLogs に `ErrorCode=LOCK_FENCED` 1件 |
+| C3e | 奪取後、Bが A の残した行を採用（行 ETag 条件付きで `-ADOPTED-T{T}` を付与）した状態で A が再開 | A の廃棄マーク更新は行 ETag 不一致（412）→ 行を再読取して `-ADOPTED-` を確認し**廃棄しない**（`LOCK_FENCED` のログのみ）。採用済み行は壊れず `WorkId` の参照先として有効。逆に A が先に廃棄済みなら B は `-ABANDONED` 行を採用しない。**同じ行で採用と廃棄が両方成功することはない** |
 | C3f | 実装レビュー項目: 期限切れ奪取で `LockToken` を +1 せず上書きしていないか | L2 は期限切れ奪取でも +1 必須。+1 しないと旧保持者を fencing できない |
+| C3g | LOCK_FENCED 発生後の状態検証（C3d の後） | A の WorkHistory は**削除されず**廃棄マークのみ付いて残る。B の WorkHistory が `Opportunities.WorkId` の**正式な参照先**。`WorkId` が廃棄行を指していないこと。後片付けスケジュールの抽出一覧（§7.1.3）に A の行が載り、PO 確認のうえ手動削除すると有効データに影響しない |
+| C3h | **通常の商談更新による 412**: ロック保持中（L3〜L5 の間）に別ユーザーが商談のメモ欄などを編集して ETag を変える | L5 が 412 になるが、再取得した `LockToken == T` かつ保持者が自分のため **LOCK_FENCED にならず**、バックオフ後の再試行（N=3 以内）で成功しコミットされる。行は廃棄されず ActivityLogs に `LOCK_FENCED` なし。N 回超過時は `WRITEBACK_FAILED`（廃棄・削除なし） |
 | C4 | WorkId をわざと空にして再実行（書き戻し失敗の模擬） | 既存 `OpportunityCode` を検出し**新規作成せず**書き戻しのみ |
 
 ## D. 失敗/欠損
