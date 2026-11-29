@@ -186,7 +186,7 @@ class CleanMatchTests(Base):
     def test_the_committed_schema_has_the_expected_shape(self):
         m = model()
         self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities"], [l["name"] for l in m])
-        self.assertEqual(66, sum(len(l["columns"]) for l in m))  # +13 Opportunities
+        self.assertEqual(70, sum(len(l["columns"]) for l in m))  # 12 + 7 + 24 + 10 + 17 Opportunities
 
     def test_pre_run_id_snapshot_gets_an_additive_only_fix_plan(self):
         # live Lists made before the RunId / SalesRecordedOn columns (PO decisions 2026-11-22): add only, never delete/recreate
@@ -241,10 +241,10 @@ class CleanMatchTests(Base):
                 self.assertEqual([], plan["manual"])
                 self.assertFalse([a for a in plan["actions"] if any(w in a["action"] for w in sd.FORBIDDEN_ACTION_WORDS)])
 
-    def test_pre_opportunities_snapshot_gets_create_list_plus_13_add_column_fix_plan(self):
+    def test_pre_opportunities_snapshot_gets_create_list_plus_17_add_column_fix_plan(self):
         # same two-step contract as ActivityLogs: a LIST_MISSING list is create_list (x1) followed by one add_column per column
         cols = {c["internal"] for c in listof(model(), "Opportunities")["columns"]}
-        self.assertEqual(13, len(cols))
+        self.assertEqual(17, len(cols))
         m = model()
         m.remove(listof(m, "Opportunities"))
         plan_path = self.tmp / "fix_opp.json"
@@ -254,8 +254,21 @@ class CleanMatchTests(Base):
         self.assertEqual(1, sum(a["action"] == "create_list" for a in plan["actions"]))
         self.assertEqual(cols, {a["column"] for a in plan["actions"] if a["action"] == "add_column"})
         self.assertEqual({"Opportunities"}, {a["list"] for a in plan["actions"]})
-        self.assertEqual(14, len(plan["actions"]))
+        self.assertEqual(18, len(plan["actions"]))
         self.assertFalse(plan["destructive"] or any(a["destructive"] for a in plan["actions"]))
+        spec = {a["column"]: a["detail"]["spec"] for a in plan["actions"] if a["action"] == "add_column"}
+        self.assertEqual("1.資料請求/問い合わせ", spec["Phase"]["default"])
+        self.assertEqual("7.契約", spec["Phase"]["choices"][-1])
+        self.assertEqual(["進行中", "成約", "失注", "契約解除"], spec["Outcome"]["choices"])
+        self.assertEqual("進行中", spec["Outcome"]["default"])
+        self.assertEqual(["融資不可", "競合", "家族の反対", "計画中止", "連絡不通", "その他"], spec["LostReason"]["choices"])
+        self.assertEqual(["Close", "A", "B", "C"], spec["YomiRank"]["choices"])
+        self.assertEqual(["すぐにでも", "半年以内", "1年以内", "2,3年以内", "未定"], spec["DesiredTiming"]["choices"])
+        self.assertEqual(["新築工事", "リフォーム工事(100万円以上)", "小口工事(100万円未満)", "増改築工事", "大規模リノベーション"], spec["WorkCategory"]["choices"])
+        self.assertEqual("Text", spec["DecisionMaker"]["type"])
+        self.assertEqual(("Text", True, True), (spec["CustomerCode"]["type"], spec["CustomerCode"]["required"], spec["CustomerCode"]["indexed"]))
+        self.assertEqual(("CustomersV1", "CustomerId"), (spec["CustomerId"]["lookupList"], spec["CustomerId"]["lookupField"]))
+        self.assertIn("イエタッグ", spec["LeadSource"]["choices"])
 
     def test_activity_logs_column_specs_in_the_fix_plan(self):
         m = model()

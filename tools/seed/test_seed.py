@@ -371,31 +371,73 @@ class ActivityLogsSeedTests(unittest.TestCase):
 
 
 class OpportunitiesSampleTests(unittest.TestCase):
-    """Opportunities (商談): add-only list; the fictional sample must satisfy the schema and reference existing sample rows."""
+    """Opportunities (商談): SF-aligned 7 phases + Outcome/LostReason separation + indexed keys & views; fictional sample."""
 
-    PHASES = ["1.資料請求/問い合わせ", "2.初回接客", "3.資金計画", "4.土地提案/決定", "5.プラン申込/概算見積り", "6.プラン修正/本見積り", "クローズ済み"]
+    PHASES = ["1.資料請求/問い合わせ", "2.初回接客", "3.資金計画", "4.土地提案/決定",
+              "5.プラン申込/概算見積り", "6.プラン修正/本見積り", "7.契約"]
+    OUTCOMES = ["進行中", "成約", "失注", "契約解除"]
+    LOST_REASONS = ["融資不可", "競合", "家族の反対", "計画中止", "連絡不通", "その他"]
+    YOMI_RANKS = ["Close", "A", "B", "C"]
+    DESIRED_TIMINGS = ["すぐにでも", "半年以内", "1年以内", "2,3年以内", "未定"]
+    WORK_CATEGORIES = ["新築工事", "リフォーム工事(100万円以上)", "小口工事(100万円未満)", "増改築工事", "大規模リノベーション"]
+    LEAD_SOURCES = ["WEB検索", "LINE", "Instagram", "YouTube", "知人の紹介", "業者からの紹介",
+                    "イエタッグ", "折込チラシ", "建築現場を見て", "その他"]
 
     @staticmethod
     def read(name):
         with open(SAMPLE / name, encoding="utf-8-sig", newline="") as fh:
             return list(csv.DictReader(fh))
 
-    def test_phase_choices_match_salesforce_seven_stages_in_order(self):
-        phase = next(f for f in LISTS["Opportunities"]["fields"] if f["internalName"] == "Phase")
-        self.assertEqual(self.PHASES, phase["choices"])
-        self.assertTrue(phase["required"])
-
-    def test_lookups_and_key(self):
+    def test_phase_outcome_and_sf_choices_match_spec(self):
         f = {x["internalName"]: x for x in LISTS["Opportunities"]["fields"]}
-        self.assertEqual(("CustomersV1", "CustomerId"), (f["CustomerId"]["lookupList"], f["CustomerId"]["lookupField"]))
-        self.assertEqual(("WorkHistory", "WorkId"), (f["WorkId"]["lookupList"], f["WorkId"]["lookupField"]))
-        self.assertTrue(f["CustomerId"]["required"] and not f["WorkId"]["required"])
-        self.assertTrue(f["OpportunityId"]["unique"] and f["OpportunityId"]["indexed"])
-        self.assertEqual((0, 100), (f["Probability"]["min"], f["Probability"]["max"]))
+        self.assertEqual(self.PHASES, f["Phase"]["choices"])
+        self.assertEqual("1.資料請求/問い合わせ", f["Phase"]["default"])
+        self.assertTrue(f["Phase"]["required"] and f["Phase"]["indexed"])
+        self.assertEqual(self.OUTCOMES, f["Outcome"]["choices"])
+        self.assertEqual("進行中", f["Outcome"]["default"])
+        self.assertTrue(f["Outcome"]["required"] and f["Outcome"]["indexed"])
+        self.assertEqual(self.LOST_REASONS, f["LostReason"]["choices"])
+        self.assertTrue(not f["LostReason"]["required"] and f["LostReason"]["indexed"])
+        self.assertEqual(self.YOMI_RANKS, f["YomiRank"]["choices"])
+        self.assertTrue(not f["YomiRank"]["required"] and f["YomiRank"]["indexed"])
+        self.assertEqual(self.DESIRED_TIMINGS, f["DesiredTiming"]["choices"])
+        self.assertTrue(not f["DesiredTiming"]["required"] and f["DesiredTiming"]["indexed"])
+        self.assertEqual(self.WORK_CATEGORIES, f["WorkCategory"]["choices"])
+        self.assertTrue(not f["WorkCategory"]["required"] and f["WorkCategory"]["indexed"])
+        self.assertEqual(self.LEAD_SOURCES, f["LeadSource"]["choices"])
+        self.assertTrue(not f["LeadSource"]["required"] and f["LeadSource"]["indexed"])
+        self.assertEqual("Text", f["DecisionMaker"]["type"])
+        self.assertEqual(255, f["DecisionMaker"]["maxLength"])
+        self.assertEqual([], f["DecisionMaker"]["choices"])
+        self.assertFalse(f["DecisionMaker"]["required"])
 
-    def test_no_graph_view_is_provisioned(self):
-        # the Kanban board (ViewType2: KANBAN) is outside Graph create_view; it is built in the SharePoint UI (PR #174 design doc)
-        self.assertEqual([], LISTS["Opportunities"]["views"])
+    def test_lookups_key_and_index_budget(self):
+        fields = LISTS["Opportunities"]["fields"]
+        f = {x["internalName"]: x for x in fields}
+        self.assertEqual(("CustomersV1", "CustomerId"), (f["CustomerId"]["lookupList"], f["CustomerId"]["lookupField"]))
+        self.assertNotEqual("Title", f["CustomerId"]["lookupField"])
+        self.assertEqual(("WorkHistory", "WorkId"), (f["WorkId"]["lookupList"], f["WorkId"]["lookupField"]))
+        self.assertTrue(f["CustomerId"]["required"] and f["CustomerId"]["indexed"] and not f["WorkId"]["required"] and f["WorkId"]["indexed"])
+        self.assertEqual("Text", f["CustomerCode"]["type"])
+        self.assertTrue(f["CustomerCode"]["required"] and f["CustomerCode"]["indexed"] and not f["CustomerCode"]["unique"])
+        self.assertTrue(f["OpportunityId"]["unique"] and f["OpportunityId"]["indexed"] and f["OpportunityId"]["required"])
+        self.assertEqual((0, 100), (f["Probability"]["min"], f["Probability"]["max"]))
+        indexed_count = sum(1 for x in fields if x["indexed"])
+        self.assertLessEqual(indexed_count, 20, "SharePoint index limit (20) exceeded")
+        self.assertEqual(13, indexed_count)
+
+    def test_views_are_threshold_safe_no_neq_and_within_lookup_limit(self):
+        views = LISTS["Opportunities"]["views"]
+        fields = {x["internalName"]: x for x in LISTS["Opportunities"]["fields"]}
+        self.assertEqual(["進行中の商談", "フェーズ別商談", "顧客別商談", "終了商談一覧"], [v["name"] for v in views])
+        for v in views:
+            self.assertNotIn("<Neq", v["query"], v["name"])
+            self.assertNotIn("営業フェーズ別ボード", v["name"], "Kanban board view is configured in SharePoint UI, not CAML")
+            lookup_person = [c for c in v["fields"] if fields.get(c, {}).get("type") in ("Lookup", "User")]
+            self.assertLessEqual(len(lookup_person), 12, v["name"])
+            first = ET.fromstring("<Query>" + v["query"] + "</Query>").find(".//FieldRef")
+            self.assertIsNotNone(first, v["name"])
+            self.assertTrue(fields[first.get("Name")]["indexed"], v["name"])
 
     def test_sample_rows_follow_the_schema(self):
         rows = self.read("opportunities.csv")
@@ -405,12 +447,24 @@ class OpportunitiesSampleTests(unittest.TestCase):
         works = {r["WorkId"]: r["CustomerCode"] for r in self.read("work_history.csv")}
         self.assertEqual(len(rows), len({r["OpportunityId"] for r in rows}))
         self.assertEqual(set(self.PHASES), {r["Phase"] for r in rows}, "every phase is represented")
+        self.assertEqual(set(self.OUTCOMES), {r["Outcome"] for r in rows}, "every outcome is represented")
+        self.assertEqual(set(self.LOST_REASONS), {r["LostReason"] for r in rows if r["LostReason"]}, "every lost reason is represented")
+        self.assertEqual(set(self.YOMI_RANKS), {r["YomiRank"] for r in rows if r["YomiRank"]}, "every yomi rank is represented")
+        self.assertEqual(set(self.DESIRED_TIMINGS), {r["DesiredTiming"] for r in rows if r["DesiredTiming"]}, "every desired timing is represented")
+        self.assertEqual(set(self.WORK_CATEGORIES), {r["WorkCategory"] for r in rows if r["WorkCategory"]}, "every work category is represented")
+        self.assertEqual(set(self.LEAD_SOURCES), {r["LeadSource"] for r in rows if r["LeadSource"]}, "every lead source is represented")
         for r in rows:
             self.assertIn("(架空)", r["Title"])
             self.assertRegex(r["OpportunityId"], r"^OPP-[0-9]{4,}$")
             self.assertIn(r["CustomerId"], customers)
+            self.assertEqual(r["CustomerId"], r["CustomerCode"], "CustomerCode must match CustomerId")
             if r["WorkId"]:
                 self.assertEqual(r["CustomerId"], works[r["WorkId"]])
+            if r["Outcome"] == "失注":
+                self.assertIn(r["LostReason"], self.LOST_REASONS)
+            else:
+                self.assertEqual("", r["LostReason"])
+            self.assertLessEqual(len(r["DecisionMaker"]), 255)
             for k, f in fields.items():
                 if f["required"]:
                     self.assertTrue(r[k], k)
