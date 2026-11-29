@@ -241,6 +241,22 @@ class CleanMatchTests(Base):
                 self.assertEqual([], plan["manual"])
                 self.assertFalse([a for a in plan["actions"] if any(w in a["action"] for w in sd.FORBIDDEN_ACTION_WORDS)])
 
+    def test_pre_opportunities_snapshot_gets_create_list_plus_13_add_column_fix_plan(self):
+        # same two-step contract as ActivityLogs: a LIST_MISSING list is create_list (x1) followed by one add_column per column
+        cols = {c["internal"] for c in listof(model(), "Opportunities")["columns"]}
+        self.assertEqual(13, len(cols))
+        m = model()
+        m.remove(listof(m, "Opportunities"))
+        plan_path = self.tmp / "fix_opp.json"
+        code, out = self.run_tool(self.write(render_simple(m)), "--fix-plan", str(plan_path))
+        self.assertEqual(1, code, out)
+        plan = json.loads(plan_path.read_text(encoding="utf-8"))
+        self.assertEqual(1, sum(a["action"] == "create_list" for a in plan["actions"]))
+        self.assertEqual(cols, {a["column"] for a in plan["actions"] if a["action"] == "add_column"})
+        self.assertEqual({"Opportunities"}, {a["list"] for a in plan["actions"]})
+        self.assertEqual(14, len(plan["actions"]))
+        self.assertFalse(plan["destructive"] or any(a["destructive"] for a in plan["actions"]))
+
     def test_activity_logs_column_specs_in_the_fix_plan(self):
         m = model()
         m.remove(listof(m, "ActivityLogs"))

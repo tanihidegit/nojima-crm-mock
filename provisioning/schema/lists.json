@@ -942,23 +942,7 @@
           "lookupField": "WorkId"
         }
       ],
-      "views": [
-        {
-          "name": "営業フェーズ別ボード",
-          "query": "<GroupBy Collapse=\"FALSE\"><FieldRef Name=\"Phase\"/></GroupBy><OrderBy><FieldRef Name=\"ExpectedCloseOn\"/></OrderBy>",
-          "fields": [
-            "OpportunityId",
-            "Title",
-            "CustomerId",
-            "Phase",
-            "SalesOwner",
-            "YomiRank",
-            "Probability",
-            "ExpectedCloseOn"
-          ],
-          "rowLimit": 100
-        }
-      ]
+      "views": []
     }
   ]
 }

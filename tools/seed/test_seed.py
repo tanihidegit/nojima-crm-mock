@@ -385,9 +385,9 @@ class OpportunitiesSampleTests(unittest.TestCase):
         self.assertTrue(f["OpportunityId"]["unique"] and f["OpportunityId"]["indexed"])
         self.assertEqual((0, 100), (f["Probability"]["min"], f["Probability"]["max"]))
 
-    def test_board_view_groups_by_phase(self):
-        v = next(v for v in LISTS["Opportunities"]["views"] if v["name"] == "営業フェーズ別ボード")
-        self.assertEqual("Phase", ET.fromstring("<Query>" + v["query"] + "</Query>").find("GroupBy/FieldRef").get("Name"))
+    def test_no_graph_view_is_provisioned(self):
+        # the Kanban board (ViewType2: KANBAN) is outside Graph create_view; it is built in the SharePoint UI (PR #174 design doc)
+        self.assertEqual([], LISTS["Opportunities"]["views"])
 
     def test_sample_rows_follow_the_schema(self):
         rows = self.read("opportunities.csv")
