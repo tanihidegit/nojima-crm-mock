@@ -14,20 +14,28 @@
   既定は dry-run（変更しない）。実際に書き込むには -Execute を明示する。
 
   【重要・手動対応になるケース】
-  ExpectedCloseOn / Opportunity Lookup が空の旧データ（WorkHistory.Opportunity が未設定で、OpportunityExpectedCloseOn / SalesRecordedOn
-  も無い、または CustomerCode＋日付で1件に絞れない行）は**自動移行できず手動対応**になる。そのような行は自動更新せず
-  「手動確認キュー」CSV（既定: 手動確認_LOSTRECORD_UNRESOLVED.csv）へ出力する。推測で商談に当てない。
+  ExpectedCloseOn / OpportunityCode / Opportunity Lookup が空の旧データ（照合キーが無い、または 1 件に絞れない行）は
+  **自動移行できず手動対応**になる。そのような行は自動更新せず「手動確認キュー」CSV へ出力する。推測で商談に当てない。
+  **時期の曖昧一致（±日数）は自動更新に使わない（人手確認のみ）**。
 
   モード:
     -Mode Forward : 旧5値のうち 失注 以外（見込み/提案中/商談中/成約）を新7段階へ更新する（§6.5 工程5）。失注 は触らない。
-    -Mode Lost    : 旧 失注 の WorkHistory を対応する Opportunities に突き合わせる（§6.5 工程7）。
-        照合の優先順位（Opportunities を 1 件に確定できたものだけを更新）:
-          優先1: WorkHistory.Opportunity（Lookup）が設定済みならそれを使う（顧客コードが一致することも確認）
-          優先2: CustomerCode ＋ OpportunityExpectedCloseOn（WorkHistory）= Opportunities.ExpectedCloseOn の日付完全一致で 1 件のみヒット
-          優先3: CustomerCode ＋ 時期範囲（WorkHistory.SalesRecordedOn が Opportunities.ExpectedCloseOn の ±WindowDays 日）で 1 件のみヒット
-          優先4: どれでも 1 件に絞れない／Outcome が 成約・契約解除 で矛盾する場合 → 手動確認キューへ出力（Opportunities は更新しない）
-        特定成功: Opportunities.Outcome='失注'、LostReason が空なら 'その他'、NextActionNote に「旧WorkHistoryからの移行(WorkId=...)」を追記。
-        いずれの 失注 行も WorkHistory.OpportunityPhase は空欄にする（旧値はバックアップ CSV と手動確認キューの OldPhase 列に残る）。
+        **-SkipIds で指定した行、および写像表に無い旧値（未知の値）は「保留(C件)」**として、WorkHistory.OpportunityPhase を空欄にし、
+        RunId の末尾に '-FORWARD-UNRESOLVED' を付けて追跡マーカーにし、旧値(OldPhase)つきで -UnresolvedPath の CSV
+        （既定: 手動確認_FORWARD_UNRESOLVED.csv）に出力する（旧値0件ゲートを成立させるため。dry-run 既定）。
+        ※ 旧値の専用列（例 WorkHistory.LegacyOpportunityPhase）を lists.json に追加するのが望ましいが、本PRは範囲外のため
+          RunId マーカー＋CSV＋バックアップで代替する（専用列の追加は別PRで検討）。
+    -Mode Lost    : 旧 失注 の WorkHistory を対応する Opportunities に突き合わせる（§6.5 工程7〜8）。
+        照合の優先順位（Opportunities を 1 件に確定できたものだけを自動更新）:
+          優先1: WorkHistory.Opportunity（Lookup）が設定済みならそれを使う（顧客コード一致も確認）
+          優先2: WorkHistory.OpportunityCode = Opportunities.OpportunityId の完全一致で 1 件のみヒット（顧客コード一致も確認）
+          優先3: CustomerCode ＋ WorkHistory.OpportunityExpectedCloseOn = Opportunities.ExpectedCloseOn（日付完全一致）で 1 件のみヒット
+          優先4（自動更新に使わない）: CustomerCode ＋ 時期範囲（SalesRecordedOn が ExpectedCloseOn の ±WindowDays 日）の候補は
+                 手動確認キューに「候補リスト(Candidates 列)」として出力するだけ（人が決める）
+          優先5: どれも 1 件に絞れない／Outcome が 成約・契約解除 で矛盾する場合も手動確認キューへ（Opportunities は更新しない）
+        特定成功（優先1〜3）: Opportunities.Outcome='失注'、LostReason が空なら 'その他'、NextActionNote に「旧WorkHistoryからの移行(WorkId=...)」を追記。
+        いずれの 失注 行も WorkHistory.OpportunityPhase は空欄にする（旧値はバックアップ CSV とキューの OldPhase 列に残る）。
+        手動確認キュー行（-SkipIds 指定・優先4/5）は RunId の末尾に '-LOST-UNRESOLVED' を付けて追跡マーカーにする。
 
 .EXAMPLE
   Connect-PnPOnline -Url <サイトURL> -Interactive   # 呼び出し側で接続（本ファイルには書かない）
@@ -42,7 +50,7 @@ param(
     [string]$OpportunitiesList = 'Opportunities',
     [Parameter(Mandatory = $true)][string]$BackupPath,
     [Parameter(Mandatory = $true)][string]$ReportPath,
-    [string]$UnresolvedPath = '手動確認_LOSTRECORD_UNRESOLVED.csv',
+    [string]$UnresolvedPath = '',   # 既定: Forward=手動確認_FORWARD_UNRESOLVED.csv / Lost=手動確認_LOSTRECORD_UNRESOLVED.csv
     [int]$WindowDays = 90,
     [int[]]$SkipIds = @(),
     [switch]$Execute
@@ -51,7 +59,9 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-# 失注 以外の旧値 -> 新7段階（既定の写像。曖昧な値は PO が個別判定する行を -SkipIds で除外し手動更新する）
+$NewValues = @('1.資料請求/問い合わせ', '2.初回接客', '3.資金計画', '4.土地提案/決定', '5.プラン申込/概算見積り', '6.プラン修正/本見積り', '7.契約')
+
+# 失注 以外の旧値 -> 新7段階（既定の写像。曖昧な値は PO が個別判定する行を -SkipIds で保留にして手動更新する）
 $Map = @{
     '見込み' = '1.資料請求/問い合わせ'
     '提案中' = '5.プラン申込/概算見積り'
@@ -63,8 +73,16 @@ function Get-LookupId($v) { if ($null -ne $v -and $v.PSObject.Properties['Lookup
 function Get-DateOrNull($v) { if ($null -eq $v -or [string]::IsNullOrEmpty([string]$v)) { return $null } return ([datetime]$v).Date }
 function Get-Text($v) { if ($null -eq $v) { return '' } return [string]$v }
 
+# 追跡マーカー: RunId の末尾に接尾辞を付ける（冪等。旧値の専用列を追加できない本PRの代替）
+function Get-MarkedRunId($it, [string]$suffix) {
+    $r = Get-Text $it['RunId']
+    if ($r.EndsWith($suffix)) { return $r }
+    if ($r -eq '') { return ('MIGRATION' + $suffix) }
+    return ($r + $suffix)
+}
+
 $whFields = 'ID', 'Title', 'WorkId', 'Customer', 'CustomerCode', 'Opportunity', 'OpportunityCode', 'OpportunityPhase',
-            'OpportunityExpectedCloseOn', 'CompletedOn', 'StartDate', 'SalesRecordedOn'
+            'OpportunityExpectedCloseOn', 'CompletedOn', 'StartDate', 'SalesRecordedOn', 'RunId'
 $items = Get-PnPListItem -List $ListName -PageSize 500 -Fields $whFields
 
 function ConvertTo-Row($it, $extra) {
@@ -80,12 +98,13 @@ function ConvertTo-Row($it, $extra) {
         SalesRecordedOn            = Get-Text $it['SalesRecordedOn']
         StartDate                  = Get-Text $it['StartDate']
         CompletedOn                = Get-Text $it['CompletedOn']
+        RunId                      = Get-Text $it['RunId']
     }
     if ($extra) { foreach ($k in $extra.Keys) { $row[$k] = $extra[$k] } }
     return [pscustomobject]$row
 }
 
-# 1) バックアップ（変更前の全値＋照合キーを CSV に保存）
+# 1) バックアップ（変更前の値＋照合キーを CSV に保存）
 $items | ForEach-Object { ConvertTo-Row $_ $null } | Export-Csv -Path $BackupPath -NoTypeInformation -Encoding UTF8
 
 $report = New-Object System.Collections.Generic.List[object]
@@ -93,11 +112,23 @@ $unresolved = New-Object System.Collections.Generic.List[object]
 $summary = @{}
 
 if ($Mode -eq 'Forward') {
+    if ($UnresolvedPath -eq '') { $UnresolvedPath = '手動確認_FORWARD_UNRESOLVED.csv' }
     foreach ($it in $items) {
         $old = Get-Text $it['OpportunityPhase']
         if ($old -eq '' -or $old -eq '失注') { continue }                  # 空欄・失注 は対象外（失注 は -Mode Lost）
-        if ($SkipIds -contains $it.Id) { $report.Add((ConvertTo-Row $it @{ Result = 'SKIPPED(PO個別判定)'; NewPhase = '' })); continue }
-        if (-not $Map.ContainsKey($old)) { continue }                      # すでに新値／未知の値は触らない
+        if ($NewValues -contains $old) { continue }                        # すでに新値は触らない
+        $skip = $SkipIds -contains $it.Id
+        if ($skip -or -not $Map.ContainsKey($old)) {
+            # 保留(C件): -SkipIds 指定、または写像表に無い旧値 → 空欄化＋RunId マーカー＋キューCSV（旧値0件ゲートを成立させる）
+            $why = if ($skip) { 'SKIPPED(PO個別判定)' } else { 'UNMAPPED_OLD_VALUE(写像表に無い旧値)' }
+            $summary['保留(Forward)'] = 1 + [int]$summary['保留(Forward)']
+            $marked = Get-MarkedRunId $it '-FORWARD-UNRESOLVED'
+            $unresolved.Add((ConvertTo-Row $it @{ Reason = $why; MarkedRunId = $marked }))
+            if ($Execute -and $PSCmdlet.ShouldProcess("$ListName ID=$($it.Id)", "OpportunityPhase '$old' -> (空欄) / RunId -> '$marked'")) {
+                Set-PnPListItem -List $ListName -Identity $it.Id -Values @{ OpportunityPhase = $null; RunId = $marked } | Out-Null
+            }
+            continue
+        }
         $new = $Map[$old]
         $summary[$old] = 1 + [int]$summary[$old]
         $report.Add((ConvertTo-Row $it @{ Result = $(if ($Execute) { 'UPDATED' } else { 'DRY-RUN' }); NewPhase = $new }))
@@ -108,6 +139,7 @@ if ($Mode -eq 'Forward') {
 }
 else {
     # ---- Lost モード: 旧 失注 を Opportunities に突き合わせる ----
+    if ($UnresolvedPath -eq '') { $UnresolvedPath = '手動確認_LOSTRECORD_UNRESOLVED.csv' }
     $oppFields = 'ID', 'OpportunityId', 'CustomerCode', 'ExpectedCloseOn', 'Outcome', 'LostReason', 'NextActionNote', 'Phase'
     $opps = @(Get-PnPListItem -List $OpportunitiesList -PageSize 500 -Fields $oppFields)
     $oppById = @{}
@@ -116,7 +148,7 @@ else {
     foreach ($it in $items) {
         if ((Get-Text $it['OpportunityPhase']) -ne '失注') { continue }
         $code = Get-Text $it['CustomerCode']
-        $matched = $null; $how = ''; $reason = ''
+        $matched = $null; $how = ''; $reason = ''; $cands = ''
 
         if ($SkipIds -contains $it.Id) { $reason = 'SKIPPED(PO個別判定)' }
         else {
@@ -127,27 +159,40 @@ else {
                 if ((Get-Text $cand['CustomerCode']) -eq $code) { $matched = $cand; $how = '優先1:Opportunity Lookup' }
                 else { $reason = 'CUSTOMER_MISMATCH(Lookup先の顧客コードが不一致)' }
             }
-            # 優先2: CustomerCode + OpportunityExpectedCloseOn 完全一致で 1 件のみ
+            # 優先2: WorkHistory.OpportunityCode = Opportunities.OpportunityId の完全一致で 1 件のみ
+            if ($null -eq $matched -and $reason -eq '') {
+                $oc = Get-Text $it['OpportunityCode']
+                if ($oc -ne '') {
+                    $hits = @($opps | Where-Object { (Get-Text $_['OpportunityId']) -eq $oc })
+                    if ($hits.Count -eq 1) {
+                        if ((Get-Text $hits[0]['CustomerCode']) -eq $code) { $matched = $hits[0]; $how = '優先2:OpportunityCode 完全一致' }
+                        else { $reason = 'CUSTOMER_MISMATCH(OpportunityCode 先の顧客コードが不一致)' }
+                    }
+                    elseif ($hits.Count -gt 1) { $reason = "MULTIPLE_HITS(優先2: $($hits.Count)件)" }
+                }
+            }
+            # 優先3: CustomerCode + OpportunityExpectedCloseOn 完全一致で 1 件のみ（±日数の緩和は行わない）
             if ($null -eq $matched -and $reason -eq '') {
                 $d = Get-DateOrNull $it['OpportunityExpectedCloseOn']
                 if ($null -ne $d) {
                     $hits = @($opps | Where-Object { (Get-Text $_['CustomerCode']) -eq $code -and (Get-DateOrNull $_['ExpectedCloseOn']) -eq $d })
-                    if ($hits.Count -eq 1) { $matched = $hits[0]; $how = '優先2:顧客コード+完了予定日一致' }
-                    elseif ($hits.Count -gt 1) { $reason = "MULTIPLE_HITS(優先2: $($hits.Count)件)" }
-                }
-            }
-            # 優先3: CustomerCode + 時期範囲（SalesRecordedOn が ExpectedCloseOn の ±WindowDays 日）で 1 件のみ
-            if ($null -eq $matched -and $reason -eq '') {
-                $s = Get-DateOrNull $it['SalesRecordedOn']
-                if ($null -ne $s) {
-                    $hits = @($opps | Where-Object {
-                        $e = Get-DateOrNull $_['ExpectedCloseOn']
-                        (Get-Text $_['CustomerCode']) -eq $code -and $null -ne $e -and [math]::Abs(($s - $e).TotalDays) -le $WindowDays })
-                    if ($hits.Count -eq 1) { $matched = $hits[0]; $how = "優先3:顧客コード+時期±$WindowDays日" }
+                    if ($hits.Count -eq 1) { $matched = $hits[0]; $how = '優先3:顧客コード+完了予定日 完全一致' }
                     elseif ($hits.Count -gt 1) { $reason = "MULTIPLE_HITS(優先3: $($hits.Count)件)" }
                 }
             }
-            if ($null -eq $matched -and $reason -eq '') { $reason = 'NO_KEY_OR_NO_HIT(照合キー不足/該当なし)' }
+            # 優先4（自動更新に使わない）: 時期範囲の候補は人が見て決めるためのリストとして出力するだけ
+            if ($null -eq $matched) {
+                $s0 = Get-DateOrNull $it['SalesRecordedOn']
+                if ($null -ne $s0) {
+                    $fz = @($opps | Where-Object {
+                        $e = Get-DateOrNull $_['ExpectedCloseOn']
+                        (Get-Text $_['CustomerCode']) -eq $code -and $null -ne $e -and [math]::Abs(($s0 - $e).TotalDays) -le $WindowDays })
+                    $cands = ($fz | ForEach-Object { Get-Text $_['OpportunityId'] }) -join ';'
+                }
+                if ($reason -eq '') {
+                    $reason = $(if ($cands -ne '') { 'FUZZY_CANDIDATES(優先4: 時期の候補あり。自動更新しない・要人手確認)' } else { 'NO_KEY_OR_NO_HIT(優先5: 照合キー不足/該当なし)' })
+                }
+            }
             # Outcome が 成約/契約解除 の商談は上書きしない（矛盾）
             if ($null -ne $matched -and (@('成約', '契約解除') -contains (Get-Text $matched['Outcome']))) {
                 $reason = "OUTCOME_CONFLICT(商談 $(Get-Text $matched['OpportunityId']) の Outcome=$(Get-Text $matched['Outcome']))"; $matched = $null
@@ -169,22 +214,26 @@ else {
             }
         }
         else {
-            # 特定失敗: Opportunities は更新しない。手動確認キューへ（PO が失注 Opportunity を手動で紐づけ/新規作成）
+            # 特定失敗: Opportunities は更新しない。手動確認キューへ（候補は Candidates 列。PO が決めて紐づけ/新規作成）
             $summary['失注(手動確認キュー)'] = 1 + [int]$summary['失注(手動確認キュー)']
-            $unresolved.Add((ConvertTo-Row $it @{ Reason = $reason }))
+            $marked = Get-MarkedRunId $it '-LOST-UNRESOLVED'
+            $unresolved.Add((ConvertTo-Row $it @{ Reason = $reason; Candidates = $cands; MarkedRunId = $marked }))
         }
 
-        # 失注 行の WorkHistory.OpportunityPhase は空欄にする（旧値はバックアップ/キューの OldPhase に残る）
+        # 失注 行の WorkHistory.OpportunityPhase は空欄にする（旧値はバックアップ/キューの OldPhase に残る）。
+        # 手動確認キュー行は RunId の末尾に '-LOST-UNRESOLVED' を付けて追跡マーカーにする。
+        $vals2 = @{ OpportunityPhase = $null }
+        if ($null -eq $matched) { $vals2['RunId'] = (Get-MarkedRunId $it '-LOST-UNRESOLVED') }
         if ($Execute -and $PSCmdlet.ShouldProcess("$ListName ID=$($it.Id)", "OpportunityPhase '失注' -> (空欄)")) {
-            Set-PnPListItem -List $ListName -Identity $it.Id -Values @{ OpportunityPhase = $null } | Out-Null
+            Set-PnPListItem -List $ListName -Identity $it.Id -Values $vals2 | Out-Null
         }
     }
-    $unresolved | Export-Csv -Path $UnresolvedPath -NoTypeInformation -Encoding UTF8
 }
 
 $report | Export-Csv -Path $ReportPath -NoTypeInformation -Encoding UTF8
+$unresolved | Export-Csv -Path $UnresolvedPath -NoTypeInformation -Encoding UTF8
 
 Write-Host '--- 件数サマリ ---'
 $summary.GetEnumerator() | Sort-Object Name | ForEach-Object { Write-Host ("{0}: {1}" -f $_.Name, $_.Value) }
-if ($Mode -eq 'Lost') { Write-Host ("手動確認キュー: {0} 件 -> {1}" -f $unresolved.Count, $UnresolvedPath) }
+Write-Host ("手動確認キュー: {0} 件 -> {1}" -f $unresolved.Count, $UnresolvedPath)
 if (-not $Execute) { Write-Host 'dry-run のため変更していません。-Execute で書き込みます。' }

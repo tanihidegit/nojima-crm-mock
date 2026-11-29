@@ -35,14 +35,24 @@
 | 手順 | 内容 |
 |---|---|
 | 1 抽出 | `OpportunityPhase = 失注` の WorkHistory を抽出（CAML: `<Where><Eq><FieldRef Name="OpportunityPhase"/><Value Type="Choice">失注</Value></Eq></Where>`） |
-| 2 商談の特定（照合ロジック） | 次の優先順位で `Opportunities` を**1件に確定できたものだけ**を対象にする: **優先1** `WorkHistory.Opportunity`（Lookup）が設定済みならそれを使う（顧客コード一致も確認）／**優先2** `CustomerCode` ＋ `WorkHistory.OpportunityExpectedCloseOn` = `Opportunities.ExpectedCloseOn`（日付完全一致）で1件のみヒット／**優先3** `CustomerCode` ＋ 時期範囲（`WorkHistory.SalesRecordedOn` が `ExpectedCloseOn` の **±90日**）で1件のみヒット／**優先4** どれも1件に絞れない（0件・複数件）、または商談の `Outcome` が `成約`/`契約解除` で矛盾する場合は**自動更新せず「手動確認キュー」**（CSV `手動確認_LOSTRECORD_UNRESOLVED.csv`）に出力。特定成功した商談に `Outcome='失注'` を設定 |
+| 2 商談の特定（照合ロジック） | 下表の優先順位で `Opportunities` を**1件に確定できたものだけ**を自動更新の対象にする。**時期の曖昧一致は自動更新しない（人手確認のみ）** |
 | 3 失注理由 | `LostReason` を設定。旧 WorkHistory のメモ等から判断できれば該当値、**判断できなければ `その他`** とし、`NextActionNote` に「旧データからの移行（理由不明）」と記載（`LostReason` の選択肢は 融資不可/競合/家族の反対/計画中止/連絡不通/その他 の6値で、`不明(旧データからの移行)` という選択肢は無い。選択肢を増やさない） |
 | 4 WorkHistory 側 | `OpportunityPhase` は**空欄**にする（契約に至っていないため。7段階のどれにも当てはめない） |
-| 5 孤児・未特定（手動確認キュー） | 優先4 の行（対応商談が見つからない／絞れない）は、**PO がキューCSVを見て**既存商談を選ぶか**失注の Opportunity を新規作成**して紐づける（`WorkId` を設定）。推測で既存商談に当てない。キューの行も **`WorkHistory.OpportunityPhase` は空欄にする**（旧値 `失注` はバックアップ CSV とキューの `OldPhase` 列に残る） |
+| 5 孤児・未特定（手動確認キュー） | 優先4/5 の行（対応商談が見つからない／絞れない）は、**PO がキューCSV（候補リスト付き）を見て**既存商談を選ぶか**失注の Opportunity を新規作成**して紐づける（`WorkId` を設定）。推測で既存商談に当てない。キューの行も **`WorkHistory.OpportunityPhase` は空欄にし、RunId の末尾に `-LOST-UNRESOLVED` を付けて追跡**する（旧値 `失注` はバックアップ CSV とキューの `OldPhase` 列に残る。旧値の専用列 `WorkHistory.LegacyOpportunityPhase` の追加は別PRで検討） |
 
-> **注意**: `WorkHistory.Opportunity`（Lookup）が空で、`OpportunityExpectedCloseOn` / `SalesRecordedOn` も無い旧データは**自動移行できず手動対応**になる（PnP サンプルは照合キー＝`CustomerId`/`CustomerCode`/`Opportunity` Lookup ID/`OpportunityCode`/`OpportunityExpectedCloseOn`/`StartDate`/`CompletedOn`/`SalesRecordedOn` をバックアップ・レポート・キューCSVに出力する）。
+| 優先 | 照合条件 | 扱い |
+|---|---|---|
+| 1 | `WorkHistory.Opportunity`（Lookup）が設定済み → その商談（`CustomerCode` 一致も確認） | 自動更新 |
+| 2 | `WorkHistory.OpportunityCode` = `Opportunities.OpportunityId` の**完全一致で1件のみ**（`CustomerCode` 一致も確認） | 自動更新 |
+| 3 | `CustomerCode` ＋ `WorkHistory.OpportunityExpectedCloseOn` = `Opportunities.ExpectedCloseOn`（**日付完全一致**）で1件のみ | 自動更新 |
+| 4 | `CustomerCode` ＋ 時期範囲（`SalesRecordedOn` が `ExpectedCloseOn` の±90日）の候補 | **自動更新に使わない**。手動確認キューに**候補リスト（`Candidates` 列）**として出力し、PO が見て決める |
+| 5 | どれも1件に絞れない（0件・複数件）／商談の `Outcome` が `成約`・`契約解除` で矛盾 | **手動確認キュー**（CSV `手動確認_LOSTRECORD_UNRESOLVED.csv`）。商談は更新しない |
 
-実装手段（§6.3 の I/II/III）ごとの扱い: **手段I** = フィルタで抽出して手作業（商談側は商談リストの UI で更新）。**手段II** = サンプルスクリプトを `-Mode Lost` で実行（上記の照合優先順位。特定成功は商談の `Outcome`/`LostReason=その他`/`NextActionNote` を更新、全 `失注` 行の `OpportunityPhase` を空欄化、特定失敗はキューCSVへ。dry-run 既定）。**手段III** = フローで `失注` 分岐を「Phase 空欄化＋商談の Outcome/LostReason 更新」とする（別PR）。いずれも §6.4 の旧値0件確認に `失注` を含める。
+**誤更新リスクを下げる原則**: **時期の曖昧一致（±日数）は自動更新に使わず、人手確認のみ**とする。キー（Lookup／OpportunityCode）か、日付の完全一致でしか商談を確定しない。
+
+> **注意**: `WorkHistory.Opportunity`（Lookup）が空で、`OpportunityExpectedCloseOn` / `SalesRecordedOn` も無い旧データは**自動移行できず手動対応**になる（PnP サンプルは照合キー＝`CustomerId`/`CustomerCode`/`Opportunity` Lookup ID/`OpportunityCode`/`OpportunityExpectedCloseOn`/`StartDate`/`CompletedOn`/`SalesRecordedOn`/`RunId` をバックアップ・レポート・キューCSVに出力する）。
+
+実装手段（§6.3 の I/II/III）ごとの扱い: **手段I** = フィルタで抽出して手作業（商談側は商談リストの UI で更新）。**手段II** = サンプルスクリプトを `-Mode Lost` で実行（上記の照合優先順位1〜5。特定成功（優先1〜3）は商談の `Outcome`/`LostReason=その他`/`NextActionNote` を更新、全 `失注` 行の `OpportunityPhase` を空欄化、特定失敗は RunId `-LOST-UNRESOLVED` ＋キューCSVへ。dry-run 既定）。**手段III** = フローで `失注` 分岐を「Phase 空欄化＋商談の Outcome/LostReason 更新」とする（別PR）。いずれも §6.4 の旧値0件確認に `失注` を含める。
 
 ## 3. 旧 6 値案（PR #152 設計）との関係
 
@@ -114,7 +124,7 @@ Content-Type: application/json
 1. **事前件数集計**（**工程5の前に必ず実施**）: 本番 WorkHistory で `OpportunityPhase` が入っているアイテムについて、旧5値それぞれの件数を CAML で確認（空欄は対象外）し、次を確定する。
    - **A** = 旧値の総数（旧5値の合計。`失注` を含む）
    - **B** = 旧 `失注` のうち**対応する商談を特定できた件数**（§2.1 の優先1〜3。確定後に Outcome 更新する対象）
-   - **C** = **保留件数** = 旧 `失注` で商談を特定できなかった件数（手動確認キュー）＋ 写像が判別不能で空欄保留とした件数（`-SkipIds` で PO が個別判定する行など）
+   - **C** = **保留件数** = 次の**2経路の合計**: (a) **Lost の手動確認キュー**（旧 `失注` で商談を自動特定できなかった件。`-SkipIds` 指定を含む）、(b) **Forward の保留**（`-Mode Forward` の `-SkipIds` で PO が個別判定する行、および写像表に無い旧値）
    - **新フェーズ移行対象 = A − B − C**（旧 `失注` は B＋C に含まれ、正方向バッチの対象外。移行前の新7値の使用件数が0であることも確認する）
 2. **移行写像の確定（PO と共同）**: §2 の対応表と §2.1（失注）を PO が承認し、本書を最新化する。判別不能な行は**推測で埋めず空欄で保留**し手動突合。
 3. **バックアップ**: WorkHistory（と、失注の後処理で更新する Opportunities）を Excel/CSV へエクスポートして保管（行数を記録）。
@@ -151,16 +161,16 @@ Content-Type: application/json
 | 2 | 移行写像の確定（PO と共同。本書 §2・§2.1 を最新化） | マージ前 | PO 承認 |
 | 3 | 実行手段の選択（件数・権限から I/II。推奨 I） | マージ前 | §6.3 |
 | 4 | 拡張選択肢の投入（旧5値 + 新7段階） | マージ前 | §6.1 手段A/B/C |
-| 5 | **正方向バッチ**: 新フェーズ移行対象（**A − B − C** 件）**のみ**を旧→新へ更新。失注・保留（B＋C）は触らない | マージ前 | §6.3 手段I/II（II は `-Mode Forward`） |
+| 5 | **正方向バッチ**: 新フェーズ移行対象（**A − B − C** 件）を旧→新へ更新。Forward の保留（`-SkipIds`／写像表に無い旧値）は**空欄化＋RunId `-FORWARD-UNRESOLVED`＋`手動確認_FORWARD_UNRESOLVED.csv`**（C(b)）。失注は触らない | マージ前 | §6.3 手段I/II（II は `-Mode Forward`） |
 | 6 | **検証**: 新7値の合計 = **A − B − C** | マージ前 | CAML（新7値の `<In>`）。不一致なら工程5をやり直し（バックアップから照合） |
 | 7 | **失注の後処理（B件）**: `WorkHistory.OpportunityPhase` を空欄化 ＋ 対応 Opportunity の `Outcome=失注`/`LostReason` 設定 | マージ前 | §2.1（II は `-Mode Lost`） |
-| 8 | **保留キュー（C件）**: 手動確認キュー（CSV）を PO へ渡す。**本工程では手を付けない**（PO が商談を紐づけ/新規作成するまで待つ。マージを止めない）。キュー行の `OpportunityPhase` は空欄にしてあり、旧値はバックアップ/キューの `OldPhase` に残る | マージ前 | キューCSV＋PO 確認待ち |
-| 9 | **旧値0件の確認（全体）**: 旧5値（失注含む）すべて 0 件（B件は空欄化済み、C件は空欄化済みでキューへ移動済み）。新7値の合計は A − B − C のまま | マージ前 | §6.4 CAML |
+| 8 | **保留キュー（C件）**: Forward の保留（`手動確認_FORWARD_UNRESOLVED.csv`）と Lost の未特定（`手動確認_LOSTRECORD_UNRESOLVED.csv`）の**両方が C 件の特定経路**。2つのキューCSVを PO へ渡す。**本工程では手を付けない**（PO が商談を紐づけ/新規作成するまで待つ。マージを止めない）。キュー行の `OpportunityPhase` は空欄にしてあり、旧値はバックアップ/キューの `OldPhase` に残る | マージ前 | キューCSV＋PO 確認待ち |
+| 9 | **旧値0件の確認（全体）**: 旧5値（失注含む）すべて 0 件。**Forward の `-SkipIds`／未知の旧値と Lost の未特定は、いずれも工程5・7で空欄化済み（RunId `-FORWARD-UNRESOLVED`／`-LOST-UNRESOLVED`）なので旧値として残らず**、このゲートが成立する（空欄化しないと保留が旧値のまま残り0件にならない）。B件は空欄化＋商談更新済み。新7値の合計は A − B − C のまま | マージ前 | §6.4 CAML |
 | 10 | **PR #187 をマージ**（工程 1〜9 の完了を PO がゲート確認） | マージ | — |
 | 11 | 選択肢の縮小（旧5値を削除し新7段階のみ。直前に旧値0件を再確認。**`Invoke-Provision.ps1` は縮小しない**） | マージ後 | §6.1 手段A/B/C |
 | 12 | 事後確認: SharePoint で新7段階が正しく表示され、関連ダッシュボード/ビュー/列書式が動作する。保留キュー（C件）の進捗を PO に確認 | マージ後 | 目視＋§7 の観点 |
 
-**数値例**: 旧値の総数 A=120、うち旧失注 40 件（特定成功 B=35、未特定 5）、判別不能の空欄保留 3 件 → C=5+3=8。工程5の対象 = 120−35−8 = **77 件**、工程6の期待 = 新7値の合計 **77**、工程9の期待 = 旧値すべて **0**（B=35 は空欄化＋商談更新、C=8 は空欄化しキュー/個別判定へ）。
+**数値例**: 旧値の総数 A=120、うち旧失注 40 件（特定成功 B=35、未特定 5）、判別不能の空欄保留 3 件 → C=5+3=8。工程5の対象 = 120−35−8 = **77 件**、工程6の期待 = 新7値の合計 **77**、工程9の期待 = 旧値すべて **0**（B=35 は空欄化＋商談更新、C=8 は工程5・7で空欄化し、RunId マーカー付きで2つのキューへ）。
 
 ### 6.6 即時適用（緊急時のみ）
 §6.5 の工程1〜9 を省いて PR #187 を先にマージした場合でも、**既存の本番選択肢は変わらない**（§6.1）ため、旧値のアイテムはそのまま残り、新値は選択肢に無いため書き込めない（遷移フローの `7.契約` 転記が失敗する）。緊急時は §6.2-4 の拡張選択肢の投入だけを先行し、PO ダッシュボードに「**非対応値アイテム**」ビュー（`OpportunityPhase` が新7値以外）を用意して、§6.3 の移行を後追いで行う。移行完了までフェーズ集計・フィルターは不正確になり得る。
