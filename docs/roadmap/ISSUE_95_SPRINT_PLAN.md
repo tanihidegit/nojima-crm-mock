@@ -89,6 +89,11 @@ CustomersV1に以下の列を追加する:
 - `RelatedCustomerIds`: 家族・世帯リンク（JSON）
 - `WorkCount`: WorkHistory件数の計算列（リピート回数）
 
+### Properties.BuildingType 列の整理（2026-11-29 PO決定・11/30後 HIGH）
+
+- 物件は基本的に住宅のみのため、建物種別分け（『物件種別ボード』）は不要。11/30 MVP では物件種別ボードを削除し一覧ビュー中心とする。
+- 11/30後のスキーマ見直しで `Properties.BuildingType` 列の整理（住宅前提での廃止、または用途再定義）を検討する。`provisioning/schema/lists.json` 変更を伴う HIGH 領域のため独立レビュー必須。11/30前は列を残す。
+
 参照: docs/customer_data/CUSTOMER_LIFECYCLE_DESIGN.md §6
 
 ## Sprint 3（12/22–12/28）ダッシュボード v2（新列の実データ連動）
