@@ -39,7 +39,7 @@ class SchemaTests(unittest.TestCase):
     def test_top_level(self):
         self.assertEqual(set(SCHEMA_DOC), {"schemaVersion", "lists"})
         self.assertEqual(SCHEMA_DOC["schemaVersion"], 1)
-        self.assertEqual({l["name"] for l in SCHEMA_DOC["lists"]}, {"顧客V1(検証用)", "物件", "工事履歴", "活動履歴"})
+        self.assertEqual({l["name"] for l in SCHEMA_DOC["lists"]}, {"顧客V1(検証用)", "物件", "工事履歴", "活動履歴", "商談"})
 
     def test_lists_and_fields(self):
         self.assertEqual(len(LISTS), len(SCHEMA_DOC["lists"]), "list internalNames unique")
@@ -53,7 +53,7 @@ class SchemaTests(unittest.TestCase):
             for f in l["fields"]:
                 self.assertIn(set(f) - LIMIT_KEYS, (FIELD_KEYS, FIELD_KEYS | {"default"}), f["internalName"])
                 if set(f) & LIMIT_KEYS:
-                    self.assertEqual("ActivityLogs", l["internalName"], "limits are new-list only (existing columns are untouched)")
+                    self.assertIn(l["internalName"], ("ActivityLogs", "Opportunities"), "limits are new-list only (existing columns are untouched)")
                 self.assertRegex(f["internalName"], NAME_RE)
                 self.assertTrue(f["internalName"].isascii() and len(f["internalName"]) <= 32)
                 self.assertIn(f["type"], TYPES)
@@ -360,6 +360,56 @@ class ActivityLogsSeedTests(unittest.TestCase):
 
     def test_loader_fixture_matches_the_sample(self):
         self.assertEqual((SAMPLE / "activity_logs.csv").read_bytes(), (ROOT / "tools" / "loader" / "tests" / "fixtures" / "activity_logs.csv").read_bytes())
+
+
+class OpportunitiesSampleTests(unittest.TestCase):
+    """Opportunities (商談): add-only list; the fictional sample must satisfy the schema and reference existing sample rows."""
+
+    PHASES = ["1.資料請求/問い合わせ", "2.初回接客", "3.資金計画", "4.土地提案/決定", "5.プラン申込/概算見積り", "6.プラン修正/本見積り", "クローズ済み"]
+
+    @staticmethod
+    def read(name):
+        with open(SAMPLE / name, encoding="utf-8-sig", newline="") as fh:
+            return list(csv.DictReader(fh))
+
+    def test_phase_choices_match_salesforce_seven_stages_in_order(self):
+        phase = next(f for f in LISTS["Opportunities"]["fields"] if f["internalName"] == "Phase")
+        self.assertEqual(self.PHASES, phase["choices"])
+        self.assertTrue(phase["required"])
+
+    def test_lookups_and_key(self):
+        f = {x["internalName"]: x for x in LISTS["Opportunities"]["fields"]}
+        self.assertEqual(("CustomersV1", "CustomerId"), (f["CustomerId"]["lookupList"], f["CustomerId"]["lookupField"]))
+        self.assertEqual(("WorkHistory", "WorkId"), (f["WorkId"]["lookupList"], f["WorkId"]["lookupField"]))
+        self.assertTrue(f["CustomerId"]["required"] and not f["WorkId"]["required"])
+        self.assertTrue(f["OpportunityId"]["unique"] and f["OpportunityId"]["indexed"])
+        self.assertEqual((0, 100), (f["Probability"]["min"], f["Probability"]["max"]))
+
+    def test_board_view_groups_by_phase(self):
+        v = next(v for v in LISTS["Opportunities"]["views"] if v["name"] == "営業フェーズ別ボード")
+        self.assertEqual("Phase", ET.fromstring("<Query>" + v["query"] + "</Query>").find("GroupBy/FieldRef").get("Name"))
+
+    def test_sample_rows_follow_the_schema(self):
+        rows = self.read("opportunities.csv")
+        fields = {x["internalName"]: x for x in LISTS["Opportunities"]["fields"]}
+        self.assertEqual(["Title"] + list(fields), list(rows[0]))
+        customers = {r["CustomerId"] for r in self.read("customers.csv")}
+        works = {r["WorkId"]: r["CustomerCode"] for r in self.read("work_history.csv")}
+        self.assertEqual(len(rows), len({r["OpportunityId"] for r in rows}))
+        self.assertEqual(set(self.PHASES), {r["Phase"] for r in rows}, "every phase is represented")
+        for r in rows:
+            self.assertIn("(架空)", r["Title"])
+            self.assertRegex(r["OpportunityId"], r"^OPP-[0-9]{4,}$")
+            self.assertIn(r["CustomerId"], customers)
+            if r["WorkId"]:
+                self.assertEqual(r["CustomerId"], works[r["WorkId"]])
+            for k, f in fields.items():
+                if f["required"]:
+                    self.assertTrue(r[k], k)
+                if f["type"] == "Choice" and r[k]:
+                    self.assertIn(r[k], f["choices"], k)
+            if r["Probability"]:
+                self.assertTrue(0 <= int(r["Probability"]) <= 100)
 
 
 if __name__ == "__main__":

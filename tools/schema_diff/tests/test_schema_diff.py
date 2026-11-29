@@ -185,8 +185,8 @@ class CleanMatchTests(Base):
 
     def test_the_committed_schema_has_the_expected_shape(self):
         m = model()
-        self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs"], [l["name"] for l in m])
-        self.assertEqual(53, sum(len(l["columns"]) for l in m))
+        self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities"], [l["name"] for l in m])
+        self.assertEqual(66, sum(len(l["columns"]) for l in m))  # +13 Opportunities
 
     def test_pre_run_id_snapshot_gets_an_additive_only_fix_plan(self):
         # live Lists made before the RunId / SalesRecordedOn columns (PO decisions 2026-11-22): add only, never delete/recreate

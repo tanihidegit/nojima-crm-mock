@@ -62,3 +62,29 @@ PR #101 で WorkHistory に次の列が追加済み（実機未適用）: `Oppor
 - 失注以外の終了・保留状態が必要か。
 
 schema PR の受入条件: 既存 List の列・選択肢は無変更、合成データのみ、列定義と Choice 対応表が PO 確認済み、schema_diff と関連 CI が成功、独立レビューの指摘を解消すること。
+
+## 6. 確定内容（PO 承認 Item #34・2026-11-29）
+
+PO 承認により案A（独立 List `Opportunities`＋7段階営業ボード、`CustomersV1` 不変・Salesforce 構造準拠）を採用。本書 §2・§4 の案は次で置き換える（既存 List・既存列・既存 Choice は無変更、追加のみ）。
+
+| 表示名 | 内部名 | 型 | 必須 | 選択肢 / 制約 | 索引 |
+|---|---|---|:---:|---|:---:|
+| 商談名 | `Title` | 標準 Title | はい | 例: `【新築工事】<架空顧客名> / 1.資料請求/問い合わせ`（schema には宣言しない標準列） | — |
+| 商談ID | `OpportunityId` | Text | はい | 一意。`OPP-0001` 形式 | 一意 |
+| 取引先名 | `CustomerId` | Lookup → `CustomersV1.CustomerId` | はい | | 索引 |
+| フェーズ | `Phase` | Choice | はい | `1.資料請求/問い合わせ` / `2.初回接客` / `3.資金計画` / `4.土地提案/決定` / `5.プラン申込/概算見積り` / `6.プラン修正/本見積り` / `クローズ済み` | 索引 |
+| 工事区分 | `WorkCategory` | Choice | いいえ | `新築工事` / `増改築工事` / `大規模リノベーション` / `その他` | — |
+| 商談所有者 | `SalesOwner` | Text（`CustomersV1.SalesRep` と同型） | いいえ | | 索引 |
+| ヨミ管理 | `YomiRank` | Choice | いいえ | `A` / `B` / `C` / `D` / `未設定` | — |
+| 確度(%) | `Probability` | Number | いいえ | 0〜100 | — |
+| 完了予定日 | `ExpectedCloseOn` | DateTime | いいえ | | 索引 |
+| 希望時期 | `DesiredTiming` | Choice | いいえ | `半年以内` / `1年以内` / `2年以内` / `未定` | — |
+| 決定権者 | `DecisionMaker` | Choice | いいえ | `本人` / `妻` / `夫` / `夫婦` / `親族` / `法人代表` / `その他` | — |
+| 見込金額 | `EstimatedAmount` | Number | いいえ | 確定売上ではない | — |
+| 次アクション・メモ | `NextActionNote` | Note | いいえ | 最大2000文字 | — |
+| 関連工事 | `WorkId` | Lookup → `WorkHistory.WorkId` | いいえ | 成約後の紐付け用 | 索引 |
+
+- ビュー: `営業フェーズ別ボード`（CAML `GroupBy` = `Phase`、`ExpectedCloseOn` 昇順、先頭の FieldRef は索引列 `Phase`）。
+- 失注は専用 Phase を持たず `クローズ済み` に含める（Salesforce 7段階準拠）。失注理由列は本 PR の対象外。
+- 合成データ: `provisioning/sample/opportunities.csv`（14件・全フェーズ各2件・既存サンプル顧客/工事のみ参照・全行 `(架空)`）。
+- `WorkHistory.OpportunityPhase` の扱い（§3）は変更しない。実機適用は別途承認後。
