@@ -380,6 +380,7 @@
           "indexed": true,
           "unique": false,
           "choices": [
+            "新築",
             "外壁・屋根",
             "内装リフォーム",
             "水回り",
@@ -464,7 +465,8 @@
           "unique": false,
           "choices": [
             "システム入力",
-            "過去取込"
+            "過去取込",
+            "Opportunity転記"
           ],
           "lookupList": null,
           "lookupField": null
@@ -499,11 +501,13 @@
           "indexed": false,
           "unique": false,
           "choices": [
-            "見込み",
-            "提案中",
-            "商談中",
-            "成約",
-            "失注"
+            "1.資料請求/問い合わせ",
+            "2.初回接客",
+            "3.資金計画",
+            "4.土地提案/決定",
+            "5.プラン申込/概算見積り",
+            "6.プラン修正/本見積り",
+            "7.契約"
           ],
           "lookupList": null,
           "lookupField": null
@@ -595,6 +599,28 @@
           "choices": [],
           "lookupList": null,
           "lookupField": null
+        },
+        {
+          "internalName": "Opportunity",
+          "displayName": "元商談",
+          "type": "Lookup",
+          "lookupList": "Opportunities",
+          "lookupField": "OpportunityId",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": []
+        },
+        {
+          "internalName": "OpportunityCode",
+          "displayName": "商談ID(文字列)",
+          "type": "Text",
+          "lookupList": null,
+          "lookupField": null,
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": []
         }
       ],
       "views": [

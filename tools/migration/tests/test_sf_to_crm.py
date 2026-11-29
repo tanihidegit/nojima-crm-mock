@@ -172,11 +172,11 @@ class TestInconsistencies(unittest.TestCase):
     def test_value_map_applied(self):
         vm = json.loads(VALUE_MAP.read_text(encoding="utf-8"))
         out, rep = run([row(**{"Opportunity.Id": "O1", "Opportunity.StageName": "Closed Won"})], vm)
-        self.assertEqual(out["WorkHistory"][0]["OpportunityPhase"], "成約")
+        self.assertEqual(out["WorkHistory"][0]["OpportunityPhase"], "7.契約")
         self.assertNotIn("VALUE_MAP_NOT_APPROVED", codes(rep))
 
     def test_unmapped_value_flagged(self):
-        vm = {"Opportunity.StageName": {"X": "見込み"}}
+        vm = {"Opportunity.StageName": {"X": "1.資料請求/問い合わせ"}}
         out, rep = run([row(**{"Opportunity.Id": "O1", "Opportunity.StageName": "Y"})], vm)
         self.assertEqual(out["WorkHistory"][0]["OpportunityPhase"], "")
         self.assertIn("VALUE_UNMAPPED", codes(rep))
@@ -222,7 +222,7 @@ class TestInconsistencies(unittest.TestCase):
         self.assertEqual(out["WorkHistory"][0]["WorkStatus"], "引き渡し")
 
     def test_closed_phase_flags_close_date_meaning(self):
-        vm = {"Opportunity.StageName": {"W": "成約"}}
+        vm = {"Opportunity.StageName": {"W": "7.契約"}}
         _, rep = run([row(**{"Opportunity.Id": "O1", "Opportunity.StageName": "W",
                              "Opportunity.CloseDate": "2025-01-01"})], vm)
         self.assertIn("CLOSE_DATE_MAY_BE_ACTUAL", codes(rep))

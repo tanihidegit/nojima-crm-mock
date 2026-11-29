@@ -232,8 +232,8 @@ class RenderTests(unittest.TestCase):
         counts = [c for _, c in agg["funnel"]]
         self.assertEqual(counts, sorted(counts, reverse=True))
         rows = load_data()["work_history"]
-        w = sum(r["OpportunityPhase"] == "成約" for r in rows)
-        l = sum(r["OpportunityPhase"] == "失注" for r in rows)
+        w = sum(r["OpportunityPhase"] == "7.契約" and r["ContractStatus"] != "解約" for r in rows)
+        l = sum(r["ContractStatus"] == "解約" for r in rows)
         self.assertAlmostEqual(agg["winRate"], w / (w + l))
 
     def test_27_contract_total_equals_amounts(self):

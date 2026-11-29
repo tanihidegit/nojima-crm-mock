@@ -1,0 +1,251 @@
+# 商談 → 工事 遷移フロー仕様（成約時の WorkHistory 自動作成）
+
+> 状態: **設計（HIGH領域: provisioning/schema/lists.json を変更）**。Codex 独立レビュー待ち・PO ゲート待ち。Refs #60 #45 #95
+> 本書は仕様のみ。Power Automate フロー実体・本番テナントへの適用は含まない（別PR・PO承認後）。
+> 関連: `docs/migration/SALESFORCE_ALIGNMENT_1129.md`（SF準拠: Phase 7段階 / Outcome 4値）、`docs/flows/opportunity_to_work_test_plan.md`、`docs/flows/opportunity_to_work_rollback.md`、`docs/ui/opportunity_work_linkage.md`
+
+## 1. 目的とリンク構造
+
+| 方向 | 列 | 型 | 備考 |
+|---|---|---|---|
+| 商談 → 顧客 | Opportunities.CustomerId / CustomerCode | Lookup / Text | 既存・必須 |
+| 商談 → 物件 | Opportunities.**Property** / **PropertyCode** | Lookup / Text | **新規**・任意 |
+| 商談 → 工事 | Opportunities.WorkId | Lookup | 既存・任意（遷移後に書き戻す） |
+| 工事 → 顧客 | WorkHistory.Customer / CustomerCode | Lookup / Text | 既存・必須 |
+| 工事 → 物件 | WorkHistory.Property / PropertyCode | Lookup / Text | 既存・任意 |
+| 工事 → 商談 | WorkHistory.**Opportunity** / **OpportunityCode** | Lookup / Text | **新規**・任意（過去取込は空） |
+| 物件 → 顧客 | Properties.Customer / CustomerCode | Lookup / Text | 既存 |
+
+`*Code`（Text）は Lookup の冗長保持（ロード/突合用）。Lookup と Code が食い違わない（ミラー）ことを本フローは保証する。
+商談↔工事は相互参照（循環Lookup）になる。プロビジョニングは `tools/provision/provision.py::_order_lists` が循環時にスキーマ順へフォールバックし、
+Lookup 列は全リスト・通常列の作成後に追加される（既存テストで担保）。
+`tools/loader` は Opportunities を投入しないため、Opportunities を指す Lookup（WorkHistory.Opportunity）は検証・書き込み対象外とした（loader.py の `_LOADED_LISTS`）。
+
+## 2. 現行スキーマと依頼文の差異（要PO確認）
+
+依頼文の値のうち、現行 `lists.json` の選択肢に**存在しない**ものがある。選択肢の追加は loader/schema_diff/views 等に波及するため、
+本PRのスキーマ変更は **Source への `Opportunity転記` 追加**、および **PO承認済み Q1/Q2**（WorkType に `新築` を追加、`OpportunityPhase` を SF 7段階へ整合）。それ以外の差異は既存選択肢へ読み替える。
+
+| 依頼文の値 | 現行の選択肢 | 本仕様での扱い |
+|---|---|---|
+| WorkClass=`請負` | `通常` / `小口` | **`通常`** を使用（請負＝通常。小口は別導線） |
+| ContractStatus=`契約済` | 未契約/仮契約/**本契約**/完了/解約 | **`本契約`** を使用 |
+| OpportunityPhase=`7.契約` | **Q2 承認で SF 7段階に変更**（`1.資料請求/問い合わせ`〜`7.契約`。Opportunities.Phase と同一値） | 読み替えなし。**`7.契約` をそのまま転記** |
+| Source=`Opportunity転記` | システム入力/過去取込 | **選択肢を追加**（本PRのスキーマ変更） |
+| WorkType=`新築工事` 等 | **Q1 承認で `新築` を追加**（新築/外壁・屋根/内装リフォーム/水回り/増改築/設備/補修・点検/その他） | §4 のマッピング（新築工事 → `新築`） |
+
+PO承認済み（反映済み）:
+- Q1: WorkType に「新築」を追加（**追加のみ**）。
+- Q2: WorkHistory.OpportunityPhase を SF 7段階へ整合。旧5値（見込み/提案中/商談中/成約/失注）は廃止（**既存値の変更＝破壊的**）。`失注` は Phase ではなく Opportunities.Outcome。移行は `docs/migration/OPPORTUNITY_PHASE_MIGRATION.md` の写像表に従う。
+
+## 3. トリガー条件
+
+Opportunities のアイテム作成/更新時に評価する。次をすべて満たす場合のみ遷移する。
+
+1. `Phase = '7.契約'` **AND** `Outcome = '成約'`
+2. 次のいずれか: (a) Phase または Outcome が**今回の更新で変化した**（`Get changes for an item` の *Has Column Changed*）、(b) `WorkId` が未設定
+3. `WorkCategory` が遷移対象（§4。`小口工事(100万円未満)` は対象外）
+4. **冪等ガード**: `WorkId` が既に設定済なら**新規作成せず終了**（スキップ。ログ不要）
+
+`Outcome` が `失注` / `契約解除` / `進行中` の場合は何もしない。
+後から `契約解除` に変わっても既存工事を自動で削除・変更しない（人が判断。ロールバック手順書参照）。
+
+## 4. 転記ルール（新規 WorkHistory）
+
+| WorkHistory 列 | 値 |
+|---|---|
+| Title | `【{WorkCategory}】{顧客名} / {OpportunityId}` |
+| WorkId | 採番: `W` + 5桁連番（既存最大+1。同時実行数=1で衝突回避） |
+| Customer / CustomerCode | Opportunities.CustomerId（LookupId）/ CustomerCode |
+| Property / PropertyCode | Opportunities.Property / PropertyCode（未設定なら空。§6） |
+| WorkType | 下表 |
+| WorkClass | `通常`（固定。§2） |
+| Amount | Opportunities.EstimatedAmount（Number→Currency。空なら空） |
+| AssignedTo | Opportunities.SalesOwner |
+| Source | `Opportunity転記` |
+| WorkStatus | `図面確定`（初期値） |
+| OpportunityPhase | `7.契約`（Opportunities.Phase をそのまま転記。読み替えなし） |
+| OpportunityExpectedCloseOn | Opportunities.ExpectedCloseOn |
+| Opportunity / OpportunityCode | 元商談（LookupId）/ OpportunityId |
+| ContractStatus | `本契約`（§2） |
+| ContractSignedOn | 実行日（今日。`convertFromUtc(utcNow(),'Tokyo Standard Time','yyyy-MM-dd')`） |
+| RunId | `OPP2WORK-{yyyyMMddHHmmss}`（ロールバック用に必ず付与） |
+
+### WorkCategory → WorkType マッピング
+
+| Opportunities.WorkCategory | WorkHistory.WorkType | 備考 |
+|---|---|---|
+| 新築工事 | 新築 | Q1 承認で追加された選択肢 |
+| リフォーム工事(100万円以上) | 内装リフォーム | 外壁・屋根/水回り等は着工後に人が修正 |
+| 増改築工事 | 増改築 | |
+| 大規模リノベーション | 増改築 | 暫定 |
+| 小口工事(100万円未満) | — **本フロー対象外** | 小口は別導線（WorkClass=`小口`） |
+
+## 5. 書き戻し（双方向リンク確立）
+
+WorkHistory 作成成功後、元 Opportunities の `WorkId` に新アイテムの ID（LookupId）をセットする。
+書き戻しの更新で再びトリガーが走るが、§3-4 の冪等ガードで終了する（ループしない）。
+
+書き戻しに失敗した場合、WorkHistory は残る。この状態（WorkId 未設定）で再実行すると二重作成になり得るため、
+**作成の前に必ず `WorkHistory.OpportunityCode eq '{OpportunityId}'` で既存を検索**し、1件以上あれば作成せず、
+その既存アイテムへの書き戻しだけを行う。
+
+## 6. 欠損時の扱い
+
+| 状況 | 動作 |
+|---|---|
+| Property 未設定（`PROPERTY_EMPTY`） | **非エラー（警告扱い）**。WorkHistory は Property/PropertyCode 空で作成を続行。ActivityLogs に警告1件（Summary に `PROPERTY_EMPTY`）。後で人が物件を紐付ける。通知なし |
+| Property は設定済みだが Lookup 先物件が削除/無効化されている、または PropertyCode が Properties に存在しない（`PROPERTY_NOT_FOUND`） | **警告扱い（作成＋SharePoint 内で要確認化）**。新規 WorkHistory の Property/PropertyCode は**空のまま作成を続行**（古いコードは転記しない）。ActivityLogs を **`ActivityType=PropertyIssue`、`ErrorCode=PROPERTY_NOT_FOUND`**（Outcome=`その他`）で記録する。商談担当者（`SalesOwner`）は SharePoint ビュー「要物件確認(PROPERTY_NOT_FOUND)」（§8.1: `ErrorCode` の Choice 等価フィルター）を**物件確認タスク**として参照し、物件の復旧または再選択後に人が WorkHistory.Property を補完する。メール/Teams 通知は標準ルートに含めない（Teams/Outlook 通知は「別PRで検討（M365 標準通知の範囲内、追加課金なし）」） |
+| Property の顧客 ≠ 商談の顧客 | 作成しない。失敗ログ `PROPERTY_CUSTOMER_MISMATCH`（loader の既存チェックと同じ整合） |
+| CustomerId 欠損 | 作成しない（必須列）。失敗ログ `CUSTOMER_MISSING` |
+
+## 7. 実装系統（同一ロジック）
+
+### 系統1: Power Automate（本番推奨）
+- トリガー: SharePoint「アイテムが作成または変更されたとき」（Opportunities）。**同時実行制御=有効・並列度1**。
+- 手順: 条件（§3）→ 既存検索（§5）→ Properties 検証（§6）→ Create item（WorkHistory）→ Update item（Opportunities.WorkId）。
+- Phase/Outcome の変化判定は「Get changes for an item」。トリガー条件式の一次絞り込み例:
+  `@and(equals(triggerOutputs()?['body/Phase/Value'],'7.契約'), equals(triggerOutputs()?['body/Outcome/Value'],'成約'), empty(triggerOutputs()?['body/WorkIdId']))`
+- 実行アカウントはサービスアカウント。接続は SharePoint のみ（外部送信なし）。
+
+### 系統2: 商談詳細の「工事へ移行」ボタン（緊急手動用）
+- 同じ §3〜§6 を手動起動で実行（ボタンから系統1と同じフローを「手動/HTTP」トリガーで呼ぶ）。
+- 系統1が止まった時、または Phase/Outcome を直前に誤編集した時の救済専用。
+
+### 7.1 系統1/系統2 の排他制御（WorkCreationLock による原子的ロック）
+
+> **本節は仕様変更（spec change）**。`lists.json` への `WorkCreationLock` 追加は**別PRで実装**し、本PRはスキーマ非変更（文書のみ）。Power Automate フロー実体も別PR（実体PR）が本仕様に追従する。
+
+「並列度1」はフロー定義1つの内部にしか効かない。系統1（SharePoint トリガー）と系統2（手動ボタン）は別プロセスで同時に走り得るため、
+読み取り→判定→作成を分けた「再確認ガード」では二重作成を**論理的に排除できない**（非原子的）。そこで**標準方式は排他ロック列**とする。
+
+#### 標準: 案A — `WorkCreationLock` + `LockToken`（fencing token）
+追加列（別PR・Opportunities）: `WorkCreationLock`(Text, 任意) と `LockToken`(Number, 任意・初期空=0)。
+
+- `WorkCreationLock` = `{系統}:{RunId}|{期限(ISO8601, 取得時刻+10分)}`（例 `F1:OPP2WORK-20261130120000-ab12|2026-11-30T12:10:00+09:00`）。空=ロックなし。
+- `LockToken` = 世代番号（fencing token）。**ロックを取得/奪取するたびに必ず +1**。保持者は取得時に得た値を以後すべての書込で提示する。
+- 期限だけでは「期限切れ判定後も旧保持者が動き続ける」ため並行実行を防げない。**旧保持者の書込を LockToken で拒否する（fencing）**のが安全性の根拠で、期限は活性（異常終了からの復旧）のためだけに使う。
+
+| 手順 | 内容 |
+|---|---|
+| L1 読取 | 商談を Get item し、`WorkId`・`WorkCreationLock`・`LockToken`・**ETag** を取得。`WorkId` 非null→冪等スキップ。ロックあり＆期限内→`LOCK_HELD` でスキップ。ロックなし、または**期限切れ**→L2 へ |
+| L2 取得/奪取（原子的） | **L1 の ETag を `If-Match`** にした1回の条件付き更新で、`WorkCreationLock=自分の識別子+新期限` と **`LockToken = 読取値+1`** を**同時に**書く（SharePoint REST `MERGE` + `IF-MATCH`、Power Automate は「SharePoint に HTTP 要求を送信」）。2xx のときだけ成功。成功後の `LockToken` を**自分の fencing token T**として保持。HTTP 412 は「ロック保持者がいる」とは限らない（通常の商談編集でも ETag は変わる）ため、**412 受領時は L1 から再読取**し、ロックが他者保持・期限内なら `LOCK_HELD` でスキップ、ロックが空/期限切れなら L2 を再試行（§7.1.1 と同じバックオフ、最大 N=3 回）。**期限切れロックの奪取も同じ手順**（旧保持者のロックを消す前に必ず LockToken を +1 する。+1 なしの上書きは禁止） |
+| L3 作成 | §6 検証 → §5 の既存検索（`OpportunityCode`）。**直前に商談を再取得し `LockToken == T` かつ `WorkCreationLock` が自分**であることを確認（L3a。不一致→§7.1.1 の判定）。その後 Create item（WorkHistory）。RunId に `-T{T}` を付ける（例 `OPP2WORK-…-T7`）。作成した行の SharePoint ID と ETag を控える |
+| L4 検証（コミット直前） | 商談を再取得（新しい ETag を取得）し、**`LockToken == T` かつ `WorkCreationLock` が自分の識別子**、`WorkId` が空であることを再確認。不一致→§7.1.1 の判定 |
+| L5 コミット（fencing 付き書込） | **1回の条件付き更新**（`If-Match`=L4 で得た ETag）で `WorkId` のセットと `WorkCreationLock` のクリアを同時に行う。**ロック保持中の商談への全書込は `If-Match` ETag を送り、書込直前に LockToken==T を確認する**。成功＝コミット完了（`LockToken` は消さず世代として残す）。412 の扱いは §7.1.1 |
+
+#### 7.1.1 `If-Match` 失敗（412）の分岐 — 通常の更新競合と LOCK_FENCED の区別
+412 は、他者が商談を普通に編集しただけ（担当者・メモの更新など）でも起こる。412 だけで `LOCK_FENCED` と判定してはならない。**412 受領時は必ず次の順で判定**する。
+
+1. 商談を**再取得**し、**最新の `WorkId`** と `LockToken`・`WorkCreationLock` を読む。
+2. **`WorkId` が既に非null**（他プロセス/ユーザーが先に書いた）→ **自分の書込みを中止**する（再試行しない）。
+   - `WorkId` が**自分の作成した行**を指している場合は、前回の書込みが成功していて応答だけ失われたケース。コミット済みとして正常終了（ロック解放が残っていれば L5 と同じ条件付き更新でクリア）。
+   - `WorkId` が**他の行**を指している場合は、自分の WorkHistory に **`-ABANDONED-WONRACE`**（RunId 末尾。`Source='Opportunity転記(廃棄)'` も併せて設定）を**行 ETag 条件付き更新**で付け、ActivityLogs に **`ErrorCode=WRITE_OBSOLETE`** を記録して終了する。行は削除しない。
+3. `WorkId` が null → **再取得した `LockToken` が自分の token T と一致し、`WorkCreationLock` の保持者が自分** → **通常の concurrency conflict**。新しい ETag で**バックオフ（1秒→2秒→3秒）後に再試行**する（最大 **N=3 回**、推奨値）。各再試行の直前にも手順1〜2（`WorkId` 再検証）をやり直す。この間 LOCK_FENCED にも廃棄にもしない。
+4. `WorkId` が null で、**`LockToken` が T と不一致、または `WorkCreationLock` の保持者が別プロセス** → **`LOCK_FENCED`** と判定し、§7.1.2（Abandoned マーク）を実行して終了する。
+5. N 回再試行しても 412 が続く（かつ 3. の状態が続く）→ fenced ではないので**行は削除/廃棄しない**。`WRITEBACK_FAILED` を記録し、ロックは期限で自然失効させる。復旧は §5 / C4（OpportunityCode 検索による書き戻し）。
+
+**採用拒否ルール（L3 採用・L4 の共通チェック）**: 使おうとする WorkHistory 行の RunId が `-ABANDONED`・`-ABANDONED-SWEEP`・`-ABANDONED-WONRACE` のいずれかで終わる場合、その行は**採用しない**（後片付けの段階1で採用を止めた行を含む）。この行に対しては ActivityLogs に `LOCK_FENCED` を記録する。保持者自身のロックは有効なままなので、**新規行を作成して継続**する（C4 再実行が廃棄行だけを見つけて永久に進めなくなることを避ける）。
+
+#### 7.1.2 LOCK_FENCED 時の処理 — **自動削除はしない（Abandoned マーク）**
+旧保持者 A が fenced と判定された場合、A は自分の WorkHistory を**削除しない**。「確認してから削除」を別操作で行うと、その間に後続保持者 B が同じ行を採用して `WorkId` に書く競合（削除済み ID を参照）が起こり、採用/削除を原子化できないため。代わりに:
+
+- A は自分が作成した行（L3 で控えた ID）に**廃棄マークを付ける**: `Source = 'Opportunity転記(廃棄)'`（選択肢は別PRで追加）、および `RunId` の末尾に `-ABANDONED` を付与（RunId は既存の Text 列で、スキーマ追加前でも使える**暫定かつ実効的なマーク**）。この更新は**その WorkHistory 行の ETag を `If-Match`** にして行う（行単位の条件付き更新）。
+- ActivityLogs に `ErrorCode=LOCK_FENCED` を記録する（`WorkId` 列に A の行の WorkId を含める）。
+- **A は商談の `WorkCreationLock`/`WorkId` には触らない**（新しい保持者のもの）。
+
+**採用（adopt）と廃棄の競合の解消**: B が L3 の既存検索で `OpportunityCode` 一致・`WorkId` 未接続の行を見つけた場合、B はその行を使う前に**同じ行へ `-ADOPTED-T{T}` を RunId に付ける行単位の条件付き更新（`If-Match` 行 ETag）**を行い、成功した場合のみ採用する。A の廃棄マークも同じ行 ETag を条件にするため、**同じ行に対して採用と廃棄は同時に成功しない**（先に成功した方が確定）。A は 412 を受けたら行を再読取し、`-ADOPTED-` が付いていれば廃棄しない（`LOCK_FENCED` のログのみ）。`-ABANDONED` の行を B は**採用しない**。
+
+**運用ルール（有効データの判定）**: `Opportunities.WorkId` が参照する WorkHistory が廃棄マーク（`Source='Opportunity転記(廃棄)'` または RunId が `-ABANDONED` で終わる）の場合、その参照は**実データとして無効**とみなす（集計・画面表示から除外し、保守対象として §7.1.3 に載せる）。正式な参照先は B がコミットした行（`WorkId` が指す、廃棄マークなしの行）。
+
+#### 7.1.3 廃棄行・孤児行の後片付け（2段階スケジュールフロー・設計のみ）
+「一覧を作る→PO が確認→削除」の間に C4 再実行などでその行が採用され `WorkId` が付くと、古い一覧で削除して参照切れになる。そのため**削除の前に採用を止め、削除の直前に参照ゼロを再確認する**2段階にする。Power Automate の日次スケジュールフロー（**本PRは設計のみ**）。
+
+**対象（候補）**: (a) 廃棄マーク付き（`-ABANDONED` / `-ABANDONED-WONRACE`）で `LOCK_FENCED`/`WRITE_OBSOLETE` に紐づく行、(b) 廃棄マークがなく `Source='Opportunity転記'` で、どの商談の `WorkId` からも参照されず作成から 24 時間以上経つ孤児行（ロック保持者の異常終了で残ったもの）。
+
+| 段階 | 処理 | 備考 |
+|---|---|---|
+| 段階1 廃棄マーク（採用を止める） | 候補 (b) の各行に、**行 ETag 条件付き更新**（`If-Match`）で RunId 末尾に `-ABANDONED-SWEEP` を付ける（`Source='Opportunity転記(廃棄)'` も併せて）。(a) は既にマーク済みなので対象外（段階2へ）。412 の行は再読取し、`WorkId` から参照されていれば（採用された）**マークせず候補から外す** | 以降の L3 採用/L4 は §7.1.1 の採用拒否ルールでこの行を採用しない |
+| 段階2 参照ゼロ確認＋削除 | 段階1から**次回以降のバッチ（24 時間以上後。ロック期限 10 分より十分長く、読取済みの保持者は失効/fenced 済み）**で実行。対象行 X の `WorkId` を参照する商談が**0件**であることを再確認する: `<Where><Eq><FieldRef Name="WorkId" LookupId="TRUE"/><Value Type="Lookup">{X の SharePoint ID}</Value></Eq></Where>`（Opportunities 全件、`WorkId` は索引済み）。**0件のときだけ削除**（ごみ箱へ）。**1件でもあれば削除せず**、ActivityLogs に警告を記録して次回バッチへ回す | 参照されていたら、マーク後の採用が起きている異常（実装不備）として PO に通知 |
+
+**PO への一覧は2つに分けて表示**する（SharePoint ビュー/レポート）:
+1. 「**段階1完了済・参照ゼロ確認待ち**」: 廃棄マーク済みで、まだ段階2を通っていない行
+2. 「**段階2削除候補**」: 段階2の参照ゼロ確認を通過した行（PO が内容を確認のうえ削除。自動削除する運用にする場合も、同一ステップで参照ゼロを再確認する）
+
+削除は上記の手順でのみ行い、古い一覧だけを根拠に削除してはならない。ロールバック手順書の WorkHistory 削除手順に従う。
+
+保証の範囲: SharePoint には複数アイテムにまたがるトランザクションが無く、**WorkHistory の Create 自体は商談の ETag では条件付けできない**。fencing が保証するのは「**コミット点（L5）で成功できる保持者は1つだけ**」であり、`WorkId` が指す正式な行は1件に定まる。fenced になった側が作った行は削除せず廃棄マークで無効化し、後片付けで除去する（一時的に有効でない行が残る窓はあるが、**有効な WorkHistory は1件**）。
+
+原子性の根拠: ETag は項目の更新ごとに変わるため、L1 で読んだ ETag を条件にした L2 は同時起動でも成功するのは1つだけ。新コード: `LOCK_HELD`（スキップ・ログ不要）、`LOCK_FENCED`（旧保持者の中断・ロールバック・要ログ）。
+系統2のボタンは独自実装で WorkHistory を作らず、**系統1と同一のフローを呼ぶだけ**にして L1〜L5 を一箇所に実装する。
+
+> **スキーマ/実装は別PR**: `lists.json` への `WorkCreationLock`・`LockToken`（Opportunities）追加と Power Automate フロー実体は別PR。本PRは**spec change（スキーマ非変更・文書のみ）**。
+
+#### フォールバック（補償策）— ロック列が未設置の旧環境向け
+`WorkCreationLock` 未配備の環境でのみ、次の補償策を使う。**この補償策は原子性を保証しない。ロック列が標準であり、フォールバックは暫定。**
+
+| 順 | ガード | 失敗時 |
+|---|---|---|
+| G1 | 実行直前に Opportunities を Get item で再取得し、最新の `Phase`/`Outcome` を再判定 | 条件外なら中断 |
+| G2 | 最新 `WorkId` が非nullなら中断（系統1は無言スキップ、系統2は「既に工事あり」表示） | 中断 |
+| G3 | `WorkHistory.OpportunityCode eq '{OpportunityId}'` で既存検索。1件以上あれば作成せず書き戻しのみ（§5） | 書き戻しのみ |
+| G4 | Create item（WorkHistory）→ Update item（Opportunities.WorkId） | §8 |
+| G5 | 作成後に再度 `OpportunityCode` で検索し2件以上なら、SharePoint ID が最小の行を正として WorkId に採用、他は削除せず `DUPLICATE_WORKID` を記録（人がロールバック手順で削除） | `DUPLICATE_WORKID` |
+
+G2〜G4 の間に窓が残り、一時的な重複行が起こり得る（G5 で事後検知・手動収束、警告ログ）。ロック列を配備した環境では G1〜G5 は使わない。
+
+## 8. 失敗時の運用
+
+失敗時は ActivityLogs に1件記録する（既存列のみ使用）。
+
+| 列 | 値 |
+|---|---|
+| Title | `商談→工事 遷移失敗 {OpportunityId}` |
+| ActivityType | `その他`（`PROPERTY_*` 警告は `PropertyIssue`。§8.1） |
+| CustomerId | 商談の顧客 |
+| WorkId | 空（未作成）または作成済み工事 |
+| Outcome | `その他`（成功時の記録は `成果あり`） |
+| ErrorCode | エラーコード（下表。**Choice・索引**。検索/ビューはこの列を使う。§8.1） |
+| Summary | `[OPP2WORK] {OpportunityId} RunId={...}`（人が読む補足。**絞り込みには使わない**） |
+
+エラーコード:
+
+| コード | 区分 | 意味 / WorkHistory |
+|---|---|---|
+| `CUSTOMER_MISSING` | 失敗 | 顧客欠損。作成しない |
+| `PROPERTY_CUSTOMER_MISMATCH` | 失敗 | 物件の顧客≠商談の顧客。作成しない |
+| `CREATE_FAILED` | 失敗 | 作成失敗 |
+| `WRITEBACK_FAILED` | 失敗 | 書き戻し失敗（工事は残る） |
+| `DUPLICATE_WORKID` | 失敗 | 重複作成を検知（§7.1 フォールバック G5）。人が削除 |
+| `PROPERTY_EMPTY` | 警告（非エラー） | Opportunities.Property 未設定。**作成する**（通知なし） |
+| `PROPERTY_NOT_FOUND` | 警告 | Lookup 先物件が削除/無効。Property 空で**作成する**＋ActivityLogs 記録（`ErrorCode` で SharePoint ビュー「要物件確認」に表示。§8.1） |
+| `LOCK_HELD` | スキップ（非エラー） | 他系統がロック保持/先に更新済み。冪等スキップ（§7.1） |
+| `WRITE_OBSOLETE` | 中断（要ログ） | 412 後の再検証で `WorkId` が既に他の行を指していた。自分の書込みを中止し自分の行に `-ABANDONED-WONRACE` を付けて終了（§7.1.1） |
+| `LOCK_FENCED` | 中断（要ログ） | 再取得した LockToken/保持者が不一致（§7.1.1）。作成済み WorkHistory は**削除せず廃棄マーク**（§7.1.2）して終了 |
+
+警告は遷移自体を止めず、Outcome は `その他` で記録する。
+Power Automate の「失敗時に実行」分岐で記録し、フロー所有者へ通知する（本文に個人情報を載せない）。
+
+### 8.1 ActivityLogs への ErrorCode 追加とビュー（設計・別PR実装）
+`Summary` は Note（複数行テキスト）型で、SharePoint のビューフィルターは複数行テキスト列を条件にできず、Choice・単一行テキスト等の列で絞る。
+大規模リストでは部分一致フィルターも使えない。そのため**絞り込みは専用の列で行う**。
+（参考: Microsoft「Use filtering to modify a SharePoint view」 https://support.microsoft.com/en-us/sharepoint/data-and-lists/use-filtering-to-modify-a-sharepoint-view ）
+
+- ActivityLogs に **`ErrorCode`**(Choice・索引・任意) を追加する: `CUSTOMER_MISSING` `PROPERTY_CUSTOMER_MISMATCH` `CREATE_FAILED` `WRITEBACK_FAILED` `DUPLICATE_WORKID` `PROPERTY_EMPTY` `PROPERTY_NOT_FOUND` `LOCK_FENCED` `WRITE_OBSOLETE`（`LOCK_HELD` は記録しない）。
+- ActivityLogs.`ActivityType` に選択肢 **`PropertyIssue`** を追加する（物件警告用）。
+- ビュー「要物件確認(PROPERTY_NOT_FOUND)」の CAML 案（`<Neq>` 不使用）:
+  `<Where><Eq><FieldRef Name="ErrorCode"/><Value Type="Choice">PROPERTY_NOT_FOUND</Value></Eq></Where><OrderBy><FieldRef Name="ActivityDateTime" Ascending="FALSE"/></OrderBy>`
+- **スキーマ（`ErrorCode` 列・`PropertyIssue` 選択肢）とビュー追加は別PR**。本PRは spec change で `lists.json` 非変更。
+
+手動フォロー チェックリスト:
+- [ ] ActivityLogs を `ErrorCode` が空でない行で絞り、未対応を確認
+- [ ] 商談の WorkId が空か、WorkHistory に `OpportunityCode` 一致の行があるか確認
+- [ ] 原因（顧客/物件の不整合など）を直す
+- [ ] 系統2のボタンで再実行（二重作成されないこと）
+- [ ] WorkHistory の Customer/Property/Opportunity と Code 列が一致していることを確認
+- [ ] 対応済みを ActivityLogs に追記
+
+## 9. セキュリティ・運用メモ
+- 変更対象は Opportunities.WorkId と WorkHistory の新規1行のみ。削除は行わない。
+- ログに氏名・連絡先・金額を載せない（ID とエラーコードのみ）。
+- 本仕様の実装・本番適用は PO 承認後（Issue #11 方針）。

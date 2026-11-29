@@ -5,14 +5,14 @@ var V2 = (function () {
   // 意味を持つ区分は固定色(色だけに頼らずラベルも併記する)
   var TONE = { "OB": "s2", "商談中": "s1", "見込み": "s3", "小口のみ": "s8", "図面確定": "s8", "建築確認申請許可済み": "s8", "デザイナー打合せ完了": "s3", "発注会完了": "s3",
                "着工": "s1", "上棟": "s1", "大工完了": "s4", "引き渡し": "s2",
-               "失注": "s5", "成約": "s2", "解約": "s5", "完了": "s2", "対応中": "s1", "再訪予定": "s3", "対応不要": "s8" };
+               "失注": "s5", "成約": "s2", "解約": "s5", "1.資料請求/問い合わせ": "s3", "2.初回接客": "s3", "3.資金計画": "s3", "4.土地提案/決定": "s1", "5.プラン申込/概算見積り": "s1", "6.プラン修正/本見積り": "s1", "7.契約": "s2", "完了": "s2", "対応中": "s1", "再訪予定": "s3", "対応不要": "s8" };
   // WorkStatus(工事状況)8フェーズ。着工前=PRE_PHASES / 施工中=BUILD_PHASES / 完了=DONE_PHASE
   var PRE_PHASES = ["図面確定", "建築確認申請許可済み", "デザイナー打合せ完了", "発注会完了"];
   var BUILD_PHASES = ["着工", "上棟", "大工完了"];
   var DONE_PHASE = "引き渡し";
   var WORK_STATUSES = PRE_PHASES.concat(BUILD_PHASES, [DONE_PHASE]);
-  var PHASES = ["見込み", "提案中", "商談中", "成約", "失注"];
-  var FUNNEL = ["見込み", "提案中", "商談中", "成約"];
+  var PHASES = ["1.資料請求/問い合わせ", "2.初回接客", "3.資金計画", "4.土地提案/決定", "5.プラン申込/概算見積り", "6.プラン修正/本見積り", "7.契約"];
+  var FUNNEL = ["1.資料請求/問い合わせ", "5.プラン申込/概算見積り", "6.プラン修正/本見積り", "7.契約"]; // ダミー4段階(SF 7段階のうち代表)
   var CONTRACTS = ["未契約", "仮契約", "本契約", "完了", "解約"];
   var AFTERS = ["対応不要", "対応中", "完了", "再訪予定"];
   var COUNTED = { "本契約": 1, "完了": 1 }; // 成約金額に含める契約状況(仮契約・解約は除く)
@@ -86,15 +86,15 @@ var V2 = (function () {
   function funnel(rows) {
     return FUNNEL.map(function (s, i) {
       return [s, rows.filter(function (r) {
-        var p = r.OpportunityPhase === "失注" ? 1 : FUNNEL.indexOf(r.OpportunityPhase);
+        var p = r.ContractStatus === "解約" ? 1 : FUNNEL.indexOf(r.OpportunityPhase);
         return p >= i;
       }).length];
     });
   }
   // 成約率 = 成約 /(成約+失注)。分母0は null
   function winRate(rows) {
-    var w = rows.filter(function (r) { return r.OpportunityPhase === "成約"; }).length;
-    var l = rows.filter(function (r) { return r.OpportunityPhase === "失注"; }).length;
+    var w = rows.filter(function (r) { return r.OpportunityPhase === "7.契約" && r.ContractStatus !== "解約"; }).length;
+    var l = rows.filter(function (r) { return r.ContractStatus === "解約"; }).length;
     return w + l ? w / (w + l) : null;
   }
   function counted(rows) {
@@ -394,15 +394,15 @@ var V2 = (function () {
   };
 
   pages.opportunity = function (d, c) {
-    var w = d.work_history, open = w.filter(function (x) { return x.OpportunityPhase !== "成約" && x.OpportunityPhase !== "失注"; });
+    var w = d.work_history, open = w.filter(function (x) { return x.OpportunityPhase !== "7.契約" && x.ContractStatus !== "解約"; });
     var wr = winRate(w);
     return {
       title: "商談", lead: "商談フェーズの分布と、見込みから成約までの絞り込み。",
       chips: [{ icon: "deal", label: "商談中", value: open.length }, { icon: "check", label: "成約率", value: pct(wr) }],
       body: dummyWarn() + kpiRow([
         { icon: "deal", label: "進行中の商談", value: open.length, sub: "成約・失注を除く", tone: "warn" },
-        { icon: "check", label: "成約", value: w.filter(function (x) { return x.OpportunityPhase === "成約"; }).length, tone: "ok" },
-        { icon: "warning", label: "失注", value: w.filter(function (x) { return x.OpportunityPhase === "失注"; }).length, tone: "danger" },
+        { icon: "check", label: "成約", value: w.filter(function (x) { return x.OpportunityPhase === "7.契約" && x.ContractStatus !== "解約"; }).length, tone: "ok" },
+        { icon: "warning", label: "失注", value: w.filter(function (x) { return x.ContractStatus === "解約"; }).length, tone: "danger" },
         { icon: "chart", label: "成約率", value: pct(wr), sub: "成約 /(成約+失注)" }]) +
         '<div class="grid">' +
         card("商談フェーズ別", bars(fixed(w, "OpportunityPhase", PHASES), { label: "商談フェーズ別" }), { icon: "deal" }) +
