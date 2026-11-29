@@ -757,6 +757,192 @@
         }
       ],
       "views": []
+    },
+    {
+      "name": "商談",
+      "internalName": "Opportunities",
+      "template": "genericList",
+      "fields": [
+        {
+          "internalName": "OpportunityId",
+          "displayName": "商談ID",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": true,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "CustomerId",
+          "displayName": "取引先名",
+          "type": "Lookup",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "CustomersV1",
+          "lookupField": "CustomerId"
+        },
+        {
+          "internalName": "Phase",
+          "displayName": "フェーズ",
+          "type": "Choice",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "1.資料請求/問い合わせ",
+            "2.初回接客",
+            "3.資金計画",
+            "4.土地提案/決定",
+            "5.プラン申込/概算見積り",
+            "6.プラン修正/本見積り",
+            "クローズ済み"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "WorkCategory",
+          "displayName": "工事区分",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "新築工事",
+            "増改築工事",
+            "大規模リノベーション",
+            "その他"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "SalesOwner",
+          "displayName": "商談所有者",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "YomiRank",
+          "displayName": "ヨミ管理",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "A",
+            "B",
+            "C",
+            "D",
+            "未設定"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Probability",
+          "displayName": "確度(%)",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 0,
+          "max": 100
+        },
+        {
+          "internalName": "ExpectedCloseOn",
+          "displayName": "完了予定日",
+          "type": "DateTime",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "DesiredTiming",
+          "displayName": "希望時期",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "半年以内",
+            "1年以内",
+            "2年以内",
+            "未定"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "DecisionMaker",
+          "displayName": "決定権者",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "本人",
+            "妻",
+            "夫",
+            "夫婦",
+            "親族",
+            "法人代表",
+            "その他"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "EstimatedAmount",
+          "displayName": "見込金額",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "NextActionNote",
+          "displayName": "次アクション・メモ",
+          "type": "Note",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "maxLength": 2000
+        },
+        {
+          "internalName": "WorkId",
+          "displayName": "関連工事",
+          "type": "Lookup",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "WorkHistory",
+          "lookupField": "WorkId"
+        }
+      ],
+      "views": []
     }
   ]
 }

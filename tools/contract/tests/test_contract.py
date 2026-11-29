@@ -371,7 +371,7 @@ class ActivityLogsTests(unittest.TestCase):
 
     def test_existing_lists_are_untouched(self):
         doc = json.loads(C.SCHEMA_PATH.read_text(encoding="utf-8-sig"))
-        self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs"], [l["internalName"] for l in doc["lists"]])
+        self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities"], [l["internalName"] for l in doc["lists"]])
         by = {l["internalName"]: l for l in doc["lists"]}
         for name, (_digest, n) in EXISTING_COLUMNS.items():
             self.assertEqual(n + sum(1 for c in ADDED_COLUMNS if c[0] == name), len(by[name]["fields"]), name)
@@ -553,6 +553,27 @@ class MutantTests(unittest.TestCase):
                     lambda m: "Customer/Id" in unquote(m.properties_by_customer("C1001")))
         self.killed(("\"CustomerCode eq %s\" % odata_quote(customer_id)", "\"Customer eq %s\" % odata_quote(customer_id)"),
                     lambda m: "CustomerCode eq" in unquote(m.properties_by_customer("C1001")))
+
+
+class OpportunitiesContractTests(unittest.TestCase):
+    """Opportunities (商談): independent list keyed by OpportunityId; Lookups to CustomersV1 / WorkHistory."""
+
+    def test_contract_exposes_opportunities(self):
+        o = C.build_contract()["lists"]["Opportunities"]
+        self.assertEqual(("Lists/Opportunities", "OpportunityId", "^OPP-[0-9]{4,}$"), (o["urlName"], o["keyField"], o["keyPattern"]))
+        self.assertIn("CustomerId/Id,CustomerId/CustomerId", o["select"])
+        self.assertIn("WorkId/Id,WorkId/WorkId", o["select"])
+        self.assertEqual("CustomerId,WorkId", o["expand"])
+        self.assertTrue(C.is_key("Opportunities", "OPP-0001"))
+        self.assertFalse(C.is_key("Opportunities", "C1001"))
+
+    def test_phase_and_probability_are_enforced(self):
+        item = {"Id": 1, "Title": "t(架空)", "OpportunityId": "OPP-0001", "CustomerId": {"Id": 1, "CustomerId": "C1001"},
+                "Phase": "2.初回接客", "Probability": 20}
+        self.assertEqual("2.初回接客", C.validate_item("Opportunities", item)["Phase"])
+        for bad in ({"Phase": "契約"}, {"Probability": 101}, {"Probability": -1}):
+            with self.assertRaises(CE):
+                C.validate_item("Opportunities", dict(item, **bad))
 
 
 if __name__ == "__main__":
