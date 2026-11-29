@@ -94,8 +94,8 @@ WorkHistory 作成成功後、元 Opportunities の `WorkId` に新アイテム�
 
 | 状況 | 動作 |
 |---|---|
-| Property 未設定 | WorkHistory は Property 空で作成。ActivityLogs に警告（Summary に `PROPERTY_EMPTY`）。後で人が物件を紐付ける |
-| PropertyCode はあるが Properties に該当なし | 同上（Property 空・PropertyCode は転記しない。`PROPERTY_NOT_FOUND`） |
+| Property 未設定（`PROPERTY_EMPTY`） | **非エラー（警告扱い）**。WorkHistory は Property/PropertyCode 空で作成を続行。ActivityLogs に警告1件（Summary に `PROPERTY_EMPTY`）。後で人が物件を紐付ける。通知なし |
+| Property は設定済みだが Lookup 先物件が削除/無効化されている、または PropertyCode が Properties に存在しない（`PROPERTY_NOT_FOUND`） | **警告扱い（作成＋通知）**。新規 WorkHistory の Property/PropertyCode は**空のまま作成を続行**（古いコードは転記しない）。ActivityLogs に `PROPERTY_NOT_FOUND` で記録し、`SalesOwner`（営業担当者）へメール通知（本文は OpportunityId/WorkId のみ）。物件の復旧または再選択後に人が WorkHistory.Property を補完 |
 | Property の顧客 ≠ 商談の顧客 | 作成しない。失敗ログ `PROPERTY_CUSTOMER_MISMATCH`（loader の既存チェックと同じ整合） |
 | CustomerId 欠損 | 作成しない（必須列）。失敗ログ `CUSTOMER_MISSING` |
 
@@ -110,7 +110,30 @@ WorkHistory 作成成功後、元 Opportunities の `WorkId` に新アイテム�
 
 ### 系統2: 商談詳細の「工事へ移行」ボタン（緊急手動用）
 - 同じ §3〜§6 を手動起動で実行（ボタンから系統1と同じフローを「手動/HTTP」トリガーで呼ぶ）。
-- 系統1が止まった時、または Phase/Outcome を直前に誤編集した時の救済専用。冪等ガードと作成前検索により、系統1と二重起動しても1件のみ作成。
+- 系統1が止まった時、または Phase/Outcome を直前に誤編集した時の救済専用。
+
+### 7.1 系統1/系統2 の同時実行ガード（共有保証）
+「並列度1」はフロー定義1つの内部にしか効かない。系統1（SharePoint トリガー）と系統2（別起動経路）が同時に走ると、
+両者がほぼ同時に「WorkId 未設定・既存検索0件」と判定して二重作成し得る。そのため並列度1だけに頼らず、次を**両系統共通の冒頭ガード順序**として固定する。
+
+| 順 | ガード | 失敗時 |
+|---|---|---|
+| G1 | 実行直前に Opportunities を **Get item で再取得**し、最新の `Phase`/`Outcome` を再判定（トリガー時点の値は使わない） | 条件外なら中断 |
+| G2 | 最新 `WorkId` が**非null**なら新規作成せず中断。系統1は**無言スキップ**、系統2は「既に工事あり（W…）」を**画面に表示して終了**（冪等スキップ） | 中断 |
+| G3 | `WorkHistory.OpportunityCode eq '{OpportunityId}'` で既存検索。1件以上あれば作成せず、その行へ WorkId を書き戻すのみ（§5） | 書き戻しのみ |
+| G4 | Create item（WorkHistory）→ Update item（Opportunities.WorkId） | §8 |
+| G5 | **作成後の重複検知**: 再度 `OpportunityCode` で検索し2件以上なら、**SharePoint ID が最小の行を正**として WorkId に採用し、他は削除せず `DUPLICATE_WORKID` を記録（人がロールバック手順で削除） | `DUPLICATE_WORKID` |
+
+**推奨**: 系統2のボタンは独自実装で WorkHistory を作らず、**系統1と同一のフローを呼ぶだけ**にして同じ並列度1の下で直列化し、上記 G1〜G5 を共通実装する（ロジックの二重管理も避ける）。
+
+**G2〜G4 は原子的ではない**（SharePoint にトランザクションは無い）。G2 と G4 の間の極短い窓に二重作成が起こり得るため、窓を塞ぐ案を2つ併記する。
+
+| 案 | 内容 | 長所 | 短所 |
+|---|---|---|---|
+| 案A（スキーマ追加） | Opportunities に一時ロック列 `WorkCreationLock`(Text, 任意) を追加。G2 の直後に自分の RunId を書き込み→再取得して自分の RunId なら続行、他者の値なら中断。終了時にクリア（失敗時は 10 分超の古いロックを無視） | 窓がほぼ消える | HIGH領域のスキーマ追加が必要（本PRでは未実施。採用時は別PR） |
+| 案B（追加なし・**本PR推奨**） | 上記 G1→G2（WorkId 再取得）＋ G3（OpportunityCode 検索）＋ G5（作成後の重複検知）で多段防御。窓は残るが二重作成しても検知・無害化できる | スキーマ変更なし | 極稀に一時的な重複行（G5 で検知しログ・手動削除） |
+
+本PRは案Bを採用し、案Aは運用で重複が観測された場合の追加策とする（PO判断）。
 
 ## 8. 失敗時の運用
 
@@ -125,7 +148,19 @@ WorkHistory 作成成功後、元 Opportunities の `WorkId` に新アイテム�
 | Outcome | `その他`（成功時の記録は `成果あり`） |
 | Summary | `[OPP2WORK] {エラーコード} {OpportunityId} RunId={...}` |
 
-エラーコード: `CUSTOMER_MISSING` `PROPERTY_CUSTOMER_MISMATCH` `CREATE_FAILED` `WRITEBACK_FAILED` `DUPLICATE_WORKID`。
+エラーコード:
+
+| コード | 区分 | 意味 / WorkHistory |
+|---|---|---|
+| `CUSTOMER_MISSING` | 失敗 | 顧客欠損。作成しない |
+| `PROPERTY_CUSTOMER_MISMATCH` | 失敗 | 物件の顧客≠商談の顧客。作成しない |
+| `CREATE_FAILED` | 失敗 | 作成失敗 |
+| `WRITEBACK_FAILED` | 失敗 | 書き戻し失敗（工事は残る） |
+| `DUPLICATE_WORKID` | 失敗 | 重複作成を検知（§7.1 G5）。人が削除 |
+| `PROPERTY_EMPTY` | 警告（非エラー） | Opportunities.Property 未設定。**作成する**（通知なし） |
+| `PROPERTY_NOT_FOUND` | 警告 | Lookup 先物件が削除/無効。Property 空で**作成する**＋営業担当者へメール通知 |
+
+警告は遷移自体を止めず、Outcome は `その他` で記録する。
 Power Automate の「失敗時に実行」分岐で記録し、フロー所有者へ通知する（本文に個人情報を載せない）。
 
 手動フォロー チェックリスト:

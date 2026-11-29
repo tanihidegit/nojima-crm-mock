@@ -414,6 +414,18 @@ class OpportunitiesSampleTests(unittest.TestCase):
                 self.assertEqual(wk["PropertyCode"], o["PropertyCode"])
         self.assertGreaterEqual(linked, 3)
 
+    def test_opportunity_work_links_have_no_orphans_in_either_direction(self):
+        opps = {r["OpportunityId"]: r for r in self.read("opportunities.csv")}
+        works = {r["WorkId"]: r for r in self.read("work_history.csv")}
+        for oid, o in opps.items():
+            if o["WorkId"]:
+                self.assertIn(o["WorkId"], works, "%s.WorkId orphan" % oid)
+                self.assertEqual(oid, works[o["WorkId"]]["Opportunity"], "%s -> %s reverse link" % (oid, o["WorkId"]))
+        for wid, w in works.items():
+            if w["Opportunity"]:
+                self.assertIn(w["Opportunity"], opps, "%s.Opportunity orphan" % wid)
+                self.assertEqual(wid, opps[w["Opportunity"]]["WorkId"], "%s -> %s reverse link" % (wid, w["Opportunity"]))
+
     def test_phase_outcome_and_sf_choices_match_spec(self):
         f = {x["internalName"]: x for x in LISTS["Opportunities"]["fields"]}
         self.assertEqual(self.PHASES, f["Phase"]["choices"])
