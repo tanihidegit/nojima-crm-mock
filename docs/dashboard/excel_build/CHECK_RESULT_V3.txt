@@ -1,0 +1,50 @@
+PASS xlsx exists: CRM_役割別ダッシュボードv3_連動.xlsx
+PASS v1 / v2 xlsx still present
+PASS tabs == ['営業', '工事', '設計', 'データ'] (got ['営業', '工事', '設計', 'データ'])
+PASS [営業] formulas identical to v1 except range end $35->$1005 (50)
+PASS [工事] formulas identical to v1 except range end $35->$1005 (85)
+PASS [設計] formulas identical to v1 except range end $35->$1005 (56)
+PASS [データ] formulas identical to v1 except range end $35->$1005 (0)
+PASS existing formulas == 191 (got 191)
+PASS all データ range refs extend to row 1005
+PASS データ: sample rows identical to v1 (A5:AB35)
+PASS [営業] header marks fictional + 'separate from sales v2'
+PASS [営業] header marks v3 / Power Query / placeholder
+PASS [工事] header marks fictional + 'separate from sales v2'
+PASS [工事] header marks v3 / Power Query / placeholder
+PASS [設計] header marks fictional + 'separate from sales v2'
+PASS [設計] header marks v3 / Power Query / placeholder
+PASS [データ] header marks fictional + 'separate from sales v2'
+PASS [データ] header marks v3 / Power Query / placeholder
+PASS v1 sheets keep charts (>=2 each)
+PASS 営業 KPI == 30/7 on sample (ranges to 1005 count only filled rows)
+PASS 工事 KPI == 12/7/18 on sample
+PASS consistency checks (4) recompute to OK
+PASS xlsx zip is intact
+PASS part present: customXml/item1.xml
+PASS part present: customXml/itemProps1.xml
+PASS part present: customXml/_rels/item1.xml.rels
+PASS part present: xl/connections.xml
+PASS content types registered (customXmlProps / connections)
+PASS workbook rels link customXml + connections
+PASS item1.xml holds a DataMashup element (UTF-16)
+PASS DataMashup binary: version 0, lengths consistent (MS-QDEFF)
+PASS DataMashup package has Section1.m + Package.xml
+PASS Section1.m starts with 'section Section1;'
+PASS Section1.m defines 3 queries ['CustomersV1', 'Properties', 'WorkHistory']
+PASS each query reads via SharePoint.Tables()
+PASS each query picks its list by Title and takes [Items]
+PASS permissions + per-query metadata present
+PASS connection URL is placeholder only {'https://<TENANT>.sharepoint.com/sites/<SANDBOX_SITE>'}
+PASS connections.xml: 3 connections (Query - <name>, Microsoft.Mashup.OleDb.1)
+PASS connections refresh on file open (refreshOnLoad)
+PASS データ!AE: M code bundled for manual paste (matches Section1.m)
+PASS PII patterns (mail/phone/zip/10+digits) == 0 []
+PASS build_role_xlsx.py unchanged vs origin/main
+PASS check_role_xlsx.py unchanged vs origin/main
+PASS build_role_xlsx_v2.py unchanged vs origin/main
+PASS check_role_xlsx_v2.py unchanged vs origin/main
+PASS CRM_役割別ダッシュボードv1_架空.xlsx unchanged vs origin/main
+PASS CRM_役割別ダッシュボードv2_架空.xlsx unchanged vs origin/main
+
+ALL PASS
