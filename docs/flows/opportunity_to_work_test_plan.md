@@ -9,7 +9,7 @@
 ## A. 単体（正常系）
 | # | 操作 | 期待 |
 |---|---|---|
-| A1 | OPP(新築工事, C1001, Property=B0001) を Phase=`7.契約`, Outcome=`成約` に更新 | WorkHistory が**1件**増える。§4 の転記列が仕様どおり（Customer, Property, WorkType=`その他`, WorkClass=`通常`, Amount=EstimatedAmount, AssignedTo=SalesOwner, Source=`Opportunity転記`, WorkStatus=`図面確定`, ContractStatus=`本契約`, ContractSignedOn=今日, Opportunity/OpportunityCode=元商談, RunId 付与） |
+| A1 | OPP(新築工事, C1001, Property=B0001) を Phase=`7.契約`, Outcome=`成約` に更新 | WorkHistory が**1件**増える。§4 の転記列が仕様どおり（Customer, Property, WorkType=`新築`, OpportunityPhase=`7.契約`, WorkClass=`通常`, Amount=EstimatedAmount, AssignedTo=SalesOwner, Source=`Opportunity転記`, WorkStatus=`図面確定`, ContractStatus=`本契約`, ContractSignedOn=今日, Opportunity/OpportunityCode=元商談, RunId 付与） |
 | A2 | WorkCategory=`リフォーム工事(100万円以上)` | WorkType=`内装リフォーム` |
 | A3 | WorkCategory=`増改築工事` / `大規模リノベーション` | WorkType=`増改築` |
 | A4 | WorkCategory=`小口工事(100万円未満)` | **作成されない**（対象外）。ログも出ない |

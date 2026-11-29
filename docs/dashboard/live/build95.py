@@ -26,14 +26,14 @@ NAV95 = [("dash_live_company.html", "会社全体"), ("dash_live_sales.html", "�
          ("dash_live_opportunity.html", "商談(#95)"), ("dash_live_contract.html", "契約(#95)"),
          ("dash_live_after.html", "アフター(#95)")]
 # schema(provisioning/schema/lists.json)の Choice 値に合わせる
-PHASES = ["見込み", "提案中", "商談中", "成約", "失注"]
+PHASES = ["1.資料請求/問い合わせ", "2.初回接客", "3.資金計画", "4.土地提案/決定", "5.プラン申込/概算見積り", "6.プラン修正/本見積り", "7.契約"]
 CONTRACTS = ["未契約", "仮契約", "本契約", "完了", "解約"]
 AFTERS = ["対応不要", "対応中", "完了", "再訪予定"]
 # WorkStatus 8フェーズ(provisioning/schema/lists.json)のうち 着工前4 / 施工中3
 PRE_PHASES = ["図面確定", "建築確認申請許可済み", "デザイナー打合せ完了", "発注会完了"]
 BUILD_PHASES = ["着工", "上棟", "大工完了"]
 # 着工前(未着工)工事の商談状況ダミー: (OpportunityPhase, ContractStatus)
-PLAN_CYCLE = [("見込み", "未契約"), ("提案中", "未契約"), ("商談中", "仮契約"), ("失注", "解約")]
+PLAN_CYCLE = [("1.資料請求/問い合わせ", "未契約"), ("5.プラン申込/概算見積り", "未契約"), ("6.プラン修正/本見積り", "仮契約"), ("4.土地提案/決定", "解約")]
 AFTER_CYCLE = ["完了", "完了", "対応中", "再訪予定", "対応不要", "完了"]
 AMOUNT_BASE = {"水回り": 1_200_000, "増改築": 4_800_000, "設備": 650_000}
 
@@ -62,7 +62,7 @@ def dummy_rows(rows=None) -> list:
             if contract == "仮契約":
                 r["Amount"] = amount_for(w["WorkType"], i)
         else:
-            r["OpportunityPhase"] = "成約"
+            r["OpportunityPhase"] = "7.契約"
             r["ContractSignedOn"] = (_d(w["StartDate"]) - dt.timedelta(days=14 + i % 5)).isoformat()
             r["Amount"] = amount_for(w["WorkType"], i)
             if w["WorkStatus"] in BUILD_PHASES:

@@ -1,7 +1,7 @@
 /* #95 列(ダミー値)の集計ロジック。Live(common.js)の描画部品を再利用。DOM 非依存の集計関数は node から検証できる */
 var Live95 = (function () {
-  var PHASES = ["見込み", "提案中", "商談中", "成約", "失注"];
-  var FUNNEL = ["見込み", "提案中", "商談中", "成約"];
+  var PHASES = ["1.資料請求/問い合わせ", "2.初回接客", "3.資金計画", "4.土地提案/決定", "5.プラン申込/概算見積り", "6.プラン修正/本見積り", "7.契約"];
+  var FUNNEL = ["1.資料請求/問い合わせ", "5.プラン申込/概算見積り", "6.プラン修正/本見積り", "7.契約"]; // ダミー4段階(SF 7段階のうち代表)
   var CONTRACTS = ["未契約", "仮契約", "本契約", "完了", "解約"];
   var AFTERS = ["対応不要", "対応中", "完了", "再訪予定"];
   var COUNTED = { "本契約": 1, "完了": 1 }; // 成約金額に含める契約状況(仮契約・解約は除く)
@@ -18,15 +18,15 @@ var Live95 = (function () {
   function funnel(rows) {
     return FUNNEL.map(function (s, i) {
       return [s, rows.filter(function (r) {
-        var p = r.OpportunityPhase === "失注" ? 1 : FUNNEL.indexOf(r.OpportunityPhase);
+        var p = r.ContractStatus === "解約" ? 1 : FUNNEL.indexOf(r.OpportunityPhase);
         return p >= i;
       }).length];
     });
   }
   // 成約率 = 成約 /(成約+失注)。分母0は null
   function winRate(rows) {
-    var w = rows.filter(function (r) { return r.OpportunityPhase === "成約"; }).length;
-    var l = rows.filter(function (r) { return r.OpportunityPhase === "失注"; }).length;
+    var w = rows.filter(function (r) { return r.OpportunityPhase === "7.契約" && r.ContractStatus !== "解約"; }).length;
+    var l = rows.filter(function (r) { return r.ContractStatus === "解約"; }).length;
     return w + l ? w / (w + l) : null;
   }
   function monthlyAmount(rows) {

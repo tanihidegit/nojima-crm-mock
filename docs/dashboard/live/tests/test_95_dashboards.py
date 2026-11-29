@@ -85,12 +85,12 @@ class DummyData(unittest.TestCase):
     def test_status_consistency_with_work_status(self):
         for r in self.w:
             if r["WorkStatus"] == "引き渡し":
-                self.assertEqual((r["OpportunityPhase"], r["ContractStatus"]), ("成約", "完了"), r["WorkId"])
+                self.assertEqual((r["OpportunityPhase"], r["ContractStatus"]), ("7.契約", "完了"), r["WorkId"])
                 self.assertTrue(r["AfterServiceStatus"], r["WorkId"])
             elif r["WorkStatus"] in build95.BUILD_PHASES:
-                self.assertEqual((r["OpportunityPhase"], r["ContractStatus"]), ("成約", "本契約"), r["WorkId"])
+                self.assertEqual((r["OpportunityPhase"], r["ContractStatus"]), ("7.契約", "本契約"), r["WorkId"])
             else:
-                self.assertNotEqual(r["OpportunityPhase"], "成約", r["WorkId"])
+                self.assertNotEqual(r["OpportunityPhase"], "7.契約", r["WorkId"])
 
     def test_date_ordering(self):
         for r in self.w:
@@ -108,7 +108,7 @@ class DummyData(unittest.TestCase):
 
     def test_expected_distribution(self):
         c = collections.Counter(r["OpportunityPhase"] for r in self.w)
-        self.assertEqual(c, {"成約": 26, "見込み": 1, "提案中": 1, "商談中": 1, "失注": 1})
+        self.assertEqual(c, {"7.契約": 26, "1.資料請求/問い合わせ": 1, "5.プラン申込/概算見積り": 1, "6.プラン修正/本見積り": 1, "4.土地提案/決定": 1})
         self.assertEqual(collections.Counter(r["ContractStatus"] for r in self.w),
                          {"完了": 21, "本契約": 5, "未契約": 2, "仮契約": 1, "解約": 1})
         self.assertEqual(collections.Counter(r["AfterServiceStatus"] for r in self.w),
@@ -168,8 +168,8 @@ class JsAggregation(unittest.TestCase):
     def test_phase_funnel_winrate(self):
         w = rows95()
         got = self.run_js("{f:L.funnel(w),r:L.winRate(w),p:L.fixed(w,'OpportunityPhase',L.PHASES)}")
-        self.assertEqual(got["f"], [["見込み", 30], ["提案中", 29], ["商談中", 27], ["成約", 26]])
-        self.assertEqual(got["p"], [["見込み", 1], ["提案中", 1], ["商談中", 1], ["成約", 26], ["失注", 1]])
+        self.assertEqual(got["f"], [["1.資料請求/問い合わせ", 30], ["5.プラン申込/概算見積り", 29], ["6.プラン修正/本見積り", 27], ["7.契約", 26]])
+        self.assertEqual(got["p"], [["1.資料請求/問い合わせ", 1], ["2.初回接客", 0], ["3.資金計画", 0], ["4.土地提案/決定", 1], ["5.プラン申込/概算見積り", 1], ["6.プラン修正/本見積り", 1], ["7.契約", 26]])
         self.assertAlmostEqual(got["r"], 26 / 27)
 
     def test_contract_counts_and_monthly_amount(self):

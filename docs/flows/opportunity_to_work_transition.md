@@ -24,19 +24,19 @@ Lookup 列は全リスト・通常列の作成後に追加される（既存テ�
 ## 2. 現行スキーマと依頼文の差異（要PO確認）
 
 依頼文の値のうち、現行 `lists.json` の選択肢に**存在しない**ものがある。選択肢の追加は loader/schema_diff/views 等に波及するため、
-本PRは **最小変更（Source への `Opportunity転記` 追加のみ）** とし、残りは既存選択肢へ読み替える。
+本PRのスキーマ変更は **Source への `Opportunity転記` 追加**、および **PO承認済み Q1/Q2**（WorkType に `新築` を追加、`OpportunityPhase` を SF 7段階へ整合）。それ以外の差異は既存選択肢へ読み替える。
 
 | 依頼文の値 | 現行の選択肢 | 本仕様での扱い |
 |---|---|---|
 | WorkClass=`請負` | `通常` / `小口` | **`通常`** を使用（請負＝通常。小口は別導線） |
 | ContractStatus=`契約済` | 未契約/仮契約/**本契約**/完了/解約 | **`本契約`** を使用 |
-| OpportunityPhase=`7.契約` | 見込み/提案中/商談中/**成約**/失注 | **`成約`** を使用（WorkHistory 側は旧5値のまま） |
+| OpportunityPhase=`7.契約` | **Q2 承認で SF 7段階に変更**（`1.資料請求/問い合わせ`〜`7.契約`。Opportunities.Phase と同一値） | 読み替えなし。**`7.契約` をそのまま転記** |
 | Source=`Opportunity転記` | システム入力/過去取込 | **選択肢を追加**（本PRのスキーマ変更） |
-| WorkType=`新築工事` 等 | 外壁・屋根/内装リフォーム/水回り/増改築/設備/補修・点検/その他 | §4 のマッピング（新築は `その他`） |
+| WorkType=`新築工事` 等 | **Q1 承認で `新築` を追加**（新築/外壁・屋根/内装リフォーム/水回り/増改築/設備/補修・点検/その他） | §4 のマッピング（新築工事 → `新築`） |
 
-PO判断事項:
-- Q1: WorkType に「新築」を追加するか（追加するなら別PRで schema・sample・views を更新）。
-- Q2: WorkHistory.OpportunityPhase を SF 7段階へ揃えるか。
+PO承認済み（反映済み）:
+- Q1: WorkType に「新築」を追加（**追加のみ**）。
+- Q2: WorkHistory.OpportunityPhase を SF 7段階へ整合。旧5値（見込み/提案中/商談中/成約/失注）は廃止（**既存値の変更＝破壊的**）。`失注` は Phase ではなく Opportunities.Outcome。移行は `docs/migration/OPPORTUNITY_PHASE_MIGRATION.md` の写像表に従う。
 
 ## 3. トリガー条件
 
@@ -64,7 +64,7 @@ Opportunities のアイテム作成/更新時に評価する。次をすべて�
 | AssignedTo | Opportunities.SalesOwner |
 | Source | `Opportunity転記` |
 | WorkStatus | `図面確定`（初期値） |
-| OpportunityPhase | `成約`（§2） |
+| OpportunityPhase | `7.契約`（Opportunities.Phase をそのまま転記。読み替えなし） |
 | OpportunityExpectedCloseOn | Opportunities.ExpectedCloseOn |
 | Opportunity / OpportunityCode | 元商談（LookupId）/ OpportunityId |
 | ContractStatus | `本契約`（§2） |
@@ -75,7 +75,7 @@ Opportunities のアイテム作成/更新時に評価する。次をすべて�
 
 | Opportunities.WorkCategory | WorkHistory.WorkType | 備考 |
 |---|---|---|
-| 新築工事 | その他 | **暫定**。「新築」選択肢が無いため（Q1） |
+| 新築工事 | 新築 | Q1 承認で追加された選択肢 |
 | リフォーム工事(100万円以上) | 内装リフォーム | 外壁・屋根/水回り等は着工後に人が修正 |
 | 増改築工事 | 増改築 | |
 | 大規模リノベーション | 増改築 | 暫定 |

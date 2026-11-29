@@ -23,7 +23,7 @@
   "manual_reconcile_issue_count": 23,
   "issue_counts": {
     "AREA_MIXED_ADDRESS": 1,
-    "CLOSE_DATE_MAY_BE_ACTUAL": 4,
+    "CLOSE_DATE_MAY_BE_ACTUAL": 3,
     "CUSTOMER_TYPE_UNRESOLVED": 1,
     "DUPLICATE_NAME_CANDIDATE": 2,
     "DUPLICATE_ROW": 1,
@@ -33,7 +33,7 @@
     "SALES_REP_MISSING": 1,
     "SIGNED_ON_MEANING_MISMATCH": 1,
     "UNVERIFIED_CUSTOM_FIELD": 4,
-    "VALUE_UNMAPPED": 1,
+    "VALUE_UNMAPPED": 2,
     "WORK_TITLE_FROM_OPPORTUNITY": 7
   },
   "issues": [
@@ -151,8 +151,8 @@
     },
     {
       "row": 6,
-      "code": "CLOSE_DATE_MAY_BE_ACTUAL",
-      "field": "OpportunityExpectedCloseOn",
+      "code": "VALUE_UNMAPPED",
+      "field": "OpportunityPhase",
       "kind": "manual_reconcile",
       "ref": "OPP-0005"
     },

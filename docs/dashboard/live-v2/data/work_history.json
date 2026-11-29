@@ -3,17 +3,17 @@
   "WorkId": "W00001",
   "CustomerId": "C1001",
   "PropertyId": "B0001",
-  "Title": "浴室改修(架空)",
-  "WorkType": "水回り",
+  "Title": "新築工事(架空)",
+  "WorkType": "新築",
   "StartDate": "2026-05-19",
   "CompletedOn": "2026-07-19",
   "WorkStatus": "引き渡し",
   "SalesRep": "小川美咲",
   "OpportunityExpectedCloseOn": "",
   "ContractSignedOn": "2026-05-05",
-  "Amount": 1200000,
+  "Amount": 900000,
   "AfterCompletedOn": "2026-07-22",
-  "OpportunityPhase": "成約",
+  "OpportunityPhase": "7.契約",
   "ContractStatus": "完了",
   "AfterServiceStatus": "完了"
  },
@@ -31,7 +31,7 @@
   "ContractSignedOn": "",
   "Amount": "",
   "AfterCompletedOn": "",
-  "OpportunityPhase": "見込み",
+  "OpportunityPhase": "1.資料請求/問い合わせ",
   "ContractStatus": "未契約",
   "AfterServiceStatus": ""
  },
@@ -49,7 +49,7 @@
   "ContractSignedOn": "2026-05-07",
   "Amount": 5200000,
   "AfterCompletedOn": "2026-07-16",
-  "OpportunityPhase": "成約",
+  "OpportunityPhase": "7.契約",
   "ContractStatus": "完了",
   "AfterServiceStatus": "完了"
  },
@@ -67,7 +67,7 @@
   "ContractSignedOn": "2026-09-11",
   "Amount": 700000,
   "AfterCompletedOn": "",
-  "OpportunityPhase": "成約",
+  "OpportunityPhase": "7.契約",
   "ContractStatus": "完了",
   "AfterServiceStatus": "対応中"
  },
@@ -85,7 +85,7 @@
   "ContractSignedOn": "2023-10-26",
   "Amount": 1150000,
   "AfterCompletedOn": "",
-  "OpportunityPhase": "成約",
+  "OpportunityPhase": "7.契約",
   "ContractStatus": "完了",
   "AfterServiceStatus": "再訪予定"
  },
@@ -93,8 +93,8 @@
   "WorkId": "W00006",
   "CustomerId": "C1007",
   "PropertyId": "B0012",
-  "Title": "網戸張替え(架空)",
-  "WorkType": "補修・点検",
+  "Title": "新築工事(架空)",
+  "WorkType": "新築",
   "StartDate": "2021-06-17",
   "CompletedOn": "2021-06-21",
   "WorkStatus": "引き渡し",
@@ -103,7 +103,7 @@
   "ContractSignedOn": "2021-06-03",
   "Amount": 1350000,
   "AfterCompletedOn": "",
-  "OpportunityPhase": "成約",
+  "OpportunityPhase": "7.契約",
   "ContractStatus": "完了",
   "AfterServiceStatus": "対応不要"
  },
@@ -121,7 +121,7 @@
   "ContractSignedOn": "2024-08-21",
   "Amount": 1300000,
   "AfterCompletedOn": "2024-12-30",
-  "OpportunityPhase": "成約",
+  "OpportunityPhase": "7.契約",
   "ContractStatus": "完了",
   "AfterServiceStatus": "完了"
  },
@@ -139,7 +139,7 @@
   "ContractSignedOn": "2026-07-16",
   "Amount": 950000,
   "AfterCompletedOn": "2026-08-13",
-  "OpportunityPhase": "成約",
+  "OpportunityPhase": "7.契約",
   "ContractStatus": "完了",
   "AfterServiceStatus": "完了"
  },
@@ -157,7 +157,7 @@
   "ContractSignedOn": "2026-10-01",
   "Amount": 1150000,
   "AfterCompletedOn": "",
-  "OpportunityPhase": "成約",
+  "OpportunityPhase": "7.契約",
   "ContractStatus": "本契約",
   "AfterServiceStatus": "対応不要"
  },
@@ -175,7 +175,7 @@
   "ContractSignedOn": "2025-03-16",
   "Amount": 1350000,
   "AfterCompletedOn": "2025-06-20",
-  "OpportunityPhase": "成約",
+  "OpportunityPhase": "7.契約",
   "ContractStatus": "完了",
   "AfterServiceStatus": "完了"
  },
@@ -193,7 +193,7 @@
   "ContractSignedOn": "2023-12-27",
   "Amount": 1250000,
   "AfterCompletedOn": "",
-  "OpportunityPhase": "成約",
+  "OpportunityPhase": "7.契約",
   "ContractStatus": "完了",
   "AfterServiceStatus": "対応中"
  },
@@ -211,7 +211,7 @@
   "ContractSignedOn": "",
   "Amount": "",
   "AfterCompletedOn": "",
-  "OpportunityPhase": "提案中",
+  "OpportunityPhase": "5.プラン申込/概算見積り",
   "ContractStatus": "未契約",
   "AfterServiceStatus": ""
  },
@@ -229,7 +229,7 @@
   "ContractSignedOn": "2025-12-28",
   "Amount": 1100000,
   "AfterCompletedOn": "",
-  "OpportunityPhase": "成約",
+  "OpportunityPhase": "7.契約",
   "ContractStatus": "完了",
   "AfterServiceStatus": "再訪予定"
  },
@@ -247,7 +247,7 @@
   "ContractSignedOn": "2026-02-10",
   "Amount": 1300000,
   "AfterCompletedOn": "",
-  "OpportunityPhase": "成約",
+  "OpportunityPhase": "7.契約",
   "ContractStatus": "完了",
   "AfterServiceStatus": "対応不要"
  },
@@ -265,7 +265,7 @@
   "ContractSignedOn": "",
   "Amount": 700000,
   "AfterCompletedOn": "",
-  "OpportunityPhase": "商談中",
+  "OpportunityPhase": "6.プラン修正/本見積り",
   "ContractStatus": "仮契約",
   "AfterServiceStatus": ""
  },
@@ -283,7 +283,7 @@
   "ContractSignedOn": "2026-07-03",
   "Amount": 1150000,
   "AfterCompletedOn": "2026-11-21",
-  "OpportunityPhase": "成約",
+  "OpportunityPhase": "7.契約",
   "ContractStatus": "完了",
   "AfterServiceStatus": "完了"
  },
@@ -301,7 +301,7 @@
   "ContractSignedOn": "2026-10-15",
   "Amount": 1100000,
   "AfterCompletedOn": "",
-  "OpportunityPhase": "成約",
+  "OpportunityPhase": "7.契約",
   "ContractStatus": "本契約",
   "AfterServiceStatus": "対応不要"
  },
@@ -319,7 +319,7 @@
   "ContractSignedOn": "2024-06-04",
   "Amount": 1300000,
   "AfterCompletedOn": "2024-08-04",
-  "OpportunityPhase": "成約",
+  "OpportunityPhase": "7.契約",
   "ContractStatus": "完了",
   "AfterServiceStatus": "完了"
  },
@@ -337,7 +337,7 @@
   "ContractSignedOn": "2024-03-26",
   "Amount": 950000,
   "AfterCompletedOn": "2024-04-16",
-  "OpportunityPhase": "成約",
+  "OpportunityPhase": "7.契約",
   "ContractStatus": "完了",
   "AfterServiceStatus": "完了"
  },
@@ -355,7 +355,7 @@
   "ContractSignedOn": "2026-10-14",
   "Amount": 1150000,
   "AfterCompletedOn": "",
-  "OpportunityPhase": "成約",
+  "OpportunityPhase": "7.契約",
   "ContractStatus": "本契約",
   "AfterServiceStatus": "対応不要"
  },
@@ -373,7 +373,7 @@
   "ContractSignedOn": "2026-05-19",
   "Amount": 1050000,
   "AfterCompletedOn": "",
-  "OpportunityPhase": "成約",
+  "OpportunityPhase": "7.契約",
   "ContractStatus": "完了",
   "AfterServiceStatus": "対応中"
  },
@@ -391,7 +391,7 @@
   "ContractSignedOn": "2026-06-05",
   "Amount": 1250000,
   "AfterCompletedOn": "",
-  "OpportunityPhase": "成約",
+  "OpportunityPhase": "7.契約",
   "ContractStatus": "完了",
   "AfterServiceStatus": "再訪予定"
  },
@@ -409,7 +409,7 @@
   "ContractSignedOn": "2026-07-25",
   "Amount": 1200000,
   "AfterCompletedOn": "",
-  "OpportunityPhase": "成約",
+  "OpportunityPhase": "7.契約",
   "ContractStatus": "完了",
   "AfterServiceStatus": "対応不要"
  },
@@ -427,7 +427,7 @@
   "ContractSignedOn": "2026-10-09",
   "Amount": 1100000,
   "AfterCompletedOn": "",
-  "OpportunityPhase": "成約",
+  "OpportunityPhase": "7.契約",
   "ContractStatus": "本契約",
   "AfterServiceStatus": "対応不要"
  },
@@ -445,7 +445,7 @@
   "ContractSignedOn": "2026-10-15",
   "Amount": 1050000,
   "AfterCompletedOn": "",
-  "OpportunityPhase": "成約",
+  "OpportunityPhase": "7.契約",
   "ContractStatus": "本契約",
   "AfterServiceStatus": "対応不要"
  },
@@ -463,7 +463,7 @@
   "ContractSignedOn": "",
   "Amount": "",
   "AfterCompletedOn": "",
-  "OpportunityPhase": "失注",
+  "OpportunityPhase": "4.土地提案/決定",
   "ContractStatus": "解約",
   "AfterServiceStatus": ""
  },
@@ -481,7 +481,7 @@
   "ContractSignedOn": "2026-09-20",
   "Amount": 1450000,
   "AfterCompletedOn": "2026-10-18",
-  "OpportunityPhase": "成約",
+  "OpportunityPhase": "7.契約",
   "ContractStatus": "完了",
   "AfterServiceStatus": "完了"
  },
@@ -499,7 +499,7 @@
   "ContractSignedOn": "2026-06-27",
   "Amount": 1350000,
   "AfterCompletedOn": "2026-07-18",
-  "OpportunityPhase": "成約",
+  "OpportunityPhase": "7.契約",
   "ContractStatus": "完了",
   "AfterServiceStatus": "完了"
  },
@@ -517,7 +517,7 @@
   "ContractSignedOn": "2026-08-21",
   "Amount": 750000,
   "AfterCompletedOn": "2026-09-13",
-  "OpportunityPhase": "成約",
+  "OpportunityPhase": "7.契約",
   "ContractStatus": "完了",
   "AfterServiceStatus": "完了"
  },
@@ -535,7 +535,7 @@
   "ContractSignedOn": "2026-10-23",
   "Amount": 1200000,
   "AfterCompletedOn": "",
-  "OpportunityPhase": "成約",
+  "OpportunityPhase": "7.契約",
   "ContractStatus": "完了",
   "AfterServiceStatus": "対応中"
  }

@@ -35,7 +35,7 @@ PAGES = [
 ]
 
 CONTRACTS_AFTER = ["完了", "完了", "対応中", "再訪予定", "対応不要", "完了"]
-PLAN_CYCLE = [("見込み", "未契約"), ("提案中", "未契約"), ("商談中", "仮契約"), ("失注", "解約")]
+PLAN_CYCLE = [("1.資料請求/問い合わせ", "未契約"), ("5.プラン申込/概算見積り", "未契約"), ("6.プラン修正/本見積り", "仮契約"), ("4.土地提案/決定", "解約")]
 AMOUNT_BASE = {"水回り": 1_200_000, "増改築": 4_800_000, "設備": 650_000}
 
 
@@ -70,7 +70,7 @@ def dummy95(rows):
             if contract == "仮契約":
                 r["Amount"] = _amount(w["WorkType"], i)
         else:
-            r["OpportunityPhase"] = "成約"
+            r["OpportunityPhase"] = "7.契約"
             r["ContractSignedOn"] = (_d(w["StartDate"]) - dt.timedelta(days=14 + i % 5)).isoformat()
             r["Amount"] = _amount(w["WorkType"], i)
             if w["WorkStatus"] in BUILD_PHASES:

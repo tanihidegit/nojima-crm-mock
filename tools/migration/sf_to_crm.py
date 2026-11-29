@@ -269,7 +269,7 @@ def convert(rows, schema, value_map=None, run_id="SF-DRYRUN-001"):
             dates[dest] = d
         if not dates["ContractSignedOn"] and r.get("Contract.ContractEndDate"):
             issue(i, "SIGNED_ON_MEANING_MISMATCH", "ContractSignedOn", ref=ref)
-        if dates["OpportunityExpectedCloseOn"] and mapped["OpportunityPhase"] in ("成約", "失注"):
+        if dates["OpportunityExpectedCloseOn"] and mapped["OpportunityPhase"] == "7.契約":
             issue(i, "CLOSE_DATE_MAY_BE_ACTUAL", "OpportunityExpectedCloseOn", ref=ref)
         if r.get("Opportunity.Name"):
             issue(i, "WORK_TITLE_FROM_OPPORTUNITY", "Title", ref=ref)

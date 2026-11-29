@@ -257,12 +257,12 @@ EXISTING_COLUMNS = {   # sha256 of the canonical JSON of the fields as of main e
     "CustomersV1": ("962b9b19888ae6636d4b0c9e7988fe944ebb5fcf7db56eff87254dab7bd01bf8", 11),
     "Properties": ("5a362ba7cfd587082615aebe31a0e7c143cafe560e92327df0f4eaa6c4beb0c2", 7),
     # WorkHistory: 8フェーズ化(WorkStatus.choices を 計画/施工中/完成引渡済 → 図面確定〜引き渡し の8値へ)に伴い再計測。変更はこの1列の choices のみ。
-    # 商談↔工事紐づき: Source.choices に『Opportunity転記』を追加（この1列の choices のみ。HIGH, Refs #60 #45）。
-    "WorkHistory": ("134fe5c5ca0bf2dab31ab9186b2f43bf975e49e8aa23244c991b5b39e5f7083c", 16),
+    # 商談↔工事紐づき: Source に『Opportunity転記』、WorkType に『新築』を追加（choices のみ）。Q1/Q2 PO承認(HIGH, Refs #60 #45)。
+    "WorkHistory": ("7bb0405f458165a0128f8ca00b923b03c450e9530d0ce428a8cc26e1ec88ccb8", 16),
 }
 # (list, internalName, type, indexed, choices)
 ADDED_COLUMNS = [
-    ("WorkHistory", "OpportunityPhase", "Choice", False, ["見込み", "提案中", "商談中", "成約", "失注"]),
+    ("WorkHistory", "OpportunityPhase", "Choice", False, ["1.資料請求/問い合わせ", "2.初回接客", "3.資金計画", "4.土地提案/決定", "5.プラン申込/概算見積り", "6.プラン修正/本見積り", "7.契約"]),
     ("WorkHistory", "OpportunityExpectedCloseOn", "DateTime", True, []),
     ("WorkHistory", "ContractStatus", "Choice", False, ["未契約", "仮契約", "本契約", "完了", "解約"]),
     ("WorkHistory", "ContractSignedOn", "DateTime", True, []),
@@ -337,9 +337,9 @@ class SalesforceRetirePhase1SchemaTests(unittest.TestCase):
             self.assertIsNone((w if lst == "WorkHistory" else c)[col], col)
 
     def test_filled_new_columns_validate_and_lying_values_fail(self):
-        w = C.validate_item("WorkHistory", work(OpportunityPhase="商談中", ContractStatus="仮契約", AfterServiceStatus="再訪予定",
+        w = C.validate_item("WorkHistory", work(OpportunityPhase="6.プラン修正/本見積り", ContractStatus="仮契約", AfterServiceStatus="再訪予定",
                                                 ContractSignedOn="2026-12-01T00:00:00Z", PlannerName="企画A", DesignerName="設計B"))
-        self.assertEqual(("商談中", "仮契約", "再訪予定", "企画A"), (w["OpportunityPhase"], w["ContractStatus"], w["AfterServiceStatus"], w["PlannerName"]))
+        self.assertEqual(("6.プラン修正/本見積り", "仮契約", "再訪予定", "企画A"), (w["OpportunityPhase"], w["ContractStatus"], w["AfterServiceStatus"], w["PlannerName"]))
         c = C.validate_item("CustomersV1", customer(LastContactNote="1行目\n2行目(架空)"))
         self.assertEqual("1行目\n2行目(架空)", c["LastContactNote"])
         self.assertFails("WorkHistory", work(OpportunityPhase="不明"), "CHOICE_UNKNOWN")
