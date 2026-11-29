@@ -148,9 +148,11 @@ class FormatterTests(unittest.TestCase):
         self.assertGreater(rgb(cs["商談中"])[0], rgb(cs["商談中"])[2])  # 橙
         self.assertLess(max(rgb(cs["小口のみ"])) - min(rgb(cs["小口のみ"])), 8)  # 灰
         ws = palette(load("work_status.json"))[0]
-        self.assertEqual(ws["計画"], cs["小口のみ"])  # 灰
-        self.assertEqual(ws["施工中"], cs["商談中"])  # 橙
-        self.assertEqual(ws["完成引渡済"], cs["OB"])  # 緑
+        for k in ("図面確定", "建築確認申請許可済み", "デザイナー打合せ完了", "発注会完了"):
+            self.assertEqual(ws[k], cs["小口のみ"])  # 灰(着工前の4フェーズ)
+        for k in ("着工", "上棟", "大工完了"):
+            self.assertEqual(ws[k], cs["商談中"])  # 橙(施工中の3フェーズ)
+        self.assertEqual(ws["引き渡し"], cs["OB"])  # 緑
 
     def test_no_view_name_collision_and_views_untouched(self):
         names = {v["name"] for l in VIEWS["lists"] for v in l["views"]}

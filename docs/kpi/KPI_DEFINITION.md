@@ -35,7 +35,7 @@
 | KPI | 定義 | 算出元(データ列) | 頻度 |
 |---|---|---|---|
 | 商談→契約の契約転換率 | 期間内に商談または契約の記録がある顧客のうち、期間内に契約した顧客の割合。契約 = ActivityType「契約」または ContractSignedOn が期間内。商談の記録なしで契約のみの顧客も分母に含める(100% 超を防ぐ) | ActivityLogs: ActivityType, CustomerId / WorkHistory: Customer, ContractSignedOn | 月次 |
-| 平均工期 | 期間内に完成引渡済となった工事の (CompletedOn − StartDate) の平均日数。日付欠落・逆転は除外 | WorkHistory: StartDate, CompletedOn | 月次 |
+| 平均工期 | 期間内に引き渡しとなった工事の (CompletedOn − StartDate) の平均日数。日付欠落・逆転は除外 | WorkHistory: StartDate, CompletedOn | 月次 |
 | 顧客別活動密度 | 顧客ごとの期間内活動件数(多い順) | ActivityLogs: CustomerId, ActivityDateTime | 週次 |
 | 担当営業別パフォーマンス | 担当営業ごとの完成工事数・完成金額・活動件数 | WorkHistory: AssignedTo, CompletedOn, Amount / ActivityLogs: AssignedTo | 月次 |
 | 顧客ステータス分布 | 顧客ステータス(OB/見込み/商談中/小口のみ)別の顧客数 | CustomersV1: CustomerStatus | 月次 |
@@ -43,6 +43,6 @@
 ## 4. 注意・制約
 
 - 「商談」は現行 MVP では商談管理が未実装のため、活動ログの活動種別「商談」で代用する。商談フェーズ列(OpportunityPhase)は現状空で、使えるようになった時点で定義を見直す。
-- 売上計上額・確定売上とは別物。完成金額は「完成引渡済の工事の Amount 合計」で、会計上の売上ではない。
+- 売上計上額・確定売上とは別物。完成金額は「引き渡しの工事の Amount 合計」で、会計上の売上ではない。
 - 個人別の指標は評価目的ではなく利用支援(教育・声かけ)に使う。閲覧範囲は PO と管理者に限る。
 - 利用度 KPI は監査ログの保持期間・取得権限に依存する。権限変更や実機での取得は本 PR の範囲外(HIGH 領域)で、実装計画で別途承認を得る。

@@ -35,7 +35,7 @@ def run_node(expr, data=None):
     return json.loads(r.stdout)
 
 
-def work(wid, start, done="", status="完成引渡済"):
+def work(wid, start, done="", status="引き渡し"):
     return {"WorkId": wid, "CustomerId": "C9", "StartDate": start, "CompletedOn": done, "WorkStatus": status}
 
 
@@ -63,7 +63,7 @@ class ExtraData(unittest.TestCase):
             self.assertRegex(w["StartDate"], r"^\d{4}-\d{2}-\d{2}$")
             if w["CompletedOn"]:
                 self.assertGreaterEqual(w["CompletedOn"], w["StartDate"])
-            self.assertEqual(w["WorkStatus"] == "完成引渡済", bool(w["CompletedOn"]), w["WorkId"])
+            self.assertEqual(w["WorkStatus"] == "引き渡し", bool(w["CompletedOn"]), w["WorkId"])
 
     def test_c1001_has_new_build_then_reform_five_years_later(self):
         ws = [w for w in self.extra if w["CustomerId"] == "C1001"]
@@ -124,20 +124,20 @@ class TimelineLogic(unittest.TestCase):
 
     def test_elapsed_label_wip_and_plan(self):
         got = run_node("[elapsedLabel(D[0],'%s'),elapsedLabel(D[1],'%s')]" % (ASOF, ASOF),
-                       [work("A", "2026-10-19", "", "施工中"), work("B", "2026-12-01", "", "計画")])
+                       [work("A", "2026-10-19", "", "上棟"), work("B", "2026-12-01", "", "図面確定")])
         self.assertEqual(got, ["施工中", "着工予定"])
 
     def test_status_tone_colors(self):
-        got = run_node("['完成引渡済','施工中','計画'].map(statusTone)")
-        self.assertEqual(got, ["done", "wip", "plan"])
+        got = run_node("['引き渡し','着工','上棟','大工完了','図面確定','発注会完了'].map(statusTone)")
+        self.assertEqual(got, ["done", "wip", "wip", "wip", "plan", "plan"])
 
     def test_summary_span_and_counts(self):
         ws = [work("A", "2020-03-02", "2020-09-25"), work("B", "2025-04-14", "2025-07-18"),
-              work("C", "2026-12-01", "", "計画")]
+              work("C", "2026-12-01", "", "図面確定")]
         s = run_node("timelineSummary(D,'%s')" % ASOF, ws)
         self.assertEqual((s["count"], s["first"], s["last"]), (3, "2020-03-02", "2026-12-01"))
         self.assertEqual(s["sinceFirstYears"], 6)
-        self.assertEqual(s["byStatus"], {"完成引渡済": 2, "計画": 1})
+        self.assertEqual(s["byStatus"], {"引き渡し": 2, "図面確定": 1})
 
     def test_summary_empty_is_null_and_span_label(self):
         self.assertIsNone(run_node("timelineSummary([], '%s')" % ASOF))

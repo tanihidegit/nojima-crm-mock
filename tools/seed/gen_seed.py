@@ -44,6 +44,11 @@ EDGE_CASE_CORP_NAMES = [
     "株式会社野島建設リフォームアフターサービス統括管理部埼玉北支店(架空)",  # long name
 ]
 
+# WorkStatus (工事状況) 8フェーズ。着工前=PRE_CONSTRUCTION / 施工中=IN_CONSTRUCTION / 引き渡し=DELIVERED
+PRE_CONSTRUCTION = ["図面確定", "建築確認申請許可済み", "デザイナー打合せ完了", "発注会完了"]
+IN_CONSTRUCTION = ["着工", "上棟", "大工完了"]
+DELIVERED = "引き渡し"
+
 HEADERS = {
     "customers": ["Title", "CustomerId", "CustomerType", "CustomerStatus", "SalesRep", "Area",
                   "RegisteredOn", "LastContactOn", "NameNormalized", "DedupState", "MergedIntoId", "RunId", "LastContactNote"],
@@ -193,7 +198,7 @@ def generate(count=1000, seed=SEED):
                 "Title": "%s(架空)" % title, "WorkId": "W%05d" % wid, "Customer": cid, "CustomerCode": cid,
                 "Property": prop["PropertyId"], "PropertyCode": prop["PropertyId"], "ContractCode": "",
                 "WorkClass": cls, "WorkType": TITLE_TYPE[title], "StartDate": start.isoformat(),
-                "CompletedOn": done.isoformat(), "WorkStatus": "完成引渡済", "Amount": amt,
+                "CompletedOn": done.isoformat(), "WorkStatus": DELIVERED, "Amount": amt,
                 "AssignedTo": cust["SalesRep"], "Source": r.choice(["システム入力", "過去取込"])})
             last = max(last, done)
         # WorkHistory already has explicit statuses for planned and in-progress
@@ -203,8 +208,10 @@ def generate(count=1000, seed=SEED):
         if status == "OB" and i % 29 == 0:
             wid += 1
             prop = r.choice(my_props)
-            work_status = "計画" if (i // 29) % 2 == 0 else "施工中"
-            start = (TODAY + timedelta(days=14 + i % 31) if work_status == "計画"
+            k = i // 29
+            work_status = (PRE_CONSTRUCTION[(k // 2) % len(PRE_CONSTRUCTION)] if k % 2 == 0
+                           else IN_CONSTRUCTION[(k // 2) % len(IN_CONSTRUCTION)])
+            start = (TODAY + timedelta(days=14 + i % 31) if work_status in PRE_CONSTRUCTION
                      else TODAY - timedelta(days=1 + i % 30))
             title = "設備更新"
             works.append({
@@ -257,7 +264,7 @@ def pick_sample(data, limit=20):
     """
     ids, np_, nw = [], 0, 0
     active_ids = {w["CustomerCode"] for w in data["work_history"]
-                  if w["WorkStatus"] != "完成引渡済"}
+                  if w["WorkStatus"] != DELIVERED}
     edge_titles = set(EDGE_CASE_CORP_NAMES)
     ordered = ([c for c in data["customers"] if c["Title"] in edge_titles]
                + [c for c in data["customers"] if c["CustomerId"] in active_ids]

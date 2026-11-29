@@ -35,7 +35,8 @@ python -m unittest tools/mapping/test_legacy_to_seed.py -v
 
 ## 変換ルール（Issue #80 / 仕様 `docs/mapping/MIGRATION_SEED_SPEC.md`）
 
-- `CustomerStatus`: 完成引渡済の工事→`OB` / 未決着商談（`見積`）→`商談中` / その他→`見込み`。`deals.csv` の `フェーズ` が語彙外（受注・失注・見積以外）なら停止し手動判定へ。
+- `WorkStatus`: 旧Excelの工事状況（旧3値）を 新8フェーズへ変換する（旧`計画`→`図面確定` / 旧`施工中`→`着工` / 旧`完成引渡済`→`引き渡し`。`LEGACY_WORK_STATUS_MAP`）。旧値以外はそのまま通し、loader の Choice 検証で停止する。
+- `CustomerStatus`: 旧`完成引渡済`の工事（旧入力値で判定）→`OB` / 未決着商談（`見積`）→`商談中` / その他→`見込み`。`deals.csv` の `フェーズ` が語彙外（受注・失注・見積以外）なら停止し手動判定へ。
 - 受注済み・工事中のみの顧客（仕様§10-A、PO未決）: 既定は空欄（未決）。`--ordered-in-progress-status 商談中|見込み` で明示指定。
 - `WorkType`: 推測せず空欄。`BuildingType`（§10-E、PO未決）: 既定は空欄。`--building-type infer` で暫定推定（個人→戸建/法人→事務所）をオプトイン。
 - `WorkId`: `W`+5桁。旧工事IDの数字部が10000以上、または桁違いで衝突する場合は停止。`--work-id-prefix P` は非対応。

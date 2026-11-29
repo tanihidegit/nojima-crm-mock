@@ -74,7 +74,7 @@
       "WorkType": "増改築",
       "StartDate": "2025-04-14",
       "CompletedOn": "2025-07-18",
-      "WorkStatus": "完成引渡済",
+      "WorkStatus": "引き渡し",
       "SalesRep": "小川美咲"
     },
     {
@@ -85,7 +85,7 @@
       "WorkType": "水回り",
       "StartDate": "2026-05-19",
       "CompletedOn": "2026-07-19",
-      "WorkStatus": "完成引渡済",
+      "WorkStatus": "引き渡し",
       "SalesRep": "小川美咲"
     },
     {
@@ -96,7 +96,7 @@
       "WorkType": "設備",
       "StartDate": "2026-12-01",
       "CompletedOn": "",
-      "WorkStatus": "計画",
+      "WorkStatus": "図面確定",
       "SalesRep": "小川美咲"
     }
   ],

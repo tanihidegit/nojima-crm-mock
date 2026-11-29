@@ -421,9 +421,14 @@
           "indexed": true,
           "unique": false,
           "choices": [
-            "計画",
-            "施工中",
-            "完成引渡済"
+            "図面確定",
+            "建築確認申請許可済み",
+            "デザイナー打合せ完了",
+            "発注会完了",
+            "着工",
+            "上棟",
+            "大工完了",
+            "引き渡し"
           ],
           "lookupList": null,
           "lookupField": null
@@ -610,7 +615,7 @@
         },
         {
           "name": "進行中の工事",
-          "query": "<Where><Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Choice\">計画</Value></Eq><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Choice\">施工中</Value></Eq></Or></Where><OrderBy><FieldRef Name=\"StartDate\"/></OrderBy>",
+          "query": "<Where><Neq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Choice\">引き渡し</Value></Neq></Where><OrderBy><FieldRef Name=\"StartDate\"/></OrderBy>",
           "fields": [
             "WorkId",
             "Title",

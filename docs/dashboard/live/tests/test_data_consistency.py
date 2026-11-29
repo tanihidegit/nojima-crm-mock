@@ -78,12 +78,15 @@ class DataConsistency(unittest.TestCase):
 
     def test_expected_kpi_values(self):
         ws = collections.Counter(w["WorkStatus"] for w in self.w)
-        self.assertEqual((ws["施工中"], ws["完成引渡済"], ws["計画"]), (5, 21, 4))
+        build = sum(ws[s] for s in ("着工", "上棟", "大工完了"))
+        pre = sum(ws[s] for s in ("図面確定", "建築確認申請許可済み", "デザイナー打合せ完了", "発注会完了"))
+        self.assertEqual((build, ws["引き渡し"], pre), (5, 21, 4))
         self.assertEqual(sum(1 for c in self.c if c["LastContactOn"].startswith("2026-11")), 8)
 
     def test_allowed_enumerations(self):
         self.assertLessEqual({c["CustomerStatus"] for c in self.c}, {"見込み", "商談中", "OB", "小口のみ"})
-        self.assertLessEqual({w["WorkStatus"] for w in self.w}, {"計画", "施工中", "完成引渡済"})
+        self.assertLessEqual({w["WorkStatus"] for w in self.w}, {"図面確定", "建築確認申請許可済み", "デザイナー打合せ完了", "発注会完了",
+                                                                    "着工", "上棟", "大工完了", "引き渡し"})
 
     def test_all_data_is_fictional(self):
         for c in self.c:

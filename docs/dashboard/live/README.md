@@ -10,7 +10,7 @@
 
 | 画面 | ファイル | 内容 |
 |---|---|---|
-| 会社全体 | `dash_live_company.html` | 顧客数 / 今月の新規顧客 / 進行中・完成・計画工事 / ステータス別・工種別・地域別 |
+| 会社全体 | `dash_live_company.html` | 顧客数 / 今月の新規顧客 / 施工中・引き渡し・着工前工事 / ステータス別・工種別・地域別 |
 | 営業 | `dash_live_sales.html` | SalesRep別・CustomerStatus別・顧客リスト(担当/ステータス絞り込み) |
 | 工事 | `dash_live_work.html` | WorkStatus別・WorkType別・担当別・工事一覧 |
 
@@ -57,7 +57,7 @@ dash_live_*.html   ← src/common.js・src/style.css・データJSONを内包し
 ## 5. 既存の静的 mock との関係
 
 - 既存 mock(`docs/dashboard/mock/`, `mocks/`)= **見た目・レイアウト合意用の静的画面**。本プロトは置き換えではなく、**「実データで動かすとこうなる」の検証用**。
-- 指標の定義(進行中=施工中、完成=完成引渡済 等)は既存 mock/`DASHBOARD_PROPOSAL.md` に合わせた。差異があれば実機化時に mock 側を正とする。
+- 指標の定義(進行中=着工・上棟・大工完了、完成=引き渡し、着工前=図面確定〜発注会完了 等)は既存 mock/`DASHBOARD_PROPOSAL.md` に合わせた。差異があれば実機化時に mock 側を正とする。
 - 既存ファイルは変更していない(追加のみ)。
 
 ## 6. #95 列対応プロト(ダミー値・本ディレクトリ内で完結)
@@ -72,7 +72,7 @@ data/work_history_with_95.json ──▶ dash_live_{opportunity,contract,after}.
 ```
 
 - 付与するのは `OpportunityPhase` / `ContractStatus` / `AfterServiceStatus` と補助の `OpportunityExpectedCloseOn` / `ContractSignedOn` / `Amount` / `AfterCompletedOn`。値は `provisioning/schema/lists.json` の Choice に一致。
-  完成引渡済=成約/完了(アフターは 完了・対応中・再訪予定・対応不要 を巡回)、施工中=成約/本契約、計画=見込み・提案中・商談中・失注を巡回。
+  引き渡し=成約/完了(アフターは 完了・対応中・再訪予定・対応不要 を巡回)、着工・上棟・大工完了=成約/本契約、図面確定〜発注会完了=見込み・提案中・商談中・失注を巡回。
 - **ダミーは本ディレクトリのみ**。`provisioning/sample`(SSOT)・実機 schema・既存3画面は無変更。実機適用・実データ連携は Issue #11 承認後(PO承認手順に従う)。
 - 集計定義(ダミー前提): ファネル=各ステージ以上に到達した件数(失注は提案中まで到達扱い) / 成約率=成約÷(成約+失注) / 月次成約金額=契約日の月ごとの本契約・完了の合計(直近12か月表示) / 経過日数=完成日→基準日 2026-11-26(固定) / 平均対応時間=完成日→アフター完了日の平均。
 - 再生成: `python -I docs/dashboard/live/build95.py`(`--check` で未再生成検出)。テスト: `python -I docs/dashboard/live/tests/test_95_dashboards.py`(19件。node があれば JS 集計も突合)。

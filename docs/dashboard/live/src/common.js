@@ -3,7 +3,13 @@ var Live = (function () {
   var P95_WORK_FIELDS = ["OpportunityPhase", "ContractStatus", "AfterServiceStatus"];
   var COLORS = ["#2563eb", "#0d9488", "#d97706", "#7c3aed", "#db2777", "#65a30d", "#0891b2", "#64748b"];
   var ST_COLOR = { "OB": "#0d9488", "商談中": "#2563eb", "見込み": "#d97706", "小口のみ": "#64748b",
-                   "計画": "#d97706", "施工中": "#2563eb", "完成引渡済": "#0d9488" };
+                   "図面確定": "#94a3b8", "建築確認申請許可済み": "#64748b", "デザイナー打合せ完了": "#7c3aed", "発注会完了": "#d97706",
+                   "着工": "#2563eb", "上棟": "#0891b2", "大工完了": "#65a30d", "引き渡し": "#0d9488" };
+  // WorkStatus(工事状況)8フェーズ。着工前=PRE_PHASES / 施工中=BUILD_PHASES / 完了=DONE_PHASE
+  var PRE_PHASES = ["図面確定", "建築確認申請許可済み", "デザイナー打合せ完了", "発注会完了"];
+  var BUILD_PHASES = ["着工", "上棟", "大工完了"];
+  var DONE_PHASE = "引き渡し";
+  var PHASE_ORDER = PRE_PHASES.concat(BUILD_PHASES, [DONE_PHASE]);
 
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
@@ -42,9 +48,9 @@ var Live = (function () {
       customers: d.customers.length,
       // 「今月の新規顧客」は登録日列が JSON に無いため LastContactOn で代替(ダミー)
       newThisMonth: d.customers.filter(function (c) { return (c.LastContactOn || "").slice(0, 7) === month; }).length,
-      inProgress: w.filter(function (x) { return x.WorkStatus === "施工中"; }).length,
-      completed: w.filter(function (x) { return x.WorkStatus === "完成引渡済"; }).length,
-      planned: w.filter(function (x) { return x.WorkStatus === "計画"; }).length,
+      inProgress: w.filter(function (x) { return BUILD_PHASES.indexOf(x.WorkStatus) >= 0; }).length,
+      completed: w.filter(function (x) { return x.WorkStatus === DONE_PHASE; }).length,
+      planned: w.filter(function (x) { return PRE_PHASES.indexOf(x.WorkStatus) >= 0; }).length,
       works: w.length,
       oppPhaseFilled: w.filter(function (x) { return x.OpportunityPhase; }).length
     };
@@ -120,7 +126,7 @@ var Live = (function () {
     }).join("") + '</nav>';
   }
 
-  return { normalize: normalize, load: load, countBy: countBy, baseMonth: baseMonth, kpis: kpis,
+  return { normalize: normalize, load: load, countBy: countBy, baseMonth: baseMonth, kpis: kpis, PRE_PHASES: PRE_PHASES, BUILD_PHASES: BUILD_PHASES, DONE_PHASE: DONE_PHASE, PHASE_ORDER: PHASE_ORDER,
            worksWithCustomer: worksWithCustomer, kpiTile: kpiTile, barChart: barChart, donut: donut,
            table: table, card: card, esc: esc, nav: nav, P95_NOTE: P95_NOTE };
 })();

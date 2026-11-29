@@ -174,7 +174,7 @@ class FormatterTests(Tree):
 
     def test_fail_on_choice_mismatch(self):
         p = self.root / "tools/views/formatters/work_status.json"
-        p.write_text(p.read_text(encoding="utf-8").replace("計画", "計画X"), encoding="utf-8")
+        p.write_text(p.read_text(encoding="utf-8").replace("図面確定", "図面確定X"), encoding="utf-8")
         st, detail, _ = pf.check_formatters(self.root)
         self.assertEqual(st, "FAIL")
         self.assertIn("不一致", detail)

@@ -62,7 +62,8 @@ class GeneratorTests(Base):
 
     def test_or_filter_and_relative_date_caml(self):
         wh = next(e for e in self.views["lists"] if e["list"] == "WorkHistory")["views"]
-        ongoing = next(v for v in wh if len(v["filters"]) == 2)
+        ongoing = next(v for v in wh if v["name"] == "進行中の工事")
+        self.assertEqual(len(ongoing["filters"]), 7)  # 引き渡し以外の7フェーズ(インデックスが使えるよう Neq でなく Eq の Or)
         self.assertTrue(ongoing["caml"].startswith("<Where><Or>"))
         recent = next(v for v in wh if any(isinstance(f.get("value"), dict) for f in v["filters"]))
         self.assertIn('<Today OffsetDays="-365"/>', recent["caml"])

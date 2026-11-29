@@ -84,10 +84,10 @@ class DummyData(unittest.TestCase):
 
     def test_status_consistency_with_work_status(self):
         for r in self.w:
-            if r["WorkStatus"] == "完成引渡済":
+            if r["WorkStatus"] == "引き渡し":
                 self.assertEqual((r["OpportunityPhase"], r["ContractStatus"]), ("成約", "完了"), r["WorkId"])
                 self.assertTrue(r["AfterServiceStatus"], r["WorkId"])
-            elif r["WorkStatus"] == "施工中":
+            elif r["WorkStatus"] in build95.BUILD_PHASES:
                 self.assertEqual((r["OpportunityPhase"], r["ContractStatus"]), ("成約", "本契約"), r["WorkId"])
             else:
                 self.assertNotEqual(r["OpportunityPhase"], "成約", r["WorkId"])

@@ -46,7 +46,7 @@ def prop(i=1, cust=1001, **over):
 def work(i=1, **over):
     d = {"Id": i, "Title": "改修(架空)", "WorkId": "W%05d" % i, "Customer": {"Id": 7, "CustomerId": "C1001"}, "CustomerCode": "C1001",
          "Property": {"Id": 3, "PropertyId": "B0001"}, "PropertyCode": "B0001", "ContractCode": None, "WorkClass": "通常",
-         "WorkType": "設備", "StartDate": "2026-05-19T00:00:00Z", "CompletedOn": None, "WorkStatus": "計画", "Amount": 28060000,
+         "WorkType": "設備", "StartDate": "2026-05-19T00:00:00Z", "CompletedOn": None, "WorkStatus": "図面確定", "Amount": 28060000,
          "AssignedTo": "担当A", "Source": "システム入力"}
     d.update(over)
     return d
@@ -256,7 +256,8 @@ class ContractFileTests(unittest.TestCase):
 EXISTING_COLUMNS = {   # sha256 of the canonical JSON of the fields as of main e8e0642 (before this change)
     "CustomersV1": ("962b9b19888ae6636d4b0c9e7988fe944ebb5fcf7db56eff87254dab7bd01bf8", 11),
     "Properties": ("5a362ba7cfd587082615aebe31a0e7c143cafe560e92327df0f4eaa6c4beb0c2", 7),
-    "WorkHistory": ("33f774e6aa9b2886d38156733e3d3a4c9b53484f6707df21fa86a66762c3a1d2", 16),
+    # WorkHistory: 8フェーズ化(WorkStatus.choices を 計画/施工中/完成引渡済 → 図面確定〜引き渡し の8値へ)に伴い再計測。変更はこの1列の choices のみ。
+    "WorkHistory": ("fc902704e6a6e9049722edae0c71b0d1fe4b654c828e9675c7de18a1cda9bc37", 16),
 }
 # (list, internalName, type, indexed, choices)
 ADDED_COLUMNS = [

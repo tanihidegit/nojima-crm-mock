@@ -54,7 +54,9 @@ STREET_PATTERN = re.compile(r"(?:都|道|府|県).{0,24}(?:市|区|町|村).{0,2
 SETTLED_DEAL_PHASES = ("受注", "失注")
 OPEN_DEAL_PHASES = ("見積",)
 ORDERED_PHASE = "受注"
-COMPLETED_WORK_STATUS = "完成引渡済"
+COMPLETED_WORK_STATUS = "完成引渡済"  # 旧Excel(projects.csv)の工事状況の値。新WorkStatusは「引き渡し」
+# 旧3値 → 新WorkStatus 8フェーズ(provisioning/schema/lists.json)。旧値は粒度が粗いため各区分の最初のフェーズへ寄せる。
+LEGACY_WORK_STATUS_MAP = {"計画": "図面確定", "施工中": "着工", "完成引渡済": "引き渡し"}
 
 # 新規登録工事は W10000 以降（仕様 §3）。旧工事IDの数字部がこれ以上なら停止する。
 WORK_ID_LEGACY_MAX = 9999
@@ -376,6 +378,7 @@ def transform_to_v1_seed(raw_data, work_id_prefix="W", ordered_in_progress="unde
         start_date = row.get("着工日", "").strip()
         completed_on = row.get("完成引渡日", "").strip()
         work_status = row.get("工事状況", "計画").strip()
+        work_status = LEGACY_WORK_STATUS_MAP.get(work_status, work_status)
         assigned_to = row.get("実績担当者", "").strip()
         amount = row.get("最終売上計上額", "").strip()
 

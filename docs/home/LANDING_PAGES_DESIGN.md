@@ -4,7 +4,7 @@
 - **モック**（外部通信・外部CDNなし・架空データ。配色・フォントは [home_v2.html](mocks/home_v2.html) と同一）:
   [営業](mocks/landing_sales.html) / [工事](mocks/landing_work.html) / [設計](mocks/landing_design.html)
 - **スクリーンショット**（モックHTMLから Edge ヘッドレスで出力）: [営業](screenshots/landing_sales.png) / [工事](screenshots/landing_work.png) / [設計](screenshots/landing_design.png)
-- **データ**: 架空30件（[customers](../karte/prototype/data/customers.json) / [properties](../karte/prototype/data/properties.json) / [work_history](../karte/prototype/data/work_history.json)）の実値を使用。件数: 商談中7・見込み6・小口のみ2・OB15／施工中7・計画6・完成引渡済17。
+- **データ**: 架空30件（[customers](../karte/prototype/data/customers.json) / [properties](../karte/prototype/data/properties.json) / [work_history](../karte/prototype/data/work_history.json)）の実値を使用。件数: 商談中7・見込み6・小口のみ2・OB15／施工中7・計画6・引き渡し17。
 - **受入基準**: PO提示の4画面のうち営業・工事・設計の3画面を構成・情報密度の基準にする。スクリーンショットはHTMLモック由来であり、SharePointの実装状態を表さない。
 - **データ区分**: `顧客V1` / `工事履歴` / `物件` はsandboxの実Lists（合成データ2件ずつがIssue #60の最新実機記録）。訪問予定、活動数、完成予定など列のない値はモック内の架空値または運用時にExcel/手入力で補う案。商談フェーズ、契約、アフター、設計担当/段階は11/30後の列追加・判断待ちで、実ページに置かない。
 
@@ -38,9 +38,9 @@
 
 | 要求 | 表示 | 実現 | 元データ |
 |---|---|---|---|
-| 進行中工事 | 件数＋表（施工中7件） | 自動（WorkStatus＝施工中） | work_history（StartDate/SalesRep）＋properties（City） |
+| 進行中工事 | 件数＋表（施工中7件） | 自動（WorkStatus＝着工／上棟／大工完了） | work_history（StartDate/SalesRep）＋properties（City） |
 | 今週の完成予定 | 件数＋表（2件） | 手入力。工事履歴に完成予定列が無い（CompletedOn は完成後のみ） | 架空の完成予定日 |
-| 工事状況別ボード（プレビュー） | 計画/施工中/完成引渡済の3列 | 自動（ボードビュー、WorkStatus でグループ化） | WorkStatus |
+| 工事状況別ボード（プレビュー） | 8フェーズ（図面確定〜引き渡し）を 着工前／施工中／引き渡し の3列にまとめて表示 | 自動（ボードビュー、WorkStatus でグループ化） | WorkStatus |
 | アフター点検予約 | 破線枠 | #95 | AfterServiceStatus |
 | 工事ダッシュボードへ | ボタン | クイックリンク | — |
 
@@ -49,7 +49,7 @@
 | 要求 | 表示 | 実現 | 元データ |
 |---|---|---|---|
 | 担当物件一覧 | 件数・建物種別内訳・表（先頭10件） | 自動（物件リストのビュー）。設計担当列は無く、現状は全物件 | properties |
-| 進行中の設計案件 | 6件の表 | 手入力。WorkStatus＝計画（着工前）を設計中とみなす | work_history |
+| 進行中の設計案件 | 6件の表 | 手入力。WorkStatus＝図面確定〜発注会完了（着工前）を設計中とみなす | work_history |
 | 商談フェーズ列・図面確認待ち | 破線枠 | #95（設計段階の列も未作成） | OpportunityPhase ほか |
 | 設計ダッシュボードへ | ボタン | クイックリンク | — |
 
@@ -59,7 +59,7 @@
 
 | モックの要素 | 標準Webパーツ | 設定のポイント |
 |---|---|---|
-| 件数カード（進行中工事 等） | 「クイックチャート」またはリストWebパーツの件数 | ビューのフィルターで WorkStatus＝施工中 等を指定 |
+| 件数カード（進行中工事 等） | 「クイックチャート」またはリストWebパーツの件数 | ビューのフィルターで WorkStatus＝着工／上棟／大工完了 等を指定 |
 | ステータス別・工事状況別ボード | 「リスト」Webパーツ（ギャラリー/ボード/グループ化ビュー） | ビュー側でグループ化。ボードビューは工事履歴で作成 |
 | 商談中の顧客・進行中工事・担当物件の表 | 「リスト」Webパーツ（リスト形式） | 表示列を絞る。ページ数は10件程度 |
 | 今日の訪問予定 | 「予定表」(Outlook)またはテキスト | 手入力の場合は「テキスト」Webパーツ（基準日を併記） |

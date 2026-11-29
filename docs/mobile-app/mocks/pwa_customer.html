@@ -38,7 +38,7 @@ h1{font-size:20px;margin:4px 0}h2{font-size:16px;margin:20px 0 8px}h3{font-size:
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .pill{display:inline-block;padding:0 8px;border-radius:10px;font-size:12px;white-space:nowrap}
 .p-OB{background:#efe6f7;color:#4b2a73}.p-商談中{background:var(--wip-bg);color:var(--wip)}.p-見込み{background:var(--plan-bg);color:var(--plan)}
-.s-計画{background:var(--plan-bg);color:var(--plan)}.s-施工中{background:var(--wip-bg);color:var(--wip)}.s-完成引渡済{background:var(--ok-bg);color:var(--ok)}
+.s-図面確定{background:var(--plan-bg);color:var(--plan)}.s-建築確認申請許可済み{background:var(--plan-bg);color:var(--plan)}.s-デザイナー打合せ完了{background:var(--plan-bg);color:var(--plan)}.s-発注会完了{background:var(--plan-bg);color:var(--plan)}.s-着工{background:var(--wip-bg);color:var(--wip)}.s-上棟{background:var(--wip-bg);color:var(--wip)}.s-大工完了{background:var(--wip-bg);color:var(--wip)}.s-引き渡し{background:var(--ok-bg);color:var(--ok)}
 .tab{position:sticky;bottom:0;z-index:10;display:grid;grid-template-columns:repeat(4,1fr);background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 .tab a{min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-decoration:none;color:var(--sub);font-size:12px;font-weight:600;position:relative}
 .tab a .ic{font-size:18px;line-height:1}
@@ -103,10 +103,10 @@ h1{font-size:20px;margin:4px 0}h2{font-size:16px;margin:20px 0 8px}h3{font-size:
 
   <h2>工事履歴（新しい順）</h2>
   <ol class="tl" aria-label="工事履歴タイムライン">
-    <li class="plan"><h3>W2011 屋根塗装 <span class="pill s-計画">計画</span></h3><div class="d">着工予定 2027/01/20</div></li>
-    <li><h3>W2007 外壁改修 <span class="pill s-施工中">施工中</span></h3><div class="d">着工 2026/10/15 ・ 完成引渡し予定 2026/12/05</div></li>
-    <li class="done"><h3>W1982 内装リフォーム <span class="pill s-完成引渡済">完成引渡済</span></h3><div class="d">完成引渡し日 2026/04/28</div></li>
-    <li class="done"><h3>W1940 給排水工事 <span class="pill s-完成引渡済">完成引渡済</span></h3><div class="d">完成引渡し日 2025/09/12</div></li>
+    <li class="plan"><h3>W2011 屋根塗装 <span class="pill s-図面確定">図面確定</span></h3><div class="d">着工予定 2027/01/20</div></li>
+    <li><h3>W2007 外壁改修 <span class="pill s-上棟">上棟</span></h3><div class="d">着工 2026/10/15 ・ 完成引渡し予定 2026/12/05</div></li>
+    <li class="done"><h3>W1982 内装リフォーム <span class="pill s-引き渡し">引き渡し</span></h3><div class="d">完成引渡し日 2026/04/28</div></li>
+    <li class="done"><h3>W1940 給排水工事 <span class="pill s-引き渡し">引き渡し</span></h3><div class="d">完成引渡し日 2025/09/12</div></li>
   </ol>
 
   <h2>活動</h2>

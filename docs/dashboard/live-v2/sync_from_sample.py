@@ -52,13 +52,17 @@ def _amount(work_type, i):
     return AMOUNT_BASE.get(work_type, 900_000) + (i * 37 % 11) * 50_000
 
 
+PRE_PHASES = ["図面確定", "建築確認申請許可済み", "デザイナー打合せ完了", "発注会完了"]
+BUILD_PHASES = ["着工", "上棟", "大工完了"]
+
+
 def dummy95(rows):
     """work_history 各行に #95 列ダミーを埋める(live/build95.py と同一規則。元の行は変更しない)。"""
     out, plan_i, done_i = [], 0, 0
     for i, w in enumerate(rows):
         r = dict(w)
         r.update({"OpportunityExpectedCloseOn": "", "ContractSignedOn": "", "Amount": "", "AfterCompletedOn": ""})
-        if w["WorkStatus"] == "計画":
+        if w["WorkStatus"] in PRE_PHASES:
             phase, contract = PLAN_CYCLE[plan_i % len(PLAN_CYCLE)]
             plan_i += 1
             r["OpportunityPhase"], r["ContractStatus"], r["AfterServiceStatus"] = phase, contract, ""
@@ -69,7 +73,7 @@ def dummy95(rows):
             r["OpportunityPhase"] = "成約"
             r["ContractSignedOn"] = (_d(w["StartDate"]) - dt.timedelta(days=14 + i % 5)).isoformat()
             r["Amount"] = _amount(w["WorkType"], i)
-            if w["WorkStatus"] == "施工中":
+            if w["WorkStatus"] in BUILD_PHASES:
                 r["ContractStatus"], r["AfterServiceStatus"] = "本契約", "対応不要"
             else:
                 r["ContractStatus"] = "完了"

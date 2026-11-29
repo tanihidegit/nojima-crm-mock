@@ -46,7 +46,7 @@ WorkHistory 8 列・`LastContactNote`、PR #89 の `SalesRecordedOn`・`RunId` �
 ## 変換の要点
 
 - 顧客は `Account.Id` ごとに 1 件、`C001…` を採番（旧 ID は `id_crosswalk` に保持）。物件は顧客ごとに代表 1 件（`B0001…`、City が空なら生成せず記録）。
-- 既定値: `WorkClass=通常`／`WorkStatus=計画`（契約が『完了』に読み替えられた場合のみ `完成引渡済`）／`Source=過去取込`。
+- 既定値: `WorkClass=通常`／`WorkStatus=図面確定`（契約が『完了』に読み替えられた場合のみ `引き渡し`）／`Source=過去取込`。
 - **自動設定しない**: `CustomerStatus`、`Amount`（`Opportunity.Amount` は流用しない）、`WorkType`、`BuildingType`。
 - `Contract.ContractEndDate` は `ContractSignedOn` に**入れない**（意味不一致）。`Contract.CustomerSignedDate` のみ使用。
 - 読替え表の変換先が `lists.json` の既存選択肢に無い場合は中止（新選択肢の追加は別 PR・HIGH）。

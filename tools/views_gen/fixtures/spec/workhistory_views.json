@@ -61,7 +61,7 @@
     {
       "name": "進行中の工事",
       "status": "EXISTS_IN_25",
-      "purpose": "計画/施工中のみ。",
+      "purpose": "引き渡し以外(7フェーズ)のみ。",
       "fields": [
         "WorkId",
         "Title",
@@ -74,12 +74,42 @@
         {
           "field": "WorkStatus",
           "op": "Eq",
-          "value": "計画"
+          "value": "図面確定"
         },
         {
           "field": "WorkStatus",
           "op": "Eq",
-          "value": "施工中",
+          "value": "建築確認申請許可済み",
+          "join": "Or"
+        },
+        {
+          "field": "WorkStatus",
+          "op": "Eq",
+          "value": "デザイナー打合せ完了",
+          "join": "Or"
+        },
+        {
+          "field": "WorkStatus",
+          "op": "Eq",
+          "value": "発注会完了",
+          "join": "Or"
+        },
+        {
+          "field": "WorkStatus",
+          "op": "Eq",
+          "value": "着工",
+          "join": "Or"
+        },
+        {
+          "field": "WorkStatus",
+          "op": "Eq",
+          "value": "上棟",
+          "join": "Or"
+        },
+        {
+          "field": "WorkStatus",
+          "op": "Eq",
+          "value": "大工完了",
           "join": "Or"
         }
       ],
@@ -90,7 +120,7 @@
         }
       ],
       "rowLimit": 100,
-      "note": "同一インデックス列のOr(2条件)。インデックスが効くか(Or結合のクエリ計画)は要検証。"
+      "note": "Neq単一条件。Neqはインデックスを使えないため、リスト件数がしきい値を超える場合の動作は要検証。"
     },
     {
       "name": "直近1年の完成",

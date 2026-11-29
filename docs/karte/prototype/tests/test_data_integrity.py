@@ -17,7 +17,7 @@ HTML = PROTO / "karte_v2_local.html"
 SAMPLE = PROTO.parents[2] / "provisioning" / "sample"
 
 CUSTOMER_STATUS = {"見込み", "商談中", "OB", "小口のみ"}
-WORK_STATUS = {"計画", "施工中", "完成引渡済"}
+WORK_STATUS = {"図面確定", "建築確認申請許可済み", "デザイナー打合せ完了", "発注会完了", "着工", "上棟", "大工完了", "引き渡し"}
 ISO = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
@@ -79,7 +79,7 @@ class DataIntegrity(unittest.TestCase):
             self.assertRegex(c["LastContactOn"], ISO)
         for w in self.works:
             self.assertRegex(w["StartDate"], ISO)
-            if w["WorkStatus"] == "完成引渡済":
+            if w["WorkStatus"] == "引き渡し":
                 self.assertRegex(w["CompletedOn"], ISO)
                 self.assertGreaterEqual(w["CompletedOn"], w["StartDate"], w["WorkId"])
             else:

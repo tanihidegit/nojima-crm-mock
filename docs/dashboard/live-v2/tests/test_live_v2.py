@@ -203,9 +203,9 @@ class RenderTests(unittest.TestCase):
         works, cust = read_csv("work_history"), read_csv("customers")
         k = self.out["__agg"]["kpis"]
         self.assertEqual(k["customers"], len(cust))
-        self.assertEqual(k["inProgress"], sum(w["WorkStatus"] == "施工中" for w in works))
-        self.assertEqual(k["completed"], sum(w["WorkStatus"] == "完成引渡済" for w in works))
-        self.assertEqual(k["planned"], sum(w["WorkStatus"] == "計画" for w in works))
+        self.assertEqual(k["inProgress"], sum(w["WorkStatus"] in S.BUILD_PHASES for w in works))
+        self.assertEqual(k["completed"], sum(w["WorkStatus"] == "引き渡し" for w in works))
+        self.assertEqual(k["planned"], sum(w["WorkStatus"] in S.PRE_PHASES for w in works))
         self.assertEqual(self.out["__agg"]["month"], max(c["LastContactOn"] for c in cust)[:7])
         self.assertEqual(k["touchedThisMonth"], sum(c["LastContactOn"][:7] == k["month"] for c in cust))
 
@@ -221,8 +221,8 @@ class RenderTests(unittest.TestCase):
 
     def test_25_work_filter_matches_csv(self):
         works = read_csv("work_history")
-        out = node_render(f={"work": {"status": "施工中"}})["work"]["body"]
-        self.assertIn(f"工事一覧({sum(w['WorkStatus'] == '施工中' for w in works)}件)", out)
+        out = node_render(f={"work": {"status": "着工"}})["work"]["body"]
+        self.assertIn(f"工事一覧({sum(w['WorkStatus'] == '着工' for w in works)}件)", out)
 
     def test_26_funnel_is_monotonic_and_win_rate(self):
         agg = self.out["__agg"]

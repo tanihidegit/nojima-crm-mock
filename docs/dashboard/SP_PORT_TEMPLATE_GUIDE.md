@@ -31,7 +31,7 @@
 | 承認 | PO の明示承認（Issue #22 / #60）。**ビュー作成の承認とページ作成・公開の承認は別々**（[DASHBOARD_APPLY_PROCEDURE_PO_APPROVAL.md](DASHBOARD_APPLY_PROCEDURE_PO_APPROVAL.md) 承認ゲート） |
 | ビューの用意 | ページに載せるビューが作成済みであること。顧客ステータス別ボード・工事状況別ボードは [SP_BOARD_VIEW_APPLY_PROCEDURE_PO_APPROVAL.md](SP_BOARD_VIEW_APPLY_PROCEDURE_PO_APPROVAL.md)、その他のビューは [VIEWS_APPLY_PROCEDURE_PO_APPROVAL.md](../qa/VIEWS_APPLY_PROCEDURE_PO_APPROVAL.md) |
 | 適用前記録 | 既存ページ一覧、各リストの件数・最終更新日時のスクリーンショット（変更前の状態） |
-| 用語 | 画面の文言は [公式用語表](../glossary/CANONICAL_TERMS.md) に合わせる（顧客ステータス: 見込み／商談中／OB／小口のみ、工事状況: 計画／施工中／完成引渡済） |
+| 用語 | 画面の文言は [公式用語表](../glossary/CANONICAL_TERMS.md) に合わせる（顧客ステータス: 見込み／商談中／OB／小口のみ、工事状況: 図面確定／…／引き渡し（8フェーズ）） |
 
 ## 2. 5 つの Step
 

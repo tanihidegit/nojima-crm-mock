@@ -3,210 +3,210 @@
   "WorkId": "W00001",
   "CustomerId": "C1001",
   "Title": "浴室改修(架空)",
-  "WorkStatus": "完成引渡済",
+  "WorkStatus": "引き渡し",
   "StartDate": "2026-05-19"
  },
  {
   "WorkId": "W00002",
   "CustomerId": "C1001",
   "Title": "設備更新(架空)",
-  "WorkStatus": "計画",
+  "WorkStatus": "図面確定",
   "StartDate": "2026-12-01"
  },
  {
   "WorkId": "W00003",
   "CustomerId": "C1003",
   "Title": "増築(架空)",
-  "WorkStatus": "完成引渡済",
+  "WorkStatus": "引き渡し",
   "StartDate": "2026-05-23"
  },
  {
   "WorkId": "W00004",
   "CustomerId": "C1004",
   "Title": "照明器具交換(架空)",
-  "WorkStatus": "完成引渡済",
+  "WorkStatus": "引き渡し",
   "StartDate": "2026-09-28"
  },
  {
   "WorkId": "W00005",
   "CustomerId": "C1005",
   "Title": "雨どい補修(架空)",
-  "WorkStatus": "完成引渡済",
+  "WorkStatus": "引き渡し",
   "StartDate": "2023-11-13"
  },
  {
   "WorkId": "W00006",
   "CustomerId": "C1007",
   "Title": "網戸張替え(架空)",
-  "WorkStatus": "完成引渡済",
+  "WorkStatus": "引き渡し",
   "StartDate": "2021-06-17"
  },
  {
   "WorkId": "W00036",
   "CustomerId": "C1030",
   "Title": "キッチン改修(架空)",
-  "WorkStatus": "完成引渡済",
+  "WorkStatus": "引き渡し",
   "StartDate": "2024-09-05"
  },
  {
   "WorkId": "W00037",
   "CustomerId": "C1030",
   "Title": "照明器具交換(架空)",
-  "WorkStatus": "完成引渡済",
+  "WorkStatus": "引き渡し",
   "StartDate": "2026-08-01"
  },
  {
   "WorkId": "W00038",
   "CustomerId": "C1030",
   "Title": "設備更新(架空)",
-  "WorkStatus": "施工中",
+  "WorkStatus": "上棟",
   "StartDate": "2026-10-18"
  },
  {
   "WorkId": "W00086",
   "CustomerId": "C1059",
   "Title": "キッチン改修(架空)",
-  "WorkStatus": "完成引渡済",
+  "WorkStatus": "引き渡し",
   "StartDate": "2025-04-03"
  },
  {
   "WorkId": "W00087",
   "CustomerId": "C1059",
   "Title": "網戸張替え(架空)",
-  "WorkStatus": "完成引渡済",
+  "WorkStatus": "引き渡し",
   "StartDate": "2024-01-10"
  },
  {
   "WorkId": "W00088",
   "CustomerId": "C1059",
   "Title": "設備更新(架空)",
-  "WorkStatus": "計画",
+  "WorkStatus": "デザイナー打合せ完了",
   "StartDate": "2026-12-28"
  },
  {
   "WorkId": "W00234",
   "CustomerId": "C1175",
   "Title": "外壁塗装(架空)",
-  "WorkStatus": "完成引渡済",
+  "WorkStatus": "引き渡し",
   "StartDate": "2026-01-13"
  },
  {
   "WorkId": "W00235",
   "CustomerId": "C1175",
   "Title": "屋根改修(架空)",
-  "WorkStatus": "完成引渡済",
+  "WorkStatus": "引き渡し",
   "StartDate": "2026-02-27"
  },
  {
   "WorkId": "W00236",
   "CustomerId": "C1175",
   "Title": "設備更新(架空)",
-  "WorkStatus": "計画",
+  "WorkStatus": "図面確定",
   "StartDate": "2026-12-20"
  },
  {
   "WorkId": "W00516",
   "CustomerId": "C1378",
   "Title": "内装リフォーム(架空)",
-  "WorkStatus": "完成引渡済",
+  "WorkStatus": "引き渡し",
   "StartDate": "2026-07-17"
  },
  {
   "WorkId": "W00517",
   "CustomerId": "C1378",
   "Title": "設備更新(架空)",
-  "WorkStatus": "施工中",
+  "WorkStatus": "大工完了",
   "StartDate": "2026-10-30"
  },
  {
   "WorkId": "W00582",
   "CustomerId": "C1436",
   "Title": "浴室改修(架空)",
-  "WorkStatus": "完成引渡済",
+  "WorkStatus": "引き渡し",
   "StartDate": "2024-06-20"
  },
  {
   "WorkId": "W00583",
   "CustomerId": "C1436",
   "Title": "照明器具交換(架空)",
-  "WorkStatus": "完成引渡済",
+  "WorkStatus": "引き渡し",
   "StartDate": "2024-04-12"
  },
  {
   "WorkId": "W00584",
   "CustomerId": "C1436",
   "Title": "設備更新(架空)",
-  "WorkStatus": "施工中",
+  "WorkStatus": "上棟",
   "StartDate": "2026-11-01"
  },
  {
   "WorkId": "W00007",
   "CustomerId": "C1006",
   "Title": "外壁塗装(架空)",
-  "WorkStatus": "完成引渡済",
+  "WorkStatus": "引き渡し",
   "StartDate": "2026-06-02"
  },
  {
   "WorkId": "W00008",
   "CustomerId": "C1008",
   "Title": "内装リフォーム(架空)",
-  "WorkStatus": "完成引渡済",
+  "WorkStatus": "引き渡し",
   "StartDate": "2026-06-20"
  },
  {
   "WorkId": "W00009",
   "CustomerId": "C1009",
   "Title": "浴室改修(架空)",
-  "WorkStatus": "完成引渡済",
+  "WorkStatus": "引き渡し",
   "StartDate": "2026-08-10"
  },
  {
   "WorkId": "W00010",
   "CustomerId": "C1010",
   "Title": "屋根改修(架空)",
-  "WorkStatus": "施工中",
+  "WorkStatus": "大工完了",
   "StartDate": "2026-10-26"
  },
  {
   "WorkId": "W00011",
   "CustomerId": "C1011",
   "Title": "設備更新(架空)",
-  "WorkStatus": "施工中",
+  "WorkStatus": "着工",
   "StartDate": "2026-11-02"
  },
  {
   "WorkId": "W00012",
   "CustomerId": "C1012",
   "Title": "キッチン改修(架空)",
-  "WorkStatus": "計画",
+  "WorkStatus": "建築確認申請許可済み",
   "StartDate": "2027-01-12"
  },
  {
   "WorkId": "W00013",
   "CustomerId": "C1013",
   "Title": "水栓交換(架空)",
-  "WorkStatus": "完成引渡済",
+  "WorkStatus": "引き渡し",
   "StartDate": "2026-10-05"
  },
  {
   "WorkId": "W00014",
   "CustomerId": "C1014",
   "Title": "網戸張替え(架空)",
-  "WorkStatus": "完成引渡済",
+  "WorkStatus": "引き渡し",
   "StartDate": "2026-07-13"
  },
  {
   "WorkId": "W00015",
   "CustomerId": "C1016",
   "Title": "照明器具交換(架空)",
-  "WorkStatus": "完成引渡済",
+  "WorkStatus": "引き渡し",
   "StartDate": "2026-09-07"
  },
  {
   "WorkId": "W00016",
   "CustomerId": "C1017",
   "Title": "ドア調整(架空)",
-  "WorkStatus": "完成引渡済",
+  "WorkStatus": "引き渡し",
   "StartDate": "2026-11-10"
  }
 ]
