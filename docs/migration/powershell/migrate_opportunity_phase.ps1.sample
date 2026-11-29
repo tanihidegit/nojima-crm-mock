@@ -1,0 +1,94 @@
+<#
+.SYNOPSIS
+  WorkHistory.OpportunityPhase を 旧5値 → SF 7段階 へ移行する PnP.PowerShell バッチ（**未検証サンプル**）。
+
+.DESCRIPTION
+  *** 未検証 ***  このスクリプトは実環境・検証用サイトのいずれでも実行していません。
+  構文は PnP.PowerShell の公開コマンド（Connect-PnPOnline / Get-PnPListItem / Set-PnPListItem）に沿って記述していますが、
+  実環境で使う前に必ず次を行ってください:
+    1. 管理者権限のアカウントと PnP.PowerShell モジュールを用意する（Install-Module PnP.PowerShell）。
+    2. 検証用サイトで -WhatIf（既定の挙動）→ 少量での実行 → 件数照合 を行う。
+    3. 実行前に WorkHistory の全件バックアップ（Excel/CSV。本スクリプトも -BackupPath に CSV を書き出す）を取る。
+    4. PO 承認済みの移行写像（docs/migration/OPPORTUNITY_PHASE_MIGRATION.md §2）と本スクリプトの $Map が一致していること。
+  注意:
+    - 本スクリプトは接続情報（テナント URL・資格情報・トークン）を一切含まない。呼び出し側で Connect-PnPOnline を実行しておく。
+    - 既定は dry-run（変更しない）。実際に書き込むには -Execute を明示する。
+    - 旧「失注」は Phase に相当する新値が無いため OpportunityPhase を空欄にし、Opportunities.Outcome/LostReason の後処理用に
+      -LostReportPath の CSV へ出力する（Opportunities への書き込みはこのスクリプトでは行わない）。
+    - 曖昧な値（見込み→1/2、提案中→3〜5、商談中→5/6）は既定値で写像する。PO が個別判定した行は事前に -SkipIds で除外し手動更新する。
+
+.EXAMPLE
+  Connect-PnPOnline -Url <サイトURL> -Interactive   # 呼び出し側で接続（本ファイルには書かない）
+  ./migrate_opportunity_phase.ps1.sample -BackupPath .\work_backup.csv -LostReportPath .\lost.csv            # dry-run
+  ./migrate_opportunity_phase.ps1.sample -BackupPath .\work_backup.csv -LostReportPath .\lost.csv -Execute  # 実行
+#>
+[CmdletBinding(SupportsShouldProcess = $true)]
+param(
+    [string]$ListName = 'WorkHistory',
+    [Parameter(Mandatory = $true)][string]$BackupPath,
+    [Parameter(Mandatory = $true)][string]$LostReportPath,
+    [int[]]$SkipIds = @(),
+    [switch]$Execute
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+# 旧5値 -> 新7段階（既定の写像。曖昧なものは手動突合の対象）。失注 は $null（OpportunityPhase を空欄にする）。
+$Map = @{
+    '見込み' = '1.資料請求/問い合わせ'
+    '提案中' = '5.プラン申込/概算見積り'
+    '商談中' = '6.プラン修正/本見積り'
+    '成約'   = '7.契約'
+    '失注'   = $null
+}
+
+$items = Get-PnPListItem -List $ListName -PageSize 500 -Fields 'ID', 'Title', 'WorkId', 'CustomerCode', 'OpportunityPhase', 'OpportunityCode'
+
+# 1) バックアップ（変更前の値を CSV に保存）
+$items | ForEach-Object {
+    [pscustomobject]@{
+        ID               = $_.Id
+        WorkId           = $_['WorkId']
+        CustomerCode     = $_['CustomerCode']
+        OpportunityPhase = $_['OpportunityPhase']
+        OpportunityCode  = $_['OpportunityCode']
+    }
+} | Export-Csv -Path $BackupPath -NoTypeInformation -Encoding UTF8
+
+$summary = @{}
+$lost = New-Object System.Collections.Generic.List[object]
+
+foreach ($it in $items) {
+    $old = [string]$it['OpportunityPhase']
+    if ([string]::IsNullOrEmpty($old)) { continue }                  # 空欄は対象外
+    if ($SkipIds -contains $it.Id) { continue }                      # PO が個別判定する行
+    if (-not $Map.ContainsKey($old)) { continue }                    # すでに新値（または未知の値）は触らない
+
+    $new = $Map[$old]
+    $summary[$old] = 1 + [int]($summary[$old])
+
+    if ($old -eq '失注') {
+        # Opportunities.Outcome='失注' / LostReason の後処理用に出力（WorkHistory.OpportunityPhase は空欄にする）
+        $lost.Add([pscustomobject]@{
+            ID = $it.Id; WorkId = $it['WorkId']; CustomerCode = $it['CustomerCode']; OpportunityCode = $it['OpportunityCode']
+        })
+    }
+
+    if ($Execute) {
+        if ($PSCmdlet.ShouldProcess("$ListName ID=$($it.Id)", "OpportunityPhase '$old' -> '$new'")) {
+            # 空欄化は $null を渡す
+            Set-PnPListItem -List $ListName -Identity $it.Id -Values @{ OpportunityPhase = $new } | Out-Null
+        }
+    }
+    else {
+        Write-Host ("[dry-run] ID={0} '{1}' -> '{2}'" -f $it.Id, $old, $(if ($null -eq $new) { '(空欄)' } else { $new }))
+    }
+}
+
+$lost | Export-Csv -Path $LostReportPath -NoTypeInformation -Encoding UTF8
+
+Write-Host '--- 件数サマリ（旧値ごと）---'
+$summary.GetEnumerator() | Sort-Object Name | ForEach-Object { Write-Host ("{0}: {1}" -f $_.Name, $_.Value) }
+Write-Host ("失注の後処理対象: {0} 件 -> {1}" -f $lost.Count, $LostReportPath)
+if (-not $Execute) { Write-Host 'dry-run のため変更していません。-Execute で書き込みます。' }
