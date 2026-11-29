@@ -335,19 +335,34 @@ class DiscrepancyTests(Base):
         # Synthetic metadata only: mirrors the reported sandbox schema drift; contains no list items or customer data.
         m = model()
         opp = listof(m, "Opportunities")
-        opp["columns"] = [c for c in opp["columns"] if c["internal"] != "NextActionNote"]
+        # Fields introduced by the latest contract remain represented; emulate only their metadata drift.
+        opp["columns"] = [c for c in opp["columns"] if c["internal"] != "LeadSource"]
         find(m, "Opportunities", "OpportunityId").update(required=False, indexed=False, unique=False)
-        find(m, "Opportunities", "DecisionMaker")["type"] = "Text"
+        find(m, "Opportunities", "CustomerCode").update(required=False, indexed=False)
+        decision_maker = find(m, "Opportunities", "DecisionMaker")
+        decision_maker.update(type="Choice", choices=["本人", "家族", "その他"])
         find(m, "Opportunities", "Phase")["choices"].pop()
+        find(m, "Opportunities", "Outcome")["choices"].remove("失注")
+        find(m, "Opportunities", "LostReason")["choices"].append("その他（未設定）")
+        find(m, "Opportunities", "YomiRank")["choices"].remove("Close")
+        find(m, "Opportunities", "DesiredTiming")["choices"].remove("半年以内")
+        find(m, "Opportunities", "WorkCategory")["choices"].append("その他（旧値）")
         find(m, "Opportunities", "WorkId")["lookup_field"] = "Title"
         code, found, out = self.codes(m, "simple")
         self.assertEqual(1, code, out)
-        for expected in (("COLUMN_MISSING", "Opportunities", "NextActionNote"),
+        for expected in (("COLUMN_MISSING", "Opportunities", "LeadSource"),
                          ("REQUIRED_DIFF", "Opportunities", "OpportunityId"),
                          ("INDEXED_DIFF", "Opportunities", "OpportunityId"),
                          ("UNIQUE_DIFF", "Opportunities", "OpportunityId"),
                          ("TYPE_MISMATCH", "Opportunities", "DecisionMaker"),
                          ("CHOICE_MISSING", "Opportunities", "Phase"),
+                         ("CHOICE_MISSING", "Opportunities", "Outcome"),
+                         ("CHOICE_EXTRA", "Opportunities", "LostReason"),
+                         ("CHOICE_MISSING", "Opportunities", "YomiRank"),
+                         ("CHOICE_MISSING", "Opportunities", "DesiredTiming"),
+                         ("CHOICE_EXTRA", "Opportunities", "WorkCategory"),
+                         ("REQUIRED_DIFF", "Opportunities", "CustomerCode"),
+                         ("INDEXED_DIFF", "Opportunities", "CustomerCode"),
                          ("LOOKUP_TARGET_MISMATCH", "Opportunities", "WorkId")):
             self.assertIn(expected, found, expected)
 

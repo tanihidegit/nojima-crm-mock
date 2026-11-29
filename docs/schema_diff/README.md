@@ -100,6 +100,8 @@ Wrap each response:
 Produce it from PnP PowerShell (read-only `Get-PnPField -List <list>`), mapping `InternalName`, `Title`,
 `TypeAsString`, `Required`, `Indexed`, `EnforceUniqueValues`, `Choices`, `DefaultValue`; include view names and CAML queries when available. Omit a key (or use
 `null`) when the export does not know it: it is then reported as unverifiable, never assumed.
+In particular, an unknown `required` flag is reported as `REQUIRED_UNVERIFIABLE` even when the contract marks
+the column optional; `--allow-unknown` downgrades this to informational.
 
 ## Tests
 
