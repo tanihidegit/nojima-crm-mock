@@ -68,7 +68,7 @@ def build():
         })
     work = []
     for r in ws:
-        done = r["WorkStatus"] == "完成引渡済"
+        done = r["WorkStatus"] == "引き渡し"
         small = cmap[r["CustomerCode"]]["CustomerStatus"] == "小口のみ"
         work.append({
             "Title": r["Title"], "WorkId": r["WorkId"], "Customer": r["CustomerCode"],

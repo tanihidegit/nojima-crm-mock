@@ -301,7 +301,7 @@ class NodeUnitAndIntegrationTests(unittest.TestCase):
                         WorkType: "外壁・屋根",
                         StartDate: "2026-05-10T00:00:00Z",
                         CompletedOn: "2026-06-15T00:00:00Z",
-                        WorkStatus: "完成引渡済",
+                        WorkStatus: "引き渡し",
                         Amount: 1500000,
                         AssignedTo: "佐藤一郎"
                     }

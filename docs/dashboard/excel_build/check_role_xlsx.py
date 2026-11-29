@@ -199,7 +199,7 @@ def main():
     ok(ev.cell(s, "B5") == 30, "営業!B5 customers == 30")
     ok(ev.cell(s, "B6") == 7, "営業!B6 商談中 == 7 (mock distribution)")
     w = wb["工事"]
-    ok((ev.cell(w, "B5"), ev.cell(w, "B6"), ev.cell(w, "B7")) == (12, 7, 18), "工事 KPI == 12/7/18 (計画+施工中/施工中/完成)")
+    ok((ev.cell(w, "B5"), ev.cell(w, "B6"), ev.cell(w, "B7")) == (12, 7, 18), "工事 KPI == 12/7/18 (引き渡し以外/施工中3フェーズ/引き渡し)")
     # v2 を変更していない（このブランチでtracked v2に差分が無い）
     r = subprocess.run(["git", "diff", "--quiet", "origin/main", "--", V2], cwd=ROOT)
     ok(r.returncode == 0, "v2 xlsx unchanged vs origin/main")

@@ -1,8 +1,8 @@
 {
   "generator": "tools/views_gen/generate.py",
   "status": "unverified: not applied to or checked against any SharePoint tenant",
-  "schemaSha256": "317a2a2af5177eb05a5a331055c762b4f5c724232b38a4377222bca28c6df5ff",
-  "specSha256": "9d8c27afc91b89b358e08a1375ed48906f4f1159b3af5b1f7e944ad81b597616",
+  "schemaSha256": "65d35688a79340d738e82b4e26570ffe05bb45bdfdcdeacef4a7542fb4bc66a0",
+  "specSha256": "72d2558a1c31609f778731056fcfe24a95a4040878c2cec01ae69ab7599118e5",
   "lists": [
     {
       "list": "CustomersV1",
@@ -426,12 +426,42 @@
             {
               "field": "WorkStatus",
               "op": "Eq",
-              "value": "計画"
+              "value": "図面確定"
             },
             {
               "field": "WorkStatus",
               "op": "Eq",
-              "value": "施工中",
+              "value": "建築確認申請許可済み",
+              "join": "Or"
+            },
+            {
+              "field": "WorkStatus",
+              "op": "Eq",
+              "value": "デザイナー打合せ完了",
+              "join": "Or"
+            },
+            {
+              "field": "WorkStatus",
+              "op": "Eq",
+              "value": "発注会完了",
+              "join": "Or"
+            },
+            {
+              "field": "WorkStatus",
+              "op": "Eq",
+              "value": "着工",
+              "join": "Or"
+            },
+            {
+              "field": "WorkStatus",
+              "op": "Eq",
+              "value": "上棟",
+              "join": "Or"
+            },
+            {
+              "field": "WorkStatus",
+              "op": "Eq",
+              "value": "大工完了",
               "join": "Or"
             }
           ],
@@ -443,7 +473,7 @@
             }
           ],
           "rowLimit": 100,
-          "caml": "<Where><Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">計画</Value></Eq><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">施工中</Value></Eq></Or></Where><OrderBy><FieldRef Name=\"StartDate\"/></OrderBy>",
+          "caml": "<Where><Or><Or><Or><Or><Or><Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">図面確定</Value></Eq><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">建築確認申請許可済み</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">デザイナー打合せ完了</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">発注会完了</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">着工</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">上棟</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">大工完了</Value></Eq></Or></Where><OrderBy><FieldRef Name=\"StartDate\"/></OrderBy>",
           "specStatus": "EXISTS_IN_25",
           "safety": {
             "firstFilterField": "WorkStatus",

@@ -130,7 +130,7 @@ erDiagram
         choice WorkType "工種"
         datetime StartDate "着工日"
         datetime CompletedOn "完成引渡日"
-        choice WorkStatus "計画/施工中/完成引渡済"
+        choice WorkStatus "図面確定/建築確認申請許可済み/デザイナー打合せ完了/発注会完了/着工/上棟/大工完了/引き渡し"
         currency Amount "売上計上額"
         string AssignedTo "実績担当者"
         choice Source "システム入力/過去取込"
@@ -222,7 +222,7 @@ erDiagram
 | (なし) | - | `WorkType` | 工種 | Choice | - | 変換マッピング | 選択肢: `外壁・屋根`, `内装リフォーム`, `水回り`, `増改築`, `設備`, `補修・点検`, `その他`。<br>**PO確認事項 #4 により推測しない（空欄許容）**。〔旧暫定案: 工事名からキーワード判定（例: "リフォーム"→`内装リフォーム`、"外壁"→`外壁・屋根`、"新築"→`その他`/`増改築`）〕 |
 | 着工日 | Date | `StartDate` | 着工日 | DateTime | - | 1:1マッピング | 日付（`YYYY-MM-DD`） |
 | 完成引渡日 | Date | `CompletedOn` | 完成引渡日 | DateTime | - | 1:1マッピング | 日付（`YYYY-MM-DD`）。施工中は空欄 |
-| 工事状況 | Choice | `WorkStatus` | 工事状況 | Choice | ○ | 1:1マッピング | 選択肢: `計画`, `施工中`, `完成引渡済`（旧値と完全一致） |
+| 工事状況 | Choice | `WorkStatus` | 工事状況 | Choice | ○ | 値変換マッピング（8フェーズ化） | 選択肢: `図面確定`, `建築確認申請許可済み`, `デザイナー打合せ完了`, `発注会完了`, `着工`, `上棟`, `大工完了`, `引き渡し`。旧値は 旧`計画`→`図面確定` / 旧`施工中`→`着工` / 旧`完成引渡済`→`引き渡し` に変換（`tools/mapping/legacy_to_seed.py`。旧値は粒度が粗いため、実際のフェーズは移行後に手で更新） |
 | 最終売上計上額 | Currency | `Amount` | 売上計上額 | Currency | - | 1:1マッピング | 金額数値。施工中は空欄 |
 | 実績担当者 | Text (User) | `AssignedTo` | 実績担当者 | Text | - | 1:1マッピング | 担当者氏名（例: `佐藤一郎`） |
 | 売上計上日 | Date | (なし) | - | - | - | 対応先なし（別項目） | 新スキーマに列なし。**`CompletedOn` とは別の項目**（PO決定 #6、2026-11-22 変更確定）。`SalesRecordedOn` 相当の独立列を追加する設計方針（列追加は `lists.json`=HIGH・独立レビュー・初回live前のPO/管理者承認が必要な別PR・提案）。それまで seed へは出力しない |

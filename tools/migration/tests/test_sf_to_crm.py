@@ -51,7 +51,7 @@ class TestDefaults(unittest.TestCase):
     def test_work_defaults(self):
         out, _ = run([row(**{"Opportunity.Id": "O1", "Opportunity.Name": "工事(架空)"})])
         w = out["WorkHistory"][0]
-        self.assertEqual((w["WorkClass"], w["WorkStatus"], w["Source"]), ("通常", "計画", "過去取込"))
+        self.assertEqual((w["WorkClass"], w["WorkStatus"], w["Source"]), ("通常", "図面確定", "過去取込"))
         self.assertEqual(w["Amount"], "")
         self.assertEqual(w["RunId"], "SF-DRYRUN-001")
 
@@ -219,7 +219,7 @@ class TestInconsistencies(unittest.TestCase):
     def test_completed_contract_sets_work_status(self):
         vm = {"Contract.Status": {"Expired": "完了"}}
         out, _ = run([row(**{"Opportunity.Id": "O1", "Contract.Status": "Expired"})], vm)
-        self.assertEqual(out["WorkHistory"][0]["WorkStatus"], "完成引渡済")
+        self.assertEqual(out["WorkHistory"][0]["WorkStatus"], "引き渡し")
 
     def test_closed_phase_flags_close_date_meaning(self):
         vm = {"Opportunity.StageName": {"W": "成約"}}

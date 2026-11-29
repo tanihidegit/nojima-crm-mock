@@ -29,7 +29,10 @@ NAV95 = [("dash_live_company.html", "会社全体"), ("dash_live_sales.html", "�
 PHASES = ["見込み", "提案中", "商談中", "成約", "失注"]
 CONTRACTS = ["未契約", "仮契約", "本契約", "完了", "解約"]
 AFTERS = ["対応不要", "対応中", "完了", "再訪予定"]
-# 計画(未着工)工事の商談状況ダミー: (OpportunityPhase, ContractStatus)
+# WorkStatus 8フェーズ(provisioning/schema/lists.json)のうち 着工前4 / 施工中3
+PRE_PHASES = ["図面確定", "建築確認申請許可済み", "デザイナー打合せ完了", "発注会完了"]
+BUILD_PHASES = ["着工", "上棟", "大工完了"]
+# 着工前(未着工)工事の商談状況ダミー: (OpportunityPhase, ContractStatus)
 PLAN_CYCLE = [("見込み", "未契約"), ("提案中", "未契約"), ("商談中", "仮契約"), ("失注", "解約")]
 AFTER_CYCLE = ["完了", "完了", "対応中", "再訪予定", "対応不要", "完了"]
 AMOUNT_BASE = {"水回り": 1_200_000, "増改築": 4_800_000, "設備": 650_000}
@@ -51,7 +54,7 @@ def dummy_rows(rows=None) -> list:
     for i, w in enumerate(rows):
         r = dict(w)
         r.update({"OpportunityExpectedCloseOn": "", "ContractSignedOn": "", "Amount": "", "AfterCompletedOn": ""})
-        if w["WorkStatus"] == "計画":
+        if w["WorkStatus"] in PRE_PHASES:
             phase, contract = PLAN_CYCLE[plan_i % len(PLAN_CYCLE)]
             plan_i += 1
             r["OpportunityPhase"], r["ContractStatus"], r["AfterServiceStatus"] = phase, contract, ""
@@ -62,7 +65,7 @@ def dummy_rows(rows=None) -> list:
             r["OpportunityPhase"] = "成約"
             r["ContractSignedOn"] = (_d(w["StartDate"]) - dt.timedelta(days=14 + i % 5)).isoformat()
             r["Amount"] = amount_for(w["WorkType"], i)
-            if w["WorkStatus"] == "施工中":
+            if w["WorkStatus"] in BUILD_PHASES:
                 r["ContractStatus"], r["AfterServiceStatus"] = "本契約", "対応不要"
             else:
                 r["ContractStatus"] = "完了"

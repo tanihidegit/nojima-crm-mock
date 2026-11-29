@@ -135,7 +135,7 @@ class ValidationNegativeTests(Workspace):
         self.assertIn("PROPERTY_CUSTOMER_MISMATCH", codes)
 
     def test_unknown_choice_value(self):
-        self.rewrite("work_history.csv", "完成引渡済", "不明な状態")
+        self.rewrite("work_history.csv", "引き渡し", "不明な状態")
         codes, _ = self.codes()
         self.assertIn("VALUE_INVALID", codes)
 
@@ -330,7 +330,7 @@ class ExecuteTests(Workspace):
     def test_invalid_input_files_fail_closed_with_zero_calls(self):
         for mutate in (lambda: self.rewrite("customers.csv", "C1002,", "C1001,"),          # duplicate ID
                        lambda: self.rewrite("properties.csv", ",C1001,C1001,", ",C9999,C9999,"),  # orphan
-                       lambda: self.rewrite("work_history.csv", "完成引渡済", "不明な状態"),         # bad Choice
+                       lambda: self.rewrite("work_history.csv", "引き渡し", "不明な状態"),         # bad Choice
                        lambda: (self.sample / "properties.csv").unlink(),
                        lambda: self.schema.unlink()):
             self.setUp()
@@ -650,7 +650,7 @@ class MutationResistanceTests(Workspace):
         self.assertEqual([], real.calls)
 
     def test_removing_full_revalidation_lets_invalid_data_through(self):
-        self.rewrite("work_history.csv", "完成引渡済", "不明な状態")
+        self.rewrite("work_history.csv", "引き渡し", "不明な状態")
         mut = self.mutant("    rows, _manifest = validate(DEFAULT_SCHEMA, DEFAULT_SAMPLE)  # full re-derivation; raises LoaderError",
                           "    rows = {n: [] for n, _, _ in DATASETS}\n    rows['CustomersV1'].append({'key': 'C1001', 'fields': {'Title': 'x'}, 'lookups': {}, 'hash': 'h'})")
         c = FakeClient()

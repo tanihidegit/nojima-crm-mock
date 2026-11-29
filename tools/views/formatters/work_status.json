@@ -7,7 +7,7 @@
     "padding": "2px 10px",
     "border-radius": "12px",
     "font-weight": "600",
-    "background-color": "=if(@currentField == '計画', '#E7E7E7', if(@currentField == '施工中', '#FDE7C8', if(@currentField == '完成引渡済', '#DAF0DC', '#E7E7E7')))",
-    "color": "=if(@currentField == '計画', '#333333', if(@currentField == '施工中', '#6B3300', if(@currentField == '完成引渡済', '#0B4A1A', '#333333')))"
+    "background-color": "=if(@currentField == '図面確定', '#E7E7E7', if(@currentField == '建築確認申請許可済み', '#E7E7E7', if(@currentField == 'デザイナー打合せ完了', '#E7E7E7', if(@currentField == '発注会完了', '#E7E7E7', if(@currentField == '着工', '#FDE7C8', if(@currentField == '上棟', '#FDE7C8', if(@currentField == '大工完了', '#FDE7C8', if(@currentField == '引き渡し', '#DAF0DC', '#E7E7E7'))))))))",
+    "color": "=if(@currentField == '図面確定', '#333333', if(@currentField == '建築確認申請許可済み', '#333333', if(@currentField == 'デザイナー打合せ完了', '#333333', if(@currentField == '発注会完了', '#333333', if(@currentField == '着工', '#6B3300', if(@currentField == '上棟', '#6B3300', if(@currentField == '大工完了', '#6B3300', if(@currentField == '引き渡し', '#0B4A1A', '#333333'))))))))"
   }
 }

@@ -89,6 +89,10 @@ class SchemaTests(unittest.TestCase):
         for l in SCHEMA_DOC["lists"]:
             for v in l["views"]:
                 self.assertNotIn("<Neq", v["query"], v["name"])
+        views = json.loads((ROOT / "provisioning" / "views" / "views.json").read_text(encoding="utf-8-sig"))
+        for l in views["lists"]:
+            for v in l["views"]:
+                self.assertNotIn("<Neq", v.get("caml", ""), v["name"])
 
     def test_lookups_resolve(self):
         for l in SCHEMA_DOC["lists"]:
@@ -150,7 +154,7 @@ class SeedTests(unittest.TestCase):
         self.assertGreaterEqual(len(first["work_history"]), 500)
         digest = hashlib.sha256(
             repr(first).encode("utf-8")).hexdigest()
-        self.assertEqual(digest, "e8d34c2a32aad38865ba3453b3c4b5c6b0d22a007e8ed97fea1999c390187d5d")
+        self.assertEqual(digest, "93c50571023f2fe2b52e9d8e492caa86ea62ff28cd1733da68cc12ef4c06f2c5")
 
     def test_counts(self):
         self.assertGreaterEqual(len(DATA["customers"]), 1000)
@@ -189,16 +193,16 @@ class SeedTests(unittest.TestCase):
                 self.assertIn(w[k], wf[k]["choices"])
             self.assertEqual(gen.TITLE_TYPE[w["Title"][:-4]], w["WorkType"], "title/type consistent")
             s = date.fromisoformat(w["StartDate"])
-            if w["WorkStatus"] == "完成引渡済":
+            if w["WorkStatus"] == gen.DELIVERED:
                 e = date.fromisoformat(w["CompletedOn"])
                 self.assertLessEqual(s, e)
                 self.assertLessEqual(e, gen.TODAY)
                 self.assertGreater(int(w["Amount"]), 0)
             else:
-                self.assertIn(w["WorkStatus"], {"計画", "施工中"})
+                self.assertIn(w["WorkStatus"], set(gen.PRE_CONSTRUCTION) | set(gen.IN_CONSTRUCTION))
                 self.assertEqual(w["CompletedOn"], "")
                 self.assertEqual(w["Amount"], "")
-                if w["WorkStatus"] == "計画":
+                if w["WorkStatus"] in gen.PRE_CONSTRUCTION:
                     self.assertGreaterEqual(s, gen.TODAY)
                 else:
                     self.assertLessEqual(s, gen.TODAY)
@@ -241,9 +245,12 @@ class SeedTests(unittest.TestCase):
         self.assertGreaterEqual(len(long_name), 30)
         self.assertEqual(gen.normalize_name("株式会社ＡＢＣ住建(架空)"), "abc住建")
         self.assertEqual(gen.normalize_name("株式会社ｱｵﾊﾞ住建(架空)"), "アオバ住建")
-        active = [w for w in DATA["work_history"] if w["WorkStatus"] != "完成引渡済"]
+        active = [w for w in DATA["work_history"] if w["WorkStatus"] != gen.DELIVERED]
         self.assertTrue(active)
-        self.assertEqual({w["WorkStatus"] for w in active}, {"計画", "施工中"})
+        active_status = {w["WorkStatus"] for w in active}
+        self.assertTrue(active_status <= set(gen.PRE_CONSTRUCTION) | set(gen.IN_CONSTRUCTION))
+        self.assertTrue(active_status & set(gen.PRE_CONSTRUCTION))
+        self.assertTrue(active_status & set(gen.IN_CONSTRUCTION))
 
     def test_no_phone_like_or_street_data(self):
         pat = re.compile(r"\d{2,4}-\d{2,4}-\d{3,4}|\d{10,}|@|丁目|番地")
@@ -272,8 +279,9 @@ class SeedTests(unittest.TestCase):
         self._check_integrity(d, False)
         self._check_status_rules(d["customers"], d["work_history"])
         self.assertTrue(set(gen.EDGE_CASE_CORP_NAMES) <= {c["Title"] for c in d["customers"]})
-        self.assertEqual({w["WorkStatus"] for w in d["work_history"]
-                          if w["WorkStatus"] != "完成引渡済"}, {"計画", "施工中"})
+        sample_status = {w["WorkStatus"] for w in d["work_history"]}
+        self.assertTrue(sample_status & set(gen.PRE_CONSTRUCTION))
+        self.assertTrue(sample_status & set(gen.IN_CONSTRUCTION))
 
     def test_no_local_absolute_paths_in_deliverables(self):
         bad = re.compile(r"[A-Za-z]:[\\/](Users|orca)|/Users/|/home/")

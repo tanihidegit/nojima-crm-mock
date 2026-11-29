@@ -367,9 +367,14 @@
           "indexed": true,
           "unique": false,
           "choices": [
-            "計画",
-            "施工中",
-            "完成引渡済"
+            "図面確定",
+            "建築確認申請許可済み",
+            "デザイナー打合せ完了",
+            "発注会完了",
+            "着工",
+            "上棟",
+            "大工完了",
+            "引き渡し"
           ],
           "lookupList": null,
           "lookupField": null

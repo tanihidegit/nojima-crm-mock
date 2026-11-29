@@ -898,9 +898,11 @@ function derive(cid){
  var openTodo=todos.filter(function(t){return t.state!=="完了";});
  var overTodo=openTodo.filter(function(t){return !!t.due&&t.due<D.asof;});
  var contractTotal=0;contracts.forEach(function(k){contractTotal+=(Number(k.base)||0)+(Number(k.chg)||0);});
- var revTotal=0;projects.forEach(function(p){if(p.state==="完成引渡済")revTotal+=Number(p.rev)||0;});
+ // 工事状況: 旧ローカルデータは旧3値、SharePoint接続時(WorkStatus)は8フェーズ。両方を受ける。
+ var DELIVERED_STATES=["完成引渡済","引き渡し"],ACTIVE_STATES=["施工中","着工","上棟","大工完了"];
+ var revTotal=0;projects.forEach(function(p){if(DELIVERED_STATES.indexOf(p.state)>=0)revTotal+=Number(p.rev)||0;});
  return {props:props,deals:deals,contracts:contracts,projects:projects,smalls:smalls,afters:afters,assigns:assigns,insps:insps,todos:todos,
-  counts:{properties:props.length,projects:projects.length,projects_active:projects.filter(function(p){return p.state==="施工中";}).length,
+  counts:{properties:props.length,projects:projects.length,projects_active:projects.filter(function(p){return ACTIVE_STATES.indexOf(p.state)>=0;}).length,
   smallworks:smalls.length,subs:Object.keys(vset).length,afters_open:openAfter.length,insp_pending:pendInsp.length,insp_overdue:overInsp.length,
   todos_open:openTodo.length,todos_overdue:overTodo.length,contract_total:contractTotal,revenue_total:revTotal}};
 }

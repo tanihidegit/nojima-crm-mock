@@ -3,8 +3,14 @@
 var V2 = (function () {
   var SERIES = ["s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8"];
   // 意味を持つ区分は固定色(色だけに頼らずラベルも併記する)
-  var TONE = { "OB": "s2", "商談中": "s1", "見込み": "s3", "小口のみ": "s8", "計画": "s3", "施工中": "s1", "完成引渡済": "s2",
+  var TONE = { "OB": "s2", "商談中": "s1", "見込み": "s3", "小口のみ": "s8", "図面確定": "s8", "建築確認申請許可済み": "s8", "デザイナー打合せ完了": "s3", "発注会完了": "s3",
+               "着工": "s1", "上棟": "s1", "大工完了": "s4", "引き渡し": "s2",
                "失注": "s5", "成約": "s2", "解約": "s5", "完了": "s2", "対応中": "s1", "再訪予定": "s3", "対応不要": "s8" };
+  // WorkStatus(工事状況)8フェーズ。着工前=PRE_PHASES / 施工中=BUILD_PHASES / 完了=DONE_PHASE
+  var PRE_PHASES = ["図面確定", "建築確認申請許可済み", "デザイナー打合せ完了", "発注会完了"];
+  var BUILD_PHASES = ["着工", "上棟", "大工完了"];
+  var DONE_PHASE = "引き渡し";
+  var WORK_STATUSES = PRE_PHASES.concat(BUILD_PHASES, [DONE_PHASE]);
   var PHASES = ["見込み", "提案中", "商談中", "成約", "失注"];
   var FUNNEL = ["見込み", "提案中", "商談中", "成約"];
   var CONTRACTS = ["未契約", "仮契約", "本契約", "完了", "解約"];
@@ -69,11 +75,11 @@ var V2 = (function () {
     });
   }
   function kpis(d, month) {
-    var w = d.work_history, st = function (s) { return w.filter(function (x) { return x.WorkStatus === s; }).length; };
+    var w = d.work_history, st = function (g) { return w.filter(function (x) { return g.indexOf(x.WorkStatus) >= 0; }).length; };
     return {
       month: month, customers: d.customers.length, works: w.length, properties: d.properties.length,
       touchedThisMonth: d.customers.filter(function (c) { return ym(c.LastContactOn) === month; }).length,
-      inProgress: st("施工中"), completed: st("完成引渡済"), planned: st("計画")
+      inProgress: st(BUILD_PHASES), completed: st([DONE_PHASE]), planned: st(PRE_PHASES)
     };
   }
   // 失注は「提案中」まで到達した扱い(ダミー定義)
@@ -246,16 +252,16 @@ var V2 = (function () {
   pages.company = function (d, c) {
     var k = kpis(d, c.month), w = worksWithCustomer(d), months = monthList(c.month, 6);
     var spark = monthSeries(d.work_history, "CompletedOn", months).map(function (p) { return p[1]; });
-    var prog = w.filter(function (x) { return x.WorkStatus === "施工中"; });
+    var prog = w.filter(function (x) { return BUILD_PHASES.indexOf(x.WorkStatus) >= 0; });
     return {
       title: "会社全体", lead: "顧客と工事の現在地を、ひと目で。基準月 " + k.month + "(?month=YYYY-MM で変更可)",
       chips: [{ icon: "customer", label: "顧客", value: k.customers }, { icon: "construction", label: "工事", value: k.works }, { icon: "property", label: "物件", value: k.properties }],
       body: kpiRow([
         { icon: "customer", label: "顧客数", value: k.customers, sub: "customers" },
         { icon: "phone", label: "今月の接触顧客", value: k.touchedThisMonth, sub: "LastContactOn が基準月" },
-        { icon: "construction", label: "進行中工事", value: k.inProgress, sub: "施工中", tone: "warn" },
-        { icon: "check", label: "完成工事", value: k.completed, sub: "完成引渡済", tone: "ok", spark: spark },
-        { icon: "calendar", label: "計画中工事", value: k.planned, sub: "計画" }]) +
+        { icon: "construction", label: "進行中工事", value: k.inProgress, sub: "着工〜大工完了", tone: "warn" },
+        { icon: "check", label: "完成工事", value: k.completed, sub: "引き渡し", tone: "ok", spark: spark },
+        { icon: "calendar", label: "着工前工事", value: k.planned, sub: "図面確定〜発注会完了" }]) +
         '<div class="grid">' +
         card("顧客ステータス別", donut(countBy(d.customers, "CustomerStatus"), { label: "顧客ステータス別" }), { icon: "customer" }) +
         card("工事ステータス別", donut(countBy(d.work_history, "WorkStatus"), { label: "工事ステータス別" }), { icon: "construction" }) +
@@ -290,14 +296,14 @@ var V2 = (function () {
 
   pages.work = function (d, c) {
     var w = worksWithCustomer(d), k = kpis(d, c.month);
-    var sts = ["すべて", "計画", "施工中", "完成引渡済"], st = (c.f || {}).status || "すべて";
+    var sts = ["すべて"].concat(WORK_STATUSES), st = (c.f || {}).status || "すべて";
     var rows = w.filter(function (x) { return st === "すべて" || x.WorkStatus === st; });
     return {
       title: "工事", lead: "工事の進み具合を状況・工種・担当で見る。",
       chips: [{ icon: "construction", label: "工事", value: k.works }, { icon: "tool", label: "施工中", value: k.inProgress }],
       body: kpiRow([
         { icon: "construction", label: "工事数", value: k.works }, { icon: "tool", label: "施工中", value: k.inProgress, tone: "warn" },
-        { icon: "check", label: "完成引渡済", value: k.completed, tone: "ok" }, { icon: "calendar", label: "計画", value: k.planned }]) +
+        { icon: "check", label: "引き渡し", value: k.completed, tone: "ok" }, { icon: "calendar", label: "着工前", value: k.planned }]) +
         '<div class="grid">' +
         card("工事ステータス別", donut(countBy(d.work_history, "WorkStatus"), { label: "工事ステータス別" }), { icon: "construction" }) +
         card("工種別", bars(countBy(d.work_history, "WorkType"), { label: "工種別" }), { icon: "tool" }) +
@@ -312,7 +318,7 @@ var V2 = (function () {
   pages.design = function (d, c) {
     var w = worksWithCustomer(d), pm = {}, refY = Number(c.ref.slice(0, 4));
     d.properties.forEach(function (p) { pm[p.PropertyId] = p; });
-    var plan = w.filter(function (x) { return x.WorkStatus === "計画"; }).map(function (x) {
+    var plan = w.filter(function (x) { return PRE_PHASES.indexOf(x.WorkStatus) >= 0; }).map(function (x) {
       var p = pm[x.PropertyId] || {};
       return Object.assign({}, x, { BuildingType: p.BuildingType || "(未設定)", BuiltYear: p.BuiltYear, Age: p.BuiltYear ? refY - Number(p.BuiltYear) : null });
     }).sort(function (a, b) { return a.StartDate < b.StartDate ? -1 : 1; });
@@ -321,18 +327,18 @@ var V2 = (function () {
     var next = monthSeries(plan, "StartDate", monthList(addMonths(ym(c.ref), 5), 6)); // 着工予定月(基準月から6か月)
     return {
       title: "設計", lead: "これから着工する工事と、設計で気を付けたい築年・用途を整理。",
-      chips: [{ icon: "document", label: "計画中", value: plan.length }, { icon: "warning", label: "築40年以上", value: old }],
+      chips: [{ icon: "document", label: "着工前", value: plan.length }, { icon: "warning", label: "築40年以上", value: old }],
       body: kpiRow([
-        { icon: "document", label: "計画中工事", value: plan.length, sub: "WorkStatus=計画" },
+        { icon: "document", label: "着工前工事", value: plan.length, sub: "WorkStatus=図面確定〜発注会完了" },
         { icon: "calendar", label: "30日以内に着工", value: soon, sub: "基準日 " + c.ref, tone: soon ? "warn" : "" },
-        { icon: "warning", label: "築40年以上の物件", value: old, sub: "計画中工事の対象", tone: old ? "danger" : "" },
+        { icon: "warning", label: "築40年以上の物件", value: old, sub: "着工前工事の対象", tone: old ? "danger" : "" },
         { icon: "role", label: "設計担当割当", value: 0, sub: "DesignerName は #95適用後" }]) +
         '<div class="grid">' +
         card("着工予定(今後6か月)", columns(next, { label: "着工予定月別", labelOf: function (m) { return m.slice(5) + "月"; } }), { icon: "calendar" }) +
-        card("工種別(計画中)", bars(countBy(plan, "WorkType"), { label: "計画の工種別" }), { icon: "tool" }) +
-        card("建物種別(計画中)", donut(countBy(plan, "BuildingType"), { label: "計画の建物種別" }), { icon: "building" }) +
-        card("築年数別(計画中)", bars(fixed(plan.map(function (x) { return { b: x.Age == null ? "(不明)" : ageBucket(x.BuiltYear, refY) }; }), "b", AGE_ORDER), { label: "築年数別", left: 100 }), { icon: "property" }) +
-        card("計画中工事一覧", table(["WorkId", "工事名", "顧客", "工種", "建物", "築年", "着工予定"],
+        card("工種別(着工前)", bars(countBy(plan, "WorkType"), { label: "計画の工種別" }), { icon: "tool" }) +
+        card("建物種別(着工前)", donut(countBy(plan, "BuildingType"), { label: "計画の建物種別" }), { icon: "building" }) +
+        card("築年数別(着工前)", bars(fixed(plan.map(function (x) { return { b: x.Age == null ? "(不明)" : ageBucket(x.BuiltYear, refY) }; }), "b", AGE_ORDER), { label: "築年数別", left: 100 }), { icon: "property" }) +
+        card("着工前工事一覧", table(["WorkId", "工事名", "顧客", "工種", "建物", "築年", "着工予定"],
           plan.map(function (x) { return [x.WorkId, x.Title, x.CustomerTitle, x.WorkType, x.BuildingType, x.Age == null ? "—" : x.Age + "年", x.StartDate]; })), { icon: "document", wide: true }) + '</div>'
     };
   };
@@ -363,12 +369,12 @@ var V2 = (function () {
     var w = worksWithCustomer(d), areas = countBy(d.customers, "Area");
     var rows = areas.map(function (a) {
       var ws = w.filter(function (x) { return x.Area === a[0]; });
-      var st = function (s) { return ws.filter(function (x) { return x.WorkStatus === s; }).length; };
-      return [a[0], a[1], ws.length, st("計画"), st("施工中"), st("完成引渡済")];
+      var st = function (g) { return ws.filter(function (x) { return g.indexOf(x.WorkStatus) >= 0; }).length; };
+      return [a[0], a[1], ws.length, st(PRE_PHASES), st(BUILD_PHASES), st([DONE_PHASE])];
     });
     var top = areas[0] || ["—", 0];
     var peak = Math.max.apply(null, [1].concat(rows.map(function (r) { return Math.max(r[3], r[4], r[5]); })));
-    var heat = '<div class="tw"><table class="heat"><thead><tr><th>地域</th><th class="n">顧客</th><th class="n">工事</th><th>計画</th><th>施工中</th><th>完成引渡済</th></tr></thead><tbody>' +
+    var heat = '<div class="tw"><table class="heat"><thead><tr><th>地域</th><th class="n">顧客</th><th class="n">工事</th><th>着工前</th><th>施工中</th><th>引き渡し</th></tr></thead><tbody>' +
       rows.map(function (r) {
         var cell = function (v) { return '<td class="h" style="background:color-mix(in srgb,var(--s1) ' + Math.round(70 * v / peak) + '%,transparent)">' + v + '</td>'; };
         return '<tr><td>' + esc(r[0]) + '</td><td class="n">' + r[1] + '</td><td class="n">' + r[2] + '</td>' + cell(r[3]) + cell(r[4]) + cell(r[5]) + '</tr>';
@@ -545,6 +551,6 @@ var V2 = (function () {
            worksWithCustomer: worksWithCustomer, kpis: kpis, funnel: funnel, winRate: winRate, counted: counted, openElapsed: openElapsed,
            avgResponse: avgResponse, topN: topN, ageBucket: ageBucket, yen: yen, man: man, pct: pct, bars: bars, donut: donut, columns: columns, lines: lines,
            table: table, kpiTile: kpiTile, card: card, render: render, ctxFor: ctxFor, pages: pages, tabsHtml: tabsHtml, heroHtml: heroHtml,
-           PHASES: PHASES, CONTRACTS: CONTRACTS, AFTERS: AFTERS };
+           PHASES: PHASES, PRE_PHASES: PRE_PHASES, BUILD_PHASES: BUILD_PHASES, DONE_PHASE: DONE_PHASE, WORK_STATUSES: WORK_STATUSES, CONTRACTS: CONTRACTS, AFTERS: AFTERS };
 })();
 if (typeof module !== "undefined") { module.exports = V2; }

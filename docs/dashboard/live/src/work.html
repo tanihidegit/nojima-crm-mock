@@ -21,14 +21,16 @@
   var d = Live.load(), k = Live.kpis(d, Live.baseMonth(d.customers, location.search));
   var works = Live.worksWithCustomer(d);
   var h = '<div class="kpis">' + Live.kpiTile("工事件数", k.works) +
-    Live.kpiTile("計画", k.planned) + Live.kpiTile("施工中", k.inProgress) + Live.kpiTile("完成引渡済", k.completed) + '</div>' +
+    Live.kpiTile("着工前(図面確定〜発注会完了)", k.planned) + Live.kpiTile("施工中(着工〜大工完了)", k.inProgress) + Live.kpiTile("引き渡し", k.completed) + '</div>' +
     '<div class="grid">' +
     Live.card("WorkStatus別", Live.donut(Live.countBy(works, "WorkStatus"), { label: "WorkStatus別" })) +
     Live.card("WorkType別", Live.barChart(Live.countBy(works, "WorkType"), { label: "WorkType別" })) +
     Live.card("担当別 工事件数(SalesRep)", Live.barChart(Live.countBy(works, "SalesRep"), { label: "担当別" })) +
     Live.card("契約・アフター状況", '<p class="warn">#95適用後に反映 — ContractStatus / AfterServiceStatus / 設計・計画担当は現状 空欄</p>',
       Live.P95_NOTE) + '</div>';
-  var order = { "施工中": 0, "計画": 1, "完成引渡済": 2 };
+  // 施工中3フェーズ → 着工前4フェーズ → 引き渡し の順に並べる
+  var order = {};
+  Live.BUILD_PHASES.concat(Live.PRE_PHASES, [Live.DONE_PHASE]).forEach(function (s, i) { order[s] = i; });
   works.sort(function (a, b) { return order[a.WorkStatus] - order[b.WorkStatus] || (a.StartDate < b.StartDate ? -1 : 1); });
   h += '<div style="margin-top:14px">' + Live.card("工事一覧(" + works.length + "件)",
     Live.table(["WorkId", "工事名", "顧客", "工種", "状況", "着工", "完成", "担当"],

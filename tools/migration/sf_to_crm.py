@@ -279,8 +279,8 @@ def convert(rows, schema, value_map=None, run_id="SF-DRYRUN-001"):
             if r.get(src):
                 issue(i, "UNVERIFIED_CUSTOM_FIELD", dest, ref=ref)
 
-        # WorkStatus は必須列: 既定『計画』。契約が『完了』に読み替えられた場合のみ『完成引渡済』
-        status = "完成引渡済" if mapped["ContractStatus"] == "完了" else "計画"
+        # WorkStatus は必須列: 既定『図面確定』(最初のフェーズ)。契約が『完了』に読み替えられた場合のみ『引き渡し』
+        status = "引き渡し" if mapped["ContractStatus"] == "完了" else "図面確定"
         work_rows.append(OrderedDict([
             ("Title", r.get("Opportunity.Name") or r.get("Contract.ContractNumber")),
             ("WorkId", wid), ("Customer", cid), ("CustomerCode", cid),

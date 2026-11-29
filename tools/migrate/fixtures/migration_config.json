@@ -8,7 +8,7 @@
   "choice_translation": {
     "CustomerType": {"PERSON": "$schema:CustomersV1:CustomerType:0", "CORPORATION": "$schema:CustomersV1:CustomerType:1"},
     "BuildingType": {"HOUSE": "$schema:Properties:BuildingType:0"},
-    "WorkStatus": {"PLANNED": "$schema:WorkHistory:WorkStatus:0", "IN_PROGRESS": "$schema:WorkHistory:WorkStatus:1", "COMPLETED": "$schema:WorkHistory:WorkStatus:2"}
+    "WorkStatus": {"PLANNED": "$schema:WorkHistory:WorkStatus:0", "IN_PROGRESS": "$schema:WorkHistory:WorkStatus:4", "COMPLETED": "$schema:WorkHistory:WorkStatus:7"}
   },
   "provisional_defaults": {"WorkClass": "$schema:WorkHistory:WorkClass:0"}
 }

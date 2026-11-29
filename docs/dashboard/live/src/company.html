@@ -24,9 +24,9 @@
   var h = '<div class="kpis">' +
     Live.kpiTile("顧客数", k.customers, "customers.json") +
     Live.kpiTile("今月の新規顧客", k.newThisMonth, "※LastContactOn で代替(ダミー)") +
-    Live.kpiTile("進行中工事", k.inProgress, "WorkStatus=施工中") +
-    Live.kpiTile("完成工事", k.completed, "WorkStatus=完成引渡済") +
-    Live.kpiTile("計画中工事", k.planned, "WorkStatus=計画") + '</div><div class="grid">';
+    Live.kpiTile("進行中工事", k.inProgress, "WorkStatus=着工/上棟/大工完了") +
+    Live.kpiTile("完成工事", k.completed, "WorkStatus=引き渡し") +
+    Live.kpiTile("着工前工事", k.planned, "WorkStatus=図面確定〜発注会完了") + '</div><div class="grid">';
   var st = Live.countBy(d.customers, "CustomerStatus");
   h += Live.card("顧客ステータス別", Live.donut(st, { label: "顧客ステータス別" }));
   h += Live.card("工事ステータス別", Live.donut(Live.countBy(d.work_history, "WorkStatus"), { label: "工事ステータス別" }));
@@ -39,7 +39,7 @@
   h += Live.card("今月の新規顧客(" + month + ")", Live.table(["ID", "顧客名", "ステータス", "担当", "LastContactOn"],
     recent.map(function (c) { return [c.CustomerId, c.Title, c.CustomerStatus, c.SalesRep, c.LastContactOn]; })),
     "登録日が無いため LastContactOn が当月の顧客を表示(ダミー)", true);
-  var prog = works.filter(function (w) { return w.WorkStatus === "施工中"; });
+  var prog = works.filter(function (w) { return Live.BUILD_PHASES.indexOf(w.WorkStatus) >= 0; });
   h += Live.card("進行中工事一覧", Live.table(["WorkId", "工事名", "顧客", "地域", "工種"],
     prog.map(function (w) { return [w.WorkId, w.Title, w.CustomerTitle, w.Area, w.WorkType]; })), null, true);
   document.getElementById("main").innerHTML = h + '</div>';

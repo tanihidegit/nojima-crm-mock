@@ -20,7 +20,7 @@ PHASES = {"資料請求", "初回提案", "見積提示", "交渉中", "成約",
 CONTRACT_STATUS = {"未契約", "仮契約", "本契約", "完了", "解約"}  # lists.json ContractStatus
 CONTRACT_TYPE = {"本契約", "追加契約", "変更契約"}  # CONTRACTS_LIST_DESIGN §2
 AFTER_STATUS = {"対応不要", "対応中", "完了", "再訪予定"}  # lists.json AfterServiceStatus
-WORK_STATUS = {"計画", "施工中", "完成引渡済"}
+WORK_STATUS = {"図面確定", "建築確認申請許可済み", "デザイナー打合せ完了", "発注会完了", "着工", "上棟", "大工完了", "引き渡し"}
 ISO = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 

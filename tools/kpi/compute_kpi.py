@@ -189,7 +189,7 @@ def render_markdown(r: dict) -> str:
     L += ["", "## 業務 KPI", "", "| 指標 | 値 |", "|---|---|",
           f"| 商談した顧客数 | {b['negotiation_customers']} |", f"| 契約した顧客数 | {b['contract_customers']} |",
           f"| 契約転換率 | {_fmt(b['contract_conversion_pct'], '%')} |",
-          f"| 完成引渡済の工事数 | {b['completed_works']} |", f"| 平均工期 | {_fmt(b['avg_duration_days'], '日')} |",
+          f"| 引き渡し済の工事数 | {b['completed_works']} |", f"| 平均工期 | {_fmt(b['avg_duration_days'], '日')} |",
           "", "### 担当営業別", "", "| 担当営業 | 完成工事 | 完成金額 | 活動件数 |", "|---|---|---|---|"]
     for rep, s in b["rep_performance"].items():
         L.append(f"| {rep} | {s['works_completed']} | {s['amount_completed']:,} | {s['activities']} |")

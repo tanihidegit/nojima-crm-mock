@@ -21,7 +21,8 @@ OUT = ROOT / "dist" / "dashboard" / "CRM_役割別ダッシュボードv1_架空
 BASE_YEAR = 2026
 BANDS = ["〜9年", "10〜19年", "20〜29年", "30〜39年", "40年〜", "築年不明"]
 STATUSES = ["見込み", "商談中", "OB", "小口のみ"]
-WSTAT = ["計画", "施工中", "完成引渡済"]
+WSTAT = ["図面確定", "建築確認申請許可済み", "デザイナー打合せ完了", "発注会完了", "着工", "上棟", "大工完了", "引き渡し"]  # WorkStatus 8フェーズ
+BUILD_STAT = WSTAT[4:7]  # 施工中(着工〜大工完了)
 R1, RN = 6, 35  # データ行範囲
 BANNER = ("【検証用・架空データ30件】CRM役割別ダッシュボード v1 ／ "
           "既存『野島建設CRM_売上ダッシュボード_v2.xlsx』とは別物（v2は無変更・参照もしない）／ "
@@ -115,7 +116,7 @@ def fy_table(ws, r0, fys, W_AMT, W_FY, W_STAT):
     head(ws, r0, 1, ["会計年度", "売上(百万円)"])
     for i, y in enumerate(fys):
         ws.cell(r0 + 1 + i, 1, y).number_format = '"FY"0'
-        ws.cell(r0 + 1 + i, 2, f'=SUMIFS({W_AMT},{W_FY},$A{r0 + 1 + i},{W_STAT},"完成引渡済")')
+        ws.cell(r0 + 1 + i, 2, f'=SUMIFS({W_AMT},{W_FY},$A{r0 + 1 + i},{W_STAT},"引き渡し")')
     return r0 + len(fys)
 
 
@@ -189,7 +190,7 @@ def main():
                     lambda rc, cc: f'=COUNTIFS({C_REP},{rc},{C_ST},{cc},{C_DUP},"通常")')
     chart(ws_s, "bar", "担当営業別×顧客ステータス", Reference(ws_s, min_col=2, max_col=5, min_row=9, max_row=b),
           Reference(ws_s, min_col=1, min_row=a, max_row=b), "I4", stacked=True)
-    ws_s.cell(t + 2, 1, "年度別売上（完成引渡済・百万円）※この雛形では架空データから計算。実運用の正本はv2").font = BOLD
+    ws_s.cell(t + 2, 1, "年度別売上（引き渡し・百万円）※この雛形では架空データから計算。実運用の正本はv2").font = BOLD
     fe = fy_table(ws_s, t + 3, fys, W_AMT, W_FY, W_STAT)
     chart(ws_s, "col", "年度別売上（百万円・架空）", Reference(ws_s, min_col=2, min_row=t + 3, max_row=fe),
           Reference(ws_s, min_col=1, min_row=t + 4, max_row=fe), "I20")
@@ -212,15 +213,15 @@ def main():
     banner(ws_w, FUTURE)
     ws_w["A4"] = "工事KPI"
     ws_w["A4"].font = BOLD
-    ws_w["A5"], ws_w["B5"] = "計画＋施工中", f'=COUNTIFS({W_STAT},"計画")+COUNTIFS({W_STAT},"施工中")'
-    ws_w["A6"], ws_w["B6"] = "施工中", f'=COUNTIFS({W_STAT},"施工中")'
-    ws_w["A7"], ws_w["B7"] = "完成引渡済（全期間・件）", f'=COUNTIFS({W_STAT},"完成引渡済")'
+    ws_w["A5"], ws_w["B5"] = "進行中（引き渡し以外の7フェーズ）", f'=COUNTA({W_STAT})-COUNTIFS({W_STAT},"引き渡し")'
+    ws_w["A6"], ws_w["B6"] = "施工中（着工〜大工完了）", "=" + "+".join(f'COUNTIFS({W_STAT},"{s}")' for s in BUILD_STAT)
+    ws_w["A7"], ws_w["B7"] = "引き渡し（全期間・件）", f'=COUNTIFS({W_STAT},"引き渡し")'
     asg = order_by_count(sorted({w["AssignedTo"] for w in work}), [w["AssignedTo"] for w in work])
     ws_w["A9"] = "実績担当者別×工事状況（件数）"
     ws_w["A9"].font = BOLD
     a, b, t = table(ws_w, 10, "実績担当者＼状況", WSTAT, asg, lambda rc, cc: f"=COUNTIFS({W_ASG},{rc},{W_STAT},{cc})")
-    chart(ws_w, "bar", "実績担当者別×工事状況", Reference(ws_w, min_col=2, max_col=4, min_row=10, max_row=b),
-          Reference(ws_w, min_col=1, min_row=a, max_row=b), "I4", stacked=True)
+    chart(ws_w, "bar", "実績担当者別×工事状況", Reference(ws_w, min_col=2, max_col=1 + len(WSTAT), min_row=10, max_row=b),
+          Reference(ws_w, min_col=1, min_row=a, max_row=b), "L4", stacked=True)
     types = order_by_count(sorted({w["WorkType"] for w in work}), [w["WorkType"] for w in work])
     r0 = t + 2
     ws_w.cell(r0, 1, "工種別件数").font = BOLD
@@ -230,16 +231,16 @@ def main():
         ws_w.cell(r0 + 2 + i, 2, f"=COUNTIFS({W_TYPE},$A{r0 + 2 + i})")
     te = r0 + 1 + len(types)
     chart(ws_w, "bar", "工種別件数", Reference(ws_w, min_col=2, min_row=r0 + 1, max_row=te),
-          Reference(ws_w, min_col=1, min_row=r0 + 2, max_row=te), "I20")
+          Reference(ws_w, min_col=1, min_row=r0 + 2, max_row=te), "L20")
     r0 = te + 2
-    ws_w.cell(r0, 1, "年度別売上（完成引渡済・百万円）※架空データから計算。実運用の正本はv2").font = BOLD
+    ws_w.cell(r0, 1, "年度別売上（引き渡し・百万円）※架空データから計算。実運用の正本はv2").font = BOLD
     fe = fy_table(ws_w, r0 + 1, fys, W_AMT, W_FY, W_STAT)
     chart(ws_w, "col", "年度別売上（百万円・架空）", Reference(ws_w, min_col=2, min_row=r0 + 1, max_row=fe),
-          Reference(ws_w, min_col=1, min_row=r0 + 2, max_row=fe), "I36")
+          Reference(ws_w, min_col=1, min_row=r0 + 2, max_row=fe), "L36")
     r = fe + 2
-    ws_w.cell(r, 1, "進行中の工事（計画・施工中／生成時点のスナップショット）").font = BOLD
+    ws_w.cell(r, 1, "進行中の工事（引き渡し以外／生成時点のスナップショット）").font = BOLD
     head(ws_w, r + 1, 1, ["工事名", "状況", "担当", "着工"])
-    live = sorted([i for i in range(30) if work[i]["WorkStatus"] != "完成引渡済"],
+    live = sorted([i for i in range(30) if work[i]["WorkStatus"] != "引き渡し"],
                   key=lambda i: (work[i]["StartDate"], i))
     for k, i in enumerate(live):
         rr = r + 2 + k
@@ -248,9 +249,9 @@ def main():
         ws_w.cell(rr, 4).number_format = "yyyy-mm-dd"
     rr = r + 3 + len(live)
     ws_w.cell(rr, 1, "工事ボード: SharePoint『工事状況別ボード』ビューへ（要PO承認・未作成）").font = ITAL
-    check(ws_w, rr + 2, "整合チェック（ピボット合計＝工事行数）", f"E{t}", f"COUNTA({W_STAT})")
+    check(ws_w, rr + 2, "整合チェック（ピボット合計＝工事行数）", f"{L(2 + len(WSTAT))}{t}", f"COUNTA({W_STAT})")
     ws_w.column_dimensions["A"].width = 30
-    for c in "BCDEF":
+    for c in "BCDEFGHIJ":
         ws_w.column_dimensions[c].width = 12
 
     # ---------- 設計 ----------
@@ -260,27 +261,27 @@ def main():
     ws_g["A5"], ws_g["B5"] = "築30年以上の工事件数", f'=COUNTIFS({W_AGE},">=30")'
     ws_g["A6"], ws_g["B6"] = "平均築年数（築年不明を除く）", f"=AVERAGE({W_AGE})"
     ws_g["B6"].number_format = "0.0"
-    ws_g["A8"] = "築年数区分別（件数／完成引渡済売上・百万円）"
+    ws_g["A8"] = "築年数区分別（件数／引き渡し売上・百万円）"
     ws_g["A8"].font = BOLD
     head(ws_g, 9, 1, ["築年数区分", "件数", "売上(百万円)"])
     for i, bnd in enumerate(BANDS):
         r = 10 + i
         ws_g.cell(r, 1, bnd)
         ws_g.cell(r, 2, f"=COUNTIFS({W_BAND},$A{r})")
-        ws_g.cell(r, 3, f'=SUMIFS({W_AMT},{W_BAND},$A{r},{W_STAT},"完成引渡済")')
+        ws_g.cell(r, 3, f'=SUMIFS({W_AMT},{W_BAND},$A{r},{W_STAT},"引き渡し")')
     be = 9 + len(BANDS)
     chart(ws_g, "bar", "築年数区分別 件数", Reference(ws_g, min_col=2, min_row=9, max_row=be),
           Reference(ws_g, min_col=1, min_row=10, max_row=be), "I4")
     bts = order_by_count(sorted({p["BuildingType"] for p in prop}),
                          [pmap[w["CustomerCode"]]["BuildingType"] for w in work])
     r0 = be + 2
-    ws_g.cell(r0, 1, "建物種別別（件数／完成引渡済売上・百万円）").font = BOLD
+    ws_g.cell(r0, 1, "建物種別別（件数／引き渡し売上・百万円）").font = BOLD
     head(ws_g, r0 + 1, 1, ["建物種別", "件数", "売上(百万円)"])
     for i, bt in enumerate(bts):
         r = r0 + 2 + i
         ws_g.cell(r, 1, bt)
         ws_g.cell(r, 2, f"=COUNTIFS({W_BT},$A{r})")
-        ws_g.cell(r, 3, f'=SUMIFS({W_AMT},{W_BT},$A{r},{W_STAT},"完成引渡済")')
+        ws_g.cell(r, 3, f'=SUMIFS({W_AMT},{W_BT},$A{r},{W_STAT},"引き渡し")')
     bte = r0 + 1 + len(bts)
     chart(ws_g, "bar", "建物種別別 件数", Reference(ws_g, min_col=2, min_row=r0 + 1, max_row=bte),
           Reference(ws_g, min_col=1, min_row=r0 + 2, max_row=bte), "I20")
