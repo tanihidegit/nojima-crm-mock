@@ -137,10 +137,15 @@ WorkHistory 作成成功後、元 Opportunities の `WorkId` に新アイテム�
 #### 7.1.1 `If-Match` 失敗（412）の分岐 — 通常の更新競合と LOCK_FENCED の区別
 412 は、他者が商談を普通に編集しただけ（担当者・メモの更新など）でも起こる。412 だけで `LOCK_FENCED` と判定してはならない。**412 受領時は必ず次の順で判定**する。
 
-1. 商談の最新 `LockToken` と `WorkCreationLock` を**再取得**する。
-2. **再取得した `LockToken` が自分の token T と一致し、`WorkCreationLock` の保持者が自分** → **通常の concurrency conflict**。新しい ETag で**短時間バックオフ（1〜3 秒、増加）後に同じ書込を再試行**する（最大 **N=3 回**、推奨値）。この間 LOCK_FENCED にもロールバックにもしない。
-3. **`LockToken` が T と不一致、または `WorkCreationLock` の保持者が別プロセス** → **`LOCK_FENCED`** と判定し、§7.1.2（Abandoned マーク）を実行して終了する。
-4. N 回再試行しても 412 が続く（かつ 2. の状態が続く）→ fenced ではないので**行は削除/廃棄しない**。`WRITEBACK_FAILED` を記録し、ロックは期限で自然失効させる。復旧は §5 / C4（OpportunityCode 検索による書き戻し）。
+1. 商談を**再取得**し、**最新の `WorkId`** と `LockToken`・`WorkCreationLock` を読む。
+2. **`WorkId` が既に非null**（他プロセス/ユーザーが先に書いた）→ **自分の書込みを中止**する（再試行しない）。
+   - `WorkId` が**自分の作成した行**を指している場合は、前回の書込みが成功していて応答だけ失われたケース。コミット済みとして正常終了（ロック解放が残っていれば L5 と同じ条件付き更新でクリア）。
+   - `WorkId` が**他の行**を指している場合は、自分の WorkHistory に **`-ABANDONED-WONRACE`**（RunId 末尾。`Source='Opportunity転記(廃棄)'` も併せて設定）を**行 ETag 条件付き更新**で付け、ActivityLogs に **`ErrorCode=WRITE_OBSOLETE`** を記録して終了する。行は削除しない。
+3. `WorkId` が null → **再取得した `LockToken` が自分の token T と一致し、`WorkCreationLock` の保持者が自分** → **通常の concurrency conflict**。新しい ETag で**バックオフ（1秒→2秒→3秒）後に再試行**する（最大 **N=3 回**、推奨値）。各再試行の直前にも手順1〜2（`WorkId` 再検証）をやり直す。この間 LOCK_FENCED にも廃棄にもしない。
+4. `WorkId` が null で、**`LockToken` が T と不一致、または `WorkCreationLock` の保持者が別プロセス** → **`LOCK_FENCED`** と判定し、§7.1.2（Abandoned マーク）を実行して終了する。
+5. N 回再試行しても 412 が続く（かつ 3. の状態が続く）→ fenced ではないので**行は削除/廃棄しない**。`WRITEBACK_FAILED` を記録し、ロックは期限で自然失効させる。復旧は §5 / C4（OpportunityCode 検索による書き戻し）。
+
+**採用拒否ルール（L3 採用・L4 の共通チェック）**: 使おうとする WorkHistory 行の RunId が `-ABANDONED`・`-ABANDONED-SWEEP`・`-ABANDONED-WONRACE` のいずれかで終わる場合、その行は**採用しない**（後片付けの段階1で採用を止めた行を含む）。この行に対しては ActivityLogs に `LOCK_FENCED` を記録する。保持者自身のロックは有効なままなので、**新規行を作成して継続**する（C4 再実行が廃棄行だけを見つけて永久に進めなくなることを避ける）。
 
 #### 7.1.2 LOCK_FENCED 時の処理 — **自動削除はしない（Abandoned マーク）**
 旧保持者 A が fenced と判定された場合、A は自分の WorkHistory を**削除しない**。「確認してから削除」を別操作で行うと、その間に後続保持者 B が同じ行を採用して `WorkId` に書く競合（削除済み ID を参照）が起こり、採用/削除を原子化できないため。代わりに:
@@ -153,12 +158,21 @@ WorkHistory 作成成功後、元 Opportunities の `WorkId` に新アイテム�
 
 **運用ルール（有効データの判定）**: `Opportunities.WorkId` が参照する WorkHistory が廃棄マーク（`Source='Opportunity転記(廃棄)'` または RunId が `-ABANDONED` で終わる）の場合、その参照は**実データとして無効**とみなす（集計・画面表示から除外し、保守対象として §7.1.3 に載せる）。正式な参照先は B がコミットした行（`WorkId` が指す、廃棄マークなしの行）。
 
-#### 7.1.3 廃棄行の後片付け（スケジュールフロー・設計のみ）
-Power Automate のスケジュールフロー（日次。**本PRは設計のみ**）が次を抽出して一覧化する:
-- `ActivityLogs.ErrorCode = LOCK_FENCED` に紐づく廃棄マーク付き WorkHistory で、**どの `Opportunities.WorkId` からも参照されていない**もの
-- 廃棄マークがなく、`Source='Opportunity転記'` で、どの商談の `WorkId` からも参照されず作成から 24 時間以上経つ孤児行（ロック保持者の異常終了で残ったもの）
+#### 7.1.3 廃棄行・孤児行の後片付け（2段階スケジュールフロー・設計のみ）
+「一覧を作る→PO が確認→削除」の間に C4 再実行などでその行が採用され `WorkId` が付くと、古い一覧で削除して参照切れになる。そのため**削除の前に採用を止め、削除の直前に参照ゼロを再確認する**2段階にする。Power Automate の日次スケジュールフロー（**本PRは設計のみ**）。
 
-削除は **PO が一覧を確認のうえ手動削除**（運用で自動化する場合も、参照ゼロの再確認を同一ステップで行う）。ロールバック手順書の WorkHistory 削除手順に従う。
+**対象（候補）**: (a) 廃棄マーク付き（`-ABANDONED` / `-ABANDONED-WONRACE`）で `LOCK_FENCED`/`WRITE_OBSOLETE` に紐づく行、(b) 廃棄マークがなく `Source='Opportunity転記'` で、どの商談の `WorkId` からも参照されず作成から 24 時間以上経つ孤児行（ロック保持者の異常終了で残ったもの）。
+
+| 段階 | 処理 | 備考 |
+|---|---|---|
+| 段階1 廃棄マーク（採用を止める） | 候補 (b) の各行に、**行 ETag 条件付き更新**（`If-Match`）で RunId 末尾に `-ABANDONED-SWEEP` を付ける（`Source='Opportunity転記(廃棄)'` も併せて）。(a) は既にマーク済みなので対象外（段階2へ）。412 の行は再読取し、`WorkId` から参照されていれば（採用された）**マークせず候補から外す** | 以降の L3 採用/L4 は §7.1.1 の採用拒否ルールでこの行を採用しない |
+| 段階2 参照ゼロ確認＋削除 | 段階1から**次回以降のバッチ（24 時間以上後。ロック期限 10 分より十分長く、読取済みの保持者は失効/fenced 済み）**で実行。対象行 X の `WorkId` を参照する商談が**0件**であることを再確認する: `<Where><Eq><FieldRef Name="WorkId" LookupId="TRUE"/><Value Type="Lookup">{X の SharePoint ID}</Value></Eq></Where>`（Opportunities 全件、`WorkId` は索引済み）。**0件のときだけ削除**（ごみ箱へ）。**1件でもあれば削除せず**、ActivityLogs に警告を記録して次回バッチへ回す | 参照されていたら、マーク後の採用が起きている異常（実装不備）として PO に通知 |
+
+**PO への一覧は2つに分けて表示**する（SharePoint ビュー/レポート）:
+1. 「**段階1完了済・参照ゼロ確認待ち**」: 廃棄マーク済みで、まだ段階2を通っていない行
+2. 「**段階2削除候補**」: 段階2の参照ゼロ確認を通過した行（PO が内容を確認のうえ削除。自動削除する運用にする場合も、同一ステップで参照ゼロを再確認する）
+
+削除は上記の手順でのみ行い、古い一覧だけを根拠に削除してはならない。ロールバック手順書の WorkHistory 削除手順に従う。
 
 保証の範囲: SharePoint には複数アイテムにまたがるトランザクションが無く、**WorkHistory の Create 自体は商談の ETag では条件付けできない**。fencing が保証するのは「**コミット点（L5）で成功できる保持者は1つだけ**」であり、`WorkId` が指す正式な行は1件に定まる。fenced になった側が作った行は削除せず廃棄マークで無効化し、後片付けで除去する（一時的に有効でない行が残る窓はあるが、**有効な WorkHistory は1件**）。
 
@@ -206,6 +220,7 @@ G2〜G4 の間に窓が残り、一時的な重複行が起こり得る（G5 で
 | `PROPERTY_EMPTY` | 警告（非エラー） | Opportunities.Property 未設定。**作成する**（通知なし） |
 | `PROPERTY_NOT_FOUND` | 警告 | Lookup 先物件が削除/無効。Property 空で**作成する**＋ActivityLogs 記録（`ErrorCode` で SharePoint ビュー「要物件確認」に表示。§8.1） |
 | `LOCK_HELD` | スキップ（非エラー） | 他系統がロック保持/先に更新済み。冪等スキップ（§7.1） |
+| `WRITE_OBSOLETE` | 中断（要ログ） | 412 後の再検証で `WorkId` が既に他の行を指していた。自分の書込みを中止し自分の行に `-ABANDONED-WONRACE` を付けて終了（§7.1.1） |
 | `LOCK_FENCED` | 中断（要ログ） | 再取得した LockToken/保持者が不一致（§7.1.1）。作成済み WorkHistory は**削除せず廃棄マーク**（§7.1.2）して終了 |
 
 警告は遷移自体を止めず、Outcome は `その他` で記録する。
@@ -216,7 +231,7 @@ Power Automate の「失敗時に実行」分岐で記録し、フロー所有�
 大規模リストでは部分一致フィルターも使えない。そのため**絞り込みは専用の列で行う**。
 （参考: Microsoft「Use filtering to modify a SharePoint view」 https://support.microsoft.com/en-us/sharepoint/data-and-lists/use-filtering-to-modify-a-sharepoint-view ）
 
-- ActivityLogs に **`ErrorCode`**(Choice・索引・任意) を追加する: `CUSTOMER_MISSING` `PROPERTY_CUSTOMER_MISMATCH` `CREATE_FAILED` `WRITEBACK_FAILED` `DUPLICATE_WORKID` `PROPERTY_EMPTY` `PROPERTY_NOT_FOUND` `LOCK_FENCED`（`LOCK_HELD` は記録しない）。
+- ActivityLogs に **`ErrorCode`**(Choice・索引・任意) を追加する: `CUSTOMER_MISSING` `PROPERTY_CUSTOMER_MISMATCH` `CREATE_FAILED` `WRITEBACK_FAILED` `DUPLICATE_WORKID` `PROPERTY_EMPTY` `PROPERTY_NOT_FOUND` `LOCK_FENCED` `WRITE_OBSOLETE`（`LOCK_HELD` は記録しない）。
 - ActivityLogs.`ActivityType` に選択肢 **`PropertyIssue`** を追加する（物件警告用）。
 - ビュー「要物件確認(PROPERTY_NOT_FOUND)」の CAML 案（`<Neq>` 不使用）:
   `<Where><Eq><FieldRef Name="ErrorCode"/><Value Type="Choice">PROPERTY_NOT_FOUND</Value></Eq></Where><OrderBy><FieldRef Name="ActivityDateTime" Ascending="FALSE"/></OrderBy>`
