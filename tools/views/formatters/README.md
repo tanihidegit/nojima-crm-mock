@@ -10,7 +10,7 @@ Choice 列の値を、背景色＋テキストのバッジで見分けやすく�
 |---|---|---|
 | `customer_status.json` | `CustomersV1.CustomerStatus` | 見込み=青 / 商談中=橙 / OB=緑 / 小口のみ=灰 |
 | `work_status.json` | `WorkHistory.WorkStatus` | 着工前4フェーズ(図面確定〜発注会完了)=灰 / 施工中3フェーズ(着工〜大工完了)=橙 / 引き渡し=緑 |
-| `opportunity_phase.json` | `WorkHistory.OpportunityPhase`（PR #101 で追加した列） | 見込み(薄青)→提案中(青)→商談中(橙)→成約(濃緑・白文字)→失注(灰) の段階色 |
+| `opportunity_phase.json` | `WorkHistory.OpportunityPhase`（Opportunities.Phase と同一の SF 7段階） | 1.資料請求/問い合わせ(薄青)→2.初回接客(青)→3.資金計画(青濃)→4.土地提案/決定(薄水色)→5.プラン申込/概算見積り(薄橙)→6.プラン修正/本見積り(橙)→7.契約(濃緑・白文字)。段階が進むほど暖色→契約で緑 |
 
 未知の値（将来の選択肢追加）は灰（`#E7E7E7` / `#333333`）で表示する。選択肢は `provisioning/schema/lists.json` と一致することをテストで確認している。
 
@@ -26,8 +26,15 @@ Choice 列の値を、背景色＋テキストのバッジで見分けやすく�
 | 橙 | `#FDE7C8` | `#6B3300` |
 | 緑 | `#DAF0DC` | `#0B4A1A` |
 | 灰 | `#E7E7E7` | `#333333` |
-| 薄青(提案中) | `#BBD6F2` | `#0A3D73` |
-| 濃緑(成約) | `#1E7B34` | `#FFFFFF` |
+| 薄青(1.資料請求/問い合わせ) | `#E3EEF9` | `#0A3D73` |
+| 青(2.初回接客) | `#CFE2F5` | `#0A3D73` |
+| 青濃(3.資金計画) | `#BBD6F2` | `#0A3D73` |
+| 薄水色(4.土地提案/決定) | `#D7ECEF` | `#0A3D73` |
+| 薄橙(5.プラン申込/概算見積り) | `#FDE7C8` | `#6B3300` |
+| 橙(6.プラン修正/本見積り) | `#F9D5A8` | `#6B3300` |
+| 濃緑(7.契約) | `#1E7B34` | `#FFFFFF` |
+
+`opportunity_phase.json` の7段階は上表のとおり（`#E3EEF9`/`#BBD6F2`/`#FDE7C8`/`#1E7B34` は従来から本書式群で使う既存の配色。`#CFE2F5`/`#D7ECEF`/`#F9D5A8` は隣接段階との識別のために同系色で追加し、いずれも WCAG AA を満たす）。旧5値（見込み/提案中/商談中/成約/失注）は廃止（`docs/migration/OPPORTUNITY_PHASE_MIGRATION.md`）。
 
 ## JSON Schema での検証
 - 公式スキーマ全体は取得・同梱していない（ネットワーク不要・標準ライブラリのみのCI方針）。代わりに本書式が使う要素だけを検証する部分集合 `column-formatting.subset.schema.json` を置き、テストが標準ライブラリの簡易検証器で適合を確認する。
