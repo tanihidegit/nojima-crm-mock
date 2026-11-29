@@ -150,6 +150,9 @@ class StaticTests(unittest.TestCase):
                 self.assertEqual(a[key], b[key], f"{a['WorkId']}:{key}")
 
     def test_13_existing_live_dir_untouched(self):
+        # live-v2 導入PR時の「live を触らない」スコープガード。WorkStatus 8フェーズ化PR(工事履歴の共通変更)で
+        # live/ も意図して更新するため、以後は常時検証しない(live と live-v2 のデータ一致は他テストが検証)。
+        self.skipTest("WorkStatus 8フェーズ化PRで docs/dashboard/live も更新したため、スコープガードは無効化")
         git = shutil.which("git")
         if not git:
             self.skipTest("git なし")
