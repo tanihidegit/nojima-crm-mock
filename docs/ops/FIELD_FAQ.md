@@ -1,10 +1,10 @@
 # 現場担当向け FAQ（営業・工事・設計／11/30 限定利用）
 
-- **対象**: 11/30 限定利用の指名利用者（営業・工事・設計）。
+- **対象**: 11/30 限定利用の管理者（PO）1 名（2026-11-28 CONDITIONAL-GO 確定）および 12 月追加予定の指名利用者（営業・工事・設計）。
 - **対象サイト**: `https://nojimak.sharepoint.com/sites/nojima-crm-sandbox` のみ。**旧デモ（`nojima-crm-mock`）は開かない・触らない。**
-- **作成**: 2026-11-26（基準: `origin/main` = `3d381dd`）。
-- **位置づけ**: [ROLE_USAGE_GUIDE.md](ROLE_USAGE_GUIDE.md)・[QUICKSTART_FOR_PO.md](QUICKSTART_FOR_PO.md)・[DAILY_ROUTINE.md](DAILY_ROUTINE.md)・[SUPPORT_RUNBOOK_1130.md](SUPPORT_RUNBOOK_1130.md)・[ESCALATION_MATRIX.md](ESCALATION_MATRIX.md) の内容を Q&A に並べ直したもの。**新しいルールや PO 決定は作らない**。矛盾があれば各原典が正。
-- **PR #136 との関係**: 別 PR #136（`docs/ops/FIELD_FAQ_AND_GLOSSARY_1130.md`、未マージ）が扱う「まず守る 5 つ」「できること・できないこと」「既知の制限（連動・選択解除・ビュー未適用・Excel 空表示 等）」「編集をめぐる誤解」「問い合わせの連絡手段」は**本書では重複して載せない**。本書は現場の**操作の仕方**（検索・更新タイミング・ステータスの意味・カルテ・Excel 活用・モバイル・1 次切り分け・応答目安）を補う（補完関係）。基本ルールは先に #136（マージ後は同ファイル）を読むこと。
+- **作成**: 2026-11-26（基準: `origin/main` = `3d381dd`）／**更新**: 2026-11-30（11/28 CONDITIONAL-GO・PR #178 実機 READ-ONLY 監査・PR #180 住宅のみ方針を反映）。
+- **位置づけ**: [ROLE_USAGE_GUIDE.md](ROLE_USAGE_GUIDE.md)・[SANDBOX_QUICKSTART_1130.md](SANDBOX_QUICKSTART_1130.md)・[QUICKSTART_FOR_PO.md](QUICKSTART_FOR_PO.md)・[DAILY_ROUTINE.md](DAILY_ROUTINE.md)・[SUPPORT_RUNBOOK_1130.md](SUPPORT_RUNBOOK_1130.md)・[ESCALATION_MATRIX.md](ESCALATION_MATRIX.md) の内容を Q&A に並べ直したもの。**新しいルールや PO 決定は作らない**。矛盾があれば各原典が正。
+- **[FIELD_FAQ_AND_GLOSSARY_1130.md](FIELD_FAQ_AND_GLOSSARY_1130.md) との関係**: 同書（PR #136 で main 統合済み）が扱う「まず守る 5 つ」「できること・できないこと」「既知の制限（選択解除・ビュー未適用・Excel 空表示 等）」「編集をめぐる誤解」「問い合わせの連絡手段」は**本書では重複して載せない**。本書は現場の**操作の仕方**（検索・更新タイミング・ステータスの意味・カルテ・Excel 活用・モバイル・1 次切り分け・応答目安）を補う（補完関係）。基本ルールは先に同書を読むこと。
 - **関連**: 用語は [GLOSSARY.md](GLOSSARY.md)、机上用の 1 枚は [CHEAT_SHEET.md](CHEAT_SHEET.md)。
 - **書き方のルール**: 原典に根拠がある事項だけ書く。不明・未確定は「**要PO確認**」。実機で未確認の画面表記は「想定」。スクリーンショットは含めない。
 - **データ**: 全行「(架空)」の合成データのみ。実顧客データらしき値が見えたら**直ちに閲覧を止め**、画面を保存して PO へ。
@@ -73,13 +73,13 @@
 ## D. カルテ UI の使い方（選択解除・一括処理）
 
 **Q16. 顧客カルテはどこにありますか？**
-公開済みページ「顧客カルテ（検証用）.aspx」です。標準のリスト Web パーツ版（PO決定 2026-11-22）。場所が分からなければ PO に確認してください。（ROLE_USAGE_GUIDE §5、§1.1）
+公開済みページ [顧客カルテ（検証用）.aspx](https://nojimak.sharepoint.com/sites/nojima-crm-sandbox/SitePages/顧客カルテ（検証用）.aspx) です（標準リスト Web パーツ版・PO決定 2026-11-22）。ホーム v2.0（`SitePages/TopicHome.aspx`）も公開済みです。カルテ上の顧客選択による物件・工事履歴の動的絞り込みは実機動作確認済みです（PR #178）。（ROLE_USAGE_GUIDE §1.1・§5、SANDBOX_QUICKSTART §1〜2）
 
 **Q17. 複数の顧客をまとめて（一括で）更新できますか？**
 原典に一括処理の手順・案内はありません。限定利用では更新は**1 件ずつ**が前提なので、一括での編集は行わないでください。標準リストの機能で一括編集が使えるかは**要PO確認**。（ROLE_USAGE_GUIDE §2.3）
 
 **Q18. ボードビューの見方は？**
-顧客V1『顧客ステータス別ボード』は列＝顧客ステータス、工事履歴『工事状況別ボード』は列＝工事状況で、カードが 1 件です。**見るだけ**にし、ドラッグ・「＋新規」は押さない。実機で 30 件のカード表示を確認済み（READ ONLY）。（ROLE_USAGE_GUIDE §1.2・§2.1）
+顧客V1『顧客ステータス別ボード』は列＝顧客ステータス、工事履歴『工事状況別ボード』は列＝工事状況（8 段階）で、カードが 1 件です。物件は住宅のみのため『物件種別ボード』は作成しません（2026-11-29 PO 決定。ボードは 2 種のみ）。**見るだけ**にし、ドラッグ・「＋新規」は押さない。実機で 30 件のカード表示を確認済み（READ ONLY）。（ROLE_USAGE_GUIDE §1.2・§2.1、SANDBOX_QUICKSTART §3）
 
 ---
 
