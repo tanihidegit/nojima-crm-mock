@@ -30,6 +30,15 @@ ATTR_NAMES = {"class", "href", "target", "rel", "title", "role", "src", "alt", "
 FIELD_PROPS = {"lookupId", "lookupValue", "email", "title", "id", "sip", "picture", "isSelected"}
 AT_TOKENS = {"@currentWeb", "@me", "@now", "@currentField", "@rowIndex", "@window.innerWidth",
              "@window.innerHeight", "@currentFieldDisplayValue"}
+EXPR_FUNCS = {
+    "if", "indexOf", "replace", "replaceAll", "toString", "toLowerCase", "toUpperCase",
+    "substring", "split", "join", "length", "startsWith", "endsWith", "trim",
+    "padStart", "padEnd", "floor", "ceiling", "Number", "Date", "abs", "cos", "sin", "pow",
+    "toLocaleString", "toLocaleDateString", "toLocaleTimeString",
+    "getYear", "getMonth", "getDate", "addDays", "addMinutes",
+    "appendTo", "removeFrom", "loopIndex", "getUserImage",
+}
+UNSAFE_QUERY_CHARS = ("&", "#", "?", "%", "=", "+", "/", "\\", " ")
 REF_RE = re.compile(r"\[\$([A-Za-z_][A-Za-z0-9_]*)(?:\.([A-Za-z]+))?\]")
 ROW_LIMIT_MAX = 5000
 LOOKUP_LIMIT = 12
@@ -169,6 +178,22 @@ def _check_expression(where, text, known, errs):
     for tok in re.findall(r"@[A-Za-z][A-Za-z0-9.]*", outside):
         if tok not in AT_TOKENS:
             errs.append(where + ": unknown token %s" % tok)
+    for fn in re.findall(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*\(", outside):
+        if fn not in EXPR_FUNCS:
+            errs.append(where + ": unsupported expression function %s" % fn)
+
+
+def _missing_current_field_query_guards(expr):
+    """When href concatenates @currentField, require SP v2 indexOf guards for URL/query metacharacters."""
+    if not re.search(r"(?:\+\s*@currentField(?![A-Za-z0-9_.])|@currentField(?![A-Za-z0-9_.])\s*\+)", expr):
+        return []
+    missing = []
+    for ch in UNSAFE_QUERY_CHARS:
+        lit = "'" + ch.replace("\\", "\\\\").replace("'", "\\'") + "'"
+        pat = r"indexOf\(\s*@currentField\s*,\s*" + re.escape(lit) + r"\s*\)\s*(?:==\s*-1|<\s*0)"
+        if not re.search(pat, expr):
+            missing.append(ch)
+    return missing
 
 
 def _check_node(where, node, known, errs, depth, counter):
@@ -209,6 +234,8 @@ def _check_node(where, node, known, errs, depth, counter):
             errs.append(where + ": href must be a site-relative expression starting with =@currentWeb + '/")
         if attrs.get("target") not in (None, "_self", "_blank"):
             errs.append(where + ": target must be _self or _blank")
+        if _missing_current_field_query_guards(h):
+            errs.append(where + ": href concatenates @currentField without indexOf guard for unsafe URL characters")
     if "txtContent" in node:
         if not isinstance(node["txtContent"], str):
             errs.append(where + ": txtContent must be a string")

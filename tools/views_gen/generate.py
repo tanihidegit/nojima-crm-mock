@@ -180,6 +180,20 @@ PLACEHOLDERS = {  # name -> (expression, (list, field) it requires or None)
     "CurrentField": ("@currentField", None),
 }
 PATTERN_RE = re.compile(r"\{([A-Za-z]+)\}")
+# URL/query metacharacters that must not appear in @currentField when interpolated into a query parameter
+UNSAFE_QUERY_CHARS = ("&", "#", "?", "%", "=", "+", "/", "\\", " ")
+
+
+def _lit(text):
+    return "'" + text.replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+
+def _current_field_safe_guard():
+    """SP v2 expression (indexOf) ensuring @currentField is non-empty and free of URL/query metacharacters."""
+    checks = ["@currentField != ''"]
+    for ch in UNSAFE_QUERY_CHARS:
+        checks.append("indexOf(@currentField, %s) == -1" % _lit(ch))
+    return " && ".join(checks)
 
 
 def resolve_patterns(inputs, overrides=None):
@@ -228,7 +242,7 @@ def _to_expr(name, tpl, lists, context_list):
         chunks.append(("lit", tpl[pos:]))
     out = []
     for kind, text in chunks:
-        out.append("'" + text.replace("\\", "\\\\").replace("'", "\\'") + "'" if kind == "lit" else text)
+        out.append(_lit(text) if kind == "lit" else text)
     return " + ".join(out) if out else "''"
 
 
@@ -238,7 +252,11 @@ def to_formula(name, tpl, lists, context_list):
 
 
 def _customer_code_href(lookup_tpl, fallback_tpl, lists):
-    """Build a site-relative conditional href for CustomerCode columns (Lookup match -> DispForm, else filtered AllItems)."""
+    """Build a site-relative conditional href for CustomerCode columns.
+
+    Lookup match -> DispForm; otherwise filtered AllItems when @currentField passes the
+    SP v2 indexOf safety guard, else the unfiltered safe list URL from fallback_tpl.
+    """
     a, b = lookup_tpl[len("{web}"):], fallback_tpl[len("{web}"):]
     prefix = "/"
     i = 0
@@ -247,9 +265,19 @@ def _customer_code_href(lookup_tpl, fallback_tpl, lists):
         if a[i] == "/":
             prefix = a[:i + 1]
         i += 1
-    lit_prefix = "'" + prefix.replace("\\", "\\\\").replace("'", "\\'") + "'"
+    lit_prefix = _lit(prefix)
     true_branch = _to_expr("customer_lookup_karte", a[len(prefix):], lists, None)
-    false_branch = _to_expr("customer_code_fallback", b[len(prefix):], lists, None)
+    filtered_branch = _to_expr("customer_code_fallback", b[len(prefix):], lists, None)
+    if "{CurrentField}" in b:
+        safe_b = b.split("?", 1)[0]
+        if "{" in safe_b:
+            cut = safe_b.rfind("/", 0, safe_b.index("{"))
+            safe_b = safe_b[:cut + 1] if cut >= 0 else "/"
+        safe_rel = safe_b[len(prefix):] if safe_b.startswith(prefix) else ""
+        safe_branch = _to_expr("customer_code_fallback", safe_rel, lists, None)
+        false_branch = "if(%s, %s, %s)" % (_current_field_safe_guard(), filtered_branch, safe_branch)
+    else:
+        false_branch = filtered_branch
     return (
         "=@currentWeb + %s + if([$Customer.lookupId] > 0 && [$Customer.lookupValue] == @currentField, %s, %s)"
         % (lit_prefix, true_branch, false_branch)
