@@ -20,6 +20,18 @@
       "groupBy": "BuildingType",
       "orderBy": [{"field": "PropertyId", "ascending": true}],
       "rowLimit": 100
+    },
+    {
+      "name": "築年帯別ボード",
+      "status": "PROPOSED",
+      "viewType": "board",
+      "isPublic": true,
+      "purpose": "築年帯(BuiltAgeBand)でグループ化する非既定パブリックボードビュー(フィルタなし)。2026年基準・age=2026-BuiltYear。",
+      "fields": ["PropertyId", "Title", "Customer", "CustomerCode", "City", "BuiltYear", "BuiltAgeBand"],
+      "filters": [],
+      "groupBy": "BuiltAgeBand",
+      "orderBy": [{"field": "PropertyId", "ascending": true}],
+      "rowLimit": 100
     }
   ]
 }

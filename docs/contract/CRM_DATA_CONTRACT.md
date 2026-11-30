@@ -14,7 +14,7 @@
 | List (internalName) | 列 internalName : 型 [必須/一意/Idx] |
 |---|---|
 | CustomersV1 | CustomerId:Text [必須/一意/Idx]、CustomerType:Choice(個人,法人)、CustomerStatus:Choice [Idx]、SalesRep:Text [Idx]、Area:Text [Idx]、RegisteredOn:DateTime、LastContactOn:DateTime、NameNormalized:Text [Idx]、DedupState:Choice [Idx] (既定=通常)、MergedIntoId:Text |
-| Properties | PropertyId:Text [必須/一意/Idx]、Customer:Lookup→CustomersV1.CustomerId [必須/Idx]、CustomerCode:Text [必須/Idx]、City:Text [必須/Idx]、BuildingType:Choice、BuiltYear:Number |
+| Properties | PropertyId:Text [必須/一意/Idx]、Customer:Lookup→CustomersV1.CustomerId [必須/Idx]、CustomerCode:Text [必須/Idx]、City:Text [必須/Idx]、BuildingType:Choice、BuiltYear:Number、RunId:Text [Idx]、BuiltAgeBand:Choice [Idx] |
 | WorkHistory | WorkId:Text [必須/一意/Idx]、Customer:Lookup→CustomersV1.CustomerId [必須/Idx]、CustomerCode:Text [必須/Idx]、Property:Lookup→Properties.PropertyId [Idx]、PropertyCode:Text [Idx]、ContractCode:Text [Idx]、WorkClass:Choice [必須/Idx]、WorkType:Choice [Idx]、StartDate:DateTime、CompletedOn:DateTime [Idx]、WorkStatus:Choice [必須/Idx]、Amount:Currency、AssignedTo:Text、Source:Choice |
 
 (正は常に lists.json。Choice の選択肢は `crm_contract.json` の `fields[].choices`。)

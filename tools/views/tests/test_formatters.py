@@ -164,9 +164,9 @@ class FormatterTests(unittest.TestCase):
                     self.assertNotIn(key, doc)
                 self.assertNotIn(Path(name).stem, names)
                 self.assertNotIn(name, existing_files)
-        # 本PRは views.json に手を入れない(ビュー12件・既存の列書式4件のまま)
-        self.assertEqual(len(VIEWS["columnFormatting"]), 4)
-        self.assertEqual(len(names), 12)
+        # views.json は既定のビュー13件(Properties 築年帯別ボード含む)・列書式6件(CustomerCodeリンク2件含む)
+        self.assertEqual(len(VIEWS["columnFormatting"]), 6)
+        self.assertEqual(len(names), 13)
 
 
 if __name__ == "__main__":

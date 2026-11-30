@@ -1,8 +1,8 @@
 {
   "generator": "tools/views_gen/generate.py",
   "status": "unverified: not applied to or checked against any SharePoint tenant",
-  "schemaSha256": "65d35688a79340d738e82b4e26570ffe05bb45bdfdcdeacef4a7542fb4bc66a0",
-  "specSha256": "72d2558a1c31609f778731056fcfe24a95a4040878c2cec01ae69ab7599118e5",
+  "schemaSha256": "f3b322d6581767959acaae0c44fe00793d7e5ced49dce00613442a9fc532f129",
+  "specSha256": "8e1e750e60356aea3f2ffc7d1dba319b29721bfe11062df2c2ba14fba4c27a7c",
   "lists": [
     {
       "list": "CustomersV1",
@@ -312,6 +312,48 @@
             "threshold": "unverified"
           },
           "status": "unverified: not applied to or checked against any SharePoint tenant"
+        },
+        {
+          "name": "築年帯別ボード",
+          "isDefaultCandidate": false,
+          "fields": [
+            "PropertyId",
+            "Title",
+            "Customer",
+            "CustomerCode",
+            "City",
+            "BuiltYear",
+            "BuiltAgeBand"
+          ],
+          "filters": [],
+          "groupBy": "BuiltAgeBand",
+          "orderBy": [
+            {
+              "field": "PropertyId",
+              "ascending": true
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<GroupBy Collapse=\"TRUE\" GroupLimit=\"30\"><FieldRef Name=\"BuiltAgeBand\"/></GroupBy><OrderBy><FieldRef Name=\"PropertyId\"/></OrderBy>",
+          "specStatus": "PROPOSED",
+          "safety": {
+            "firstFilterField": null,
+            "firstFilterIndexed": null,
+            "firstFilterOpIndexable": null,
+            "orderByIndexed": {
+              "PropertyId": true
+            },
+            "groupByIndexed": true,
+            "lookupColumnsInView": 1,
+            "lookupColumnLimit": 12,
+            "notes": [
+              "no static filter: opening this view unfiltered relies on the row limit; above the list view threshold it must be narrowed by a URL filter on an indexed column (unverified)"
+            ],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant",
+          "viewType": "board",
+          "isPublic": true
         }
       ]
     },
@@ -603,6 +645,13 @@
       "status": "unverified: not applied to or checked against any SharePoint tenant"
     },
     {
+      "file": "column_formatting/Properties.CustomerCode.column.json",
+      "list": "Properties",
+      "appliesToColumn": "CustomerCode",
+      "kind": "column",
+      "status": "unverified: not applied to or checked against any SharePoint tenant"
+    },
+    {
       "file": "column_formatting/Properties.PropertyId.column.json",
       "list": "Properties",
       "appliesToColumn": "PropertyId",
@@ -613,6 +662,13 @@
       "file": "column_formatting/WorkHistory.Customer.column.json",
       "list": "WorkHistory",
       "appliesToColumn": "Customer",
+      "kind": "column",
+      "status": "unverified: not applied to or checked against any SharePoint tenant"
+    },
+    {
+      "file": "column_formatting/WorkHistory.CustomerCode.column.json",
+      "list": "WorkHistory",
+      "appliesToColumn": "CustomerCode",
       "kind": "column",
       "status": "unverified: not applied to or checked against any SharePoint tenant"
     }

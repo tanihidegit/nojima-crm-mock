@@ -11,9 +11,10 @@ python -I tools/views_gen/tests/test_views_gen.py
 ```
 
 - Link URLs are **parameters**: `--pattern NAME=TEMPLATE` where the template is site-relative and starts with
-  `{web}/` (placeholders `{ItemId} {CustomerId} {PropertyId} {CustomerLookupId}`). Absolute URLs and tenant hosts are
+  `{web}/` (placeholders `{ItemId} {CustomerId} {PropertyId} {CustomerLookupId} {CurrentField}`). Absolute URLs and tenant hosts are
   rejected; the formatting uses `@currentWeb`. Names: `customer_karte`, `customer_lookup_karte`,
-  `customer_to_work`, `customer_to_properties`, `property_to_work`.
+  `customer_code_fallback`, `customer_to_work`, `customer_to_properties`, `property_to_work` (e.g., on `nojima-crm-sandbox`
+  where the customer list URL is `/Lists/V1`, override `customer_lookup_karte` / `customer_code_fallback` via `--pattern`).
 - Every view and format carries `status: unverified`. Unverified SharePoint behaviours: CAML element order/validity in
   a real view, URL filter behaviour (`FilterField1`/`FilterValue1`), formatting on the Title column, list view
   threshold behaviour, Or-filter index use, the 12-lookup-per-view limit, and full conformance with Microsoft's

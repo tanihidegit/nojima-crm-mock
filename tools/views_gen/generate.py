@@ -55,7 +55,7 @@ def load_inputs(schema_path=DEFAULT_SCHEMA, spec_dir=DEFAULT_SPEC):
     except (OSError, ValueError, KeyError, TypeError):
         raise GenError("schema or spec input is missing or not parseable")
     return {"lists": lists, "specs": spec_docs, "links": links,
-            "schemaSha": _sha(schema_raw), "specSha": _sha(spec_raw)}
+            "schemaSha": _sha(schema_raw.replace(b"\r\n", b"\n")), "specSha": _sha(spec_raw.replace(b"\r\n", b"\n"))}
 
 
 # --------------------------------------------------------------------- views
@@ -138,7 +138,7 @@ def build_views(inputs):
         fields = _field_map(inputs["lists"][lname])
         views = []
         for i, v in enumerate(spec["views"]):
-            views.append({
+            entry = {
                 "name": v["name"],
                 "isDefaultCandidate": i == 0,
                 "fields": list(v["fields"]),
@@ -150,7 +150,12 @@ def build_views(inputs):
                 "specStatus": v.get("status", ""),
                 "safety": _safety(v, fields),
                 "status": UNVERIFIED,
-            })
+            }
+            if "viewType" in v:
+                entry["viewType"] = v["viewType"]
+            if "isPublic" in v:
+                entry["isPublic"] = bool(v["isPublic"])
+            views.append(entry)
         out.append({"list": lname, "views": views})
     return out
 
@@ -159,18 +164,20 @@ def build_views(inputs):
 DEFAULT_PATTERNS = {
     "customer_karte": "{web}/Lists/CustomersV1/DispForm.aspx?ID={ItemId}",
     "customer_lookup_karte": "{web}/Lists/CustomersV1/DispForm.aspx?ID={CustomerLookupId}",
+    "customer_code_fallback": "{web}/Lists/CustomersV1/AllItems.aspx?FilterField1=CustomerId&FilterValue1={CurrentField}&FilterType1=Text",
 }
 # pattern name -> (link_patterns.json id used as default, list whose columns the placeholders refer to)
 SPEC_PATTERN_IDS = {"customer_to_work": "L1", "customer_to_properties": "L2", "property_to_work": "L3"}
 CONTEXT = {"customer_karte": "CustomersV1", "customer_to_work": "CustomersV1",
            "customer_to_properties": "CustomersV1", "customer_lookup_karte": None,
-           "property_to_work": "Properties"}
+           "customer_code_fallback": None, "property_to_work": "Properties"}
 PLACEHOLDERS = {  # name -> (expression, (list, field) it requires or None)
     "web": ("@currentWeb", None),
     "ItemId": ("[$ID]", None),
     "CustomerId": ("[$CustomerId]", ("CustomersV1", "CustomerId")),
     "PropertyId": ("[$PropertyId]", ("Properties", "PropertyId")),
     "CustomerLookupId": ("[$Customer.lookupId]", None),
+    "CurrentField": ("@currentField", None),
 }
 PATTERN_RE = re.compile(r"\{([A-Za-z]+)\}")
 
@@ -204,8 +211,8 @@ def check_template(name, tpl):
         raise GenError("pattern %s has unbalanced braces" % name)
 
 
-def to_formula(name, tpl, lists, context_list):
-    """Convert {web}/...{CustomerId} into a column-formatting expression: =@currentWeb + '...' + [$X]."""
+def _to_expr(name, tpl, lists, context_list):
+    """Convert a template fragment into a column-formatting concatenation expression (without leading '=')."""
     chunks, pos = [], 0
     for m in PATTERN_RE.finditer(tpl):
         if m.start() > pos:
@@ -222,17 +229,57 @@ def to_formula(name, tpl, lists, context_list):
     out = []
     for kind, text in chunks:
         out.append("'" + text.replace("\\", "\\\\").replace("'", "\\'") + "'" if kind == "lit" else text)
-    return "=" + " + ".join(out)
+    return " + ".join(out) if out else "''"
+
+
+def to_formula(name, tpl, lists, context_list):
+    """Convert {web}/...{CustomerId} into a column-formatting expression: =@currentWeb + '...' + [$X]."""
+    return "=" + _to_expr(name, tpl, lists, context_list)
+
+
+def _customer_code_href(lookup_tpl, fallback_tpl, lists):
+    """Build a site-relative conditional href for CustomerCode columns (Lookup match -> DispForm, else filtered AllItems)."""
+    a, b = lookup_tpl[len("{web}"):], fallback_tpl[len("{web}"):]
+    prefix = "/"
+    i = 0
+    limit = min(len(a), len(b))
+    while i < limit and a[i] == b[i] and a[i] != "{":
+        if a[i] == "/":
+            prefix = a[:i + 1]
+        i += 1
+    lit_prefix = "'" + prefix.replace("\\", "\\\\").replace("'", "\\'") + "'"
+    true_branch = _to_expr("customer_lookup_karte", a[len(prefix):], lists, None)
+    false_branch = _to_expr("customer_code_fallback", b[len(prefix):], lists, None)
+    return (
+        "=@currentWeb + %s + if([$Customer.lookupId] > 0 && [$Customer.lookupValue] == @currentField, %s, %s)"
+        % (lit_prefix, true_branch, false_branch)
+    )
 
 
 def _link(text, formula):
     return {"elmType": "a", "txtContent": text, "attributes": {"target": "_self", "href": formula}}
 
 
+def _customer_code_link(formula):
+    return {
+        "elmType": "a",
+        "txtContent": "@currentField",
+        "attributes": {
+            "target": "_blank",
+            "class": "ms-fontColor-themePrimary",
+            "href": formula,
+        },
+        "style": {
+            "text-decoration": "underline",
+        },
+    }
+
+
 def build_formats(inputs, overrides=None):
     lists = inputs["lists"]
     pats = resolve_patterns(inputs, overrides)
     f = {n: to_formula(n, pats[n], lists, CONTEXT[n]) for n in pats}
+    code_href = _customer_code_href(pats["customer_lookup_karte"], pats["customer_code_fallback"], lists)
     note = "generated by tools/views_gen; " + UNVERIFIED
     flex = {"display": "flex", "flex-wrap": "nowrap", "align-items": "center", "gap": "8px"}
     docs = {
@@ -242,17 +289,21 @@ def build_formats(inputs, overrides=None):
                          _link("工事履歴", f["customer_to_work"]),
                          _link("物件", f["customer_to_properties"])]},
         "Properties.Customer.column.json": {"$schema": SCHEMA_URL, **_link("[$Customer.lookupValue]", f["customer_lookup_karte"])},
+        "Properties.CustomerCode.column.json": {"$schema": SCHEMA_URL, **_customer_code_link(code_href)},
         "Properties.PropertyId.column.json": {
             "$schema": SCHEMA_URL, "elmType": "div", "style": dict(flex),
             "children": [{"elmType": "span", "txtContent": "[$PropertyId]"},
                          _link("工事履歴", f["property_to_work"])]},
         "WorkHistory.Customer.column.json": {"$schema": SCHEMA_URL, **_link("[$Customer.lookupValue]", f["customer_lookup_karte"])},
+        "WorkHistory.CustomerCode.column.json": {"$schema": SCHEMA_URL, **_customer_code_link(code_href)},
     }
     meta = {
         "CustomersV1.Title.column.json": ("CustomersV1", "Title"),
         "Properties.Customer.column.json": ("Properties", "Customer"),
+        "Properties.CustomerCode.column.json": ("Properties", "CustomerCode"),
         "Properties.PropertyId.column.json": ("Properties", "PropertyId"),
         "WorkHistory.Customer.column.json": ("WorkHistory", "Customer"),
+        "WorkHistory.CustomerCode.column.json": ("WorkHistory", "CustomerCode"),
     }
     return docs, meta, note
 

@@ -113,6 +113,10 @@ def validate_views(doc, lists):
                     errs.append(where + ": orderBy uses an unknown column")
             if v.get("groupBy") is not None and v["groupBy"] not in known:
                 errs.append(where + ": groupBy uses an unknown column")
+            if "viewType" in v and v["viewType"] not in ("list", "board"):
+                errs.append(where + ": viewType must be list or board")
+            if "isPublic" in v and not isinstance(v["isPublic"], bool):
+                errs.append(where + ": isPublic must be a boolean")
             errs.extend(_check_caml(where, v.get("caml"), known))
             if v.get("status") != "unverified: not applied to or checked against any SharePoint tenant":
                 errs.append(where + ": status must declare the view unverified")

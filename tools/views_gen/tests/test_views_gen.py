@@ -46,7 +46,7 @@ class GeneratorTests(Base):
     def test_deterministic_and_valid(self):
         self.assertEqual(self.files, generate.generate(inputs()))
         self.assertEqual([], validate.validate_generated(self.files, self.lists))
-        self.assertEqual(5, len(self.files))
+        self.assertEqual(7, len(self.files))
 
     def test_views_cover_three_lists_with_default_sort_filter_group(self):
         by = {e["list"]: e["views"] for e in self.views["lists"]}
@@ -89,6 +89,43 @@ class GeneratorTests(Base):
         self.assertEqual("=@currentWeb + '/SitePages/Karte.aspx?cid=' + [$CustomerId]",
                          title["children"][0]["attributes"]["href"])
         self.assertEqual([], validate.validate_generated(files, self.lists))
+
+    def test_customer_code_column_formatting_unified_across_properties_and_workhistory(self):
+        prop_fmt = self.fmt("Properties.CustomerCode.column.json")
+        work_fmt = self.fmt("WorkHistory.CustomerCode.column.json")
+        self.assertEqual(prop_fmt, work_fmt)
+        self.assertEqual("a", prop_fmt["elmType"])
+        self.assertEqual("@currentField", prop_fmt["txtContent"])
+        self.assertEqual("_blank", prop_fmt["attributes"]["target"])
+        self.assertEqual("ms-fontColor-themePrimary", prop_fmt["attributes"]["class"])
+        self.assertEqual({"text-decoration": "underline"}, prop_fmt["style"])
+        href = prop_fmt["attributes"]["href"]
+        self.assertTrue(href.startswith("=@currentWeb + '/Lists/CustomersV1/'"))
+        self.assertIn("[$Customer.lookupId]", href)
+        self.assertIn("[$Customer.lookupValue] == @currentField", href)
+        self.assertIn("DispForm.aspx?ID=", href)
+        self.assertIn("AllItems.aspx?FilterField1=CustomerId&FilterValue1=' + @currentField + '&FilterType1=Text'", href)
+        # Sandbox URL override (/Lists/V1/) works via --pattern and still validates
+        sandbox_files = generate.generate(self.inp, {
+            "customer_lookup_karte": "{web}/Lists/V1/DispForm.aspx?ID={CustomerLookupId}",
+            "customer_code_fallback": "{web}/Lists/V1/AllItems.aspx?FilterField1=CustomerId&FilterValue1={CurrentField}&FilterType1=Text",
+        })
+        sb_href = json.loads(sandbox_files["column_formatting/Properties.CustomerCode.column.json"])["attributes"]["href"]
+        self.assertTrue(sb_href.startswith("=@currentWeb + '/Lists/V1/'"))
+        self.assertEqual([], validate.validate_generated(sandbox_files, self.lists))
+
+    def test_properties_age_band_board_view(self):
+        props = next(e for e in self.views["lists"] if e["list"] == "Properties")["views"]
+        board = next(v for v in props if v["name"] == "築年帯別ボード")
+        self.assertFalse(board["isDefaultCandidate"])
+        self.assertEqual("board", board["viewType"])
+        self.assertTrue(board["isPublic"])
+        self.assertEqual("BuiltAgeBand", board["groupBy"])
+        self.assertEqual([], board["filters"])
+        self.assertTrue(board["safety"]["groupByIndexed"])
+        self.assertNotIn("<Neq", board["caml"])
+        self.assertIn("BuiltAgeBand", board["fields"])
+        self.assertIn("CustomerCode", board["fields"])
 
     def test_generator_has_no_apply_or_network_code(self):
         banned = ("import socket", "urllib", "http.client", "requests", "subprocess", "Connect-PnP",
@@ -274,7 +311,7 @@ class CliTests(Base):
         import tempfile
         with tempfile.TemporaryDirectory() as d:
             out = Path(d)
-            self.assertEqual(5, len(generate.check_outputs(self.files, out)))  # missing => differ
+            self.assertEqual(7, len(generate.check_outputs(self.files, out)))  # missing => differ
             generate.write_outputs(self.files, out)
             self.assertEqual([], generate.check_outputs(self.files, out))
             (out / "views.json").write_text("{}", encoding="utf-8")

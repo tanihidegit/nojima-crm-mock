@@ -1,0 +1,13 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/sp/v2/column-formatting.schema.json",
+  "elmType": "a",
+  "txtContent": "@currentField",
+  "attributes": {
+    "target": "_blank",
+    "class": "ms-fontColor-themePrimary",
+    "href": "=@currentWeb + '/Lists/CustomersV1/' + if([$Customer.lookupId] > 0 && [$Customer.lookupValue] == @currentField, 'DispForm.aspx?ID=' + [$Customer.lookupId], 'AllItems.aspx?FilterField1=CustomerId&FilterValue1=' + @currentField + '&FilterType1=Text')"
+  },
+  "style": {
+    "text-decoration": "underline"
+  }
+}

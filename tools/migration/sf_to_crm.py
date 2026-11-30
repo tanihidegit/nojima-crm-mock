@@ -237,6 +237,7 @@ def convert(rows, schema, value_map=None, run_id="SF-DRYRUN-001"):
             properties.append(OrderedDict([
                 ("Title", f"{acc['name']} 物件1"), ("PropertyId", pid), ("Customer", cid),
                 ("CustomerCode", cid), ("City", area), ("BuildingType", ""), ("BuiltYear", ""), ("RunId", run_id),
+                ("BuiltAgeBand", ""),  # BuiltYear 未設定のため空欄（推測で埋めない）
             ]))
         else:
             issue(first_i, "PROPERTY_CITY_MISSING", "City", ref=aid)
