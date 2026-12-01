@@ -33,24 +33,26 @@
 | 対応するSalesforce要素 | オピンポートのフェーズ別カンバン（ただし粒度は粗い：商談フェーズでなく顧客の状態） |
 | 注意 | 商談中の顧客がSalesforceの案件と1:1ではない。「フェーズ（提案・見積…）」は11/30後の商談List追加で初めて表現できる |
 
-## 3. 工事履歴「工事状況別ボード」（案）
+## 3. 工事履歴「進捗管理ボード」（旧称: 「工事状況別ボード」、オーナー承認 Item #50 / #53 反映）
 
-| 項目 | 案 |
+| 項目 | 仕様（オーナー確定反映） |
 |---|---|
 | List | WorkHistory（工事履歴） |
-| ビュー名 | `工事状況別ボード` |
+| ビュー名 | `進捗管理ボード`（旧称: `工事状況別ボード`。オーナー承認 Item #53 により改称） |
 | 形式 | ボード |
-| ボード列 | WorkStatus（Choice）: 8フェーズ（`図面確定` → … → `引き渡し`）（定義順と一致） |
-| カードのタイトル | Title（工事名）／WorkId |
-| カードに出す列 | WorkType、AssignedTo（実績担当者）、StartDate、CompletedOn |
+| ボード列 | WorkStatus（Choice）: 8フェーズ（`図面確定` → … → `引き渡し`）（定義順と一致・レーン軸変更なし） |
+| カードのタイトル | Title（工事名）。`工事履歴ID`（`WorkId`）はカード上も非表示（列自体は削除せず、必須・固有の値〔一意〕のシステムキーとして裏側保持。案A・非破壊） |
+| カードに出す列・リンク化 | 表示IDを `物件ID(文字列)`（`PropertyCode`）に1本化し、ビュー書式設定 JSON によりカード表面から `物件ID(文字列)`（物件詳細 `DispForm.aspx?ID=[$Property.lookupId]`、フォールバック `FilterField1=PropertyId&FilterValue1=@currentField`）および `顧客ID(文字列)`（`CustomerCode`、顧客詳細）をクリック遷移可能とする。ほか WorkType、AssignedTo（実績担当者）、StartDate、CompletedOn 等 |
 | フィルター | 案A: 全件。案B（推奨）: 引き渡しは直近1年のみ。ただし「列ごとに別条件」はボードでは不可のため、案Bは「CompletedOn が空 または 直近1年」というOr条件になる。**Or条件・相対日付・インデックス利用は未確認**（#92案§9と同じ）。確認できるまでは案A |
 | 並び | StartDate 昇順（列内ソートの可否は未確認） |
 | 対応するSalesforce要素 | 工事フェーズ別表示 |
-| 注意 | Lookup列（Customer/Property）はボードの列には使えない。カードにLookupを出せるかは未確認。顧客名はTitleまたはコード列で代用 |
+| 注意 | Lookup列（Customer/Property）はボードの列（レーン軸）には使えない。カード表面リンクはビュー書式設定 JSON で `[$Property.lookupId]` / `[$Customer.lookupId]` を参照し、未設定時は `FilterField1=...&FilterValue1=@currentField` へフォールバックする |
 
 ## 4. 既存ビューとの関係
 
-- 既存 `views.json` の `ステータス別`（顧客・グループ化）／`進行中の工事` は残す（ボードは追加ビュー）。重複定義ではなく表示形式違い。
+- 工事履歴（`WorkHistory`）の全4ビュー（`すべてのアイテム`・`顧客別工事履歴`・`進行中の工事`・`進捗管理ボード`）で `工事履歴ID`（`WorkId`）列を非表示とし、画面上の表示IDを `物件ID(文字列)`（`PropertyCode`）に1本化する（`WorkId` 列自体は削除せず必須・一意のシステムキーとして裏側保持し、同一物件への複数回工事登録を維持）。
+- `物件ID(文字列)`（`PropertyCode`）には列書式設定 JSON を設定し、`顧客ID(文字列)`（`CustomerCode`）リンクと同一構造で「物件」リストの対象詳細ページ（`DispForm.aspx?ID=[$Property.lookupId]`、フォールバック `FilterField1=PropertyId&FilterValue1=@currentField`）へ直接遷移させる。あわせて `進行中の工事` ビューにも `物件`（`Property`）列を含めて直遷移を有効化する。
+- 既存 `views.json` の `ステータス別`（顧客・グループ化）／`進行中の工事` は残す（ボードは追加ビュー）。重複定義ではなく表示形式違い。なお `provisioning/schema/lists.json`・`provisioning/views/views.json`・`tools/views_gen/` 側のコード・スキーマ追従は後続の HIGH / コード PR で実施する。
 - #92案の「工事の状況別（グループ化）」（追加提案）は、ボードで代替できるため**ボードを優先**（QA方針に合わせPOが選ぶ。PO確認: 下記）。
 
 ## 5. 作成方法の案（承認後・別PR/別作業）
