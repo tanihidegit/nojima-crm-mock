@@ -960,6 +960,16 @@ class RollbackViewsAndNegativeControlTests(unittest.TestCase):
         self.assertEqual(rb2.status, "REFUSED_PROGRESSED")
         self.assertTrue(any("ContractSignedOn" in r for r in rb2.reasons))
 
+        # Also check AfterCompletedOn populated after creation (Codex Round 2 P2)
+        store3, _ = make_store("current")
+        opp3 = store3.get_by_key("Opportunities", "OPP-0003")
+        store3.update_item("Opportunities", opp3["Id"], {"Phase": "7.契約", "Outcome": "成約"})
+        res3 = run_opportunity_to_work(store3, opp3["Id"])
+        store3.update_item("WorkHistory", res3.work_sp_id, {"AfterCompletedOn": "2027-01-15"})
+        rb3 = rollback_work_history(store3, res3.work_sp_id)
+        self.assertEqual(rb3.status, "REFUSED_PROGRESSED")
+        self.assertTrue(any("AfterCompletedOn" in r for r in rb3.reasons))
+
     def test_lock_path_revalidates_lifecycle_after_lock_and_before_commit_codex_p1(self):
         # Codex P1 regression (part 1): Outcome changed to 契約解除 after L2 lock before L3a ->
         # must NOT create WorkHistory, must release own lock cleanly.

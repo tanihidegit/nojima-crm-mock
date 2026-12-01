@@ -1370,14 +1370,14 @@ def identify_rollback_candidates(
         reasons: List[str] = []
         if work.get("WorkStatus") != "図面確定":
             reasons.append(f"WorkStatus progressed ({work.get('WorkStatus')})")
-        if work.get("StartDate") or work.get("CompletedOn") or work.get("SalesRecordedOn"):
+        if work.get("StartDate") or work.get("CompletedOn") or work.get("SalesRecordedOn") or work.get("AfterCompletedOn"):
             reasons.append("Work dates already populated")
         initial = work.get("_initial_values") or {}
         if "Amount" in initial and work.get("Amount") != initial["Amount"]:
             reasons.append("Amount edited after creation")
-        for date_field in ("ContractSignedOn", "OpportunityExpectedCloseOn"):
-            if date_field in initial and work.get(date_field) != initial[date_field]:
-                reasons.append(f"{date_field} edited after creation")
+        for fname, fdef in store.fields_by_list["WorkHistory"].items():
+            if fdef.get("type") == "DateTime" and fname in initial and work.get(fname) != initial[fname]:
+                reasons.append(f"{fname} edited after creation")
 
         # Downstream ActivityLogs (non-[OPP2WORK] human activity logs attached to this WorkHistory)
         downstream_acts = [

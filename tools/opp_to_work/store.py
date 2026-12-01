@@ -525,19 +525,12 @@ class SandboxStore:
         self._validate_item_payload(
             list_name, record, existing_id=None, allow_dangling_lookup=allow_dangling_lookup
         )
-        # Preserve version 1.0 snapshot (SharePoint version history equivalent) for rollback audit.
+        # Preserve version 1.0 snapshot (SharePoint version history equivalent) for rollback audit:
+        # dynamically snapshot Amount, WorkStatus, and every DateTime column declared in schema.
         record["_initial_values"] = {
-            k: copy.deepcopy(record.get(k))
-            for k in (
-                "Amount",
-                "StartDate",
-                "CompletedOn",
-                "SalesRecordedOn",
-                "ContractSignedOn",
-                "OpportunityExpectedCloseOn",
-                "WorkStatus",
-            )
-            if k in self.fields_by_list[list_name]
+            fname: copy.deepcopy(record.get(fname))
+            for fname, fdef in self.fields_by_list[list_name].items()
+            if fname in ("Amount", "WorkStatus") or fdef.get("type") == "DateTime"
         }
         self._items[list_name][item_id] = record
         self._next_id[list_name] = item_id + 1
