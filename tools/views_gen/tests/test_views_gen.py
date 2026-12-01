@@ -532,32 +532,98 @@ class FormatValidatorNegativeTests(Base):
             "unsupported expression function encodeURIComponent")
 
     def test_unguarded_current_field_in_href_rejected(self):
-        # Unguarded concatenation of @currentField in query string (Round 1 finding) must fail validate.py
+        full_guard = generate._current_field_safe_guard()
+        err_marker = "outside a full indexOf guard then-branch"
+
+        def check_href(expr):
+            return self.check(
+                lambda d: d["attributes"].__setitem__("href", expr),
+                list_name="Properties",
+                name="Properties.CustomerCode.column.json",
+            )
+
+        # 1. Unguarded concatenation of @currentField in query string (Round 1 finding) must fail validate.py
         unguarded = (
             "=@currentWeb + '/Lists/CustomersV1/' + if([$Customer.lookupId] > 0 && "
             "[$Customer.lookupValue] == @currentField, 'DispForm.aspx?ID=' + [$Customer.lookupId], "
             "'AllItems.aspx?FilterField1=CustomerId&FilterValue1=' + @currentField + '&FilterType1=Text')"
         )
-        self.has(
-            self.check(
-                lambda d: d["attributes"].__setitem__("href", unguarded),
-                list_name="Properties",
-                name="Properties.CustomerCode.column.json",
+        self.has(check_href(unguarded), err_marker)
+
+        # 2. Bypass attempts placing @currentField unconditionally or outside the guarded branch
+        #    while smuggling all indexOf checks into a trailing / unreachable branch (Round 2 finding)
+        bypasses = {
+            "unconditional_prefix_before_guard": (
+                "=@currentWeb + '/Lists/CustomersV1/AllItems.aspx?FilterField1=CustomerId&FilterValue1=' "
+                "+ @currentField + if(%s, '&FilterType1=Text', '&FilterType1=Text')" % full_guard
             ),
-            "without indexOf guard",
-        )
-        # Incomplete guard (e.g. missing '&' check) must also fail validate.py
-        incomplete = self.fmt("Properties.CustomerCode.column.json")["attributes"]["href"].replace(
-            "indexOf(@currentField, '&') == -1 && ", ""
-        )
-        self.has(
-            self.check(
-                lambda d: d["attributes"].__setitem__("href", incomplete),
-                list_name="Properties",
-                name="Properties.CustomerCode.column.json",
+            "unconditional_suffix_after_guard": (
+                "=@currentWeb + '/Lists/CustomersV1/' + if(%s, 'AllItems.aspx?v=', 'AllItems.aspx?v=') + @currentField"
+                % full_guard
             ),
-            "without indexOf guard",
-        )
+            "guard_in_unreachable_then_branch": (
+                "=@currentWeb + '/Lists/CustomersV1/' + if(1 == 0, if(%s, 'AllItems.aspx', 'AllItems.aspx'), "
+                "'AllItems.aspx?FilterField1=CustomerId&FilterValue1=' + @currentField)" % full_guard
+            ),
+            "guard_in_unreachable_else_branch": (
+                "=@currentWeb + '/Lists/CustomersV1/' + if(1 == 1, "
+                "'AllItems.aspx?FilterField1=CustomerId&FilterValue1=' + @currentField, "
+                "if(%s, 'AllItems.aspx', 'AllItems.aspx'))" % full_guard
+            ),
+            "current_field_in_guard_else_branch": (
+                "=@currentWeb + '/Lists/CustomersV1/' + if(%s, 'AllItems.aspx', "
+                "'AllItems.aspx?FilterField1=CustomerId&FilterValue1=' + @currentField + '&FilterType1=Text')"
+                % full_guard
+            ),
+            "ternary_else_branch": (
+                "=@currentWeb + '/Lists/CustomersV1/' + (%s ? 'AllItems.aspx' : "
+                "'AllItems.aspx?FilterField1=CustomerId&FilterValue1=' + @currentField)" % full_guard
+            ),
+            "or_weakened_guard_top_level": (
+                "=@currentWeb + '/Lists/CustomersV1/' + if(1 == 1 || %s, "
+                "'AllItems.aspx?FilterField1=CustomerId&FilterValue1=' + @currentField, 'AllItems.aspx')"
+                % full_guard
+            ),
+            "or_weakened_guard_single_char": (
+                "=@currentWeb + '/Lists/CustomersV1/' + if(%s, "
+                "'AllItems.aspx?FilterField1=CustomerId&FilterValue1=' + @currentField, 'AllItems.aspx')"
+                % full_guard.replace("indexOf(@currentField, '&') == -1", "(indexOf(@currentField, '&') == -1 || 1 == 1)")
+            ),
+            "negated_guard": (
+                "=@currentWeb + '/Lists/CustomersV1/' + if(!(%s), "
+                "'AllItems.aspx?FilterField1=CustomerId&FilterValue1=' + @currentField, 'AllItems.aspx')"
+                % full_guard
+            ),
+            "missing_non_empty_check": (
+                "=@currentWeb + '/Lists/CustomersV1/' + if(%s, "
+                "'AllItems.aspx?FilterField1=CustomerId&FilterValue1=' + @currentField, 'AllItems.aspx')"
+                % full_guard.replace("@currentField != '' && ", "")
+            ),
+            "malformed_expression_fails_closed": (
+                "=@currentWeb + '/Lists/CustomersV1/' + if(%s, 'AllItems.aspx?v=' + @currentField)"
+                % full_guard
+            ),
+        }
+        for label, bad_href in bypasses.items():
+            with self.subTest(case=label):
+                self.has(check_href(bad_href), err_marker)
+
+        # 3. Missing any single forbidden-character indexOf guard must fail validate.py
+        valid_href = self.fmt("Properties.CustomerCode.column.json")["attributes"]["href"]
+        for ch in validate.UNSAFE_QUERY_CHARS:
+            lit = generate._lit(ch)
+            clause = "indexOf(@currentField, %s) == -1" % lit
+            self.assertIn(clause, valid_href)
+            if " && " + clause in valid_href:
+                incomplete = valid_href.replace(" && " + clause, "", 1)
+            else:
+                incomplete = valid_href.replace(clause + " && ", "", 1)
+            with self.subTest(missing_char=ch):
+                self.has(check_href(incomplete), err_marker)
+
+        # 4. Positive sanity: literal '@currentField' inside a string (not a token) is allowed
+        literal_only = "=@currentWeb + '/Lists/CustomersV1/AllItems.aspx?note=@currentField'"
+        self.assertEqual([], check_href(literal_only))
 
     def test_unknown_target_list_and_non_object(self):
         self.assertTrue(validate.validate_format("x", {}, self.lists, "Nope"))

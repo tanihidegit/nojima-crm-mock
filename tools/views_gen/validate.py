@@ -183,17 +183,270 @@ def _check_expression(where, text, known, errs):
             errs.append(where + ": unsupported expression function %s" % fn)
 
 
-def _missing_current_field_query_guards(expr):
-    """When href concatenates @currentField, require SP v2 indexOf guards for URL/query metacharacters."""
-    if not re.search(r"(?:\+\s*@currentField(?![A-Za-z0-9_.])|@currentField(?![A-Za-z0-9_.])\s*\+)", expr):
-        return []
-    missing = []
-    for ch in UNSAFE_QUERY_CHARS:
-        lit = "'" + ch.replace("\\", "\\\\").replace("'", "\\'") + "'"
-        pat = r"indexOf\(\s*@currentField\s*,\s*" + re.escape(lit) + r"\s*\)\s*(?:==\s*-1|<\s*0)"
-        if not re.search(pat, expr):
-            missing.append(ch)
-    return missing
+class _ExprParseError(ValueError):
+    """Syntax error while parsing a SharePoint column-formatting expression."""
+
+
+def _tokenize_expr(expr):
+    if not expr.startswith("="):
+        raise _ExprParseError("expression must start with '='")
+    s, i, n = expr[1:], 0, len(expr) - 1
+    tokens = []
+    while i < n:
+        c = s[i]
+        if c.isspace():
+            i += 1
+        elif c in "'\"":
+            quote = c
+            i += 1
+            buf = []
+            while i < n and s[i] != quote:
+                if s[i] == "\\":
+                    i += 1
+                    if i >= n:
+                        raise _ExprParseError("unterminated escape")
+                    if s[i] in ("\\", quote):
+                        buf.append(s[i])
+                    else:
+                        buf.append("\\" + s[i])
+                else:
+                    buf.append(s[i])
+                i += 1
+            if i >= n or s[i] != quote:
+                raise _ExprParseError("unterminated string literal")
+            i += 1
+            tokens.append(("STR", "".join(buf)))
+        elif s[i:i + 2] in ("&&", "||", "==", "!=", ">=", "<="):
+            tokens.append(("OP", s[i:i + 2]))
+            i += 2
+        elif c in "+-*/%><!(),?:":
+            tokens.append(("OP", c))
+            i += 1
+        elif c.isdigit():
+            m = re.match(r"[0-9]+(?:\.[0-9]+)?", s[i:])
+            tokens.append(("NUM", m.group(0)))
+            i += len(m.group(0))
+        elif c == "@":
+            m = re.match(r"@[A-Za-z][A-Za-z0-9.]*", s[i:])
+            if not m:
+                raise _ExprParseError("malformed @ token")
+            tokens.append(("AT", m.group(0)))
+            i += len(m.group(0))
+        elif s[i:i + 2] == "[$":
+            m = re.match(r"\[\$[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z]+)?\]", s[i:])
+            if not m:
+                raise _ExprParseError("malformed [$Field] token")
+            tokens.append(("FIELD", m.group(0)))
+            i += len(m.group(0))
+        elif c.isalpha() or c == "_":
+            m = re.match(r"[A-Za-z_][A-Za-z0-9_]*", s[i:])
+            tokens.append(("ID", m.group(0)))
+            i += len(m.group(0))
+        else:
+            raise _ExprParseError("unexpected character")
+    return tokens
+
+
+def _parse_expr(expr):
+    """Parse a SharePoint v2 expression into a lightweight AST for structural checks."""
+    tokens = _tokenize_expr(expr)
+    pos = [0]
+
+    def peek():
+        return tokens[pos[0]] if pos[0] < len(tokens) else (None, None)
+
+    def eat(kind=None, val=None):
+        tok = peek()
+        if kind is not None and tok[0] != kind:
+            raise _ExprParseError("unexpected token kind")
+        if val is not None and tok[1] != val:
+            raise _ExprParseError("unexpected token value")
+        pos[0] += 1
+        return tok
+
+    def parse_ternary():
+        node = parse_or()
+        if peek() == ("OP", "?"):
+            eat("OP", "?")
+            then_expr = parse_ternary()
+            eat("OP", ":")
+            else_expr = parse_ternary()
+            return ("if", node, then_expr, else_expr)
+        return node
+
+    def parse_or():
+        node = parse_and()
+        while peek() == ("OP", "||"):
+            eat("OP", "||")
+            node = ("bin", "||", node, parse_and())
+        return node
+
+    def parse_and():
+        node = parse_cmp()
+        while peek() == ("OP", "&&"):
+            eat("OP", "&&")
+            node = ("bin", "&&", node, parse_cmp())
+        return node
+
+    def parse_cmp():
+        node = parse_add()
+        while peek()[0] == "OP" and peek()[1] in ("==", "!=", ">", "<", ">=", "<="):
+            op = eat("OP")[1]
+            node = ("bin", op, node, parse_add())
+        return node
+
+    def parse_add():
+        node = parse_mul()
+        while peek()[0] == "OP" and peek()[1] in ("+", "-"):
+            op = eat("OP")[1]
+            node = ("bin", op, node, parse_mul())
+        return node
+
+    def parse_mul():
+        node = parse_unary()
+        while peek()[0] == "OP" and peek()[1] in ("*", "/", "%"):
+            op = eat("OP")[1]
+            node = ("bin", op, node, parse_unary())
+        return node
+
+    def parse_unary():
+        if peek()[0] == "OP" and peek()[1] in ("!", "-", "+"):
+            op = eat("OP")[1]
+            return ("unary", op, parse_unary())
+        return parse_primary()
+
+    def parse_primary():
+        kind, val = peek()
+        if kind == "STR":
+            eat()
+            return ("str", val)
+        if kind == "NUM":
+            eat()
+            return ("num", val)
+        if kind == "AT":
+            eat()
+            return ("at", val)
+        if kind == "FIELD":
+            eat()
+            return ("field", val)
+        if kind == "ID":
+            eat()
+            if peek() == ("OP", "("):
+                eat("OP", "(")
+                args = []
+                if peek() != ("OP", ")"):
+                    args.append(parse_ternary())
+                    while peek() == ("OP", ","):
+                        eat("OP", ",")
+                        args.append(parse_ternary())
+                eat("OP", ")")
+                if val == "if":
+                    if len(args) != 3:
+                        raise _ExprParseError("if() requires 3 arguments")
+                    return ("if", args[0], args[1], args[2])
+                return ("call", val, args)
+            return ("id", val)
+        if (kind, val) == ("OP", "("):
+            eat("OP", "(")
+            node = parse_ternary()
+            eat("OP", ")")
+            return node
+        raise _ExprParseError("expected primary expression")
+
+    ast = parse_ternary()
+    if pos[0] != len(tokens):
+        raise _ExprParseError("trailing tokens")
+    return ast
+
+
+def _conjuncts(node):
+    """Split top-level && chain into conjunct AST nodes (never splits || or !)."""
+    if node[0] == "bin" and node[1] == "&&":
+        return _conjuncts(node[2]) + _conjuncts(node[3])
+    return [node]
+
+
+def _is_neg_one(node):
+    return node == ("unary", "-", ("num", "1"))
+
+
+def _is_zero(node):
+    return node == ("num", "0")
+
+
+def _indexof_current_field_char(node):
+    """If node is indexOf(@currentField, '<ch>'), return <ch>, else None."""
+    if (node[0] == "call" and node[1] == "indexOf" and len(node[2]) == 2
+            and node[2][0] == ("at", "@currentField") and node[2][1][0] == "str"):
+        return node[2][1][1]
+    return None
+
+
+def _is_full_current_field_guard(cond_ast):
+    """True iff cond_ast is an &&-conjunction checking @currentField != '' and indexOf == -1 for all unsafe chars."""
+    has_non_empty = False
+    guarded_chars = set()
+    for c in _conjuncts(cond_ast):
+        if c[0] != "bin":
+            continue
+        op, lhs, rhs = c[1], c[2], c[3]
+        if op == "!=" and (
+            (lhs == ("at", "@currentField") and rhs == ("str", ""))
+            or (rhs == ("at", "@currentField") and lhs == ("str", ""))
+        ):
+            has_non_empty = True
+            continue
+        if op == "==":
+            ch = _indexof_current_field_char(lhs)
+            if ch is not None and _is_neg_one(rhs):
+                guarded_chars.add(ch)
+                continue
+            ch = _indexof_current_field_char(rhs)
+            if ch is not None and _is_neg_one(lhs):
+                guarded_chars.add(ch)
+                continue
+        if op == "<":
+            ch = _indexof_current_field_char(lhs)
+            if ch is not None and _is_zero(rhs):
+                guarded_chars.add(ch)
+                continue
+        if op == ">":
+            ch = _indexof_current_field_char(rhs)
+            if ch is not None and _is_zero(lhs):
+                guarded_chars.add(ch)
+                continue
+    return has_non_empty and all(ch in guarded_chars for ch in UNSAFE_QUERY_CHARS)
+
+
+def _ast_has_unguarded_current_field(node, guarded=False):
+    """Return True if @currentField appears in any URL-value position not dominated by a full indexOf guard."""
+    kind = node[0]
+    if kind == "at":
+        return node[1] == "@currentField" and not guarded
+    if kind == "if":
+        cond, then_expr, else_expr = node[1], node[2], node[3]
+        then_guarded = guarded or _is_full_current_field_guard(cond)
+        return (_ast_has_unguarded_current_field(then_expr, then_guarded)
+                or _ast_has_unguarded_current_field(else_expr, guarded))
+    if kind == "bin":
+        return (_ast_has_unguarded_current_field(node[2], guarded)
+                or _ast_has_unguarded_current_field(node[3], guarded))
+    if kind == "unary":
+        return _ast_has_unguarded_current_field(node[2], guarded)
+    if kind == "call":
+        return any(_ast_has_unguarded_current_field(arg, guarded) for arg in node[2])
+    return False
+
+
+def _has_unguarded_current_field_in_href(expr):
+    """Structurally verify that @currentField in an href URL value is dominated by a full SP v2 indexOf guard."""
+    if not re.search(r"@currentField(?![A-Za-z0-9_.])", expr):
+        return False
+    try:
+        ast = _parse_expr(expr)
+    except _ExprParseError:
+        return True  # fail closed if an href referencing @currentField cannot be parsed
+    return _ast_has_unguarded_current_field(ast, guarded=False)
 
 
 def _check_node(where, node, known, errs, depth, counter):
@@ -234,8 +487,8 @@ def _check_node(where, node, known, errs, depth, counter):
             errs.append(where + ": href must be a site-relative expression starting with =@currentWeb + '/")
         if attrs.get("target") not in (None, "_self", "_blank"):
             errs.append(where + ": target must be _self or _blank")
-        if _missing_current_field_query_guards(h):
-            errs.append(where + ": href concatenates @currentField without indexOf guard for unsafe URL characters")
+        if _has_unguarded_current_field_in_href(h):
+            errs.append(where + ": href uses @currentField outside a full indexOf guard then-branch")
     if "txtContent" in node:
         if not isinstance(node["txtContent"], str):
             errs.append(where + ": txtContent must be a string")
