@@ -181,6 +181,12 @@ def eval_sp_expr(expr, ctx):
     return res
 
 
+def _walk_nodes(node):
+    yield node
+    for ch in node.get("children", []):
+        yield from _walk_nodes(ch)
+
+
 class Base(unittest.TestCase):
     def setUp(self):
         self.inp = inputs()
@@ -198,12 +204,15 @@ class Base(unittest.TestCase):
     def fmt(self, name):
         return json.loads(self.files["column_formatting/" + name])
 
+    def vfmt(self, name):
+        return json.loads(self.files["view_formatting/" + name])
+
 
 class GeneratorTests(Base):
     def test_deterministic_and_valid(self):
         self.assertEqual(self.files, generate.generate(inputs()))
         self.assertEqual([], validate.validate_generated(self.files, self.lists))
-        self.assertEqual(7, len(self.files))
+        self.assertEqual(9, len(self.files))
 
     def test_views_cover_three_lists_with_default_sort_filter_group(self):
         by = {e["list"]: e["views"] for e in self.views["lists"]}
@@ -238,7 +247,125 @@ class GeneratorTests(Base):
         self.assertIn("/Lists/Properties/AllItems.aspx", hrefs[2])
         blob = "".join(self.files.values())
         for bad in (".sharepoint.com", "nojimak", "http://"):
-            self.assertNotIn(bad, blob.replace(generate.SCHEMA_URL, ""))
+            self.assertNotIn(bad, blob.replace(generate.SCHEMA_URL, "").replace(generate.BOARD_SCHEMA_URL, ""))
+
+    def test_workhistory_views_unify_id_to_property_code_and_define_progress_board(self):
+        wh = next(e for e in self.views["lists"] if e["list"] == "WorkHistory")["views"]
+        by_name = {v["name"]: v for v in wh}
+        self.assertNotIn("工事状況別ボード", by_name)
+        self.assertIn("進捗管理ボード", by_name)
+        for name, view in by_name.items():
+            self.assertNotIn("WorkId", view["fields"], name)
+            self.assertEqual("PropertyCode", view["fields"][0], name)
+            self.assertIn("Property", view["fields"], name)
+        board = by_name["進捗管理ボード"]
+        self.assertEqual("board", board["viewType"])
+        self.assertTrue(board["isPublic"])
+        self.assertFalse(board["isDefaultCandidate"])
+        self.assertEqual("WorkStatus", board["groupBy"])
+        self.assertEqual([{"field": "StartDate", "ascending": True}], board["orderBy"])
+        self.assertEqual("view_formatting/WorkHistory.ProgressBoard.board.json", board["viewFormatting"])
+        self.assertIn("CustomerCode", board["fields"])
+        self.assertIn("Customer", board["fields"])
+
+    def test_property_code_column_formatting_lookup_and_injection_guard(self):
+        doc = self.fmt("WorkHistory.PropertyCode.column.json")
+        self.assertEqual(generate.SCHEMA_URL, doc["$schema"])
+        self.assertEqual("a", doc["elmType"])
+        self.assertEqual("@currentField", doc["txtContent"])
+        self.assertEqual("_blank", doc["attributes"]["target"])
+        self.assertEqual("noopener noreferrer", doc["attributes"]["rel"])
+        href = doc["attributes"]["href"]
+        disp = doc["style"]["display"]
+        web = "/sites/crm"
+        ctx = {"@currentWeb": web, "@currentField": "B0001", "[$Property.lookupId]": 42, "[$Property.lookupValue]": "B0001"}
+        self.assertEqual("/sites/crm/Lists/Properties/DispForm.aspx?ID=42", eval_sp_expr(href, ctx))
+        self.assertEqual("inline", eval_sp_expr(disp, ctx))
+        ctx_no_lkp = {"@currentWeb": web, "@currentField": "B0001", "[$Property.lookupId]": 0, "[$Property.lookupValue]": ""}
+        url = eval_sp_expr(href, ctx_no_lkp)
+        self.assertEqual("/sites/crm/Lists/Properties/AllItems.aspx?FilterField1=PropertyId&FilterValue1=B0001&FilterType1=Text", url)
+        qs = parse_qs(urlsplit(url).query)
+        self.assertEqual({"FilterField1": ["PropertyId"], "FilterValue1": ["B0001"], "FilterType1": ["Text"]}, qs)
+        ctx_mismatch = {"@currentWeb": web, "@currentField": "B0001", "[$Property.lookupId]": 99, "[$Property.lookupValue]": "B9999"}
+        self.assertEqual("/sites/crm/Lists/Properties/AllItems.aspx?FilterField1=PropertyId&FilterValue1=B0001&FilterType1=Text",
+                         eval_sp_expr(href, ctx_mismatch))
+        ctx_empty = {"@currentWeb": web, "@currentField": "", "[$Property.lookupId]": 0, "[$Property.lookupValue]": ""}
+        self.assertEqual("none", eval_sp_expr(disp, ctx_empty))
+        self.assertEqual("/sites/crm/Lists/Properties/AllItems.aspx", eval_sp_expr(href, ctx_empty))
+        for ch in generate.UNSAFE_QUERY_CHARS:
+            with self.subTest(ch=ch):
+                bad = "B0001" + ch + "Injected=1"
+                ctx_bad = {"@currentWeb": web, "@currentField": bad, "[$Property.lookupId]": 0, "[$Property.lookupValue]": ""}
+                self.assertEqual("/sites/crm/Lists/Properties/AllItems.aspx", eval_sp_expr(href, ctx_bad))
+
+    def test_progress_board_formatting_card_links_and_safety(self):
+        doc = self.vfmt("WorkHistory.ProgressBoard.board.json")
+        self.assertEqual(generate.BOARD_SCHEMA_URL, doc["$schema"])
+        self.assertFalse(doc["hideSelection"])
+        self.assertNotIn("WorkId", json.dumps(doc, ensure_ascii=False))
+        links = [n for n in _walk_nodes(doc["formatter"]) if n.get("elmType") == "a"]
+        self.assertEqual(2, len(links))
+        by_txt = {n["txtContent"]: n for n in links}
+        self.assertEqual({"[$PropertyCode]", "[$CustomerCode]"}, set(by_txt))
+        for ref, node in by_txt.items():
+            self.assertEqual("relative", node["style"]["position"], ref)
+            self.assertEqual("2", node["style"]["z-index"], ref)
+            self.assertEqual("_blank", node["attributes"]["target"], ref)
+            self.assertEqual("noopener noreferrer", node["attributes"]["rel"], ref)
+        web = "/sites/crm"
+        base_ctx = {
+            "@currentWeb": web,
+            "[$Title]": "外壁塗装(架空)",
+            "[$PropertyCode]": "B0001",
+            "[$Property.lookupId]": 12,
+            "[$Property.lookupValue]": "B0001",
+            "[$CustomerCode]": "C1001",
+            "[$Customer.lookupId]": 7,
+            "[$Customer.lookupValue]": "C1001",
+            "[$WorkType]": "外壁・屋根",
+            "[$AssignedTo]": "担当A",
+            "[$StartDate]": "2026-10-01T00:00:00Z",
+            "[$CompletedOn]": "",
+        }
+        self.assertEqual("/sites/crm/Lists/Properties/DispForm.aspx?ID=12",
+                         eval_sp_expr(by_txt["[$PropertyCode]"]["attributes"]["href"], base_ctx))
+        self.assertEqual("/sites/crm/Lists/CustomersV1/DispForm.aspx?ID=7",
+                         eval_sp_expr(by_txt["[$CustomerCode]"]["attributes"]["href"], base_ctx))
+        no_lkp = dict(base_ctx, **{"[$Property.lookupId]": 0, "[$Property.lookupValue]": "",
+                                   "[$Customer.lookupId]": 0, "[$Customer.lookupValue]": ""})
+        self.assertEqual("/sites/crm/Lists/Properties/AllItems.aspx?FilterField1=PropertyId&FilterValue1=B0001&FilterType1=Text",
+                         eval_sp_expr(by_txt["[$PropertyCode]"]["attributes"]["href"], no_lkp))
+        self.assertEqual("/sites/crm/Lists/CustomersV1/AllItems.aspx?FilterField1=CustomerId&FilterValue1=C1001&FilterType1=Text",
+                         eval_sp_expr(by_txt["[$CustomerCode]"]["attributes"]["href"], no_lkp))
+        blank = dict(no_lkp, **{"[$PropertyCode]": "", "[$CustomerCode]": ""})
+        self.assertEqual("none", eval_sp_expr(by_txt["[$PropertyCode]"]["style"]["display"], blank))
+        self.assertEqual("/sites/crm/Lists/Properties/AllItems.aspx",
+                         eval_sp_expr(by_txt["[$PropertyCode]"]["attributes"]["href"], blank))
+        self.assertEqual("/sites/crm/Lists/CustomersV1/AllItems.aspx",
+                         eval_sp_expr(by_txt["[$CustomerCode]"]["attributes"]["href"], blank))
+        for ch in generate.UNSAFE_QUERY_CHARS:
+            with self.subTest(ch=ch):
+                inj = dict(no_lkp, **{"[$PropertyCode]": "B0001" + ch + "x", "[$CustomerCode]": "C1001" + ch + "x"})
+                self.assertEqual("/sites/crm/Lists/Properties/AllItems.aspx",
+                                 eval_sp_expr(by_txt["[$PropertyCode]"]["attributes"]["href"], inj))
+                self.assertEqual("/sites/crm/Lists/CustomersV1/AllItems.aspx",
+                                 eval_sp_expr(by_txt["[$CustomerCode]"]["attributes"]["href"], inj))
+
+    def test_code_pattern_overrides_apply_to_column_and_board(self):
+        files = generate.generate(self.inp, {
+            "property_lookup_detail": "{web}/Lists/PropV2/DispForm.aspx?ID={PropertyLookupId}",
+            "property_code_fallback": "{web}/Lists/PropV2/AllItems.aspx?FilterField1=PropertyId&FilterValue1={CurrentField}&FilterType1=Text",
+            "customer_lookup_karte": "{web}/Lists/V1/DispForm.aspx?ID={CustomerLookupId}",
+            "customer_code_fallback": "{web}/Lists/V1/AllItems.aspx?FilterField1=CustomerId&FilterValue1={CurrentField}&FilterType1=Text",
+        })
+        self.assertEqual([], validate.validate_generated(files, self.lists))
+        pcol = json.loads(files["column_formatting/WorkHistory.PropertyCode.column.json"])
+        self.assertIn("'/Lists/PropV2/'", pcol["attributes"]["href"])
+        board = json.loads(files["view_formatting/WorkHistory.ProgressBoard.board.json"])
+        links = {n["txtContent"]: n["attributes"]["href"]
+                 for n in _walk_nodes(board["formatter"]) if n.get("elmType") == "a"}
+        self.assertIn("'/Lists/PropV2/'", links["[$PropertyCode]"])
+        self.assertIn("'/Lists/V1/'", links["[$CustomerCode]"])
 
     def test_pattern_is_a_parameter(self):
         files = generate.generate(self.inp, {"customer_karte": "{web}/SitePages/Karte.aspx?cid={CustomerId}"})
@@ -746,13 +873,79 @@ class FormatValidatorNegativeTests(Base):
         files2["views.json"] = json.dumps(views, ensure_ascii=False)
         self.assertTrue(any("appliesToColumn" in e for e in validate.validate_generated(files2, self.lists)))
 
+    def test_cross_field_guard_and_board_format_negative_validation(self):
+        # Guarding [$CustomerCode] must NOT satisfy [$PropertyCode] interpolation (and vice versa)
+        cust_guard = generate._value_safe_guard("[$CustomerCode]")
+        bad_cross = "=@currentWeb + '/Lists/Properties/' + if(%s, 'AllItems.aspx?v=' + [$PropertyCode], 'AllItems.aspx')" % cust_guard
+        errs = self.check(lambda d: d["attributes"].__setitem__("href", bad_cross),
+                          list_name="WorkHistory", name="WorkHistory.PropertyCode.column.json")
+        self.has(errs, "outside a full indexOf guard then-branch")
+
+        # Unguarded [$PropertyCode] / [$CustomerCode] in href
+        for field in ("[$PropertyCode]", "[$CustomerCode]"):
+            with self.subTest(field=field):
+                bad_raw = "=@currentWeb + '/Lists/Properties/AllItems.aspx?v=' + " + field
+                e2 = self.check(lambda d: d["attributes"].__setitem__("href", bad_raw),
+                                list_name="WorkHistory", name="WorkHistory.PropertyCode.column.json")
+                self.has(e2, "outside a full indexOf guard then-branch")
+
+        board = copy.deepcopy(self.vfmt("WorkHistory.ProgressBoard.board.json"))
+        wh_board = next(v for e in self.views["lists"] if e["list"] == "WorkHistory"
+                        for v in e["views"] if v["name"] == "進捗管理ボード")
+        self.assertEqual([], validate.validate_board_format("b.json", board, self.lists, "WorkHistory", wh_board["fields"]))
+
+        # Wrong $schema, bad hideSelection, bad debugMode, missing formatter
+        bad_schema = copy.deepcopy(board)
+        bad_schema["$schema"] = validate.SCHEMA_URL
+        self.has(validate.validate_board_format("b.json", bad_schema, self.lists, "WorkHistory", wh_board["fields"]), "$schema")
+        bad_hs = copy.deepcopy(board)
+        bad_hs["hideSelection"] = "no"
+        self.has(validate.validate_board_format("b.json", bad_hs, self.lists, "WorkHistory", wh_board["fields"]), "hideSelection")
+        bad_dm = copy.deepcopy(board)
+        bad_dm["debugMode"] = "yes"
+        self.has(validate.validate_board_format("b.json", bad_dm, self.lists, "WorkHistory", wh_board["fields"]), "debugMode")
+        bad_fmt = copy.deepcopy(board)
+        bad_fmt.pop("formatter")
+        self.has(validate.validate_board_format("b.json", bad_fmt, self.lists, "WorkHistory", wh_board["fields"]), "formatter")
+
+        # Referencing WorkId (not in target view fields) -> rejected
+        missing_col = copy.deepcopy(board)
+        missing_col["formatter"]["children"][0]["children"].append({"elmType": "div", "txtContent": "[$WorkId]"})
+        self.has(validate.validate_board_format("b.json", missing_col, self.lists, "WorkHistory", wh_board["fields"]),
+                 "not present in target view fields")
+
+        # Pathologically deep board tree -> deterministic depth error (never RecursionError)
+        deep_board = {"$schema": validate.BOARD_SCHEMA_URL, "hideSelection": False, "formatter": {"elmType": "div"}}
+        cur = deep_board["formatter"]
+        for _ in range(1500):
+            nxt = {"elmType": "div"}
+            cur["children"] = [nxt]
+            cur = nxt
+        self.assertEqual(["deep_b.json: element tree too large or too deep"],
+                         validate.validate_board_format("deep_b.json", deep_board, self.lists, "WorkHistory", wh_board["fields"]))
+
+        # Unlisted view_formatting file, appliesToView mismatch, missing listed file
+        files = dict(self.files)
+        files["view_formatting/Extra.board.json"] = self.files["view_formatting/WorkHistory.ProgressBoard.board.json"]
+        self.has(validate.validate_generated(files, self.lists), "not listed in views.json viewFormatting")
+
+        views = json.loads(self.files["views.json"])
+        views["viewFormatting"][0]["appliesToView"] = "進行中の工事"
+        files2 = dict(self.files)
+        files2["views.json"] = json.dumps(views, ensure_ascii=False)
+        self.has(validate.validate_generated(files2, self.lists), "not a board view")
+
+        files3 = dict(self.files)
+        del files3["view_formatting/WorkHistory.ProgressBoard.board.json"]
+        self.has(validate.validate_generated(files3, self.lists), "listed in views.json viewFormatting but missing")
+
 
 class CliTests(Base):
     def test_check_detects_drift_and_write_roundtrips(self):
         import tempfile
         with tempfile.TemporaryDirectory() as d:
             out = Path(d)
-            self.assertEqual(7, len(generate.check_outputs(self.files, out)))  # missing => differ
+            self.assertEqual(9, len(generate.check_outputs(self.files, out)))  # missing => differ
             generate.write_outputs(self.files, out)
             self.assertEqual([], generate.check_outputs(self.files, out))
             (out / "views.json").write_text("{}", encoding="utf-8")

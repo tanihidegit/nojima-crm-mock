@@ -1,0 +1,164 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/sp/v2/board-formatting.schema.json",
+  "hideSelection": false,
+  "formatter": {
+    "elmType": "div",
+    "attributes": {
+      "class": "sp-card-container"
+    },
+    "children": [
+      {
+        "elmType": "div",
+        "attributes": {
+          "class": "ms-bgColor-white sp-css-borderColor-neutralLight sp-card-borderHighlight sp-card-subContainer sp-card-subContainer-borderRadius"
+        },
+        "style": {
+          "padding": "12px",
+          "display": "flex",
+          "flex-direction": "column",
+          "gap": "6px"
+        },
+        "children": [
+          {
+            "elmType": "p",
+            "txtContent": "=if([$Title] == '', '–', [$Title])",
+            "attributes": {
+              "title": "[$Title]",
+              "class": "ms-fontColor-neutralPrimary sp-card-content sp-card-highlightedContent"
+            },
+            "style": {
+              "margin": "0",
+              "font-weight": "600"
+            }
+          },
+          {
+            "elmType": "div",
+            "style": {
+              "display": "flex",
+              "align-items": "center",
+              "gap": "6px"
+            },
+            "children": [
+              {
+                "elmType": "span",
+                "txtContent": "物件ID:",
+                "attributes": {
+                  "class": "ms-fontColor-neutralSecondary"
+                }
+              },
+              {
+                "elmType": "a",
+                "txtContent": "[$PropertyCode]",
+                "attributes": {
+                  "target": "_blank",
+                  "rel": "noopener noreferrer",
+                  "class": "ms-fontColor-themePrimary",
+                  "href": "=@currentWeb + '/Lists/Properties/' + if([$Property.lookupId] > 0 && [$Property.lookupValue] == [$PropertyCode], 'DispForm.aspx?ID=' + [$Property.lookupId], if([$PropertyCode] != '' && indexOf([$PropertyCode], '&') == -1 && indexOf([$PropertyCode], '#') == -1 && indexOf([$PropertyCode], '?') == -1 && indexOf([$PropertyCode], '%') == -1 && indexOf([$PropertyCode], '=') == -1 && indexOf([$PropertyCode], '+') == -1 && indexOf([$PropertyCode], '/') == -1 && indexOf([$PropertyCode], '\\\\') == -1 && indexOf([$PropertyCode], ' ') == -1, 'AllItems.aspx?FilterField1=PropertyId&FilterValue1=' + [$PropertyCode] + '&FilterType1=Text', 'AllItems.aspx'))"
+                },
+                "style": {
+                  "text-decoration": "underline",
+                  "display": "=if([$PropertyCode] == '', 'none', 'inline')",
+                  "position": "relative",
+                  "z-index": "2"
+                }
+              },
+              {
+                "elmType": "span",
+                "txtContent": "–",
+                "attributes": {
+                  "class": "ms-fontColor-neutralSecondary"
+                },
+                "style": {
+                  "display": "=if([$PropertyCode] == '', 'inline', 'none')"
+                }
+              }
+            ]
+          },
+          {
+            "elmType": "div",
+            "style": {
+              "display": "flex",
+              "align-items": "center",
+              "gap": "6px"
+            },
+            "children": [
+              {
+                "elmType": "span",
+                "txtContent": "顧客ID:",
+                "attributes": {
+                  "class": "ms-fontColor-neutralSecondary"
+                }
+              },
+              {
+                "elmType": "a",
+                "txtContent": "[$CustomerCode]",
+                "attributes": {
+                  "target": "_blank",
+                  "rel": "noopener noreferrer",
+                  "class": "ms-fontColor-themePrimary",
+                  "href": "=@currentWeb + '/Lists/CustomersV1/' + if([$Customer.lookupId] > 0 && [$Customer.lookupValue] == [$CustomerCode], 'DispForm.aspx?ID=' + [$Customer.lookupId], if([$CustomerCode] != '' && indexOf([$CustomerCode], '&') == -1 && indexOf([$CustomerCode], '#') == -1 && indexOf([$CustomerCode], '?') == -1 && indexOf([$CustomerCode], '%') == -1 && indexOf([$CustomerCode], '=') == -1 && indexOf([$CustomerCode], '+') == -1 && indexOf([$CustomerCode], '/') == -1 && indexOf([$CustomerCode], '\\\\') == -1 && indexOf([$CustomerCode], ' ') == -1, 'AllItems.aspx?FilterField1=CustomerId&FilterValue1=' + [$CustomerCode] + '&FilterType1=Text', 'AllItems.aspx'))"
+                },
+                "style": {
+                  "text-decoration": "underline",
+                  "display": "=if([$CustomerCode] == '', 'none', 'inline')",
+                  "position": "relative",
+                  "z-index": "2"
+                }
+              },
+              {
+                "elmType": "span",
+                "txtContent": "–",
+                "attributes": {
+                  "class": "ms-fontColor-neutralSecondary"
+                },
+                "style": {
+                  "display": "=if([$CustomerCode] == '', 'inline', 'none')"
+                }
+              }
+            ]
+          },
+          {
+            "elmType": "div",
+            "txtContent": "=if([$WorkType] == '', '', '工種: ' + [$WorkType])",
+            "attributes": {
+              "class": "ms-fontColor-neutralSecondary"
+            },
+            "style": {
+              "display": "=if([$WorkType] == '', 'none', 'block')"
+            }
+          },
+          {
+            "elmType": "div",
+            "txtContent": "=if([$AssignedTo] == '', '', '担当: ' + [$AssignedTo])",
+            "attributes": {
+              "class": "ms-fontColor-neutralSecondary"
+            },
+            "style": {
+              "display": "=if([$AssignedTo] == '', 'none', 'block')"
+            }
+          },
+          {
+            "elmType": "div",
+            "txtContent": "=if(toString([$StartDate]) == '', '', '着工: ' + toLocaleDateString([$StartDate]))",
+            "attributes": {
+              "class": "ms-fontColor-neutralSecondary"
+            },
+            "style": {
+              "display": "=if(toString([$StartDate]) == '', 'none', 'block')"
+            }
+          },
+          {
+            "elmType": "div",
+            "txtContent": "=if(toString([$CompletedOn]) == '', '', '完成: ' + toLocaleDateString([$CompletedOn]))",
+            "attributes": {
+              "class": "ms-fontColor-neutralSecondary"
+            },
+            "style": {
+              "display": "=if(toString([$CompletedOn]) == '', 'none', 'block')"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

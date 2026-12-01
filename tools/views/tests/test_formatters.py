@@ -157,6 +157,7 @@ class FormatterTests(unittest.TestCase):
     def test_no_view_name_collision_and_views_untouched(self):
         names = {v["name"] for l in VIEWS["lists"] for v in l["views"]}
         existing_files = {Path(c["file"]).name for c in VIEWS["columnFormatting"]}
+        existing_files |= {Path(c["file"]).name for c in VIEWS.get("viewFormatting", [])}
         for name in TARGETS:
             with self.subTest(name):
                 doc = json.dumps(load(name), ensure_ascii=False)
@@ -164,9 +165,9 @@ class FormatterTests(unittest.TestCase):
                     self.assertNotIn(key, doc)
                 self.assertNotIn(Path(name).stem, names)
                 self.assertNotIn(name, existing_files)
-        # views.json は既定のビュー13件(Properties 築年帯別ボード含む)・列書式6件(CustomerCodeリンク2件含む)
-        self.assertEqual(len(VIEWS["columnFormatting"]), 6)
-        self.assertEqual(len(names), 13)
+        # views.json は既定のビュー14件(Properties 築年帯別ボード・WorkHistory 進捗管理ボード含む)・列書式7件(CustomerCode 2件・PropertyCode 1件含む)
+        self.assertEqual(len(VIEWS["columnFormatting"]), 7)
+        self.assertEqual(len(names), 14)
 
 
 if __name__ == "__main__":

@@ -1,8 +1,8 @@
 {
   "generator": "tools/views_gen/generate.py",
   "status": "unverified: not applied to or checked against any SharePoint tenant",
-  "schemaSha256": "f3b322d6581767959acaae0c44fe00793d7e5ced49dce00613442a9fc532f129",
-  "specSha256": "8e1e750e60356aea3f2ffc7d1dba319b29721bfe11062df2c2ba14fba4c27a7c",
+  "schemaSha256": "faff89311ee7f617e39c4cfe49af9c43a9a0fdcd69871d048c0f0cf11c6b9bc1",
+  "specSha256": "44066ef15aa847f583f099f09cd389032c0feb866b9dea0a2c7d78cb4d8ef573",
   "lists": [
     {
       "list": "CustomersV1",
@@ -364,7 +364,7 @@
           "name": "顧客別工事履歴",
           "isDefaultCandidate": true,
           "fields": [
-            "WorkId",
+            "PropertyCode",
             "Title",
             "Customer",
             "Property",
@@ -410,7 +410,7 @@
           "name": "建物別工事履歴",
           "isDefaultCandidate": false,
           "fields": [
-            "WorkId",
+            "PropertyCode",
             "Title",
             "Property",
             "Customer",
@@ -457,9 +457,10 @@
           "name": "進行中の工事",
           "isDefaultCandidate": false,
           "fields": [
-            "WorkId",
+            "PropertyCode",
             "Title",
             "Customer",
+            "Property",
             "WorkStatus",
             "StartDate",
             "AssignedTo"
@@ -525,7 +526,7 @@
               "StartDate": false
             },
             "groupByIndexed": null,
-            "lookupColumnsInView": 1,
+            "lookupColumnsInView": 2,
             "lookupColumnLimit": 12,
             "notes": [
               "orderBy StartDate is not indexed: sorting may fail above the list view threshold (unverified)",
@@ -539,7 +540,7 @@
           "name": "直近1年の完成",
           "isDefaultCandidate": false,
           "fields": [
-            "WorkId",
+            "PropertyCode",
             "Title",
             "Customer",
             "Property",
@@ -587,9 +588,10 @@
           "name": "小口のみ",
           "isDefaultCandidate": false,
           "fields": [
-            "WorkId",
+            "PropertyCode",
             "Title",
             "Customer",
+            "Property",
             "WorkType",
             "CompletedOn",
             "WorkStatus"
@@ -619,12 +621,59 @@
               "CompletedOn": true
             },
             "groupByIndexed": null,
-            "lookupColumnsInView": 1,
+            "lookupColumnsInView": 2,
             "lookupColumnLimit": 12,
             "notes": [],
             "threshold": "unverified"
           },
           "status": "unverified: not applied to or checked against any SharePoint tenant"
+        },
+        {
+          "name": "進捗管理ボード",
+          "isDefaultCandidate": false,
+          "fields": [
+            "PropertyCode",
+            "Title",
+            "CustomerCode",
+            "Customer",
+            "Property",
+            "WorkType",
+            "AssignedTo",
+            "StartDate",
+            "CompletedOn",
+            "WorkStatus"
+          ],
+          "filters": [],
+          "groupBy": "WorkStatus",
+          "orderBy": [
+            {
+              "field": "StartDate",
+              "ascending": true
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<GroupBy Collapse=\"TRUE\" GroupLimit=\"30\"><FieldRef Name=\"WorkStatus\"/></GroupBy><OrderBy><FieldRef Name=\"StartDate\"/></OrderBy>",
+          "specStatus": "PROPOSED",
+          "safety": {
+            "firstFilterField": null,
+            "firstFilterIndexed": null,
+            "firstFilterOpIndexable": null,
+            "orderByIndexed": {
+              "StartDate": false
+            },
+            "groupByIndexed": true,
+            "lookupColumnsInView": 2,
+            "lookupColumnLimit": 12,
+            "notes": [
+              "orderBy StartDate is not indexed: sorting may fail above the list view threshold (unverified)",
+              "no static filter: opening this view unfiltered relies on the row limit; above the list view threshold it must be narrowed by a URL filter on an indexed column (unverified)"
+            ],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant",
+          "viewType": "board",
+          "isPublic": true,
+          "viewFormatting": "view_formatting/WorkHistory.ProgressBoard.board.json"
         }
       ]
     }
@@ -670,6 +719,22 @@
       "list": "WorkHistory",
       "appliesToColumn": "CustomerCode",
       "kind": "column",
+      "status": "unverified: not applied to or checked against any SharePoint tenant"
+    },
+    {
+      "file": "column_formatting/WorkHistory.PropertyCode.column.json",
+      "list": "WorkHistory",
+      "appliesToColumn": "PropertyCode",
+      "kind": "column",
+      "status": "unverified: not applied to or checked against any SharePoint tenant"
+    }
+  ],
+  "viewFormatting": [
+    {
+      "file": "view_formatting/WorkHistory.ProgressBoard.board.json",
+      "list": "WorkHistory",
+      "appliesToView": "進捗管理ボード",
+      "kind": "board",
       "status": "unverified: not applied to or checked against any SharePoint tenant"
     }
   ],

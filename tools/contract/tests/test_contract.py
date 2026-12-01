@@ -692,5 +692,28 @@ class OpportunitiesContractTests(unittest.TestCase):
         self.assertNotIn("$filter=CustomerId ", q)
 
 
+class WorkHistoryViewUnificationTests(unittest.TestCase):
+    """Item #50/#53: WorkId はシステムキーとして非破壊維持し、ビュー表示IDを PropertyCode へ1本化。"""
+
+    def setUp(self):
+        self.doc = json.loads(C.SCHEMA_PATH.read_text(encoding="utf-8-sig"))
+        self.wh = next(l for l in self.doc["lists"] if l["internalName"] == "WorkHistory")
+
+    def test_workid_field_kept_required_indexed_unique(self):
+        wid = next(f for f in self.wh["fields"] if f["internalName"] == "WorkId")
+        self.assertTrue(wid["required"])
+        self.assertTrue(wid["indexed"])
+        self.assertTrue(wid["unique"])
+
+    def test_workhistory_views_hide_workid_and_lead_with_property_code(self):
+        by_name = {v["name"]: v for v in self.wh["views"]}
+        self.assertEqual({"顧客別工事履歴", "進行中の工事"}, set(by_name))
+        for name, view in by_name.items():
+            fields = view["fields"]
+            self.assertNotIn("WorkId", fields, name)
+            self.assertEqual("PropertyCode", fields[0], name)
+            self.assertIn("Property", fields, name)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)
