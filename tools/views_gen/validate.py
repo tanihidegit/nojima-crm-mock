@@ -44,6 +44,8 @@ ROW_LIMIT_MAX = 5000
 LOOKUP_LIMIT = 12
 MAX_DEPTH, MAX_NODES = 10, 200  # sanity bounds chosen here, not documented limits
 MAX_EXPR_DEPTH = 64  # max nesting depth for SharePoint column-formatting expressions
+MAX_JSON_DEPTH, MAX_JSON_NODES = 64, 10000  # sanity bounds for iterative JSON scan
+FORBIDDEN_URL_RE = re.compile(r"https?://|\.sharepoint\.com|javascript:", re.I)
 
 
 def _fields(lst):
@@ -513,6 +515,44 @@ def _check_node(where, node, known, errs, depth, counter):
                 _check_node(where, ch, known, errs, depth + 1, counter)
 
 
+def _scan_doc_strings(doc):
+    """Iteratively scan doc (excluding top-level $schema) for forbidden URLs and excessive container depth/size."""
+    has_forbidden_url = False
+    too_deep_or_large = False
+    visited = 0
+    stack = []
+    for k, v in doc.items():
+        if k == "$schema":
+            continue
+        if isinstance(k, str) and FORBIDDEN_URL_RE.search(k):
+            has_forbidden_url = True
+        stack.append((v, 1))
+    while stack:
+        val, depth = stack.pop()
+        visited += 1
+        if visited > MAX_JSON_NODES:
+            too_deep_or_large = True
+            break
+        if isinstance(val, str):
+            if FORBIDDEN_URL_RE.search(val):
+                has_forbidden_url = True
+        elif isinstance(val, dict):
+            if depth > MAX_JSON_DEPTH:
+                too_deep_or_large = True
+                continue
+            for k, v in val.items():
+                if isinstance(k, str) and FORBIDDEN_URL_RE.search(k):
+                    has_forbidden_url = True
+                stack.append((v, depth + 1))
+        elif isinstance(val, (list, tuple)):
+            if depth > MAX_JSON_DEPTH:
+                too_deep_or_large = True
+                continue
+            for item in val:
+                stack.append((item, depth + 1))
+    return has_forbidden_url, too_deep_or_large
+
+
 def validate_format(name, doc, lists, target_list):
     errs = []
     if not isinstance(doc, dict):
@@ -524,11 +564,13 @@ def validate_format(name, doc, lists, target_list):
     known = set(_fields(lists[target_list])) | BUILTIN
     try:
         _check_node(name, doc, known, errs, 0, [0])
-        blob = json.dumps({k: v for k, v in doc.items() if k != "$schema"}, ensure_ascii=False)
+        has_forbidden_url, too_deep_or_large = _scan_doc_strings(doc)
     except RecursionError:
         errs.append(name + ": expression or element nesting exceeds recursion limit")
         return errs
-    if re.search(r"https?://|\.sharepoint\.com|javascript:", blob, re.I):
+    if too_deep_or_large and not any("too large or too deep" in e for e in errs):
+        errs.append(name + ": element tree too large or too deep")
+    if has_forbidden_url:
         errs.append(name + ": contains an absolute URL or tenant host (patterns must be site-relative)")
     return errs
 

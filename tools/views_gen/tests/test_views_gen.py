@@ -686,7 +686,8 @@ class FormatValidatorNegativeTests(Base):
                 with self.assertRaises(validate._ExprParseError):
                     validate._parse_expr(bad_expr)
 
-        # 9. validate_format boundary catches RecursionError on pathologically deep element trees
+        # 9. Pathologically deep element trees are rejected deterministically by explicit depth bounds
+        #    (never hitting OS/Python-dependent RecursionError)
         deep_doc = {"$schema": validate.SCHEMA_URL, "elmType": "div"}
         cur = deep_doc
         for _ in range(depth):
@@ -694,8 +695,34 @@ class FormatValidatorNegativeTests(Base):
             cur["children"] = [nxt]
             cur = nxt
         errs = validate.validate_format("deep.json", deep_doc, self.lists, "Properties")
-        self.has(errs, "too large or too deep")
-        self.has(errs, "exceeds recursion limit")
+        self.assertEqual(["deep.json: element tree too large or too deep"], errs)
+
+        # 10. Deeply nested non-children containers (e.g. customRowAction) are also rejected deterministically
+        deep_custom = {"$schema": validate.SCHEMA_URL, "elmType": "div", "customRowAction": {}}
+        cur_custom = deep_custom["customRowAction"]
+        for _ in range(depth):
+            nxt = {}
+            cur_custom["nested"] = nxt
+            cur_custom = nxt
+        errs_custom = validate.validate_format("deep_custom.json", deep_custom, self.lists, "Properties")
+        self.assertEqual(["deep_custom.json: element tree too large or too deep"], errs_custom)
+
+        # 11. Shallow forbidden URL in a deep tree is still detected alongside the depth-limit error
+        deep_doc["txtContent"] = "https://evil.example/leak"
+        errs_url = validate.validate_format("deep_url.json", deep_doc, self.lists, "Properties")
+        self.has(errs_url, "too large or too deep")
+        self.has(errs_url, "absolute URL")
+
+        # 12. Defense-in-depth RecursionError boundary in validate_format still fails closed deterministically
+        from unittest import mock
+        with mock.patch.object(validate, "_check_node", side_effect=RecursionError("simulated")):
+            errs_rec = validate.validate_format(
+                "rec.json",
+                {"$schema": validate.SCHEMA_URL, "elmType": "div"},
+                self.lists,
+                "Properties",
+            )
+        self.has(errs_rec, "exceeds recursion limit")
 
     def test_unknown_target_list_and_non_object(self):
         self.assertTrue(validate.validate_format("x", {}, self.lists, "Nope"))
