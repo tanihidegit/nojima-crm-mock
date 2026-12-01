@@ -4,9 +4,11 @@ Run: python -I tools/views_gen/tests/test_views_gen.py
 """
 import copy
 import json
+import re
 import sys
 import unittest
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 HERE = Path(__file__).resolve().parent
 PKG = HERE.parent
@@ -22,6 +24,161 @@ UNV = generate.UNVERIFIED
 
 def inputs():
     return generate.load_inputs(FIX_SCHEMA, FIX_SPEC)
+
+
+def eval_sp_expr(expr, ctx):
+    """Minimal SharePoint Column Formatting v2 expression evaluator for offline testing."""
+    assert expr.startswith("="), f"not an expression: {expr!r}"
+    s = expr[1:]
+    tokens = []
+    i, n = 0, len(s)
+    while i < n:
+        c = s[i]
+        if c.isspace():
+            i += 1
+        elif c == "'":
+            i += 1
+            buf = []
+            while i < n and s[i] != "'":
+                if s[i] == "\\":
+                    i += 1
+                    assert i < n, "dangling escape"
+                    buf.append(s[i])
+                else:
+                    buf.append(s[i])
+                i += 1
+            assert i < n and s[i] == "'", "unterminated string"
+            i += 1
+            tokens.append(("STR", "".join(buf)))
+        elif s[i:i + 2] in ("&&", "||", "==", "!=", ">=", "<="):
+            tokens.append(("OP", s[i:i + 2]))
+            i += 2
+        elif c in "+><(),":
+            tokens.append(("OP", c))
+            i += 1
+        elif c == "-" and i + 1 < n and s[i + 1].isdigit():
+            j = i + 1
+            while j < n and s[j].isdigit():
+                j += 1
+            tokens.append(("NUM", int(s[i:j])))
+            i = j
+        elif c.isdigit():
+            j = i
+            while j < n and s[j].isdigit():
+                j += 1
+            tokens.append(("NUM", int(s[i:j])))
+            i = j
+        elif c == "@":
+            m = re.match(r"@[A-Za-z][A-Za-z0-9.]*", s[i:])
+            assert m, f"bad @ token at {s[i:]!r}"
+            tokens.append(("REF", m.group(0)))
+            i += len(m.group(0))
+        elif s[i:i + 2] == "[$":
+            end = s.index("]", i)
+            tokens.append(("REF", s[i:end + 1]))
+            i = end + 1
+        elif c.isalpha() or c == "_":
+            m = re.match(r"[A-Za-z_][A-Za-z0-9_]*", s[i:])
+            tokens.append(("ID", m.group(0)))
+            i += len(m.group(0))
+        else:
+            raise AssertionError(f"unexpected char {c!r} at {s[i:]!r}")
+
+    pos = [0]
+
+    def peek():
+        return tokens[pos[0]] if pos[0] < len(tokens) else (None, None)
+
+    def eat(kind=None, val=None):
+        tok = peek()
+        if kind is not None and tok[0] != kind:
+            raise AssertionError(f"expected {kind}, got {tok}")
+        if val is not None and tok[1] != val:
+            raise AssertionError(f"expected {val}, got {tok}")
+        pos[0] += 1
+        return tok
+
+    def parse_or():
+        v = parse_and()
+        while peek() == ("OP", "||"):
+            eat("OP", "||")
+            r = parse_and()
+            v = bool(v) or bool(r)
+        return v
+
+    def parse_and():
+        v = parse_cmp()
+        while peek() == ("OP", "&&"):
+            eat("OP", "&&")
+            r = parse_cmp()
+            v = bool(v) and bool(r)
+        return v
+
+    def parse_cmp():
+        v = parse_add()
+        while peek()[0] == "OP" and peek()[1] in ("==", "!=", ">", "<", ">=", "<="):
+            op = eat("OP")[1]
+            r = parse_add()
+            if op == "==":
+                v = v == r
+            elif op == "!=":
+                v = v != r
+            elif op == ">":
+                v = v > r
+            elif op == "<":
+                v = v < r
+            elif op == ">=":
+                v = v >= r
+            elif op == "<=":
+                v = v <= r
+        return v
+
+    def parse_add():
+        v = parse_atom()
+        while peek() == ("OP", "+"):
+            eat("OP", "+")
+            r = parse_atom()
+            if isinstance(v, str) or isinstance(r, str):
+                v = str(v) + str(r)
+            else:
+                v = v + r
+        return v
+
+    def parse_atom():
+        kind, val = peek()
+        if kind in ("STR", "NUM"):
+            eat()
+            return val
+        if kind == "REF":
+            eat()
+            return ctx[val]
+        if kind == "ID":
+            eat()
+            eat("OP", "(")
+            args = []
+            if peek() != ("OP", ")"):
+                args.append(parse_or())
+                while peek() == ("OP", ","):
+                    eat("OP", ",")
+                    args.append(parse_or())
+            eat("OP", ")")
+            if val == "if":
+                assert len(args) == 3
+                return args[1] if args[0] else args[2]
+            if val == "indexOf":
+                assert len(args) == 2
+                return str(args[0]).find(str(args[1]))
+            raise AssertionError(f"unsupported function {val}")
+        if (kind, val) == ("OP", "("):
+            eat("OP", "(")
+            v = parse_or()
+            eat("OP", ")")
+            return v
+        raise AssertionError(f"unexpected token {peek()}")
+
+    res = parse_or()
+    assert pos[0] == len(tokens), f"trailing tokens: {tokens[pos[0]:]}"
+    return res
 
 
 class Base(unittest.TestCase):
@@ -46,7 +203,7 @@ class GeneratorTests(Base):
     def test_deterministic_and_valid(self):
         self.assertEqual(self.files, generate.generate(inputs()))
         self.assertEqual([], validate.validate_generated(self.files, self.lists))
-        self.assertEqual(5, len(self.files))
+        self.assertEqual(7, len(self.files))
 
     def test_views_cover_three_lists_with_default_sort_filter_group(self):
         by = {e["list"]: e["views"] for e in self.views["lists"]}
@@ -89,6 +246,131 @@ class GeneratorTests(Base):
         self.assertEqual("=@currentWeb + '/SitePages/Karte.aspx?cid=' + [$CustomerId]",
                          title["children"][0]["attributes"]["href"])
         self.assertEqual([], validate.validate_generated(files, self.lists))
+
+    def test_customer_code_column_formatting_unified_across_properties_and_workhistory(self):
+        prop_fmt = self.fmt("Properties.CustomerCode.column.json")
+        work_fmt = self.fmt("WorkHistory.CustomerCode.column.json")
+        self.assertEqual(prop_fmt, work_fmt)
+        self.assertEqual("a", prop_fmt["elmType"])
+        self.assertEqual("@currentField", prop_fmt["txtContent"])
+        self.assertEqual("_blank", prop_fmt["attributes"]["target"])
+        self.assertEqual("ms-fontColor-themePrimary", prop_fmt["attributes"]["class"])
+        self.assertEqual({"text-decoration": "underline"}, prop_fmt["style"])
+        href = prop_fmt["attributes"]["href"]
+        self.assertTrue(href.startswith("=@currentWeb + '/Lists/CustomersV1/'"))
+        self.assertIn("[$Customer.lookupId]", href)
+        self.assertIn("[$Customer.lookupValue] == @currentField", href)
+        self.assertIn("DispForm.aspx?ID=", href)
+        self.assertIn("AllItems.aspx?FilterField1=CustomerId&FilterValue1=' + @currentField + '&FilterType1=Text'", href)
+        self.assertIn("indexOf(@currentField, '&') == -1", href)
+        self.assertIn("'AllItems.aspx'", href)
+        # Sandbox URL override (/Lists/V1/) works via --pattern and still validates
+        sandbox_files = generate.generate(self.inp, {
+            "customer_lookup_karte": "{web}/Lists/V1/DispForm.aspx?ID={CustomerLookupId}",
+            "customer_code_fallback": "{web}/Lists/V1/AllItems.aspx?FilterField1=CustomerId&FilterValue1={CurrentField}&FilterType1=Text",
+        })
+        sb_href = json.loads(sandbox_files["column_formatting/Properties.CustomerCode.column.json"])["attributes"]["href"]
+        self.assertTrue(sb_href.startswith("=@currentWeb + '/Lists/V1/'"))
+        self.assertEqual([], validate.validate_generated(sandbox_files, self.lists))
+
+    def test_customer_code_fallback_guards_against_query_injection(self):
+        href = self.fmt("Properties.CustomerCode.column.json")["attributes"]["href"]
+        web = "https://tenant.example/sites/crm"
+        base_ctx = {
+            "@currentWeb": web,
+            "[$Customer.lookupId]": 0,
+            "[$Customer.lookupValue]": "",
+        }
+        # 1. Lookup match -> DispForm with numeric lookupId (never interpolates @currentField)
+        url = eval_sp_expr(href, {
+            "@currentWeb": web,
+            "@currentField": "C1001",
+            "[$Customer.lookupId]": 42,
+            "[$Customer.lookupValue]": "C1001",
+        })
+        self.assertEqual(web + "/Lists/CustomersV1/DispForm.aspx?ID=42", url)
+        # Even if lookup value somehow contains special chars, DispForm uses lookupId only
+        url_matched_special = eval_sp_expr(href, {
+            "@currentWeb": web,
+            "@currentField": "C1001&FilterField2=x",
+            "[$Customer.lookupId]": 42,
+            "[$Customer.lookupValue]": "C1001&FilterField2=x",
+        })
+        self.assertEqual(web + "/Lists/CustomersV1/DispForm.aspx?ID=42", url_matched_special)
+        # 2. Safe code without Lookup match (or mismatched Lookup) -> filtered AllItems
+        for ctx_over in (
+            {"@currentField": "C1001"},
+            {"@currentField": "C1001", "[$Customer.lookupId]": 42, "[$Customer.lookupValue]": "C9999"},
+        ):
+            u = eval_sp_expr(href, {**base_ctx, **ctx_over})
+            self.assertEqual(
+                web + "/Lists/CustomersV1/AllItems.aspx?FilterField1=CustomerId&FilterValue1=C1001&FilterType1=Text",
+                u,
+            )
+            parsed = urlsplit(u)
+            self.assertEqual(
+                {"FilterField1": ["CustomerId"], "FilterValue1": ["C1001"], "FilterType1": ["Text"]},
+                parse_qs(parsed.query),
+            )
+        # 3. Query-injection / unsafe metacharacters / empty value -> safe unfiltered AllItems.aspx
+        unsafe_values = [
+            "C1001&FilterField2=x",
+            "C1001&FilterField2=Title&FilterValue2=evil",
+            "C1001#fragment",
+            "C1001?extra=1",
+            "C1001%26FilterField2=x",
+            "C1001=1",
+            "C1001+extra",
+            "C1001/../../Other",
+            "C1001\\evil",
+            "C1001 evil",
+            "",
+        ]
+        safe_url = web + "/Lists/CustomersV1/AllItems.aspx"
+        for bad in unsafe_values:
+            with self.subTest(bad=bad):
+                u = eval_sp_expr(href, {**base_ctx, "@currentField": bad})
+                self.assertEqual(safe_url, u)
+                parsed = urlsplit(u)
+                self.assertEqual("", parsed.query)
+                self.assertEqual("", parsed.fragment)
+        # 4. Sandbox --pattern override (/Lists/V1/) falls back to /Lists/V1/AllItems.aspx on unsafe input
+        sandbox_files = generate.generate(self.inp, {
+            "customer_lookup_karte": "{web}/Lists/V1/DispForm.aspx?ID={CustomerLookupId}",
+            "customer_code_fallback": "{web}/Lists/V1/AllItems.aspx?FilterField1=CustomerId&FilterValue1={CurrentField}&FilterType1=Text",
+        })
+        sb_href = json.loads(sandbox_files["column_formatting/Properties.CustomerCode.column.json"])["attributes"]["href"]
+        self.assertEqual(
+            web + "/Lists/V1/AllItems.aspx?FilterField1=CustomerId&FilterValue1=C1001&FilterType1=Text",
+            eval_sp_expr(sb_href, {**base_ctx, "@currentField": "C1001"}),
+        )
+        self.assertEqual(
+            web + "/Lists/V1/AllItems.aspx",
+            eval_sp_expr(sb_href, {**base_ctx, "@currentField": "C1001&FilterField2=x"}),
+        )
+        # 5. Fallback pattern without {CurrentField} still works and validates
+        static_files = generate.generate(self.inp, {
+            "customer_code_fallback": "{web}/Lists/CustomersV1/AllItems.aspx",
+        })
+        static_href = json.loads(static_files["column_formatting/Properties.CustomerCode.column.json"])["attributes"]["href"]
+        self.assertEqual(
+            web + "/Lists/CustomersV1/AllItems.aspx",
+            eval_sp_expr(static_href, {**base_ctx, "@currentField": "C1001&FilterField2=x"}),
+        )
+        self.assertEqual([], validate.validate_generated(static_files, self.lists))
+
+    def test_properties_age_band_board_view(self):
+        props = next(e for e in self.views["lists"] if e["list"] == "Properties")["views"]
+        board = next(v for v in props if v["name"] == "築年帯別ボード")
+        self.assertFalse(board["isDefaultCandidate"])
+        self.assertEqual("board", board["viewType"])
+        self.assertTrue(board["isPublic"])
+        self.assertEqual("BuiltAgeBand", board["groupBy"])
+        self.assertEqual([], board["filters"])
+        self.assertTrue(board["safety"]["groupByIndexed"])
+        self.assertNotIn("<Neq", board["caml"])
+        self.assertIn("BuiltAgeBand", board["fields"])
+        self.assertIn("CustomerCode", board["fields"])
 
     def test_generator_has_no_apply_or_network_code(self):
         banned = ("import socket", "urllib", "http.client", "requests", "subprocess", "Connect-PnP",
@@ -245,6 +527,202 @@ class FormatValidatorNegativeTests(Base):
             "href", "=@evil + '/x'")), "unknown token @evil")
         self.has(self.check(lambda d: d["children"][0].__setitem__("txtContent", "[$Title.hack]")), "unsupported field property")
         self.has(self.check(lambda d: d["children"][0].__setitem__("txtContent", "[$Title")), "malformed")
+        self.has(self.check(lambda d: d["children"][0]["attributes"].__setitem__(
+            "href", "=@currentWeb + '/x?v=' + encodeURIComponent(@currentField)")),
+            "unsupported expression function encodeURIComponent")
+
+    def test_unguarded_current_field_in_href_rejected(self):
+        full_guard = generate._current_field_safe_guard()
+        err_marker = "outside a full indexOf guard then-branch"
+
+        def check_href(expr):
+            return self.check(
+                lambda d: d["attributes"].__setitem__("href", expr),
+                list_name="Properties",
+                name="Properties.CustomerCode.column.json",
+            )
+
+        # 1. Unguarded concatenation of @currentField in query string (Round 1 finding) must fail validate.py
+        unguarded = (
+            "=@currentWeb + '/Lists/CustomersV1/' + if([$Customer.lookupId] > 0 && "
+            "[$Customer.lookupValue] == @currentField, 'DispForm.aspx?ID=' + [$Customer.lookupId], "
+            "'AllItems.aspx?FilterField1=CustomerId&FilterValue1=' + @currentField + '&FilterType1=Text')"
+        )
+        self.has(check_href(unguarded), err_marker)
+
+        # 2. Bypass attempts placing @currentField unconditionally or outside the guarded branch
+        #    while smuggling all indexOf checks into a trailing / unreachable branch (Round 2 finding)
+        bypasses = {
+            "unconditional_prefix_before_guard": (
+                "=@currentWeb + '/Lists/CustomersV1/AllItems.aspx?FilterField1=CustomerId&FilterValue1=' "
+                "+ @currentField + if(%s, '&FilterType1=Text', '&FilterType1=Text')" % full_guard
+            ),
+            "unconditional_suffix_after_guard": (
+                "=@currentWeb + '/Lists/CustomersV1/' + if(%s, 'AllItems.aspx?v=', 'AllItems.aspx?v=') + @currentField"
+                % full_guard
+            ),
+            "guard_in_unreachable_then_branch": (
+                "=@currentWeb + '/Lists/CustomersV1/' + if(1 == 0, if(%s, 'AllItems.aspx', 'AllItems.aspx'), "
+                "'AllItems.aspx?FilterField1=CustomerId&FilterValue1=' + @currentField)" % full_guard
+            ),
+            "guard_in_unreachable_else_branch": (
+                "=@currentWeb + '/Lists/CustomersV1/' + if(1 == 1, "
+                "'AllItems.aspx?FilterField1=CustomerId&FilterValue1=' + @currentField, "
+                "if(%s, 'AllItems.aspx', 'AllItems.aspx'))" % full_guard
+            ),
+            "current_field_in_guard_else_branch": (
+                "=@currentWeb + '/Lists/CustomersV1/' + if(%s, 'AllItems.aspx', "
+                "'AllItems.aspx?FilterField1=CustomerId&FilterValue1=' + @currentField + '&FilterType1=Text')"
+                % full_guard
+            ),
+            "ternary_else_branch": (
+                "=@currentWeb + '/Lists/CustomersV1/' + (%s ? 'AllItems.aspx' : "
+                "'AllItems.aspx?FilterField1=CustomerId&FilterValue1=' + @currentField)" % full_guard
+            ),
+            "or_weakened_guard_top_level": (
+                "=@currentWeb + '/Lists/CustomersV1/' + if(1 == 1 || %s, "
+                "'AllItems.aspx?FilterField1=CustomerId&FilterValue1=' + @currentField, 'AllItems.aspx')"
+                % full_guard
+            ),
+            "or_weakened_guard_single_char": (
+                "=@currentWeb + '/Lists/CustomersV1/' + if(%s, "
+                "'AllItems.aspx?FilterField1=CustomerId&FilterValue1=' + @currentField, 'AllItems.aspx')"
+                % full_guard.replace("indexOf(@currentField, '&') == -1", "(indexOf(@currentField, '&') == -1 || 1 == 1)")
+            ),
+            "negated_guard": (
+                "=@currentWeb + '/Lists/CustomersV1/' + if(!(%s), "
+                "'AllItems.aspx?FilterField1=CustomerId&FilterValue1=' + @currentField, 'AllItems.aspx')"
+                % full_guard
+            ),
+            "missing_non_empty_check": (
+                "=@currentWeb + '/Lists/CustomersV1/' + if(%s, "
+                "'AllItems.aspx?FilterField1=CustomerId&FilterValue1=' + @currentField, 'AllItems.aspx')"
+                % full_guard.replace("@currentField != '' && ", "")
+            ),
+            "malformed_expression_fails_closed": (
+                "=@currentWeb + '/Lists/CustomersV1/' + if(%s, 'AllItems.aspx?v=' + @currentField)"
+                % full_guard
+            ),
+        }
+        for label, bad_href in bypasses.items():
+            with self.subTest(case=label):
+                self.has(check_href(bad_href), err_marker)
+
+        # 3. Missing any single forbidden-character indexOf guard must fail validate.py
+        valid_href = self.fmt("Properties.CustomerCode.column.json")["attributes"]["href"]
+        for ch in validate.UNSAFE_QUERY_CHARS:
+            lit = generate._lit(ch)
+            clause = "indexOf(@currentField, %s) == -1" % lit
+            self.assertIn(clause, valid_href)
+            if " && " + clause in valid_href:
+                incomplete = valid_href.replace(" && " + clause, "", 1)
+            else:
+                incomplete = valid_href.replace(clause + " && ", "", 1)
+            with self.subTest(missing_char=ch):
+                self.has(check_href(incomplete), err_marker)
+
+        # 4. Positive sanity: literal '@currentField' inside a string (not a token) is allowed
+        literal_only = "=@currentWeb + '/Lists/CustomersV1/AllItems.aspx?note=@currentField'"
+        self.assertEqual([], check_href(literal_only))
+
+    def test_deeply_nested_href_expression_rejected_without_recursion_error(self):
+        full_guard = generate._current_field_safe_guard()
+        depth = 1500
+
+        def check_href(expr):
+            return self.check(
+                lambda d: d["attributes"].__setitem__("href", expr),
+                list_name="Properties",
+                name="Properties.CustomerCode.column.json",
+            )
+
+        # 1. 1500 nested parentheses with @currentField (Round 3 finding) -> rejected, never RecursionError
+        deep_parens_cf = "=@currentWeb + '/Lists/CustomersV1/AllItems.aspx?v=' + " + "(" * depth + "@currentField" + ")" * depth
+        errs = check_href(deep_parens_cf)
+        self.has(errs, "exceeds max depth")
+        self.has(errs, "outside a full indexOf guard then-branch")
+
+        # 2. 1500 nested parentheses inside a guarded then-branch -> still rejected by depth limit, never RecursionError
+        deep_parens_guarded = (
+            "=@currentWeb + '/Lists/CustomersV1/' + if(%s, 'AllItems.aspx?v=' + %s@currentField%s, 'AllItems.aspx')"
+            % (full_guard, "(" * depth, ")" * depth)
+        )
+        errs = check_href(deep_parens_guarded)
+        self.has(errs, "exceeds max depth")
+        self.has(errs, "outside a full indexOf guard then-branch")
+
+        # 3. 1500 nested parentheses without @currentField -> rejected by expression depth check, never RecursionError
+        deep_parens_plain = "=@currentWeb + '/Lists/CustomersV1/' + " + "(" * depth + "'AllItems.aspx'" + ")" * depth
+        self.has(check_href(deep_parens_plain), "exceeds max depth")
+
+        # 4. 1500 nested if(...) calls -> rejected, never RecursionError
+        deep_if = "=@currentWeb + '/Lists/CustomersV1/' + " + "if(1 == 1, " * depth + "@currentField" + ", 'AllItems.aspx')" * depth
+        errs = check_href(deep_if)
+        self.has(errs, "exceeds max depth")
+        self.has(errs, "outside a full indexOf guard then-branch")
+
+        # 5. 1500 chained ternary operators (no parentheses) -> rejected by parser depth bound, never RecursionError
+        deep_ternary = "=@currentWeb + '/Lists/CustomersV1/' + " + "1 == 0 ? 'a' : " * depth + "@currentField"
+        self.has(check_href(deep_ternary), "outside a full indexOf guard then-branch")
+
+        # 6. 1500 chained unary operators (no parentheses) -> rejected by parser depth bound, never RecursionError
+        deep_unary = "=@currentWeb + '/Lists/CustomersV1/' + if(" + "!" * depth + "1 == 0, 'AllItems.aspx?v=' + @currentField, 'AllItems.aspx')"
+        self.has(check_href(deep_unary), "outside a full indexOf guard then-branch")
+
+        # 7. 1500 chained binary '+' / '&&' operators -> handled iteratively without RecursionError
+        long_add_unguarded = "=@currentWeb + '/Lists/CustomersV1/AllItems.aspx?v='" + " + 'a'" * depth + " + @currentField"
+        self.has(check_href(long_add_unguarded), "outside a full indexOf guard then-branch")
+
+        long_and_guard = (
+            "=@currentWeb + '/Lists/CustomersV1/' + if("
+            + "1 == 1 && " * depth + full_guard
+            + ", 'AllItems.aspx?v=' + @currentField, 'AllItems.aspx')"
+        )
+        self.assertEqual([], check_href(long_and_guard))
+
+        # 8. Direct _parse_expr calls fail cleanly with _ExprParseError (never RecursionError)
+        for bad_expr in (deep_parens_cf, deep_if, deep_ternary, deep_unary):
+            with self.subTest(expr_prefix=bad_expr[:60]):
+                with self.assertRaises(validate._ExprParseError):
+                    validate._parse_expr(bad_expr)
+
+        # 9. Pathologically deep element trees are rejected deterministically by explicit depth bounds
+        #    (never hitting OS/Python-dependent RecursionError)
+        deep_doc = {"$schema": validate.SCHEMA_URL, "elmType": "div"}
+        cur = deep_doc
+        for _ in range(depth):
+            nxt = {"elmType": "div"}
+            cur["children"] = [nxt]
+            cur = nxt
+        errs = validate.validate_format("deep.json", deep_doc, self.lists, "Properties")
+        self.assertEqual(["deep.json: element tree too large or too deep"], errs)
+
+        # 10. Deeply nested non-children containers (e.g. customRowAction) are also rejected deterministically
+        deep_custom = {"$schema": validate.SCHEMA_URL, "elmType": "div", "customRowAction": {}}
+        cur_custom = deep_custom["customRowAction"]
+        for _ in range(depth):
+            nxt = {}
+            cur_custom["nested"] = nxt
+            cur_custom = nxt
+        errs_custom = validate.validate_format("deep_custom.json", deep_custom, self.lists, "Properties")
+        self.assertEqual(["deep_custom.json: element tree too large or too deep"], errs_custom)
+
+        # 11. Shallow forbidden URL in a deep tree is still detected alongside the depth-limit error
+        deep_doc["txtContent"] = "https://evil.example/leak"
+        errs_url = validate.validate_format("deep_url.json", deep_doc, self.lists, "Properties")
+        self.has(errs_url, "too large or too deep")
+        self.has(errs_url, "absolute URL")
+
+        # 12. Defense-in-depth RecursionError boundary in validate_format still fails closed deterministically
+        from unittest import mock
+        with mock.patch.object(validate, "_check_node", side_effect=RecursionError("simulated")):
+            errs_rec = validate.validate_format(
+                "rec.json",
+                {"$schema": validate.SCHEMA_URL, "elmType": "div"},
+                self.lists,
+                "Properties",
+            )
+        self.has(errs_rec, "exceeds recursion limit")
 
     def test_unknown_target_list_and_non_object(self):
         self.assertTrue(validate.validate_format("x", {}, self.lists, "Nope"))
@@ -274,7 +752,7 @@ class CliTests(Base):
         import tempfile
         with tempfile.TemporaryDirectory() as d:
             out = Path(d)
-            self.assertEqual(5, len(generate.check_outputs(self.files, out)))  # missing => differ
+            self.assertEqual(7, len(generate.check_outputs(self.files, out)))  # missing => differ
             generate.write_outputs(self.files, out)
             self.assertEqual([], generate.check_outputs(self.files, out))
             (out / "views.json").write_text("{}", encoding="utf-8")
@@ -295,6 +773,12 @@ class RepoOutputsTests(unittest.TestCase):
     def test_committed_outputs_validate_against_fixture_schema(self):
         lists = inputs()["lists"]
         self.assertEqual([], validate.validate_dir(ROOT / "provisioning" / "views", lists))
+
+    def test_committed_outputs_match_regeneration_from_repo_schema_and_fixture_spec(self):
+        inp = generate.load_inputs(generate.DEFAULT_SCHEMA, FIX_SPEC)
+        files = generate.generate(inp)
+        self.assertEqual([], generate.check_outputs(files, ROOT / "provisioning" / "views"))
+        self.assertEqual([], validate.validate_dir(ROOT / "provisioning" / "views", inp["lists"]))
 
     def test_committed_outputs_match_regeneration_from_real_inputs(self):
         schema, spec = generate.DEFAULT_SCHEMA, generate.DEFAULT_SPEC

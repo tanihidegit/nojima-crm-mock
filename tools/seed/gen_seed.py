@@ -52,7 +52,7 @@ DELIVERED = "引き渡し"
 HEADERS = {
     "customers": ["Title", "CustomerId", "CustomerType", "CustomerStatus", "SalesRep", "Area",
                   "RegisteredOn", "LastContactOn", "NameNormalized", "DedupState", "MergedIntoId", "RunId", "LastContactNote"],
-    "properties": ["Title", "PropertyId", "Customer", "CustomerCode", "City", "BuildingType", "BuiltYear", "RunId"],
+    "properties": ["Title", "PropertyId", "Customer", "CustomerCode", "City", "BuildingType", "BuiltYear", "RunId", "BuiltAgeBand"],
     "work_history": ["Title", "WorkId", "Customer", "CustomerCode", "Property", "PropertyCode", "ContractCode",
                      "WorkClass", "WorkType", "StartDate", "CompletedOn", "WorkStatus", "Amount",
                      "AssignedTo", "Source", "SalesRecordedOn", "RunId",
@@ -77,6 +77,23 @@ ACT_OUTCOMES = {"訪問": ["成果あり", "情報収集", "不在", "継続"], 
                 "メール": ["情報収集", "継続", "その他"], "商談": ["成果あり", "情報収集", "継続"],
                 "契約": ["成果あり"], "その他": ["情報収集", "その他"]}
 ACT_NEXT = ["見積書を持参する", "資料を再送する", "日程を再調整する", "現地を再確認する", "提案内容を修正して説明する"]
+
+
+AGE_BAND_BASE_YEAR = 2026
+
+
+def calc_built_age_band(built_year, base_year=AGE_BAND_BASE_YEAR):
+    """Derive Properties.BuiltAgeBand from BuiltYear (2026 base). Blank when BuiltYear is unset."""
+    if built_year is None or str(built_year).strip() == "":
+        return ""
+    age = base_year - int(built_year)
+    if age < 5:
+        return "築5年未満"
+    if age < 10:
+        return "5〜10年"
+    if age < 20:
+        return "10〜20年"
+    return "20年以上"
 
 
 def normalize_name(name):
@@ -308,11 +325,15 @@ def main():
         return
     data = generate(a.count or 1000)
     for k, rows in data.items():
+        if k == "properties":
+            rows = [{**r, "BuiltAgeBand": calc_built_age_band(r.get("BuiltYear"))} for r in rows]
         write_csv(Path(a.out) / (k + ".csv"), HEADERS[k], rows)
     activities = generate_activity_logs(data)
     write_csv(Path(a.out) / "activity_logs.csv", HEADERS["activity_logs"], activities)
     s = pick_sample(data)
     for k, rows in s.items():
+        if k == "properties":
+            rows = [{**r, "BuiltAgeBand": calc_built_age_band(r.get("BuiltYear"))} for r in rows]
         write_csv(sample / (k + ".csv"), HEADERS[k], rows)
     write_csv(sample / "activity_logs.csv", HEADERS["activity_logs"],
               make_activities(s["customers"], s["work_history"], count=min(30, 3 * len(s["customers"]))))

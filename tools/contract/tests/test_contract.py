@@ -271,6 +271,7 @@ ADDED_COLUMNS = [
     ("WorkHistory", "AfterServiceStatus", "Choice", False, ["対応不要", "対応中", "完了", "再訪予定"]),
     ("WorkHistory", "AfterCompletedOn", "DateTime", False, []),
     ("CustomersV1", "LastContactNote", "Note", False, []),
+    ("Properties", "BuiltAgeBand", "Choice", True, ["築5年未満", "5〜10年", "10〜20年", "20年以上"]),
 ]
 # 商談↔工事紐づき（Opportunities.Property/PropertyCode, WorkHistory.Opportunity/OpportunityCode）。追加のみ・任意・索引あり。
 LINKAGE_COLUMNS = [
@@ -333,8 +334,10 @@ class SalesforceRetirePhase1SchemaTests(unittest.TestCase):
     def test_blank_new_columns_validate_for_legacy_rows(self):
         w = C.validate_item("WorkHistory", work())
         c = C.validate_item("CustomersV1", customer())
+        p = C.validate_item("Properties", prop())
+        by_list = {"WorkHistory": w, "CustomersV1": c, "Properties": p}
         for lst, col, *_ in ADDED_COLUMNS:
-            self.assertIsNone((w if lst == "WorkHistory" else c)[col], col)
+            self.assertIsNone(by_list[lst][col], col)
 
     def test_filled_new_columns_validate_and_lying_values_fail(self):
         w = C.validate_item("WorkHistory", work(OpportunityPhase="6.プラン修正/本見積り", ContractStatus="仮契約", AfterServiceStatus="再訪予定",
@@ -342,6 +345,12 @@ class SalesforceRetirePhase1SchemaTests(unittest.TestCase):
         self.assertEqual(("6.プラン修正/本見積り", "仮契約", "再訪予定", "企画A"), (w["OpportunityPhase"], w["ContractStatus"], w["AfterServiceStatus"], w["PlannerName"]))
         c = C.validate_item("CustomersV1", customer(LastContactNote="1行目\n2行目(架空)"))
         self.assertEqual("1行目\n2行目(架空)", c["LastContactNote"])
+        for band in ("築5年未満", "5〜10年", "10〜20年", "20年以上"):
+            p = C.validate_item("Properties", prop(BuiltAgeBand=band))
+            self.assertEqual(band, p["BuiltAgeBand"])
+        self.assertIsNone(C.validate_item("Properties", prop(BuiltAgeBand=""))["BuiltAgeBand"])
+        self.assertFails("Properties", prop(BuiltAgeBand="築10年"), "CHOICE_UNKNOWN")
+        self.assertFails("Properties", prop(BuiltAgeBand=10), "FIELD_TYPE")
         self.assertFails("WorkHistory", work(OpportunityPhase="不明"), "CHOICE_UNKNOWN")
         self.assertFails("WorkHistory", work(ContractStatus="契約済"), "CHOICE_UNKNOWN")
         self.assertFails("WorkHistory", work(AfterServiceStatus="済"), "CHOICE_UNKNOWN")

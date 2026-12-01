@@ -1,19 +1,22 @@
 # views_gen — offline generator for standard SharePoint views and column formatting (Refs #22)
 
-Inputs: `provisioning/schema/lists.json` (PR #25), `docs/impl/views/*_views.json` and `link_patterns.json` (PR #26).
-Outputs (committed, reviewed by humans): `provisioning/views/views.json`, `provisioning/views/column_formatting/*.json`.
+Inputs: `provisioning/schema/lists.json` (PR #25) and the views spec (`tools/views_gen/fixtures/spec/*_views.json` + `link_patterns.json`; `docs/impl/views` if present).
+Outputs (committed, reviewed by humans): `provisioning/views/views.json`, `provisioning/views/column_formatting/*.json` (there is no `tools/views_gen/fixtures/out/` directory).
 
 ```
-python -I tools/views_gen/generate.py            # write outputs (deterministic)
-python -I tools/views_gen/generate.py --check    # exit 1 if committed outputs differ from regeneration
+python -I tools/views_gen/generate.py --schema provisioning/schema/lists.json --spec-dir tools/views_gen/fixtures/spec --out provisioning/views          # write outputs (deterministic)
+python -I tools/views_gen/generate.py --schema provisioning/schema/lists.json --spec-dir tools/views_gen/fixtures/spec --out provisioning/views --check  # exit 1 if committed outputs differ from regeneration
 python -I tools/views_gen/validate.py            # validate committed outputs against the schema
 python -I tools/views_gen/tests/test_views_gen.py
 ```
 
 - Link URLs are **parameters**: `--pattern NAME=TEMPLATE` where the template is site-relative and starts with
-  `{web}/` (placeholders `{ItemId} {CustomerId} {PropertyId} {CustomerLookupId}`). Absolute URLs and tenant hosts are
+  `{web}/` (placeholders `{ItemId} {CustomerId} {PropertyId} {CustomerLookupId} {CurrentField}`). Absolute URLs and tenant hosts are
   rejected; the formatting uses `@currentWeb`. Names: `customer_karte`, `customer_lookup_karte`,
-  `customer_to_work`, `customer_to_properties`, `property_to_work`.
+  `customer_code_fallback`, `customer_to_work`, `customer_to_properties`, `property_to_work` (e.g., on `nojima-crm-sandbox`
+  where the customer list URL is `/Lists/V1`, override `customer_lookup_karte` / `customer_code_fallback` via `--pattern`).
+  For `CustomerCode` links, the fallback URL guards `@currentField` with SharePoint v2 `indexOf` checks (rejecting
+  empty values and `& # ? % = + / \ space`) and falls back to the unfiltered list URL when unsafe characters are present.
 - Every view and format carries `status: unverified`. Unverified SharePoint behaviours: CAML element order/validity in
   a real view, URL filter behaviour (`FilterField1`/`FilterValue1`), formatting on the Title column, list view
   threshold behaviour, Or-filter index use, the 12-lookup-per-view limit, and full conformance with Microsoft's

@@ -159,7 +159,7 @@
       "urlName": "Lists/Properties",
       "keyField": "PropertyId",
       "keyPattern": "^B[0-9]{4,}$",
-      "select": "Id,Title,PropertyId,Customer/Id,Customer/CustomerId,CustomerCode,City,BuildingType,BuiltYear,RunId",
+      "select": "Id,Title,PropertyId,Customer/Id,Customer/CustomerId,CustomerCode,City,BuildingType,BuiltYear,RunId,BuiltAgeBand",
       "expand": "Customer",
       "fields": [
         {
@@ -237,6 +237,21 @@
           "indexed": true,
           "unique": false,
           "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "BuiltAgeBand",
+          "type": "Choice",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "築5年未満",
+            "5〜10年",
+            "10〜20年",
+            "20年以上"
+          ],
           "lookupList": null,
           "lookupField": null
         }

@@ -186,7 +186,22 @@ class CleanMatchTests(Base):
     def test_the_committed_schema_has_the_expected_shape(self):
         m = model()
         self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities"], [l["name"] for l in m])
-        self.assertEqual(74, sum(len(l["columns"]) for l in m))  # 12 + 7 + 26 + 10 + 19 (Opportunities +Property/PropertyCode, WorkHistory +Opportunity/OpportunityCode)
+        self.assertEqual(75, sum(len(l["columns"]) for l in m))  # 12 + 8 + 26 + 10 + 19 (Properties +BuiltAgeBand)
+
+    def test_pre_built_age_band_snapshot_gets_additive_only_fix_plan(self):
+        m = model()
+        listof(m, "Properties")["columns"].remove(find(m, "Properties", "BuiltAgeBand"))
+        plan_path = self.tmp / "fix_age_band.json"
+        code, _ = self.run_tool(self.write(render_simple(m)), "--fix-plan", str(plan_path))
+        self.assertEqual(1, code)
+        plan = json.loads(plan_path.read_text(encoding="utf-8"))
+        self.assertEqual([("add_column", "Properties", "BuiltAgeBand")],
+                         [(a["action"], a["list"], a["column"]) for a in plan["actions"]])
+        spec = plan["actions"][0]["detail"]["spec"]
+        self.assertEqual(("Choice", False, True, False, ["築5年未満", "5〜10年", "10〜20年", "20年以上"]),
+                         (spec["type"], spec["required"], spec["indexed"], spec["unique"], spec["choices"]))
+        self.assertFalse(plan["destructive"] or any(a["destructive"] for a in plan["actions"]))
+        self.assertEqual([], plan["manual"])
 
     def test_pre_run_id_snapshot_gets_an_additive_only_fix_plan(self):
         # live Lists made before the RunId / SalesRecordedOn columns (PO decisions 2026-11-22): add only, never delete/recreate

@@ -236,6 +236,22 @@
           "choices": [],
           "lookupList": null,
           "lookupField": null
+        },
+        {
+          "internalName": "BuiltAgeBand",
+          "displayName": "築年帯",
+          "type": "Choice",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "築5年未満",
+            "5〜10年",
+            "10〜20年",
+            "20年以上"
+          ],
+          "lookupList": null,
+          "lookupField": null
         }
       ],
       "views": [

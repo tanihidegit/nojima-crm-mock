@@ -30,10 +30,22 @@ ATTR_NAMES = {"class", "href", "target", "rel", "title", "role", "src", "alt", "
 FIELD_PROPS = {"lookupId", "lookupValue", "email", "title", "id", "sip", "picture", "isSelected"}
 AT_TOKENS = {"@currentWeb", "@me", "@now", "@currentField", "@rowIndex", "@window.innerWidth",
              "@window.innerHeight", "@currentFieldDisplayValue"}
+EXPR_FUNCS = {
+    "if", "indexOf", "replace", "replaceAll", "toString", "toLowerCase", "toUpperCase",
+    "substring", "split", "join", "length", "startsWith", "endsWith", "trim",
+    "padStart", "padEnd", "floor", "ceiling", "Number", "Date", "abs", "cos", "sin", "pow",
+    "toLocaleString", "toLocaleDateString", "toLocaleTimeString",
+    "getYear", "getMonth", "getDate", "addDays", "addMinutes",
+    "appendTo", "removeFrom", "loopIndex", "getUserImage",
+}
+UNSAFE_QUERY_CHARS = ("&", "#", "?", "%", "=", "+", "/", "\\", " ")
 REF_RE = re.compile(r"\[\$([A-Za-z_][A-Za-z0-9_]*)(?:\.([A-Za-z]+))?\]")
 ROW_LIMIT_MAX = 5000
 LOOKUP_LIMIT = 12
 MAX_DEPTH, MAX_NODES = 10, 200  # sanity bounds chosen here, not documented limits
+MAX_EXPR_DEPTH = 64  # max nesting depth for SharePoint column-formatting expressions
+MAX_JSON_DEPTH, MAX_JSON_NODES = 64, 10000  # sanity bounds for iterative JSON scan
+FORBIDDEN_URL_RE = re.compile(r"https?://|\.sharepoint\.com|javascript:", re.I)
 
 
 def _fields(lst):
@@ -113,6 +125,10 @@ def validate_views(doc, lists):
                     errs.append(where + ": orderBy uses an unknown column")
             if v.get("groupBy") is not None and v["groupBy"] not in known:
                 errs.append(where + ": groupBy uses an unknown column")
+            if "viewType" in v and v["viewType"] not in ("list", "board"):
+                errs.append(where + ": viewType must be list or board")
+            if "isPublic" in v and not isinstance(v["isPublic"], bool):
+                errs.append(where + ": isPublic must be a boolean")
             errs.extend(_check_caml(where, v.get("caml"), known))
             if v.get("status") != "unverified: not applied to or checked against any SharePoint tenant":
                 errs.append(where + ": status must declare the view unverified")
@@ -142,7 +158,7 @@ def _check_expression(where, text, known, errs):
             errs.append(where + ": malformed [$Field] reference")
     if not text.startswith("="):
         return
-    depth, quote, i = 0, None, 0
+    depth, max_depth, quote, i = 0, 0, None, 0
     while i < len(text):
         c = text[i]
         if quote:
@@ -154,6 +170,8 @@ def _check_expression(where, text, known, errs):
             quote = c
         elif c == "(":
             depth += 1
+            if depth > max_depth:
+                max_depth = depth
         elif c == ")":
             depth -= 1
             if depth < 0:
@@ -161,10 +179,287 @@ def _check_expression(where, text, known, errs):
         i += 1
     if quote or depth != 0:
         errs.append(where + ": expression has unbalanced quotes or parentheses")
+    if max_depth > MAX_EXPR_DEPTH:
+        errs.append(where + ": expression nesting exceeds max depth %d" % MAX_EXPR_DEPTH)
     outside = re.sub(r"'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"", "", text)
     for tok in re.findall(r"@[A-Za-z][A-Za-z0-9.]*", outside):
         if tok not in AT_TOKENS:
             errs.append(where + ": unknown token %s" % tok)
+    for fn in re.findall(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*\(", outside):
+        if fn not in EXPR_FUNCS:
+            errs.append(where + ": unsupported expression function %s" % fn)
+
+
+class _ExprParseError(ValueError):
+    """Syntax error while parsing a SharePoint column-formatting expression."""
+
+
+def _tokenize_expr(expr):
+    if not expr.startswith("="):
+        raise _ExprParseError("expression must start with '='")
+    s, i, n = expr[1:], 0, len(expr) - 1
+    tokens = []
+    while i < n:
+        c = s[i]
+        if c.isspace():
+            i += 1
+        elif c in "'\"":
+            quote = c
+            i += 1
+            buf = []
+            while i < n and s[i] != quote:
+                if s[i] == "\\":
+                    i += 1
+                    if i >= n:
+                        raise _ExprParseError("unterminated escape")
+                    if s[i] in ("\\", quote):
+                        buf.append(s[i])
+                    else:
+                        buf.append("\\" + s[i])
+                else:
+                    buf.append(s[i])
+                i += 1
+            if i >= n or s[i] != quote:
+                raise _ExprParseError("unterminated string literal")
+            i += 1
+            tokens.append(("STR", "".join(buf)))
+        elif s[i:i + 2] in ("&&", "||", "==", "!=", ">=", "<="):
+            tokens.append(("OP", s[i:i + 2]))
+            i += 2
+        elif c in "+-*/%><!(),?:":
+            tokens.append(("OP", c))
+            i += 1
+        elif c.isdigit():
+            m = re.match(r"[0-9]+(?:\.[0-9]+)?", s[i:])
+            tokens.append(("NUM", m.group(0)))
+            i += len(m.group(0))
+        elif c == "@":
+            m = re.match(r"@[A-Za-z][A-Za-z0-9.]*", s[i:])
+            if not m:
+                raise _ExprParseError("malformed @ token")
+            tokens.append(("AT", m.group(0)))
+            i += len(m.group(0))
+        elif s[i:i + 2] == "[$":
+            m = re.match(r"\[\$[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z]+)?\]", s[i:])
+            if not m:
+                raise _ExprParseError("malformed [$Field] token")
+            tokens.append(("FIELD", m.group(0)))
+            i += len(m.group(0))
+        elif c.isalpha() or c == "_":
+            m = re.match(r"[A-Za-z_][A-Za-z0-9_]*", s[i:])
+            tokens.append(("ID", m.group(0)))
+            i += len(m.group(0))
+        else:
+            raise _ExprParseError("unexpected character")
+    return tokens
+
+
+_BIN_PREC = {
+    "||": 1,
+    "&&": 2,
+    "==": 3, "!=": 3, ">": 3, "<": 3, ">=": 3, "<=": 3,
+    "+": 4, "-": 4,
+    "*": 5, "/": 5, "%": 5,
+}
+
+
+def _parse_expr(expr, max_depth=MAX_EXPR_DEPTH):
+    """Parse a SharePoint v2 expression into a lightweight AST for structural checks."""
+    tokens = _tokenize_expr(expr)
+    pos = [0]
+    depth = [0]
+
+    def peek():
+        return tokens[pos[0]] if pos[0] < len(tokens) else (None, None)
+
+    def eat(kind=None, val=None):
+        tok = peek()
+        if kind is not None and tok[0] != kind:
+            raise _ExprParseError("unexpected token kind")
+        if val is not None and tok[1] != val:
+            raise _ExprParseError("unexpected token value")
+        pos[0] += 1
+        return tok
+
+    def parse_ternary():
+        depth[0] += 1
+        if depth[0] > max_depth:
+            raise _ExprParseError("expression nesting exceeds max depth %d" % max_depth)
+        try:
+            node = parse_bin(1)
+            if peek() == ("OP", "?"):
+                eat("OP", "?")
+                then_expr = parse_ternary()
+                eat("OP", ":")
+                else_expr = parse_ternary()
+                return ("if", node, then_expr, else_expr)
+            return node
+        finally:
+            depth[0] -= 1
+
+    def parse_bin(min_prec):
+        node = parse_unary()
+        while peek()[0] == "OP" and peek()[1] in _BIN_PREC and _BIN_PREC[peek()[1]] >= min_prec:
+            op = eat("OP")[1]
+            rhs = parse_bin(_BIN_PREC[op] + 1)
+            node = ("bin", op, node, rhs)
+        return node
+
+    def parse_unary():
+        ops = []
+        while peek()[0] == "OP" and peek()[1] in ("!", "-", "+"):
+            if depth[0] + len(ops) >= max_depth:
+                raise _ExprParseError("expression nesting exceeds max depth %d" % max_depth)
+            ops.append(eat("OP")[1])
+        node = parse_primary()
+        for op in reversed(ops):
+            node = ("unary", op, node)
+        return node
+
+    def parse_primary():
+        kind, val = peek()
+        if kind == "STR":
+            eat()
+            return ("str", val)
+        if kind == "NUM":
+            eat()
+            return ("num", val)
+        if kind == "AT":
+            eat()
+            return ("at", val)
+        if kind == "FIELD":
+            eat()
+            return ("field", val)
+        if kind == "ID":
+            eat()
+            if peek() == ("OP", "("):
+                eat("OP", "(")
+                args = []
+                if peek() != ("OP", ")"):
+                    args.append(parse_ternary())
+                    while peek() == ("OP", ","):
+                        eat("OP", ",")
+                        args.append(parse_ternary())
+                eat("OP", ")")
+                if val == "if":
+                    if len(args) != 3:
+                        raise _ExprParseError("if() requires 3 arguments")
+                    return ("if", args[0], args[1], args[2])
+                return ("call", val, args)
+            return ("id", val)
+        if (kind, val) == ("OP", "("):
+            eat("OP", "(")
+            node = parse_ternary()
+            eat("OP", ")")
+            return node
+        raise _ExprParseError("expected primary expression")
+
+    ast = parse_ternary()
+    if pos[0] != len(tokens):
+        raise _ExprParseError("trailing tokens")
+    return ast
+
+
+def _conjuncts(node):
+    """Split top-level && chain into conjunct AST nodes (never splits || or !)."""
+    out = []
+    stack = [node]
+    while stack:
+        cur = stack.pop()
+        if cur[0] == "bin" and cur[1] == "&&":
+            stack.append(cur[3])
+            stack.append(cur[2])
+        else:
+            out.append(cur)
+    return out
+
+
+def _is_neg_one(node):
+    return node == ("unary", "-", ("num", "1"))
+
+
+def _is_zero(node):
+    return node == ("num", "0")
+
+
+def _indexof_current_field_char(node):
+    """If node is indexOf(@currentField, '<ch>'), return <ch>, else None."""
+    if (node[0] == "call" and node[1] == "indexOf" and len(node[2]) == 2
+            and node[2][0] == ("at", "@currentField") and node[2][1][0] == "str"):
+        return node[2][1][1]
+    return None
+
+
+def _is_full_current_field_guard(cond_ast):
+    """True iff cond_ast is an &&-conjunction checking @currentField != '' and indexOf == -1 for all unsafe chars."""
+    has_non_empty = False
+    guarded_chars = set()
+    for c in _conjuncts(cond_ast):
+        if c[0] != "bin":
+            continue
+        op, lhs, rhs = c[1], c[2], c[3]
+        if op == "!=" and (
+            (lhs == ("at", "@currentField") and rhs == ("str", ""))
+            or (rhs == ("at", "@currentField") and lhs == ("str", ""))
+        ):
+            has_non_empty = True
+            continue
+        if op == "==":
+            ch = _indexof_current_field_char(lhs)
+            if ch is not None and _is_neg_one(rhs):
+                guarded_chars.add(ch)
+                continue
+            ch = _indexof_current_field_char(rhs)
+            if ch is not None and _is_neg_one(lhs):
+                guarded_chars.add(ch)
+                continue
+        if op == "<":
+            ch = _indexof_current_field_char(lhs)
+            if ch is not None and _is_zero(rhs):
+                guarded_chars.add(ch)
+                continue
+        if op == ">":
+            ch = _indexof_current_field_char(rhs)
+            if ch is not None and _is_zero(lhs):
+                guarded_chars.add(ch)
+                continue
+    return has_non_empty and all(ch in guarded_chars for ch in UNSAFE_QUERY_CHARS)
+
+
+def _ast_has_unguarded_current_field(node, guarded=False):
+    """Return True if @currentField appears in any URL-value position not dominated by a full indexOf guard."""
+    stack = [(node, guarded)]
+    while stack:
+        cur, is_guarded = stack.pop()
+        kind = cur[0]
+        if kind == "at":
+            if cur[1] == "@currentField" and not is_guarded:
+                return True
+        elif kind == "if":
+            cond, then_expr, else_expr = cur[1], cur[2], cur[3]
+            then_guarded = is_guarded or _is_full_current_field_guard(cond)
+            stack.append((else_expr, is_guarded))
+            stack.append((then_expr, then_guarded))
+        elif kind == "bin":
+            stack.append((cur[3], is_guarded))
+            stack.append((cur[2], is_guarded))
+        elif kind == "unary":
+            stack.append((cur[2], is_guarded))
+        elif kind == "call":
+            for arg in reversed(cur[2]):
+                stack.append((arg, is_guarded))
+    return False
+
+
+def _has_unguarded_current_field_in_href(expr):
+    """Structurally verify that @currentField in an href URL value is dominated by a full SP v2 indexOf guard."""
+    if not re.search(r"@currentField(?![A-Za-z0-9_.])", expr):
+        return False
+    try:
+        ast = _parse_expr(expr)
+        return _ast_has_unguarded_current_field(ast, guarded=False)
+    except (_ExprParseError, RecursionError):
+        return True  # fail closed if an href referencing @currentField cannot be parsed or exceeds depth limit
 
 
 def _check_node(where, node, known, errs, depth, counter):
@@ -205,6 +500,8 @@ def _check_node(where, node, known, errs, depth, counter):
             errs.append(where + ": href must be a site-relative expression starting with =@currentWeb + '/")
         if attrs.get("target") not in (None, "_self", "_blank"):
             errs.append(where + ": target must be _self or _blank")
+        if _has_unguarded_current_field_in_href(h):
+            errs.append(where + ": href uses @currentField outside a full indexOf guard then-branch")
     if "txtContent" in node:
         if not isinstance(node["txtContent"], str):
             errs.append(where + ": txtContent must be a string")
@@ -218,6 +515,44 @@ def _check_node(where, node, known, errs, depth, counter):
                 _check_node(where, ch, known, errs, depth + 1, counter)
 
 
+def _scan_doc_strings(doc):
+    """Iteratively scan doc (excluding top-level $schema) for forbidden URLs and excessive container depth/size."""
+    has_forbidden_url = False
+    too_deep_or_large = False
+    visited = 0
+    stack = []
+    for k, v in doc.items():
+        if k == "$schema":
+            continue
+        if isinstance(k, str) and FORBIDDEN_URL_RE.search(k):
+            has_forbidden_url = True
+        stack.append((v, 1))
+    while stack:
+        val, depth = stack.pop()
+        visited += 1
+        if visited > MAX_JSON_NODES:
+            too_deep_or_large = True
+            break
+        if isinstance(val, str):
+            if FORBIDDEN_URL_RE.search(val):
+                has_forbidden_url = True
+        elif isinstance(val, dict):
+            if depth > MAX_JSON_DEPTH:
+                too_deep_or_large = True
+                continue
+            for k, v in val.items():
+                if isinstance(k, str) and FORBIDDEN_URL_RE.search(k):
+                    has_forbidden_url = True
+                stack.append((v, depth + 1))
+        elif isinstance(val, (list, tuple)):
+            if depth > MAX_JSON_DEPTH:
+                too_deep_or_large = True
+                continue
+            for item in val:
+                stack.append((item, depth + 1))
+    return has_forbidden_url, too_deep_or_large
+
+
 def validate_format(name, doc, lists, target_list):
     errs = []
     if not isinstance(doc, dict):
@@ -227,9 +562,15 @@ def validate_format(name, doc, lists, target_list):
     if target_list not in lists:
         return errs + [name + ": unknown list %s" % target_list]
     known = set(_fields(lists[target_list])) | BUILTIN
-    _check_node(name, doc, known, errs, 0, [0])
-    blob = json.dumps({k: v for k, v in doc.items() if k != "$schema"}, ensure_ascii=False)
-    if re.search(r"https?://|\.sharepoint\.com|javascript:", blob, re.I):
+    try:
+        _check_node(name, doc, known, errs, 0, [0])
+        has_forbidden_url, too_deep_or_large = _scan_doc_strings(doc)
+    except RecursionError:
+        errs.append(name + ": expression or element nesting exceeds recursion limit")
+        return errs
+    if too_deep_or_large and not any("too large or too deep" in e for e in errs):
+        errs.append(name + ": element tree too large or too deep")
+    if has_forbidden_url:
         errs.append(name + ": contains an absolute URL or tenant host (patterns must be site-relative)")
     return errs
 
