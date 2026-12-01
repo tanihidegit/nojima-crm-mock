@@ -29,7 +29,7 @@
 |---|---|
 | 対象サイト | 承認済み sandbox `https://nojimak.sharepoint.com/sites/nojima-crm-sandbox` のみ（本番・旧デモには作らない） |
 | 承認 | PO の明示承認（Issue #22 / #60）。**ビュー作成の承認とページ作成・公開の承認は別々**（[DASHBOARD_APPLY_PROCEDURE_PO_APPROVAL.md](DASHBOARD_APPLY_PROCEDURE_PO_APPROVAL.md) 承認ゲート） |
-| ビューの用意 | ページに載せるビューが作成済みであること。顧客ステータス別ボード・工事状況別ボードは [SP_BOARD_VIEW_APPLY_PROCEDURE_PO_APPROVAL.md](SP_BOARD_VIEW_APPLY_PROCEDURE_PO_APPROVAL.md)、その他のビューは [VIEWS_APPLY_PROCEDURE_PO_APPROVAL.md](../qa/VIEWS_APPLY_PROCEDURE_PO_APPROVAL.md) |
+| ビューの用意 | ページに載せるビューが作成済みであること。顧客ステータス別ボード・進捗管理ボード（旧称: 工事状況別ボード）は [SP_BOARD_VIEW_APPLY_PROCEDURE_PO_APPROVAL.md](SP_BOARD_VIEW_APPLY_PROCEDURE_PO_APPROVAL.md)、その他のビューは [VIEWS_APPLY_PROCEDURE_PO_APPROVAL.md](../qa/VIEWS_APPLY_PROCEDURE_PO_APPROVAL.md) |
 | 適用前記録 | 既存ページ一覧、各リストの件数・最終更新日時のスクリーンショット（変更前の状態） |
 | 用語 | 画面の文言は [公式用語表](../glossary/CANONICAL_TERMS.md) に合わせる（顧客ステータス: 見込み／商談中／OB／小口のみ、工事状況: 図面確定／…／引き渡し（8フェーズ）） |
 
@@ -75,7 +75,7 @@
 | 3-4 同様に**物件**・**工事履歴**を指定した強調されたコンテンツを追加 | 3 リストそれぞれの要約が見える |
 | 3-5 件数そのものを見せたい場合は、**テキスト Web パーツに件数と時点を手入力**（静的）。元リストの件数と突き合わせる | 一致（時点表示あり） |
 
-- ボードそのもの（ステータス別の列表示）は強調されたコンテンツでは作れないため、**リスト Web パーツで `顧客ステータス別ボード` / `工事状況別ボード` を指定**する（ビュー選択が出来るかは未確認。出来なければ `ステータス別` 等の通常ビュー）。
+- ボードそのもの（ステータス別の列表示）は強調されたコンテンツでは作れないため、**リスト Web パーツで `顧客ステータス別ボード` / `進捗管理ボード`（旧称: `工事状況別ボード`）を指定**する（ビュー選択が出来るかは未確認。出来なければ `ステータス別` 等の通常ビュー）。
 - ボードは編集 UI を含む。**閲覧者権限で編集 UI が出ないことを確認するまで幹部に公開しない**（[SP_BOARD_VIEW_APPLY_PROCEDURE_PO_APPROVAL.md](SP_BOARD_VIEW_APPLY_PROCEDURE_PO_APPROVAL.md) 3 章）。
 - 数値カードは**リストと連動しない手入力**であることを明記する（モックは自動集計だが、標準ページでは集計 Web パーツが無い。クイックチャートも手入力）。
 

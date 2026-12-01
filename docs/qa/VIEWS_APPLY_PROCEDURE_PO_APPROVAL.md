@@ -43,6 +43,20 @@ python -I tools/views_gen/tests/test_views_gen.py
    - `customer_status.json` → `CustomersV1.CustomerStatus` / `work_status.json` → `WorkHistory.WorkStatus` / `opportunity_phase.json` → `WorkHistory.OpportunityPhase`
    - 検証（オフライン）: `python -I tools/views/tests/test_formatters.py`。実機表示は未確認のため、1 リストで確認してから他へ。
 
+### 3.1 工事履歴（WorkHistory）ビュー整理・リンク化・ボード改称仕様（オーナー承認 Item #50 / Item #53）
+
+sandbox 検証環境の「工事履歴（`WorkHistory`）」リストにおけるオーナー確定仕様は以下のとおり（`provisioning/schema/lists.json`・`provisioning/views/`・`tools/views_gen/` 側の生成物／コード追従は別 PR・HIGH 領域で実施する）。
+
+1. **ID 表示の 1 本化（案A・非破壊）**:
+   - 全 4 ビュー（`すべてのアイテム`・`顧客別工事履歴`・`進行中の工事`・`進捗管理ボード`）で `工事履歴ID`（`WorkId`）列を非表示とし、画面上の表示 ID を `物件ID(文字列)`（`PropertyCode`）に 1 本化する。
+   - `工事履歴ID`（`WorkId`）列自体は削除せず、必須・固有の値（一意）のシステムキーとして裏側に保持する（同一物件への複数回工事登録を壊さない設計）。
+2. **`物件ID(文字列)`（`PropertyCode`）の物件詳細リンク化**:
+   - 列書式設定 JSON により、`物件ID(文字列)` クリックで「物件」リストの対象詳細ページ（`DispForm.aspx?ID=[$Property.lookupId]`、Lookup 未設定等のフォールバックは `FilterField1=PropertyId&FilterValue1=@currentField`）へ直接遷移させる（既存の `顧客ID(文字列)` リンクと同一構造）。
+   - `進行中の工事` ビューにも `物件`（`Property`）列を含め、`[$Property.lookupId]` による直遷移を有効化する。
+3. **ボードビュー名の改称とカード表面リンク化**:
+   - ボードビュー名を `工事状況別ボード` から **`進捗管理ボード`** へ改称する（レーン軸は引き続き `工事状況` 8 段階のまま）。
+   - `進捗管理ボード` はビュー書式設定 JSON により、カード表面からも `物件ID(文字列)`・`顧客ID(文字列)` をクリック遷移可能とし、`工事履歴ID`（`WorkId`）はカード上も非表示とする。
+
 ### 4. 適用後の確認
 - [STANDARD_WEBPART_KARTE_QA.md](STANDARD_WEBPART_KARTE_QA.md) の C 章（ビューの挙動）と G 章（フィルター/検索の運用）を実施し、結果を Issue #60 に記録。
 - 件数・更新日時が、データ側（行）では変わっていないこと（ビュー設定は行を変更しない）。
