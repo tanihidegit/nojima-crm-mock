@@ -686,7 +686,50 @@ def _run_with_atomic_lock(
     if on_after_lock:
         on_after_lock(opp, my_token)
 
-    # ---------------- L3: Validate keys (§6) & Search/Adopt or Create
+    # ---------------- L3: Re-read fresh Opportunity, revalidate §3/§6, & Search/Adopt or Create
+    opp = store.get_item("Opportunities", opp_sp_id)
+    if opp is None:
+        return TransitionResult(
+            status="FAILED",
+            opportunity_id=opp_id,
+            run_id=run_id_with_token,
+            lock_token=my_token,
+            error_code="OPPORTUNITY_NOT_FOUND",
+            activity_log_ids=logs,
+            backoff_seconds=backoffs,
+        )
+    if opp.get("Phase") != "7.契約" or opp.get("Outcome") != "成約":
+        _release_own_lock_if_held(store, opp_sp_id, my_token, holder_id)
+        return TransitionResult(
+            status="SKIPPED_CONDITION",
+            opportunity_id=opp_id,
+            run_id=run_id_with_token,
+            lock_token=my_token,
+            activity_log_ids=logs,
+            backoff_seconds=backoffs,
+        )
+    fresh_cat = opp.get("WorkCategory") or ""
+    if fresh_cat in EXCLUDED_WORK_CATEGORIES:
+        _release_own_lock_if_held(store, opp_sp_id, my_token, holder_id)
+        return TransitionResult(
+            status="SKIPPED_OUT_OF_SCOPE",
+            opportunity_id=opp_id,
+            run_id=run_id_with_token,
+            lock_token=my_token,
+            activity_log_ids=logs,
+            backoff_seconds=backoffs,
+        )
+    if fresh_cat not in WORK_CATEGORY_TO_TYPE:
+        _release_own_lock_if_held(store, opp_sp_id, my_token, holder_id)
+        return TransitionResult(
+            status="SKIPPED_UNKNOWN_CATEGORY",
+            opportunity_id=opp_id,
+            run_id=run_id_with_token,
+            lock_token=my_token,
+            activity_log_ids=logs,
+            backoff_seconds=backoffs,
+        )
+
     customer, prop_sp_id, prop_code, warning_code, error_code = _validate_customer_and_property(store, opp)
     if error_code is not None:
         lid = _log_activity(store, opp=opp, error_code=error_code, run_id=run_id_with_token)
@@ -811,12 +854,66 @@ def _run_with_atomic_lock(
                 backoff_seconds=backoffs,
             )
 
-        work_payload = _build_work_payload(store, opp, customer, prop_sp_id, prop_code, run_id_with_token)
+        # Revalidate §3 trigger lifecycle state on the fresh pre_create snapshot (custom lock does not block edits)
+        if pre_create.get("Phase") != "7.契約" or pre_create.get("Outcome") != "成約":
+            _release_own_lock_if_held(store, opp_sp_id, my_token, holder_id)
+            return TransitionResult(
+                status="SKIPPED_CONDITION",
+                opportunity_id=opp_id,
+                run_id=run_id_with_token,
+                lock_token=my_token,
+                activity_log_ids=logs,
+                backoff_seconds=backoffs,
+            )
+        pre_cat = pre_create.get("WorkCategory") or ""
+        if pre_cat in EXCLUDED_WORK_CATEGORIES:
+            _release_own_lock_if_held(store, opp_sp_id, my_token, holder_id)
+            return TransitionResult(
+                status="SKIPPED_OUT_OF_SCOPE",
+                opportunity_id=opp_id,
+                run_id=run_id_with_token,
+                lock_token=my_token,
+                activity_log_ids=logs,
+                backoff_seconds=backoffs,
+            )
+        if pre_cat not in WORK_CATEGORY_TO_TYPE:
+            _release_own_lock_if_held(store, opp_sp_id, my_token, holder_id)
+            return TransitionResult(
+                status="SKIPPED_UNKNOWN_CATEGORY",
+                opportunity_id=opp_id,
+                run_id=run_id_with_token,
+                lock_token=my_token,
+                activity_log_ids=logs,
+                backoff_seconds=backoffs,
+            )
+
+        # Revalidate customer/property keys on fresh pre_create before creating WorkHistory
+        customer, prop_sp_id, prop_code, warning_code, error_code = _validate_customer_and_property(
+            store, pre_create
+        )
+        if error_code is not None:
+            lid = _log_activity(store, opp=pre_create, error_code=error_code, run_id=run_id_with_token)
+            if lid is not None:
+                logs.append(lid)
+            _release_own_lock_if_held(store, opp_sp_id, my_token, holder_id)
+            return TransitionResult(
+                status="FAILED",
+                opportunity_id=opp_id,
+                run_id=run_id_with_token,
+                lock_token=my_token,
+                error_code=error_code,
+                activity_log_ids=logs,
+                backoff_seconds=backoffs,
+            )
+
+        work_payload = _build_work_payload(
+            store, pre_create, customer, prop_sp_id, prop_code, run_id_with_token
+        )
         try:
             work_item = store.create_item("WorkHistory", work_payload)
             created_by_us = True
         except StoreOperationError:
-            lid = _log_activity(store, opp=opp, error_code="CREATE_FAILED", run_id=run_id_with_token)
+            lid = _log_activity(store, opp=pre_create, error_code="CREATE_FAILED", run_id=run_id_with_token)
             if lid is not None:
                 logs.append(lid)
             _release_own_lock_if_held(store, opp_sp_id, my_token, holder_id)
@@ -833,7 +930,7 @@ def _run_with_atomic_lock(
         if warning_code is not None:
             lid = _log_activity(
                 store,
-                opp=opp,
+                opp=pre_create,
                 error_code=warning_code,
                 run_id=run_id_with_token,
                 work_sp_id=work_item["Id"],
@@ -978,6 +1075,34 @@ def _run_with_atomic_lock(
                 run_id=run_id_with_token,
                 lock_token=my_token,
                 error_code="LOCK_FENCED",
+                warning_code=warning_code,
+                activity_log_ids=logs,
+                backoff_seconds=backoffs,
+                abandoned_work_id=abandoned_id,
+            )
+
+        # L4 lifecycle revalidation: if Phase/Outcome/WorkCategory no longer qualifies, do not link WorkId
+        cur_cat = cur.get("WorkCategory") or ""
+        if (
+            cur.get("Phase") != "7.契約"
+            or cur.get("Outcome") != "成約"
+            or cur_cat not in WORK_CATEGORY_TO_TYPE
+        ):
+            abandoned_id = None
+            if created_by_us:
+                ab_ok, _ = _mark_work_abandoned(
+                    store, work_item["Id"], work_item["_etag"], "-ABANDONED"
+                )
+                if ab_ok:
+                    abandoned_id = work_item["WorkId"]
+            _release_own_lock_if_held(store, opp_sp_id, my_token, holder_id)
+            return TransitionResult(
+                status="SKIPPED_CONDITION"
+                if (cur.get("Phase") != "7.契約" or cur.get("Outcome") != "成約")
+                else ("SKIPPED_OUT_OF_SCOPE" if cur_cat in EXCLUDED_WORK_CATEGORIES else "SKIPPED_UNKNOWN_CATEGORY"),
+                opportunity_id=opp_id,
+                run_id=run_id_with_token,
+                lock_token=my_token,
                 warning_code=warning_code,
                 activity_log_ids=logs,
                 backoff_seconds=backoffs,
@@ -1247,6 +1372,12 @@ def identify_rollback_candidates(
             reasons.append(f"WorkStatus progressed ({work.get('WorkStatus')})")
         if work.get("StartDate") or work.get("CompletedOn") or work.get("SalesRecordedOn"):
             reasons.append("Work dates already populated")
+        initial = work.get("_initial_values") or {}
+        if "Amount" in initial and work.get("Amount") != initial["Amount"]:
+            reasons.append("Amount edited after creation")
+        for date_field in ("ContractSignedOn", "OpportunityExpectedCloseOn"):
+            if date_field in initial and work.get(date_field) != initial[date_field]:
+                reasons.append(f"{date_field} edited after creation")
 
         # Downstream ActivityLogs (non-[OPP2WORK] human activity logs attached to this WorkHistory)
         downstream_acts = [

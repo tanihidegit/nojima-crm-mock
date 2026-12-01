@@ -931,6 +931,78 @@ class RollbackViewsAndNegativeControlTests(unittest.TestCase):
         rb_legacy = rollback_work_history(store, legacy["Id"])
         self.assertEqual(rb_legacy.status, "REFUSED_NOT_TRANSCRIBED")
 
+    def test_rollback_refuses_human_edited_amount_or_contract_date_codex_p2(self):
+        # Codex P2 regression: editing Amount or ContractSignedOn while WorkStatus stays 図面確定
+        # must classify as KEEP_AND_RECONCILE and refuse automatic rollback deletion.
+        store, _ = make_store("current")
+        opp = store.get_by_key("Opportunities", "OPP-0001")
+        store.update_item("Opportunities", opp["Id"], {"Phase": "7.契約", "Outcome": "成約"})
+        res = run_opportunity_to_work(store, opp["Id"])
+        self.assertEqual(res.status, "CREATED")
+
+        store.update_item("WorkHistory", res.work_sp_id, {"Amount": 35000000})
+        cands = identify_rollback_candidates(store, run_id=res.run_id)
+        self.assertEqual(len(cands), 1)
+        self.assertEqual(cands[0].classification, "KEEP_AND_RECONCILE")
+        self.assertTrue(any("Amount" in r for r in cands[0].reasons))
+
+        rb = rollback_work_history(store, res.work_sp_id)
+        self.assertEqual(rb.status, "REFUSED_PROGRESSED")
+        self.assertIsNotNone(store.get_item("WorkHistory", res.work_sp_id))
+
+        # Also check ContractSignedOn edited after creation
+        store2, _ = make_store("current")
+        opp2 = store2.get_by_key("Opportunities", "OPP-0002")
+        store2.update_item("Opportunities", opp2["Id"], {"Phase": "7.契約", "Outcome": "成約"})
+        res2 = run_opportunity_to_work(store2, opp2["Id"])
+        store2.update_item("WorkHistory", res2.work_sp_id, {"ContractSignedOn": "2026-12-03"})
+        rb2 = rollback_work_history(store2, res2.work_sp_id)
+        self.assertEqual(rb2.status, "REFUSED_PROGRESSED")
+        self.assertTrue(any("ContractSignedOn" in r for r in rb2.reasons))
+
+    def test_lock_path_revalidates_lifecycle_after_lock_and_before_commit_codex_p1(self):
+        # Codex P1 regression (part 1): Outcome changed to 契約解除 after L2 lock before L3a ->
+        # must NOT create WorkHistory, must release own lock cleanly.
+        store, _ = make_store("lock_preview")
+        opp = store.get_by_key("Opportunities", "OPP-0001")
+        before_works = len(store.list_items("WorkHistory"))
+        store.update_item("Opportunities", opp["Id"], {"Phase": "7.契約", "Outcome": "成約"})
+
+        def cancel_after_lock(_opp_locked, _token):
+            store.update_item("Opportunities", opp["Id"], {"Outcome": "契約解除"})
+
+        res = run_opportunity_to_work(store, opp["Id"], system="F1", on_after_lock=cancel_after_lock)
+        self.assertEqual(res.status, "SKIPPED_CONDITION")
+        self.assertEqual(len(store.list_items("WorkHistory")), before_works)
+        opp_after = store.get_item("Opportunities", opp["Id"])
+        self.assertIsNone(opp_after["WorkId"])
+        self.assertIsNone(opp_after["WorkCreationLock"])
+
+        # Codex P1 regression (part 2): Outcome changed to 失注 between L3 Create and L4 Commit ->
+        # must NOT link WorkId, must mark created row -ABANDONED and release lock.
+        store2, _ = make_store("lock_preview")
+        opp2 = store2.get_by_key("Opportunities", "OPP-0002")
+        store2.update_item("Opportunities", opp2["Id"], {"Phase": "7.契約", "Outcome": "成約"})
+
+        def lose_before_l4(_created_work):
+            store2.update_item(
+                "Opportunities",
+                opp2["Id"],
+                {"Outcome": "失注", "LostReason": "計画中止"},
+            )
+
+        res2 = run_opportunity_to_work(
+            store2, opp2["Id"], system="F1", on_after_create_before_l4=lose_before_l4
+        )
+        self.assertEqual(res2.status, "SKIPPED_CONDITION")
+        self.assertIsNotNone(res2.abandoned_work_id)
+        opp2_after = store2.get_item("Opportunities", opp2["Id"])
+        self.assertIsNone(opp2_after["WorkId"])
+        self.assertIsNone(opp2_after["WorkCreationLock"])
+        ab_row = store2.get_by_key("WorkHistory", res2.abandoned_work_id)
+        self.assertTrue(is_abandoned_work(ab_row))
+        self.assertEqual(verify_store_integrity(store2), [])
+
     def test_recycle_bin_restore_and_system2_relink_with_changed_lookup_id(self):
         store, _ = make_store("current")
         opp = store.get_by_key("Opportunities", "OPP-0001")
