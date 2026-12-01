@@ -23,6 +23,7 @@ DEFAULT_SPEC = ROOT / "docs" / "impl" / "views"
 DEFAULT_OUT = ROOT / "provisioning" / "views"
 SPEC_FILES = ("customers_views.json", "properties_views.json", "workhistory_views.json")
 SCHEMA_URL = "https://developer.microsoft.com/json-schemas/sp/v2/column-formatting.schema.json"
+BOARD_SCHEMA_URL = "https://developer.microsoft.com/json-schemas/sp/v2/board-formatting.schema.json"
 BUILTIN = ("Title", "ID", "Created", "Modified", "Author", "Editor", "LinkTitle", "Attachments")
 OPS = ("Eq", "Neq", "Geq", "Leq", "Gt", "Lt", "BeginsWith", "Contains", "IsNull", "IsNotNull")
 NON_INDEXABLE_FIRST = ("Neq", "Contains", "IsNull", "IsNotNull")
@@ -128,7 +129,8 @@ def _safety(view, fields):
     }
 
 
-def build_views(inputs):
+def build_views(inputs, view_format_files=None):
+    vfmt_map = view_format_files or {}
     out = []
     for lname in sorted(inputs["specs"], key=lambda n: ("CustomersV1", "Properties", "WorkHistory").index(n)
                         if n in ("CustomersV1", "Properties", "WorkHistory") else 99):
@@ -155,6 +157,8 @@ def build_views(inputs):
                 entry["viewType"] = v["viewType"]
             if "isPublic" in v:
                 entry["isPublic"] = bool(v["isPublic"])
+            if (lname, v["name"]) in vfmt_map:
+                entry["viewFormatting"] = vfmt_map[(lname, v["name"])]
             views.append(entry)
         out.append({"list": lname, "views": views})
     return out
@@ -165,22 +169,26 @@ DEFAULT_PATTERNS = {
     "customer_karte": "{web}/Lists/CustomersV1/DispForm.aspx?ID={ItemId}",
     "customer_lookup_karte": "{web}/Lists/CustomersV1/DispForm.aspx?ID={CustomerLookupId}",
     "customer_code_fallback": "{web}/Lists/CustomersV1/AllItems.aspx?FilterField1=CustomerId&FilterValue1={CurrentField}&FilterType1=Text",
+    "property_lookup_detail": "{web}/Lists/Properties/DispForm.aspx?ID={PropertyLookupId}",
+    "property_code_fallback": "{web}/Lists/Properties/AllItems.aspx?FilterField1=PropertyId&FilterValue1={CurrentField}&FilterType1=Text",
 }
 # pattern name -> (link_patterns.json id used as default, list whose columns the placeholders refer to)
 SPEC_PATTERN_IDS = {"customer_to_work": "L1", "customer_to_properties": "L2", "property_to_work": "L3"}
 CONTEXT = {"customer_karte": "CustomersV1", "customer_to_work": "CustomersV1",
            "customer_to_properties": "CustomersV1", "customer_lookup_karte": None,
-           "customer_code_fallback": None, "property_to_work": "Properties"}
+           "customer_code_fallback": None, "property_lookup_detail": None,
+           "property_code_fallback": None, "property_to_work": "Properties"}
 PLACEHOLDERS = {  # name -> (expression, (list, field) it requires or None)
     "web": ("@currentWeb", None),
     "ItemId": ("[$ID]", None),
     "CustomerId": ("[$CustomerId]", ("CustomersV1", "CustomerId")),
     "PropertyId": ("[$PropertyId]", ("Properties", "PropertyId")),
     "CustomerLookupId": ("[$Customer.lookupId]", None),
+    "PropertyLookupId": ("[$Property.lookupId]", None),
     "CurrentField": ("@currentField", None),
 }
 PATTERN_RE = re.compile(r"\{([A-Za-z]+)\}")
-# URL/query metacharacters that must not appear in @currentField when interpolated into a query parameter
+# URL/query metacharacters that must not appear in interpolated text codes inside a query parameter
 UNSAFE_QUERY_CHARS = ("&", "#", "?", "%", "=", "+", "/", "\\", " ")
 
 
@@ -188,12 +196,17 @@ def _lit(text):
     return "'" + text.replace("\\", "\\\\").replace("'", "\\'") + "'"
 
 
+def _value_safe_guard(value_expr="@currentField"):
+    """SP v2 expression (indexOf) ensuring value_expr is non-empty and free of URL/query metacharacters."""
+    checks = ["%s != ''" % value_expr]
+    for ch in UNSAFE_QUERY_CHARS:
+        checks.append("indexOf(%s, %s) == -1" % (value_expr, _lit(ch)))
+    return " && ".join(checks)
+
+
 def _current_field_safe_guard():
     """SP v2 expression (indexOf) ensuring @currentField is non-empty and free of URL/query metacharacters."""
-    checks = ["@currentField != ''"]
-    for ch in UNSAFE_QUERY_CHARS:
-        checks.append("indexOf(@currentField, %s) == -1" % _lit(ch))
-    return " && ".join(checks)
+    return _value_safe_guard("@currentField")
 
 
 def resolve_patterns(inputs, overrides=None):
@@ -225,14 +238,16 @@ def check_template(name, tpl):
         raise GenError("pattern %s has unbalanced braces" % name)
 
 
-def _to_expr(name, tpl, lists, context_list):
-    """Convert a template fragment into a column-formatting concatenation expression (without leading '=')."""
+def _to_expr(name, tpl, lists, context_list, current_field_expr="@currentField"):
+    """Convert a template fragment into a formatting concatenation expression (without leading '=')."""
     chunks, pos = [], 0
     for m in PATTERN_RE.finditer(tpl):
         if m.start() > pos:
             chunks.append(("lit", tpl[pos:m.start()]))
         ph = m.group(1)
         expr, need = PLACEHOLDERS[ph]
+        if ph == "CurrentField":
+            expr = current_field_expr
         if need and (need[0] not in lists or need[1] not in _field_map(lists[need[0]])
                      or (context_list and context_list != need[0])):
             raise GenError("pattern %s placeholder %s needs column %s.%s" % (name, ph, need[0], need[1]))
@@ -251,10 +266,11 @@ def to_formula(name, tpl, lists, context_list):
     return "=" + _to_expr(name, tpl, lists, context_list)
 
 
-def _customer_code_href(lookup_tpl, fallback_tpl, lists):
-    """Build a site-relative conditional href for CustomerCode columns.
+def _code_lookup_href(lookup_field, lookup_name, lookup_tpl, fallback_name, fallback_tpl, lists,
+                      value_expr="@currentField"):
+    """Build a site-relative conditional href for denormalized text code columns.
 
-    Lookup match -> DispForm; otherwise filtered AllItems when @currentField passes the
+    Lookup match -> DispForm; otherwise filtered AllItems when value_expr passes the
     SP v2 indexOf safety guard, else the unfiltered safe list URL from fallback_tpl.
     """
     a, b = lookup_tpl[len("{web}"):], fallback_tpl[len("{web}"):]
@@ -266,21 +282,29 @@ def _customer_code_href(lookup_tpl, fallback_tpl, lists):
             prefix = a[:i + 1]
         i += 1
     lit_prefix = _lit(prefix)
-    true_branch = _to_expr("customer_lookup_karte", a[len(prefix):], lists, None)
-    filtered_branch = _to_expr("customer_code_fallback", b[len(prefix):], lists, None)
+    true_branch = _to_expr(lookup_name, a[len(prefix):], lists, None, value_expr)
+    filtered_branch = _to_expr(fallback_name, b[len(prefix):], lists, None, value_expr)
     if "{CurrentField}" in b:
         safe_b = b.split("?", 1)[0]
         if "{" in safe_b:
             cut = safe_b.rfind("/", 0, safe_b.index("{"))
             safe_b = safe_b[:cut + 1] if cut >= 0 else "/"
         safe_rel = safe_b[len(prefix):] if safe_b.startswith(prefix) else ""
-        safe_branch = _to_expr("customer_code_fallback", safe_rel, lists, None)
-        false_branch = "if(%s, %s, %s)" % (_current_field_safe_guard(), filtered_branch, safe_branch)
+        safe_branch = _to_expr(fallback_name, safe_rel, lists, None, value_expr)
+        false_branch = "if(%s, %s, %s)" % (_value_safe_guard(value_expr), filtered_branch, safe_branch)
     else:
         false_branch = filtered_branch
     return (
-        "=@currentWeb + %s + if([$Customer.lookupId] > 0 && [$Customer.lookupValue] == @currentField, %s, %s)"
-        % (lit_prefix, true_branch, false_branch)
+        "=@currentWeb + %s + if([$%s.lookupId] > 0 && [$%s.lookupValue] == %s, %s, %s)"
+        % (lit_prefix, lookup_field, lookup_field, value_expr, true_branch, false_branch)
+    )
+
+
+def _customer_code_href(lookup_tpl, fallback_tpl, lists):
+    """Build a site-relative conditional href for CustomerCode columns."""
+    return _code_lookup_href(
+        "Customer", "customer_lookup_karte", lookup_tpl,
+        "customer_code_fallback", fallback_tpl, lists, "@currentField",
     )
 
 
@@ -303,11 +327,63 @@ def _customer_code_link(formula):
     }
 
 
+def _code_link(formula, text="@currentField", hide_when_empty=False, extra_style=None):
+    style = {"text-decoration": "underline"}
+    if hide_when_empty:
+        style["display"] = "=if(%s == '', 'none', 'inline')" % text
+    if extra_style:
+        style.update(extra_style)
+    return {
+        "elmType": "a",
+        "txtContent": text,
+        "attributes": {
+            "target": "_blank",
+            "rel": "noopener noreferrer",
+            "class": "ms-fontColor-themePrimary",
+            "href": formula,
+        },
+        "style": style,
+    }
+
+
+def _board_link_row(label, field_ref, href):
+    return {
+        "elmType": "div",
+        "style": {"display": "flex", "align-items": "center", "gap": "6px"},
+        "children": [
+            {"elmType": "span", "txtContent": label, "attributes": {"class": "ms-fontColor-neutralSecondary"}},
+            _code_link(href, text=field_ref, hide_when_empty=True,
+                       extra_style={"position": "relative", "z-index": "2"}),
+            {
+                "elmType": "span",
+                "txtContent": "–",
+                "attributes": {"class": "ms-fontColor-neutralSecondary"},
+                "style": {"display": "=if(%s == '', 'inline', 'none')" % field_ref},
+            },
+        ],
+    }
+
+
+def _board_meta_row(prefix, field_ref, is_date=False):
+    empty_cond = "toString(%s) == ''" % field_ref if is_date else "%s == ''" % field_ref
+    val_expr = "toLocaleDateString(%s)" % field_ref if is_date else field_ref
+    return {
+        "elmType": "div",
+        "txtContent": "=if(%s, '', %s + %s)" % (empty_cond, _lit(prefix), val_expr),
+        "attributes": {"class": "ms-fontColor-neutralSecondary"},
+        "style": {"display": "=if(%s, 'none', 'block')" % empty_cond},
+    }
+
+
 def build_formats(inputs, overrides=None):
     lists = inputs["lists"]
     pats = resolve_patterns(inputs, overrides)
     f = {n: to_formula(n, pats[n], lists, CONTEXT[n]) for n in pats}
     code_href = _customer_code_href(pats["customer_lookup_karte"], pats["customer_code_fallback"], lists)
+    prop_col_href = _code_lookup_href(
+        "Property", "property_lookup_detail", pats["property_lookup_detail"],
+        "property_code_fallback", pats["property_code_fallback"], lists, "@currentField",
+    )
     note = "generated by tools/views_gen; " + UNVERIFIED
     flex = {"display": "flex", "flex-wrap": "nowrap", "align-items": "center", "gap": "8px"}
     docs = {
@@ -324,6 +400,10 @@ def build_formats(inputs, overrides=None):
                          _link("工事履歴", f["property_to_work"])]},
         "WorkHistory.Customer.column.json": {"$schema": SCHEMA_URL, **_link("[$Customer.lookupValue]", f["customer_lookup_karte"])},
         "WorkHistory.CustomerCode.column.json": {"$schema": SCHEMA_URL, **_customer_code_link(code_href)},
+        "WorkHistory.PropertyCode.column.json": {
+            "$schema": SCHEMA_URL,
+            **_code_link(prop_col_href, text="@currentField", hide_when_empty=True),
+        },
     }
     meta = {
         "CustomersV1.Title.column.json": ("CustomersV1", "Title"),
@@ -332,8 +412,71 @@ def build_formats(inputs, overrides=None):
         "Properties.PropertyId.column.json": ("Properties", "PropertyId"),
         "WorkHistory.Customer.column.json": ("WorkHistory", "Customer"),
         "WorkHistory.CustomerCode.column.json": ("WorkHistory", "CustomerCode"),
+        "WorkHistory.PropertyCode.column.json": ("WorkHistory", "PropertyCode"),
     }
     return docs, meta, note
+
+
+def build_view_formats(inputs, overrides=None):
+    """Build SharePoint v2 board-formatting JSON documents for board views."""
+    lists = inputs["lists"]
+    pats = resolve_patterns(inputs, overrides)
+    wh_spec = inputs["specs"].get("WorkHistory", {})
+    board_names = {v["name"] for v in wh_spec.get("views", []) if v.get("viewType") == "board"}
+    docs, meta = {}, {}
+    if "WorkHistory" in lists and "進捗管理ボード" in board_names:
+        prop_board_href = _code_lookup_href(
+            "Property", "property_lookup_detail", pats["property_lookup_detail"],
+            "property_code_fallback", pats["property_code_fallback"], lists, "[$PropertyCode]",
+        )
+        cust_board_href = _code_lookup_href(
+            "Customer", "customer_lookup_karte", pats["customer_lookup_karte"],
+            "customer_code_fallback", pats["customer_code_fallback"], lists, "[$CustomerCode]",
+        )
+        docs["WorkHistory.ProgressBoard.board.json"] = {
+            "$schema": BOARD_SCHEMA_URL,
+            "hideSelection": False,
+            "formatter": {
+                "elmType": "div",
+                "attributes": {"class": "sp-card-container"},
+                "children": [
+                    {
+                        "elmType": "div",
+                        "attributes": {
+                            "class": (
+                                "ms-bgColor-white sp-css-borderColor-neutralLight "
+                                "sp-card-borderHighlight sp-card-subContainer sp-card-subContainer-borderRadius"
+                            ),
+                        },
+                        "style": {
+                            "padding": "12px",
+                            "display": "flex",
+                            "flex-direction": "column",
+                            "gap": "6px",
+                        },
+                        "children": [
+                            {
+                                "elmType": "p",
+                                "txtContent": "=if([$Title] == '', '–', [$Title])",
+                                "attributes": {
+                                    "title": "[$Title]",
+                                    "class": "ms-fontColor-neutralPrimary sp-card-content sp-card-highlightedContent",
+                                },
+                                "style": {"margin": "0", "font-weight": "600"},
+                            },
+                            _board_link_row("物件ID:", "[$PropertyCode]", prop_board_href),
+                            _board_link_row("顧客ID:", "[$CustomerCode]", cust_board_href),
+                            _board_meta_row("工種: ", "[$WorkType]"),
+                            _board_meta_row("担当: ", "[$AssignedTo]"),
+                            _board_meta_row("着工: ", "[$StartDate]", is_date=True),
+                            _board_meta_row("完成: ", "[$CompletedOn]", is_date=True),
+                        ],
+                    }
+                ],
+            },
+        }
+        meta["WorkHistory.ProgressBoard.board.json"] = ("WorkHistory", "進捗管理ボード", "board")
+    return docs, meta
 
 
 # --------------------------------------------------------------------- output
@@ -344,16 +487,23 @@ def _dump(obj):
 def generate(inputs, overrides=None):
     """Return {relative_path: text} for every output file (deterministic)."""
     formats, meta, note = build_formats(inputs, overrides)
+    view_formats, view_meta = build_view_formats(inputs, overrides)
     files = {"column_formatting/" + n: _dump(d) for n, d in formats.items()}
+    for n, d in view_formats.items():
+        files["view_formatting/" + n] = _dump(d)
     index = [{"file": "column_formatting/" + n, "list": meta[n][0], "appliesToColumn": meta[n][1],
               "kind": "column", "status": UNVERIFIED} for n in sorted(formats)]
+    v_index = [{"file": "view_formatting/" + n, "list": view_meta[n][0], "appliesToView": view_meta[n][1],
+                "kind": view_meta[n][2], "status": UNVERIFIED} for n in sorted(view_formats)]
+    vfmt_map = {(view_meta[n][0], view_meta[n][1]): "view_formatting/" + n for n in sorted(view_formats)}
     files["views.json"] = _dump({
         "generator": "tools/views_gen/generate.py",
         "status": UNVERIFIED,
         "schemaSha256": inputs["schemaSha"],
         "specSha256": inputs["specSha"],
-        "lists": build_views(inputs),
+        "lists": build_views(inputs, vfmt_map),
         "columnFormatting": index,
+        "viewFormatting": v_index,
         "note": note,
     })
     return files

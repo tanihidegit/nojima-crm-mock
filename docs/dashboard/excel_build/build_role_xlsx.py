@@ -248,7 +248,7 @@ def main():
             ws_w.cell(rr, 1 + j, f"=データ!{col}{R1 + i}")
         ws_w.cell(rr, 4).number_format = "yyyy-mm-dd"
     rr = r + 3 + len(live)
-    ws_w.cell(rr, 1, "工事ボード: SharePoint『工事状況別ボード』ビューへ（要PO承認・未作成）").font = ITAL
+    ws_w.cell(rr, 1, "工事ボード: SharePoint『進捗管理ボード』ビューへ（要PO承認・未作成）").font = ITAL
     check(ws_w, rr + 2, "整合チェック（ピボット合計＝工事行数）", f"{L(2 + len(WSTAT))}{t}", f"COUNTA({W_STAT})")
     ws_w.column_dimensions["A"].width = 30
     for c in "BCDEFGHIJ":

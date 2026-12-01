@@ -7,7 +7,7 @@
       "status": "EXISTS_IN_25",
       "purpose": "顧客ID(文字列)順、完成引渡日の新しい順。?FilterField1=CustomerCode で1顧客に絞って使う。",
       "fields": [
-        "WorkId",
+        "PropertyCode",
         "Title",
         "Customer",
         "Property",
@@ -34,7 +34,7 @@
       "status": "PROPOSED",
       "purpose": "物件ID(文字列)順。?FilterField1=PropertyCode で1建物に絞って使う。",
       "fields": [
-        "WorkId",
+        "PropertyCode",
         "Title",
         "Property",
         "Customer",
@@ -63,9 +63,10 @@
       "status": "EXISTS_IN_25",
       "purpose": "引き渡し以外(7フェーズ)のみ。",
       "fields": [
-        "WorkId",
+        "PropertyCode",
         "Title",
         "Customer",
+        "Property",
         "WorkStatus",
         "StartDate",
         "AssignedTo"
@@ -127,7 +128,7 @@
       "status": "PROPOSED",
       "purpose": "完成引渡日が過去365日以内。CompletedOnはインデックス列なのでGeq日付フィルターを最初のフィルターにできる。",
       "fields": [
-        "WorkId",
+        "PropertyCode",
         "Title",
         "Customer",
         "Property",
@@ -159,9 +160,10 @@
       "status": "PROPOSED",
       "purpose": "工事区分=小口。",
       "fields": [
-        "WorkId",
+        "PropertyCode",
         "Title",
         "Customer",
+        "Property",
         "WorkType",
         "CompletedOn",
         "WorkStatus"
@@ -177,6 +179,34 @@
         {
           "field": "CompletedOn",
           "ascending": false
+        }
+      ],
+      "rowLimit": 100
+    },
+    {
+      "name": "進捗管理ボード",
+      "status": "PROPOSED",
+      "viewType": "board",
+      "isPublic": true,
+      "purpose": "工事状況(WorkStatus) 8フェーズでグループ化する非既定パブリックボードビュー（旧称: 工事状況別ボード、Item #50/#53）。WorkId非表示・PropertyCode/CustomerCodeカード表面リンク対応。",
+      "fields": [
+        "PropertyCode",
+        "Title",
+        "CustomerCode",
+        "Customer",
+        "Property",
+        "WorkType",
+        "AssignedTo",
+        "StartDate",
+        "CompletedOn",
+        "WorkStatus"
+      ],
+      "filters": [],
+      "groupBy": "WorkStatus",
+      "orderBy": [
+        {
+          "field": "StartDate",
+          "ascending": true
         }
       ],
       "rowLimit": 100

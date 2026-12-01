@@ -20,6 +20,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_URL = "https://developer.microsoft.com/json-schemas/sp/v2/column-formatting.schema.json"
+BOARD_SCHEMA_URL = "https://developer.microsoft.com/json-schemas/sp/v2/board-formatting.schema.json"
 BUILTIN = {"Title", "ID", "Created", "Modified", "Author", "Editor", "LinkTitle", "Attachments"}
 OPS = {"Eq", "Neq", "Geq", "Leq", "Gt", "Lt", "BeginsWith", "Contains", "IsNull", "IsNotNull"}
 NON_INDEXABLE_FIRST = {"Neq", "Contains", "IsNull", "IsNotNull"}
@@ -39,6 +40,11 @@ EXPR_FUNCS = {
     "appendTo", "removeFrom", "loopIndex", "getUserImage",
 }
 UNSAFE_QUERY_CHARS = ("&", "#", "?", "%", "=", "+", "/", "\\", " ")
+GUARDED_HREF_TARGETS = {
+    ("at", "@currentField"),
+    ("field", "[$PropertyCode]"),
+    ("field", "[$CustomerCode]"),
+}
 REF_RE = re.compile(r"\[\$([A-Za-z_][A-Za-z0-9_]*)(?:\.([A-Za-z]+))?\]")
 ROW_LIMIT_MAX = 5000
 LOOKUP_LIMIT = 12
@@ -129,6 +135,9 @@ def validate_views(doc, lists):
                 errs.append(where + ": viewType must be list or board")
             if "isPublic" in v and not isinstance(v["isPublic"], bool):
                 errs.append(where + ": isPublic must be a boolean")
+            if "viewFormatting" in v and (not isinstance(v["viewFormatting"], str)
+                                          or not v["viewFormatting"].startswith("view_formatting/")):
+                errs.append(where + ": viewFormatting must be a view_formatting/ relative path")
             errs.extend(_check_caml(where, v.get("caml"), known))
             if v.get("status") != "unverified: not applied to or checked against any SharePoint tenant":
                 errs.append(where + ": status must declare the view unverified")
@@ -345,7 +354,7 @@ def _parse_expr(expr, max_depth=MAX_EXPR_DEPTH):
                     if len(args) != 3:
                         raise _ExprParseError("if() requires 3 arguments")
                     return ("if", args[0], args[1], args[2])
-                return ("call", val, args)
+                return ("call", val, tuple(args))
             return ("id", val)
         if (kind, val) == ("OP", "("):
             eat("OP", "(")
@@ -382,62 +391,67 @@ def _is_zero(node):
     return node == ("num", "0")
 
 
-def _indexof_current_field_char(node):
-    """If node is indexOf(@currentField, '<ch>'), return <ch>, else None."""
+def _indexof_target_char(node):
+    """If node is indexOf(<target>, '<ch>'), return (<target>, <ch>), else None."""
     if (node[0] == "call" and node[1] == "indexOf" and len(node[2]) == 2
-            and node[2][0] == ("at", "@currentField") and node[2][1][0] == "str"):
-        return node[2][1][1]
+            and node[2][0][0] in ("at", "field") and node[2][0] in GUARDED_HREF_TARGETS
+            and node[2][1][0] == "str"):
+        return node[2][0], node[2][1][1]
     return None
 
 
-def _is_full_current_field_guard(cond_ast):
-    """True iff cond_ast is an &&-conjunction checking @currentField != '' and indexOf == -1 for all unsafe chars."""
-    has_non_empty = False
-    guarded_chars = set()
+def _fully_guarded_targets(cond_ast):
+    """Return frozenset of GUARDED_HREF_TARGETS fully guarded by &&-conjunction in cond_ast."""
+    non_empty = set()
+    guarded_chars = {}
     for c in _conjuncts(cond_ast):
         if c[0] != "bin":
             continue
         op, lhs, rhs = c[1], c[2], c[3]
-        if op == "!=" and (
-            (lhs == ("at", "@currentField") and rhs == ("str", ""))
-            or (rhs == ("at", "@currentField") and lhs == ("str", ""))
-        ):
-            has_non_empty = True
-            continue
-        if op == "==":
-            ch = _indexof_current_field_char(lhs)
-            if ch is not None and _is_neg_one(rhs):
-                guarded_chars.add(ch)
+        if op == "!=":
+            if lhs[0] in ("at", "field") and lhs in GUARDED_HREF_TARGETS and rhs == ("str", ""):
+                non_empty.add(lhs)
                 continue
-            ch = _indexof_current_field_char(rhs)
-            if ch is not None and _is_neg_one(lhs):
-                guarded_chars.add(ch)
+            if rhs[0] in ("at", "field") and rhs in GUARDED_HREF_TARGETS and lhs == ("str", ""):
+                non_empty.add(rhs)
+                continue
+        if op == "==":
+            hit = _indexof_target_char(lhs)
+            if hit is not None and _is_neg_one(rhs):
+                guarded_chars.setdefault(hit[0], set()).add(hit[1])
+                continue
+            hit = _indexof_target_char(rhs)
+            if hit is not None and _is_neg_one(lhs):
+                guarded_chars.setdefault(hit[0], set()).add(hit[1])
                 continue
         if op == "<":
-            ch = _indexof_current_field_char(lhs)
-            if ch is not None and _is_zero(rhs):
-                guarded_chars.add(ch)
+            hit = _indexof_target_char(lhs)
+            if hit is not None and _is_zero(rhs):
+                guarded_chars.setdefault(hit[0], set()).add(hit[1])
                 continue
         if op == ">":
-            ch = _indexof_current_field_char(rhs)
-            if ch is not None and _is_zero(lhs):
-                guarded_chars.add(ch)
+            hit = _indexof_target_char(rhs)
+            if hit is not None and _is_zero(lhs):
+                guarded_chars.setdefault(hit[0], set()).add(hit[1])
                 continue
-    return has_non_empty and all(ch in guarded_chars for ch in UNSAFE_QUERY_CHARS)
+    return frozenset(
+        t for t in non_empty
+        if all(ch in guarded_chars.get(t, ()) for ch in UNSAFE_QUERY_CHARS)
+    )
 
 
-def _ast_has_unguarded_current_field(node, guarded=False):
-    """Return True if @currentField appears in any URL-value position not dominated by a full indexOf guard."""
+def _ast_has_unguarded_target(node, guarded=frozenset()):
+    """Return True if any GUARDED_HREF_TARGETS node appears in a URL-value position without a full indexOf guard."""
     stack = [(node, guarded)]
     while stack:
         cur, is_guarded = stack.pop()
         kind = cur[0]
-        if kind == "at":
-            if cur[1] == "@currentField" and not is_guarded:
+        if kind in ("at", "field") and cur in GUARDED_HREF_TARGETS:
+            if cur not in is_guarded:
                 return True
         elif kind == "if":
             cond, then_expr, else_expr = cur[1], cur[2], cur[3]
-            then_guarded = is_guarded or _is_full_current_field_guard(cond)
+            then_guarded = is_guarded | _fully_guarded_targets(cond)
             stack.append((else_expr, is_guarded))
             stack.append((then_expr, then_guarded))
         elif kind == "bin":
@@ -452,14 +466,14 @@ def _ast_has_unguarded_current_field(node, guarded=False):
 
 
 def _has_unguarded_current_field_in_href(expr):
-    """Structurally verify that @currentField in an href URL value is dominated by a full SP v2 indexOf guard."""
-    if not re.search(r"@currentField(?![A-Za-z0-9_.])", expr):
+    """Structurally verify that @currentField / [$PropertyCode] / [$CustomerCode] in href are dominated by full guards."""
+    if not re.search(r"@currentField(?![A-Za-z0-9_.])|\[\$(?:PropertyCode|CustomerCode)\]", expr):
         return False
     try:
         ast = _parse_expr(expr)
-        return _ast_has_unguarded_current_field(ast, guarded=False)
+        return _ast_has_unguarded_target(ast, frozenset())
     except (_ExprParseError, RecursionError):
-        return True  # fail closed if an href referencing @currentField cannot be parsed or exceeds depth limit
+        return True  # fail closed if an href referencing a guarded value cannot be parsed or exceeds depth limit
 
 
 def _check_node(where, node, known, errs, depth, counter):
@@ -515,10 +529,11 @@ def _check_node(where, node, known, errs, depth, counter):
                 _check_node(where, ch, known, errs, depth + 1, counter)
 
 
-def _scan_doc_strings(doc):
-    """Iteratively scan doc (excluding top-level $schema) for forbidden URLs and excessive container depth/size."""
+def _scan_doc_strings(doc, collect_refs=False):
+    """Iteratively scan doc (excluding top-level $schema) for forbidden URLs, depth/size bounds, and optional [$Field] refs."""
     has_forbidden_url = False
     too_deep_or_large = False
+    refs = set()
     visited = 0
     stack = []
     for k, v in doc.items():
@@ -536,6 +551,9 @@ def _scan_doc_strings(doc):
         if isinstance(val, str):
             if FORBIDDEN_URL_RE.search(val):
                 has_forbidden_url = True
+            if collect_refs and "[$" in val:
+                for m in REF_RE.finditer(val):
+                    refs.add(m.group(1))
         elif isinstance(val, dict):
             if depth > MAX_JSON_DEPTH:
                 too_deep_or_large = True
@@ -550,6 +568,8 @@ def _scan_doc_strings(doc):
                 continue
             for item in val:
                 stack.append((item, depth + 1))
+    if collect_refs:
+        return has_forbidden_url, too_deep_or_large, refs
     return has_forbidden_url, too_deep_or_large
 
 
@@ -575,6 +595,43 @@ def validate_format(name, doc, lists, target_list):
     return errs
 
 
+def validate_board_format(name, doc, lists, target_list, view_fields=None):
+    errs = []
+    if not isinstance(doc, dict):
+        return [name + ": not an object"]
+    if doc.get("$schema") != BOARD_SCHEMA_URL:
+        errs.append(name + ": $schema must be the documented board-formatting schema URL")
+    for key in doc:
+        if key not in ("$schema", "hideSelection", "formatter", "debugMode"):
+            errs.append(name + ": unsupported board property %s" % key)
+    if "hideSelection" in doc and not isinstance(doc["hideSelection"], bool):
+        errs.append(name + ": hideSelection must be a boolean")
+    if "debugMode" in doc and not isinstance(doc["debugMode"], bool):
+        errs.append(name + ": debugMode must be a boolean")
+    if not isinstance(doc.get("formatter"), dict):
+        errs.append(name + ": formatter must be an object")
+        return errs
+    if target_list not in lists:
+        return errs + [name + ": unknown list %s" % target_list]
+    known = set(_fields(lists[target_list])) | BUILTIN
+    allowed = (set(view_fields) | BUILTIN) if view_fields is not None else known
+    try:
+        _check_node(name, doc["formatter"], known, errs, 0, [0])
+        has_forbidden_url, too_deep_or_large, refs = _scan_doc_strings(doc, collect_refs=True)
+    except RecursionError:
+        errs.append(name + ": expression or element nesting exceeds recursion limit")
+        return errs
+    if too_deep_or_large and not any("too large or too deep" in e for e in errs):
+        errs.append(name + ": element tree too large or too deep")
+    if view_fields is not None:
+        for col in sorted(refs):
+            if col not in allowed:
+                errs.append(name + ": references column %s not present in target view fields" % col)
+    if has_forbidden_url:
+        errs.append(name + ": contains an absolute URL or tenant host (patterns must be site-relative)")
+    return errs
+
+
 def validate_generated(files, lists):
     """Validate an in-memory {relative_path: text} result of generate()."""
     errs = []
@@ -584,7 +641,15 @@ def validate_generated(files, lists):
         return ["views.json missing or not valid JSON"]
     errs.extend(validate_views(views, lists))
     index = views.get("columnFormatting", []) if isinstance(views, dict) else []
-    indexed = {e.get("file"): e for e in index if isinstance(e, dict)}
+    indexed = {}
+    for e in index:
+        if not isinstance(e, dict) or not isinstance(e.get("file"), str):
+            errs.append("views.json columnFormatting: entry missing string file path")
+            continue
+        indexed[e["file"]] = e
+    for rel in sorted(indexed):
+        if rel not in files:
+            errs.append(rel + ": listed in views.json columnFormatting but missing")
     for rel, text in sorted(files.items()):
         if not rel.startswith("column_formatting/"):
             continue
@@ -601,6 +666,50 @@ def validate_generated(files, lists):
         col = entry.get("appliesToColumn")
         if col not in (set(_fields(lists[entry["list"]])) | BUILTIN if entry.get("list") in lists else set()):
             errs.append(rel + ": appliesToColumn %s is not a column of %s" % (col, entry.get("list")))
+    view_map = {}
+    for lentry in views.get("lists", []) if isinstance(views, dict) else []:
+        if isinstance(lentry, dict) and isinstance(lentry.get("views"), list):
+            for v in lentry["views"]:
+                if isinstance(v, dict) and v.get("name"):
+                    view_map[(lentry.get("list"), v["name"])] = v
+    v_index = views.get("viewFormatting", []) if isinstance(views, dict) else []
+    v_indexed = {}
+    for e in v_index:
+        if not isinstance(e, dict) or not isinstance(e.get("file"), str):
+            errs.append("views.json viewFormatting: entry missing string file path")
+            continue
+        v_indexed[e["file"]] = e
+    for rel in sorted(v_indexed):
+        if rel not in files:
+            errs.append(rel + ": listed in views.json viewFormatting but missing")
+    for (lname, vname), v in sorted(view_map.items()):
+        vf = v.get("viewFormatting")
+        if vf is not None:
+            if vf not in v_indexed:
+                errs.append("views %s/%s: viewFormatting %s not listed in views.json viewFormatting" % (lname, vname, vf))
+            elif (v_indexed[vf].get("list"), v_indexed[vf].get("appliesToView")) != (lname, vname):
+                errs.append("views %s/%s: viewFormatting %s targets a different view" % (lname, vname, vf))
+    for rel, text in sorted(files.items()):
+        if not rel.startswith("view_formatting/"):
+            continue
+        entry = v_indexed.get(rel)
+        if not entry:
+            errs.append(rel + ": not listed in views.json viewFormatting")
+            continue
+        try:
+            doc = json.loads(text)
+        except ValueError:
+            errs.append(rel + ": not valid JSON")
+            continue
+        v = view_map.get((entry.get("list"), entry.get("appliesToView")))
+        if not v:
+            errs.append(rel + ": appliesToView %s not found in list %s" % (entry.get("appliesToView"), entry.get("list")))
+            view_fields = None
+        else:
+            if entry.get("kind") == "board" and v.get("viewType") != "board":
+                errs.append(rel + ": appliesToView %s is not a board view" % entry.get("appliesToView"))
+            view_fields = v.get("fields")
+        errs.extend(validate_board_format(rel, doc, lists, entry.get("list"), view_fields=view_fields))
     return errs
 
 
@@ -611,6 +720,10 @@ def validate_dir(out_dir, lists):
         files["views.json"] = (out_dir / "views.json").read_bytes().decode("utf-8")
         for p in sorted((out_dir / "column_formatting").glob("*.json")):
             files["column_formatting/" + p.name] = p.read_bytes().decode("utf-8")
+        vdir = out_dir / "view_formatting"
+        if vdir.is_dir():
+            for p in sorted(vdir.glob("*.json")):
+                files["view_formatting/" + p.name] = p.read_bytes().decode("utf-8")
     except (OSError, UnicodeDecodeError):
         return ["output directory is missing or unreadable"]
     return validate_generated(files, lists)

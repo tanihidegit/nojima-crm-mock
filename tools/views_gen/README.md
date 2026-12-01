@@ -22,3 +22,4 @@ python -I tools/views_gen/tests/test_views_gen.py
   threshold behaviour, Or-filter index use, the 12-lookup-per-view limit, and full conformance with Microsoft's
   column-formatting JSON schema (the validator checks a documented subset only; the schema is not vendored).
 - There is no apply/execute code and no network access. Applying views/formatting needs a separate PR with PO approval.
+- Board view formatting (`provisioning/views/view_formatting/*.board.json`, e.g. `WorkHistory.ProgressBoard.board.json` for `進捗管理ボード`) and `WorkHistory.PropertyCode.column.json` support `--pattern` overrides `property_lookup_detail`, `property_code_fallback`, and `customer_code_fallback` (using `{PropertyLookupId}` / `{CurrentField}`), with SharePoint v2 `indexOf` query-injection guards and `position: relative; z-index: 2` card-surface links.
