@@ -44,6 +44,7 @@ GUARDED_HREF_TARGETS = {
     ("at", "@currentField"),
     ("field", "[$PropertyCode]"),
     ("field", "[$CustomerCode]"),
+    ("field", "[$Title]"),
 }
 REF_RE = re.compile(r"\[\$([A-Za-z_][A-Za-z0-9_]*)(?:\.([A-Za-z]+))?\]")
 ROW_LIMIT_MAX = 5000
@@ -466,8 +467,8 @@ def _ast_has_unguarded_target(node, guarded=frozenset()):
 
 
 def _has_unguarded_current_field_in_href(expr):
-    """Structurally verify that @currentField / [$PropertyCode] / [$CustomerCode] in href are dominated by full guards."""
-    if not re.search(r"@currentField(?![A-Za-z0-9_.])|\[\$(?:PropertyCode|CustomerCode)\]", expr):
+    """Structurally verify that @currentField / [$PropertyCode] / [$CustomerCode] / [$Title] in href are dominated by full guards."""
+    if not re.search(r"@currentField(?![A-Za-z0-9_.])|\[\$(?:PropertyCode|CustomerCode|Title)\]", expr):
         return False
     try:
         ast = _parse_expr(expr)
@@ -515,7 +516,7 @@ def _check_node(where, node, known, errs, depth, counter):
         if attrs.get("target") not in (None, "_self", "_blank"):
             errs.append(where + ": target must be _self or _blank")
         if _has_unguarded_current_field_in_href(h):
-            errs.append(where + ": href uses @currentField outside a full indexOf guard then-branch")
+            errs.append(where + ": href uses guarded value outside a full indexOf guard then-branch")
     if "txtContent" in node:
         if not isinstance(node["txtContent"], str):
             errs.append(where + ": txtContent must be a string")

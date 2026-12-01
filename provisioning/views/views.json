@@ -680,6 +680,13 @@
   ],
   "columnFormatting": [
     {
+      "file": "column_formatting/CustomersV1.CustomerId.column.json",
+      "list": "CustomersV1",
+      "appliesToColumn": "CustomerId",
+      "kind": "column",
+      "status": "unverified: not applied to or checked against any SharePoint tenant"
+    },
+    {
       "file": "column_formatting/CustomersV1.Title.column.json",
       "list": "CustomersV1",
       "appliesToColumn": "Title",
