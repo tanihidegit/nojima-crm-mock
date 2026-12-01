@@ -43,6 +43,7 @@ REF_RE = re.compile(r"\[\$([A-Za-z_][A-Za-z0-9_]*)(?:\.([A-Za-z]+))?\]")
 ROW_LIMIT_MAX = 5000
 LOOKUP_LIMIT = 12
 MAX_DEPTH, MAX_NODES = 10, 200  # sanity bounds chosen here, not documented limits
+MAX_EXPR_DEPTH = 64  # max nesting depth for SharePoint column-formatting expressions
 
 
 def _fields(lst):
@@ -155,7 +156,7 @@ def _check_expression(where, text, known, errs):
             errs.append(where + ": malformed [$Field] reference")
     if not text.startswith("="):
         return
-    depth, quote, i = 0, None, 0
+    depth, max_depth, quote, i = 0, 0, None, 0
     while i < len(text):
         c = text[i]
         if quote:
@@ -167,6 +168,8 @@ def _check_expression(where, text, known, errs):
             quote = c
         elif c == "(":
             depth += 1
+            if depth > max_depth:
+                max_depth = depth
         elif c == ")":
             depth -= 1
             if depth < 0:
@@ -174,6 +177,8 @@ def _check_expression(where, text, known, errs):
         i += 1
     if quote or depth != 0:
         errs.append(where + ": expression has unbalanced quotes or parentheses")
+    if max_depth > MAX_EXPR_DEPTH:
+        errs.append(where + ": expression nesting exceeds max depth %d" % MAX_EXPR_DEPTH)
     outside = re.sub(r"'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"", "", text)
     for tok in re.findall(r"@[A-Za-z][A-Za-z0-9.]*", outside):
         if tok not in AT_TOKENS:
@@ -247,10 +252,20 @@ def _tokenize_expr(expr):
     return tokens
 
 
-def _parse_expr(expr):
+_BIN_PREC = {
+    "||": 1,
+    "&&": 2,
+    "==": 3, "!=": 3, ">": 3, "<": 3, ">=": 3, "<=": 3,
+    "+": 4, "-": 4,
+    "*": 5, "/": 5, "%": 5,
+}
+
+
+def _parse_expr(expr, max_depth=MAX_EXPR_DEPTH):
     """Parse a SharePoint v2 expression into a lightweight AST for structural checks."""
     tokens = _tokenize_expr(expr)
     pos = [0]
+    depth = [0]
 
     def peek():
         return tokens[pos[0]] if pos[0] < len(tokens) else (None, None)
@@ -265,55 +280,39 @@ def _parse_expr(expr):
         return tok
 
     def parse_ternary():
-        node = parse_or()
-        if peek() == ("OP", "?"):
-            eat("OP", "?")
-            then_expr = parse_ternary()
-            eat("OP", ":")
-            else_expr = parse_ternary()
-            return ("if", node, then_expr, else_expr)
-        return node
+        depth[0] += 1
+        if depth[0] > max_depth:
+            raise _ExprParseError("expression nesting exceeds max depth %d" % max_depth)
+        try:
+            node = parse_bin(1)
+            if peek() == ("OP", "?"):
+                eat("OP", "?")
+                then_expr = parse_ternary()
+                eat("OP", ":")
+                else_expr = parse_ternary()
+                return ("if", node, then_expr, else_expr)
+            return node
+        finally:
+            depth[0] -= 1
 
-    def parse_or():
-        node = parse_and()
-        while peek() == ("OP", "||"):
-            eat("OP", "||")
-            node = ("bin", "||", node, parse_and())
-        return node
-
-    def parse_and():
-        node = parse_cmp()
-        while peek() == ("OP", "&&"):
-            eat("OP", "&&")
-            node = ("bin", "&&", node, parse_cmp())
-        return node
-
-    def parse_cmp():
-        node = parse_add()
-        while peek()[0] == "OP" and peek()[1] in ("==", "!=", ">", "<", ">=", "<="):
-            op = eat("OP")[1]
-            node = ("bin", op, node, parse_add())
-        return node
-
-    def parse_add():
-        node = parse_mul()
-        while peek()[0] == "OP" and peek()[1] in ("+", "-"):
-            op = eat("OP")[1]
-            node = ("bin", op, node, parse_mul())
-        return node
-
-    def parse_mul():
+    def parse_bin(min_prec):
         node = parse_unary()
-        while peek()[0] == "OP" and peek()[1] in ("*", "/", "%"):
+        while peek()[0] == "OP" and peek()[1] in _BIN_PREC and _BIN_PREC[peek()[1]] >= min_prec:
             op = eat("OP")[1]
-            node = ("bin", op, node, parse_unary())
+            rhs = parse_bin(_BIN_PREC[op] + 1)
+            node = ("bin", op, node, rhs)
         return node
 
     def parse_unary():
-        if peek()[0] == "OP" and peek()[1] in ("!", "-", "+"):
-            op = eat("OP")[1]
-            return ("unary", op, parse_unary())
-        return parse_primary()
+        ops = []
+        while peek()[0] == "OP" and peek()[1] in ("!", "-", "+"):
+            if depth[0] + len(ops) >= max_depth:
+                raise _ExprParseError("expression nesting exceeds max depth %d" % max_depth)
+            ops.append(eat("OP")[1])
+        node = parse_primary()
+        for op in reversed(ops):
+            node = ("unary", op, node)
+        return node
 
     def parse_primary():
         kind, val = peek()
@@ -361,9 +360,16 @@ def _parse_expr(expr):
 
 def _conjuncts(node):
     """Split top-level && chain into conjunct AST nodes (never splits || or !)."""
-    if node[0] == "bin" and node[1] == "&&":
-        return _conjuncts(node[2]) + _conjuncts(node[3])
-    return [node]
+    out = []
+    stack = [node]
+    while stack:
+        cur = stack.pop()
+        if cur[0] == "bin" and cur[1] == "&&":
+            stack.append(cur[3])
+            stack.append(cur[2])
+        else:
+            out.append(cur)
+    return out
 
 
 def _is_neg_one(node):
@@ -420,21 +426,26 @@ def _is_full_current_field_guard(cond_ast):
 
 def _ast_has_unguarded_current_field(node, guarded=False):
     """Return True if @currentField appears in any URL-value position not dominated by a full indexOf guard."""
-    kind = node[0]
-    if kind == "at":
-        return node[1] == "@currentField" and not guarded
-    if kind == "if":
-        cond, then_expr, else_expr = node[1], node[2], node[3]
-        then_guarded = guarded or _is_full_current_field_guard(cond)
-        return (_ast_has_unguarded_current_field(then_expr, then_guarded)
-                or _ast_has_unguarded_current_field(else_expr, guarded))
-    if kind == "bin":
-        return (_ast_has_unguarded_current_field(node[2], guarded)
-                or _ast_has_unguarded_current_field(node[3], guarded))
-    if kind == "unary":
-        return _ast_has_unguarded_current_field(node[2], guarded)
-    if kind == "call":
-        return any(_ast_has_unguarded_current_field(arg, guarded) for arg in node[2])
+    stack = [(node, guarded)]
+    while stack:
+        cur, is_guarded = stack.pop()
+        kind = cur[0]
+        if kind == "at":
+            if cur[1] == "@currentField" and not is_guarded:
+                return True
+        elif kind == "if":
+            cond, then_expr, else_expr = cur[1], cur[2], cur[3]
+            then_guarded = is_guarded or _is_full_current_field_guard(cond)
+            stack.append((else_expr, is_guarded))
+            stack.append((then_expr, then_guarded))
+        elif kind == "bin":
+            stack.append((cur[3], is_guarded))
+            stack.append((cur[2], is_guarded))
+        elif kind == "unary":
+            stack.append((cur[2], is_guarded))
+        elif kind == "call":
+            for arg in reversed(cur[2]):
+                stack.append((arg, is_guarded))
     return False
 
 
@@ -444,9 +455,9 @@ def _has_unguarded_current_field_in_href(expr):
         return False
     try:
         ast = _parse_expr(expr)
-    except _ExprParseError:
-        return True  # fail closed if an href referencing @currentField cannot be parsed
-    return _ast_has_unguarded_current_field(ast, guarded=False)
+        return _ast_has_unguarded_current_field(ast, guarded=False)
+    except (_ExprParseError, RecursionError):
+        return True  # fail closed if an href referencing @currentField cannot be parsed or exceeds depth limit
 
 
 def _check_node(where, node, known, errs, depth, counter):
@@ -511,8 +522,12 @@ def validate_format(name, doc, lists, target_list):
     if target_list not in lists:
         return errs + [name + ": unknown list %s" % target_list]
     known = set(_fields(lists[target_list])) | BUILTIN
-    _check_node(name, doc, known, errs, 0, [0])
-    blob = json.dumps({k: v for k, v in doc.items() if k != "$schema"}, ensure_ascii=False)
+    try:
+        _check_node(name, doc, known, errs, 0, [0])
+        blob = json.dumps({k: v for k, v in doc.items() if k != "$schema"}, ensure_ascii=False)
+    except RecursionError:
+        errs.append(name + ": expression or element nesting exceeds recursion limit")
+        return errs
     if re.search(r"https?://|\.sharepoint\.com|javascript:", blob, re.I):
         errs.append(name + ": contains an absolute URL or tenant host (patterns must be site-relative)")
     return errs

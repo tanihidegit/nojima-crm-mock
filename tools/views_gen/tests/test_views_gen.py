@@ -625,6 +625,78 @@ class FormatValidatorNegativeTests(Base):
         literal_only = "=@currentWeb + '/Lists/CustomersV1/AllItems.aspx?note=@currentField'"
         self.assertEqual([], check_href(literal_only))
 
+    def test_deeply_nested_href_expression_rejected_without_recursion_error(self):
+        full_guard = generate._current_field_safe_guard()
+        depth = 1500
+
+        def check_href(expr):
+            return self.check(
+                lambda d: d["attributes"].__setitem__("href", expr),
+                list_name="Properties",
+                name="Properties.CustomerCode.column.json",
+            )
+
+        # 1. 1500 nested parentheses with @currentField (Round 3 finding) -> rejected, never RecursionError
+        deep_parens_cf = "=@currentWeb + '/Lists/CustomersV1/AllItems.aspx?v=' + " + "(" * depth + "@currentField" + ")" * depth
+        errs = check_href(deep_parens_cf)
+        self.has(errs, "exceeds max depth")
+        self.has(errs, "outside a full indexOf guard then-branch")
+
+        # 2. 1500 nested parentheses inside a guarded then-branch -> still rejected by depth limit, never RecursionError
+        deep_parens_guarded = (
+            "=@currentWeb + '/Lists/CustomersV1/' + if(%s, 'AllItems.aspx?v=' + %s@currentField%s, 'AllItems.aspx')"
+            % (full_guard, "(" * depth, ")" * depth)
+        )
+        errs = check_href(deep_parens_guarded)
+        self.has(errs, "exceeds max depth")
+        self.has(errs, "outside a full indexOf guard then-branch")
+
+        # 3. 1500 nested parentheses without @currentField -> rejected by expression depth check, never RecursionError
+        deep_parens_plain = "=@currentWeb + '/Lists/CustomersV1/' + " + "(" * depth + "'AllItems.aspx'" + ")" * depth
+        self.has(check_href(deep_parens_plain), "exceeds max depth")
+
+        # 4. 1500 nested if(...) calls -> rejected, never RecursionError
+        deep_if = "=@currentWeb + '/Lists/CustomersV1/' + " + "if(1 == 1, " * depth + "@currentField" + ", 'AllItems.aspx')" * depth
+        errs = check_href(deep_if)
+        self.has(errs, "exceeds max depth")
+        self.has(errs, "outside a full indexOf guard then-branch")
+
+        # 5. 1500 chained ternary operators (no parentheses) -> rejected by parser depth bound, never RecursionError
+        deep_ternary = "=@currentWeb + '/Lists/CustomersV1/' + " + "1 == 0 ? 'a' : " * depth + "@currentField"
+        self.has(check_href(deep_ternary), "outside a full indexOf guard then-branch")
+
+        # 6. 1500 chained unary operators (no parentheses) -> rejected by parser depth bound, never RecursionError
+        deep_unary = "=@currentWeb + '/Lists/CustomersV1/' + if(" + "!" * depth + "1 == 0, 'AllItems.aspx?v=' + @currentField, 'AllItems.aspx')"
+        self.has(check_href(deep_unary), "outside a full indexOf guard then-branch")
+
+        # 7. 1500 chained binary '+' / '&&' operators -> handled iteratively without RecursionError
+        long_add_unguarded = "=@currentWeb + '/Lists/CustomersV1/AllItems.aspx?v='" + " + 'a'" * depth + " + @currentField"
+        self.has(check_href(long_add_unguarded), "outside a full indexOf guard then-branch")
+
+        long_and_guard = (
+            "=@currentWeb + '/Lists/CustomersV1/' + if("
+            + "1 == 1 && " * depth + full_guard
+            + ", 'AllItems.aspx?v=' + @currentField, 'AllItems.aspx')"
+        )
+        self.assertEqual([], check_href(long_and_guard))
+
+        # 8. Direct _parse_expr calls fail cleanly with _ExprParseError (never RecursionError)
+        for bad_expr in (deep_parens_cf, deep_if, deep_ternary, deep_unary):
+            with self.subTest(expr_prefix=bad_expr[:60]):
+                with self.assertRaises(validate._ExprParseError):
+                    validate._parse_expr(bad_expr)
+
+        # 9. validate_format boundary catches RecursionError on pathologically deep element trees
+        deep_doc = {"$schema": validate.SCHEMA_URL, "elmType": "div"}
+        cur = deep_doc
+        for _ in range(depth):
+            nxt = {"elmType": "div"}
+            cur["children"] = [nxt]
+            cur = nxt
+        errs = validate.validate_format("deep.json", deep_doc, self.lists, "Properties")
+        self.has(errs, "too large or too deep")
+        self.has(errs, "exceeds recursion limit")
+
     def test_unknown_target_list_and_non_object(self):
         self.assertTrue(validate.validate_format("x", {}, self.lists, "Nope"))
         self.assertTrue(validate.validate_format("x", [], self.lists, "CustomersV1"))
