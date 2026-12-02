@@ -74,7 +74,7 @@ Choice の未確認選択肢は推測で固定しない。列の内部名・最�
 |---|---|---|
 | 未完了アフターボード（KANBAN） | `Status Eq 未対応 Or 調査中 Or 手配中 Or 対応中` を条件式で列挙。カードは `Status` ごとにグループ化し、`Priority`、`ScheduledOn`、`PropertyCode`、`Summary` を表示。 | 対応中案件の見える化。完了・クローズは条件に含めない。 |
 | 定期点検予定 | `Category Eq 定期点検`、`Status Eq 未対応 Or 調査中 Or 手配中 Or 対応中`、`ScheduledOn` 昇順。 | 期限が近い点検の確認。予定日未設定は別途入力対象として抽出。 |
-| 物件別アフター履歴 | `PropertyCode Eq [選択した物件コード]`、`ReceivedOn` 降順。 | 物件に紐づく対応履歴。選択物件の動的フィルター可否は UI 実装時に確認。 |
+| 物件別アフター履歴 | 静的標準ビューは `GroupBy PropertyCode`（`Collapse="TRUE"`）＋ `ReceivedOn` 降順（SharePoint 静的 CAML には動的パラメータを埋め込めないため）。単一物件の絞り込みは物件リストの `PropertyId` 列書式からの URL フィルター `?FilterField1=PropertyCode&FilterValue1=<PropertyId>&FilterType1=Text` で実現する。 | 物件単位でのアフター履歴のグルーピング展開確認および物件リストからの単一物件ドリルダウン。 |
 | 顧客カルテ連携 | `CustomerCode` をカルテ側の結合キーに用い、関連するアフター件数・最新受付日・未完了件を表示する案。 | SharePoint の標準ビュー間連動は未確認。まず顧客コードで絞れるリンクまたは Power Query 集計を用意する。 |
 
 ボードやフォームで表示する Lookup / Person 列は必要最小限にする。標準ビューで動的な顧客・物件選択連動ができるかは実機で別途検証する。

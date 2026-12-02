@@ -1411,7 +1411,7 @@
         },
         {
           "name": "物件別アフター履歴",
-          "query": "<OrderBy><FieldRef Name=\"PropertyCode\"/><FieldRef Name=\"ReceivedOn\" Ascending=\"FALSE\"/></OrderBy>",
+          "query": "<GroupBy Collapse=\"TRUE\"><FieldRef Name=\"PropertyCode\"/></GroupBy><OrderBy><FieldRef Name=\"ReceivedOn\" Ascending=\"FALSE\"/></OrderBy>",
           "fields": [
             "PropertyCode",
             "AfterServiceId",

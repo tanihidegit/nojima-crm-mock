@@ -44,7 +44,7 @@ DateTime=ISO 8601 文字列、Number/Currency=有限の数値 (bool/文字列/Na
 | 物件 by 顧客 | `CustomerCode eq 'C1001'` | `PropertyId` | |
 | 工事履歴 by 顧客 | `CustomerCode eq 'C1001'` | `CompletedOn desc,Id` | |
 | アフター管理 by 顧客 | `CustomerCode eq 'C1001'` | `ReceivedOn desc,Id` | `after_service_by_customer`。Lookup ではなく `CustomerCode` で絞込 |
-| アフター管理 by 物件 | `PropertyCode eq 'B0001'` | `ReceivedOn desc,Id` | `after_service_by_property`。Lookup ではなく `PropertyCode` で絞込 |
+| アフター管理 by 物件 | `PropertyCode eq 'B0001'` | `ReceivedOn desc,Id` | `after_service_by_property`。Lookup ではなく `PropertyCode` で絞込（標準ビュー `物件別アフター履歴` は `GroupBy PropertyCode`＋`ReceivedOn` 降順、単一物件絞込は `?FilterField1=PropertyCode&FilterValue1=<PropertyId>&FilterType1=Text`） |
 
 * **閾値安全 (5,000 件)**: すべての `$filter`/`$orderby` 列はスキーマ上 `indexed:true` であること。満たさなければビルダーが `NOT_INDEXED` で拒否 (テストで担保)。
 * **OData エスケープ**: 値は文字列リテラル化し `'`→`''`、制御文字/空/61文字以上は `QUERY_VALUE` で拒否、全体を URL エンコード (`& # + %` が壊れない)。

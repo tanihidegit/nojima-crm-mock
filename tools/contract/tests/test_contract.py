@@ -840,6 +840,17 @@ class AfterServiceContractTests(unittest.TestCase):
             C._build("AfterService", "", "Priority,Id", 10)
         self.assertEqual("NOT_INDEXED", str(cm.exception))
 
+    def test_views_caml_groupby_orderby_and_no_neq(self):
+        views = {v["name"]: v for v in C.SCHEMA["AfterService"]["views"]}
+        self.assertEqual(["定期点検予定", "未完了アフター", "物件別アフター履歴"], list(views))
+        for name, view in views.items():
+            self.assertNotIn("<Neq", view["query"], name)
+        self.assertEqual(
+            '<GroupBy Collapse="TRUE"><FieldRef Name="PropertyCode"/></GroupBy>'
+            '<OrderBy><FieldRef Name="ReceivedOn" Ascending="FALSE"/></OrderBy>',
+            views["物件別アフター履歴"]["query"],
+        )
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)

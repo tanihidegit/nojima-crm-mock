@@ -24,8 +24,8 @@ ROOT = Path(__file__).resolve().parents[2]
 
 # provisioning/schema/lists.json を canonical JSON (sort_keys・区切り最小・ensure_ascii=False) にした sha256。
 # 改行コード差(CRLF/LF)を吸収するためファイルバイトではなく内容で固定する。
-# スキーマを意図して変更したら、独立レビューのうえここを更新する。基準: main aa476d5 + AfterService(アフター管理)リスト 17列・索引8列・標準ビュー3本追加 (Item #63)。
-EXPECTED_CONTRACT_HASH = "72fa50dc1967a0460ccd8d120a1b92c614c2b50617d3fa95cd79b6bf11f6fdba"
+# スキーマを意図して変更したら、独立レビューのうえここを更新する。基準: main aa476d5 + AfterService(アフター管理)リスト 17列・索引8列・標準ビュー3本追加 (Item #63, 物件別アフター履歴 GroupBy PropertyCode)。
+EXPECTED_CONTRACT_HASH = "e53b3e296acab3db634ebc4b752e9e4fc145e816b62f531bf6f6075e431ddebf"
 SAMPLE_FILES = ("customers.csv", "properties.csv", "work_history.csv")
 DEFAULT_SAMPLE_ROWS = 30
 REQUIRED_DOCS = (

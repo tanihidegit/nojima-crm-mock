@@ -639,7 +639,7 @@ class AfterServiceSampleTests(unittest.TestCase):
         self.assertIn('<OrderBy><FieldRef Name="ScheduledOn"/></OrderBy>', by_name["定期点検予定"]["query"])
         self.assertIn('<OrderBy><FieldRef Name="ReceivedOn" Ascending="FALSE"/></OrderBy>', by_name["未完了アフター"]["query"])
         self.assertEqual(
-            '<OrderBy><FieldRef Name="PropertyCode"/><FieldRef Name="ReceivedOn" Ascending="FALSE"/></OrderBy>',
+            '<GroupBy Collapse="TRUE"><FieldRef Name="PropertyCode"/></GroupBy><OrderBy><FieldRef Name="ReceivedOn" Ascending="FALSE"/></OrderBy>',
             by_name["物件別アフター履歴"]["query"],
         )
 
