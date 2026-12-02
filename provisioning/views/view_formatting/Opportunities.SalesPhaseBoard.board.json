@@ -1,0 +1,173 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/sp/v2/board-formatting.schema.json",
+  "hideSelection": false,
+  "formatter": {
+    "elmType": "div",
+    "attributes": {
+      "class": "sp-card-container"
+    },
+    "children": [
+      {
+        "elmType": "button",
+        "customRowAction": {
+          "action": "defaultClick"
+        },
+        "attributes": {
+          "class": "sp-card-defaultClickButton"
+        }
+      },
+      {
+        "elmType": "div",
+        "attributes": {
+          "class": "ms-bgColor-white sp-css-borderColor-neutralLight sp-card-borderHighlight sp-card-subContainer sp-card-subContainer-borderRadius"
+        },
+        "style": {
+          "padding": "12px",
+          "display": "flex",
+          "flex-direction": "column",
+          "gap": "6px"
+        },
+        "children": [
+          {
+            "elmType": "p",
+            "txtContent": "=if([$Title] == '', '–', [$Title])",
+            "attributes": {
+              "title": "[$Title]",
+              "class": "ms-fontColor-neutralPrimary sp-card-content sp-card-highlightedContent"
+            },
+            "style": {
+              "margin": "0",
+              "font-weight": "600"
+            }
+          },
+          {
+            "elmType": "div",
+            "style": {
+              "display": "flex",
+              "align-items": "center",
+              "gap": "6px"
+            },
+            "children": [
+              {
+                "elmType": "span",
+                "txtContent": "商談ID:",
+                "attributes": {
+                  "class": "ms-fontColor-neutralSecondary"
+                }
+              },
+              {
+                "elmType": "a",
+                "txtContent": "[$OpportunityId]",
+                "attributes": {
+                  "target": "_blank",
+                  "rel": "noopener noreferrer",
+                  "class": "ms-fontColor-themePrimary",
+                  "href": "=@currentWeb + '/Lists/Opportunities/DispForm.aspx?ID=' + [$ID]"
+                },
+                "style": {
+                  "text-decoration": "underline",
+                  "display": "=if([$OpportunityId] == '', 'none', 'inline')",
+                  "position": "relative",
+                  "z-index": "2"
+                }
+              },
+              {
+                "elmType": "span",
+                "txtContent": "–",
+                "attributes": {
+                  "class": "ms-fontColor-neutralSecondary"
+                },
+                "style": {
+                  "display": "=if([$OpportunityId] == '', 'inline', 'none')"
+                }
+              }
+            ]
+          },
+          {
+            "elmType": "div",
+            "style": {
+              "display": "flex",
+              "align-items": "center",
+              "gap": "6px"
+            },
+            "children": [
+              {
+                "elmType": "span",
+                "txtContent": "顧客ID:",
+                "attributes": {
+                  "class": "ms-fontColor-neutralSecondary"
+                }
+              },
+              {
+                "elmType": "a",
+                "txtContent": "[$CustomerCode]",
+                "attributes": {
+                  "target": "_blank",
+                  "rel": "noopener noreferrer",
+                  "class": "ms-fontColor-themePrimary",
+                  "href": "=@currentWeb + '/Lists/CustomersV1/' + if([$CustomerId.lookupId] > 0 && [$CustomerId.lookupValue] == [$CustomerCode], 'DispForm.aspx?ID=' + [$CustomerId.lookupId], if([$CustomerCode] != '' && indexOf([$CustomerCode], '&') == -1 && indexOf([$CustomerCode], '#') == -1 && indexOf([$CustomerCode], '?') == -1 && indexOf([$CustomerCode], '%') == -1 && indexOf([$CustomerCode], '=') == -1 && indexOf([$CustomerCode], '+') == -1 && indexOf([$CustomerCode], '/') == -1 && indexOf([$CustomerCode], '\\\\') == -1 && indexOf([$CustomerCode], ' ') == -1, 'AllItems.aspx?FilterField1=CustomerId&FilterValue1=' + [$CustomerCode] + '&FilterType1=Text', 'AllItems.aspx'))"
+                },
+                "style": {
+                  "text-decoration": "underline",
+                  "display": "=if([$CustomerCode] == '', 'none', 'inline')",
+                  "position": "relative",
+                  "z-index": "2"
+                }
+              },
+              {
+                "elmType": "span",
+                "txtContent": "–",
+                "attributes": {
+                  "class": "ms-fontColor-neutralSecondary"
+                },
+                "style": {
+                  "display": "=if([$CustomerCode] == '', 'inline', 'none')"
+                }
+              }
+            ]
+          },
+          {
+            "elmType": "div",
+            "txtContent": "=if([$WorkCategory] == '', '', '工事区分: ' + [$WorkCategory])",
+            "attributes": {
+              "class": "ms-fontColor-neutralSecondary"
+            },
+            "style": {
+              "display": "=if([$WorkCategory] == '', 'none', 'block')"
+            }
+          },
+          {
+            "elmType": "div",
+            "txtContent": "=if([$SalesOwner] == '', '', '担当: ' + [$SalesOwner])",
+            "attributes": {
+              "class": "ms-fontColor-neutralSecondary"
+            },
+            "style": {
+              "display": "=if([$SalesOwner] == '', 'none', 'block')"
+            }
+          },
+          {
+            "elmType": "div",
+            "txtContent": "=if([$YomiRank] == '', '', 'ヨミ: ' + [$YomiRank])",
+            "attributes": {
+              "class": "ms-fontColor-neutralSecondary"
+            },
+            "style": {
+              "display": "=if([$YomiRank] == '', 'none', 'block')"
+            }
+          },
+          {
+            "elmType": "div",
+            "txtContent": "=if(toString([$ExpectedCloseOn]) == '', '', '完了予定: ' + toLocaleDateString([$ExpectedCloseOn]))",
+            "attributes": {
+              "class": "ms-fontColor-neutralSecondary"
+            },
+            "style": {
+              "display": "=if(toString([$ExpectedCloseOn]) == '', 'none', 'block')"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

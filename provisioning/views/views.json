@@ -2,7 +2,7 @@
   "generator": "tools/views_gen/generate.py",
   "status": "unverified: not applied to or checked against any SharePoint tenant",
   "schemaSha256": "3343962e43bf2fc24ea58ecfc5f9d50b871ea386642db6f8b2c1aeb2ab11d189",
-  "specSha256": "44066ef15aa847f583f099f09cd389032c0feb866b9dea0a2c7d78cb4d8ef573",
+  "specSha256": "034f682749bf3672e6f723c014b542aaef01a4bcda3077da76af43cc2d7d92ea",
   "lists": [
     {
       "list": "CustomersV1",
@@ -222,6 +222,54 @@
             "threshold": "unverified"
           },
           "status": "unverified: not applied to or checked against any SharePoint tenant"
+        },
+        {
+          "name": "顧客ステータス別ボード",
+          "isDefaultCandidate": false,
+          "fields": [
+            "CustomerId",
+            "Title",
+            "CustomerStatus",
+            "SalesRep",
+            "Area",
+            "LastContactOn"
+          ],
+          "filters": [
+            {
+              "field": "DedupState",
+              "op": "Eq",
+              "value": "通常"
+            }
+          ],
+          "groupBy": "CustomerStatus",
+          "orderBy": [
+            {
+              "field": "LastContactOn",
+              "ascending": false
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<Where><Eq><FieldRef Name=\"DedupState\"/><Value Type=\"Text\">通常</Value></Eq></Where><GroupBy Collapse=\"TRUE\" GroupLimit=\"30\"><FieldRef Name=\"CustomerStatus\"/></GroupBy><OrderBy><FieldRef Name=\"LastContactOn\" Ascending=\"FALSE\"/></OrderBy>",
+          "specStatus": "PROPOSED",
+          "safety": {
+            "firstFilterField": "DedupState",
+            "firstFilterIndexed": true,
+            "firstFilterOpIndexable": true,
+            "orderByIndexed": {
+              "LastContactOn": false
+            },
+            "groupByIndexed": true,
+            "lookupColumnsInView": 0,
+            "lookupColumnLimit": 12,
+            "notes": [
+              "orderBy LastContactOn is not indexed: sorting may fail above the list view threshold (unverified)"
+            ],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant",
+          "viewType": "board",
+          "isPublic": true,
+          "viewFormatting": "view_formatting/CustomersV1.StatusBoard.board.json"
         }
       ]
     },
@@ -676,6 +724,265 @@
           "viewFormatting": "view_formatting/WorkHistory.ProgressBoard.board.json"
         }
       ]
+    },
+    {
+      "list": "Opportunities",
+      "views": [
+        {
+          "name": "進行中の商談",
+          "isDefaultCandidate": true,
+          "fields": [
+            "OpportunityId",
+            "Title",
+            "CustomerCode",
+            "CustomerId",
+            "Phase",
+            "Outcome",
+            "WorkCategory",
+            "SalesOwner",
+            "YomiRank",
+            "ExpectedCloseOn"
+          ],
+          "filters": [
+            {
+              "field": "Outcome",
+              "op": "Eq",
+              "value": "進行中"
+            }
+          ],
+          "groupBy": null,
+          "orderBy": [
+            {
+              "field": "ExpectedCloseOn",
+              "ascending": true
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<Where><Eq><FieldRef Name=\"Outcome\"/><Value Type=\"Text\">進行中</Value></Eq></Where><OrderBy><FieldRef Name=\"ExpectedCloseOn\"/></OrderBy>",
+          "specStatus": "EXISTS_IN_25",
+          "safety": {
+            "firstFilterField": "Outcome",
+            "firstFilterIndexed": true,
+            "firstFilterOpIndexable": true,
+            "orderByIndexed": {
+              "ExpectedCloseOn": true
+            },
+            "groupByIndexed": null,
+            "lookupColumnsInView": 1,
+            "lookupColumnLimit": 12,
+            "notes": [],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant"
+        },
+        {
+          "name": "フェーズ別商談",
+          "isDefaultCandidate": false,
+          "fields": [
+            "OpportunityId",
+            "Title",
+            "CustomerCode",
+            "CustomerId",
+            "Phase",
+            "Outcome",
+            "WorkCategory",
+            "SalesOwner",
+            "YomiRank",
+            "ExpectedCloseOn"
+          ],
+          "filters": [
+            {
+              "field": "Outcome",
+              "op": "Eq",
+              "value": "進行中"
+            }
+          ],
+          "groupBy": "Phase",
+          "orderBy": [
+            {
+              "field": "ExpectedCloseOn",
+              "ascending": true
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<Where><Eq><FieldRef Name=\"Outcome\"/><Value Type=\"Text\">進行中</Value></Eq></Where><GroupBy Collapse=\"TRUE\" GroupLimit=\"30\"><FieldRef Name=\"Phase\"/></GroupBy><OrderBy><FieldRef Name=\"ExpectedCloseOn\"/></OrderBy>",
+          "specStatus": "EXISTS_IN_25",
+          "safety": {
+            "firstFilterField": "Outcome",
+            "firstFilterIndexed": true,
+            "firstFilterOpIndexable": true,
+            "orderByIndexed": {
+              "ExpectedCloseOn": true
+            },
+            "groupByIndexed": true,
+            "lookupColumnsInView": 1,
+            "lookupColumnLimit": 12,
+            "notes": [],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant"
+        },
+        {
+          "name": "顧客別商談",
+          "isDefaultCandidate": false,
+          "fields": [
+            "OpportunityId",
+            "Title",
+            "CustomerCode",
+            "CustomerId",
+            "Phase",
+            "Outcome",
+            "WorkCategory",
+            "SalesOwner",
+            "ExpectedCloseOn",
+            "WorkId"
+          ],
+          "filters": [],
+          "groupBy": null,
+          "orderBy": [
+            {
+              "field": "CustomerCode",
+              "ascending": true
+            },
+            {
+              "field": "ExpectedCloseOn",
+              "ascending": true
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<OrderBy><FieldRef Name=\"CustomerCode\"/><FieldRef Name=\"ExpectedCloseOn\"/></OrderBy>",
+          "specStatus": "EXISTS_IN_25",
+          "safety": {
+            "firstFilterField": null,
+            "firstFilterIndexed": null,
+            "firstFilterOpIndexable": null,
+            "orderByIndexed": {
+              "CustomerCode": true,
+              "ExpectedCloseOn": true
+            },
+            "groupByIndexed": null,
+            "lookupColumnsInView": 2,
+            "lookupColumnLimit": 12,
+            "notes": [
+              "no static filter: opening this view unfiltered relies on the row limit; above the list view threshold it must be narrowed by a URL filter on an indexed column (unverified)"
+            ],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant"
+        },
+        {
+          "name": "終了商談一覧",
+          "isDefaultCandidate": false,
+          "fields": [
+            "OpportunityId",
+            "Title",
+            "CustomerCode",
+            "CustomerId",
+            "Phase",
+            "Outcome",
+            "LostReason",
+            "WorkCategory",
+            "SalesOwner",
+            "ExpectedCloseOn",
+            "WorkId"
+          ],
+          "filters": [
+            {
+              "field": "Outcome",
+              "op": "Eq",
+              "value": "成約"
+            },
+            {
+              "field": "Outcome",
+              "op": "Eq",
+              "value": "失注",
+              "join": "Or"
+            },
+            {
+              "field": "Outcome",
+              "op": "Eq",
+              "value": "契約解除",
+              "join": "Or"
+            }
+          ],
+          "groupBy": null,
+          "orderBy": [
+            {
+              "field": "ExpectedCloseOn",
+              "ascending": false
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<Where><Or><Or><Eq><FieldRef Name=\"Outcome\"/><Value Type=\"Text\">成約</Value></Eq><Eq><FieldRef Name=\"Outcome\"/><Value Type=\"Text\">失注</Value></Eq></Or><Eq><FieldRef Name=\"Outcome\"/><Value Type=\"Text\">契約解除</Value></Eq></Or></Where><OrderBy><FieldRef Name=\"ExpectedCloseOn\" Ascending=\"FALSE\"/></OrderBy>",
+          "specStatus": "EXISTS_IN_25",
+          "safety": {
+            "firstFilterField": "Outcome",
+            "firstFilterIndexed": true,
+            "firstFilterOpIndexable": true,
+            "orderByIndexed": {
+              "ExpectedCloseOn": true
+            },
+            "groupByIndexed": null,
+            "lookupColumnsInView": 2,
+            "lookupColumnLimit": 12,
+            "notes": [
+              "Or filter: index use for Or queries is unverified"
+            ],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant"
+        },
+        {
+          "name": "営業フェーズ別ボード",
+          "isDefaultCandidate": false,
+          "fields": [
+            "OpportunityId",
+            "Title",
+            "CustomerId",
+            "CustomerCode",
+            "Phase",
+            "Outcome",
+            "WorkCategory",
+            "SalesOwner",
+            "YomiRank",
+            "ExpectedCloseOn"
+          ],
+          "filters": [
+            {
+              "field": "Outcome",
+              "op": "Eq",
+              "value": "進行中"
+            }
+          ],
+          "groupBy": "Phase",
+          "orderBy": [
+            {
+              "field": "ExpectedCloseOn",
+              "ascending": true
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<Where><Eq><FieldRef Name=\"Outcome\"/><Value Type=\"Text\">進行中</Value></Eq></Where><GroupBy Collapse=\"TRUE\" GroupLimit=\"30\"><FieldRef Name=\"Phase\"/></GroupBy><OrderBy><FieldRef Name=\"ExpectedCloseOn\"/></OrderBy>",
+          "specStatus": "PROPOSED",
+          "safety": {
+            "firstFilterField": "Outcome",
+            "firstFilterIndexed": true,
+            "firstFilterOpIndexable": true,
+            "orderByIndexed": {
+              "ExpectedCloseOn": true
+            },
+            "groupByIndexed": true,
+            "lookupColumnsInView": 1,
+            "lookupColumnLimit": 12,
+            "notes": [],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant",
+          "viewType": "board",
+          "isPublic": true,
+          "viewFormatting": "view_formatting/Opportunities.SalesPhaseBoard.board.json"
+        }
+      ]
     }
   ],
   "columnFormatting": [
@@ -690,6 +997,13 @@
       "file": "column_formatting/CustomersV1.Title.column.json",
       "list": "CustomersV1",
       "appliesToColumn": "Title",
+      "kind": "column",
+      "status": "unverified: not applied to or checked against any SharePoint tenant"
+    },
+    {
+      "file": "column_formatting/Opportunities.OpportunityId.column.json",
+      "list": "Opportunities",
+      "appliesToColumn": "OpportunityId",
       "kind": "column",
       "status": "unverified: not applied to or checked against any SharePoint tenant"
     },
@@ -737,6 +1051,20 @@
     }
   ],
   "viewFormatting": [
+    {
+      "file": "view_formatting/CustomersV1.StatusBoard.board.json",
+      "list": "CustomersV1",
+      "appliesToView": "顧客ステータス別ボード",
+      "kind": "board",
+      "status": "unverified: not applied to or checked against any SharePoint tenant"
+    },
+    {
+      "file": "view_formatting/Opportunities.SalesPhaseBoard.board.json",
+      "list": "Opportunities",
+      "appliesToView": "営業フェーズ別ボード",
+      "kind": "board",
+      "status": "unverified: not applied to or checked against any SharePoint tenant"
+    },
     {
       "file": "view_formatting/WorkHistory.ProgressBoard.board.json",
       "list": "WorkHistory",

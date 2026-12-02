@@ -1,0 +1,176 @@
+{
+  "$comment": "Opportunities (商談) view proposals. Docs/spec only, not applied to any tenant. Field names = internalName from lists.json.",
+  "list": "Opportunities",
+  "views": [
+    {
+      "name": "進行中の商談",
+      "status": "EXISTS_IN_25",
+      "purpose": "日常の進行中商談一覧。Outcome=進行中(索引列Eq)で絞り、完了予定日昇順。",
+      "fields": [
+        "OpportunityId",
+        "Title",
+        "CustomerCode",
+        "CustomerId",
+        "Phase",
+        "Outcome",
+        "WorkCategory",
+        "SalesOwner",
+        "YomiRank",
+        "ExpectedCloseOn"
+      ],
+      "filters": [
+        {
+          "field": "Outcome",
+          "op": "Eq",
+          "value": "進行中"
+        }
+      ],
+      "orderBy": [
+        {
+          "field": "ExpectedCloseOn",
+          "ascending": true
+        }
+      ],
+      "rowLimit": 100
+    },
+    {
+      "name": "フェーズ別商談",
+      "status": "EXISTS_IN_25",
+      "purpose": "進行中商談をフェーズ(Phase)でグループ化した一覧ビュー。",
+      "fields": [
+        "OpportunityId",
+        "Title",
+        "CustomerCode",
+        "CustomerId",
+        "Phase",
+        "Outcome",
+        "WorkCategory",
+        "SalesOwner",
+        "YomiRank",
+        "ExpectedCloseOn"
+      ],
+      "filters": [
+        {
+          "field": "Outcome",
+          "op": "Eq",
+          "value": "進行中"
+        }
+      ],
+      "groupBy": "Phase",
+      "orderBy": [
+        {
+          "field": "ExpectedCloseOn",
+          "ascending": true
+        }
+      ],
+      "rowLimit": 100
+    },
+    {
+      "name": "顧客別商談",
+      "status": "EXISTS_IN_25",
+      "purpose": "顧客ID(文字列)順で商談履歴を確認。URLフィルターで1顧客に絞る前提。",
+      "fields": [
+        "OpportunityId",
+        "Title",
+        "CustomerCode",
+        "CustomerId",
+        "Phase",
+        "Outcome",
+        "WorkCategory",
+        "SalesOwner",
+        "ExpectedCloseOn",
+        "WorkId"
+      ],
+      "filters": [],
+      "orderBy": [
+        {
+          "field": "CustomerCode",
+          "ascending": true
+        },
+        {
+          "field": "ExpectedCloseOn",
+          "ascending": true
+        }
+      ],
+      "rowLimit": 100
+    },
+    {
+      "name": "終了商談一覧",
+      "status": "EXISTS_IN_25",
+      "purpose": "成約・失注・契約解除の振り返り一覧（Neq不使用・EqのOr結合）。",
+      "fields": [
+        "OpportunityId",
+        "Title",
+        "CustomerCode",
+        "CustomerId",
+        "Phase",
+        "Outcome",
+        "LostReason",
+        "WorkCategory",
+        "SalesOwner",
+        "ExpectedCloseOn",
+        "WorkId"
+      ],
+      "filters": [
+        {
+          "field": "Outcome",
+          "op": "Eq",
+          "value": "成約"
+        },
+        {
+          "field": "Outcome",
+          "op": "Eq",
+          "value": "失注",
+          "join": "Or"
+        },
+        {
+          "field": "Outcome",
+          "op": "Eq",
+          "value": "契約解除",
+          "join": "Or"
+        }
+      ],
+      "orderBy": [
+        {
+          "field": "ExpectedCloseOn",
+          "ascending": false
+        }
+      ],
+      "rowLimit": 100
+    },
+    {
+      "name": "営業フェーズ別ボード",
+      "status": "PROPOSED",
+      "viewType": "board",
+      "isPublic": true,
+      "purpose": "進行中商談(Outcome=進行中)をフェーズ(Phase)7段階でグループ化する非既定パブリックボードビュー（Item #62）。カード表面のsp-card-defaultClickButton＋顧客Lookup/商談ID直接リンク対応。",
+      "fields": [
+        "OpportunityId",
+        "Title",
+        "CustomerId",
+        "CustomerCode",
+        "Phase",
+        "Outcome",
+        "WorkCategory",
+        "SalesOwner",
+        "YomiRank",
+        "ExpectedCloseOn"
+      ],
+      "filters": [
+        {
+          "field": "Outcome",
+          "op": "Eq",
+          "value": "進行中"
+        }
+      ],
+      "groupBy": "Phase",
+      "orderBy": [
+        {
+          "field": "ExpectedCloseOn",
+          "ascending": true
+        }
+      ],
+      "rowLimit": 100
+    }
+  ]
+}

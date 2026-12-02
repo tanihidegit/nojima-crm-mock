@@ -212,11 +212,11 @@ class GeneratorTests(Base):
     def test_deterministic_and_valid(self):
         self.assertEqual(self.files, generate.generate(inputs()))
         self.assertEqual([], validate.validate_generated(self.files, self.lists))
-        self.assertEqual(10, len(self.files))
+        self.assertEqual(13, len(self.files))
 
-    def test_views_cover_three_lists_with_default_sort_filter_group(self):
+    def test_views_cover_four_lists_with_default_sort_filter_group(self):
         by = {e["list"]: e["views"] for e in self.views["lists"]}
-        self.assertEqual({"CustomersV1", "Properties", "WorkHistory"}, set(by))
+        self.assertEqual({"CustomersV1", "Properties", "WorkHistory", "Opportunities"}, set(by))
         search = by["CustomersV1"][0]
         self.assertTrue(search["isDefaultCandidate"])
         self.assertEqual("DedupState", search["safety"]["firstFilterField"])
@@ -381,8 +381,8 @@ class GeneratorTests(Base):
         self.assertEqual("=if(@currentField == '', 'none', 'flex')", doc["style"]["display"])
         self.assertEqual("center", doc["style"]["align-items"])
         children = doc["children"]
-        self.assertEqual(4, len(children))
-        self.assertEqual(["@currentField", "物件", "工事", "商談"], [c["txtContent"] for c in children])
+        self.assertEqual(5, len(children))
+        self.assertEqual(["@currentField", "物件", "工事", "商談", "ｱﾌﾀｰ"], [c["txtContent"] for c in children])
         for ch in children:
             self.assertEqual("a", ch["elmType"])
             self.assertEqual("_blank", ch["attributes"]["target"])
@@ -399,6 +399,7 @@ class GeneratorTests(Base):
             (1, "Properties"),
             (2, "WorkHistory"),
             (3, "Opportunities"),
+            (4, "AfterService"),
         ]
         for idx, list_url in expected_lists:
             href = children[idx]["attributes"]["href"]
@@ -435,6 +436,7 @@ class GeneratorTests(Base):
             "customer_id_to_properties": "{web}/Lists/List/AllItems.aspx?FilterField1=CustomerCode&FilterValue1={CurrentField}&FilterType1=Text",
             "customer_id_to_work": "{web}/Lists/List1/AllItems.aspx?FilterField1=CustomerCode&FilterValue1={CurrentField}&FilterType1=Text",
             "customer_id_to_opportunities": "{web}/Lists/Opportunities/AllItems.aspx?FilterField1=CustomerLookup&FilterValue1={Title}&FilterType1=Lookup",
+            "customer_id_to_after_service": "{web}/Lists/AfterCare/AllItems.aspx?FilterField1=CustomerCode&FilterValue1={CurrentField}&FilterType1=Text",
         })
         self.assertEqual([], validate.validate_generated(sandbox_files, self.lists))
         doc = json.loads(sandbox_files["column_formatting/CustomersV1.CustomerId.column.json"])
@@ -454,6 +456,14 @@ class GeneratorTests(Base):
         self.assertEqual(
             f"{web}/Lists/Opportunities/AllItems.aspx?FilterField1=CustomerLookup&FilterValue1=株式会社ノジマ&FilterType1=Lookup",
             opp_u,
+        )
+        self.assertEqual(
+            f"{web}/Lists/AfterCare/AllItems.aspx?FilterField1=CustomerCode&FilterValue1=C1001&FilterType1=Text",
+            eval_sp_expr(ch[4]["attributes"]["href"], ctx),
+        )
+        self.assertEqual(
+            f"{web}/Lists/AfterCare/AllItems.aspx",
+            eval_sp_expr(ch[4]["attributes"]["href"], {**ctx, "@currentField": "C1001&x=1"}),
         )
         self.assertEqual(
             {"FilterField1": ["CustomerLookup"], "FilterValue1": ["株式会社ノジマ"], "FilterType1": ["Lookup"]},
@@ -613,6 +623,234 @@ class GeneratorTests(Base):
             eval_sp_expr(static_href, {**base_ctx, "@currentField": "C1001&FilterField2=x"}),
         )
         self.assertEqual([], validate.validate_generated(static_files, self.lists))
+
+    def test_properties_property_id_column_formatting_and_guards(self):
+        doc = self.fmt("Properties.PropertyId.column.json")
+        self.assertEqual(generate.SCHEMA_URL, doc["$schema"])
+        self.assertEqual("div", doc["elmType"])
+        self.assertEqual("=if(@currentField == '', 'none', 'flex')", doc["style"]["display"])
+        children = doc["children"]
+        self.assertEqual(3, len(children))
+        self.assertEqual(["@currentField", "工事", "ｱﾌﾀｰ"], [c["txtContent"] for c in children])
+        for ch in children:
+            self.assertEqual("a", ch["elmType"])
+            self.assertEqual("_blank", ch["attributes"]["target"])
+            self.assertEqual("noopener noreferrer", ch["attributes"]["rel"])
+            self.assertEqual("ms-fontColor-themePrimary", ch["attributes"]["class"])
+        self.assertEqual("underline", children[0]["style"]["text-decoration"])
+        self.assertEqual("600", children[0]["style"]["font-weight"])
+
+        web = "/sites/crm"
+        ctx = {"@currentWeb": web, "@currentField": "B0001", "[$ID]": 77, "[$PropertyId]": "B0001"}
+        self.assertEqual("flex", eval_sp_expr(doc["style"]["display"], ctx))
+        self.assertEqual(f"{web}/Lists/Properties/DispForm.aspx?ID=77",
+                         eval_sp_expr(children[0]["attributes"]["href"], ctx))
+        for idx, list_url in ((1, "WorkHistory"), (2, "AfterService")):
+            u = eval_sp_expr(children[idx]["attributes"]["href"], ctx)
+            self.assertEqual(
+                f"{web}/Lists/{list_url}/AllItems.aspx?FilterField1=PropertyCode&FilterValue1=B0001&FilterType1=Text",
+                u,
+            )
+            self.assertEqual(
+                {"FilterField1": ["PropertyCode"], "FilterValue1": ["B0001"], "FilterType1": ["Text"]},
+                parse_qs(urlsplit(u).query),
+            )
+
+        ctx_empty = {"@currentWeb": web, "@currentField": "", "[$ID]": 77, "[$PropertyId]": ""}
+        self.assertEqual("none", eval_sp_expr(doc["style"]["display"], ctx_empty))
+        for idx, list_url in ((1, "WorkHistory"), (2, "AfterService")):
+            self.assertEqual(f"{web}/Lists/{list_url}/AllItems.aspx",
+                             eval_sp_expr(children[idx]["attributes"]["href"], ctx_empty))
+
+        for bad_ch in generate.UNSAFE_QUERY_CHARS:
+            with self.subTest(ch=bad_ch):
+                ctx_bad = {"@currentWeb": web, "@currentField": "B0001" + bad_ch + "Injected=1", "[$ID]": 77}
+                for idx, list_url in ((1, "WorkHistory"), (2, "AfterService")):
+                    u = eval_sp_expr(children[idx]["attributes"]["href"], ctx_bad)
+                    self.assertEqual(f"{web}/Lists/{list_url}/AllItems.aspx", u)
+                    self.assertEqual("", urlsplit(u).query)
+                    self.assertEqual("", urlsplit(u).fragment)
+
+        # Sandbox --pattern overrides work and validate cleanly
+        sb_files = generate.generate(self.inp, {
+            "property_detail": "{web}/Lists/List/DispForm.aspx?ID={ItemId}",
+            "property_id_to_work": "{web}/Lists/List1/AllItems.aspx?FilterField1=PropertyCode&FilterValue1={CurrentField}&FilterType1=Text",
+            "property_id_to_after_service": "{web}/Lists/AfterCare/AllItems.aspx?FilterField1=PropertyCode&FilterValue1={CurrentField}&FilterType1=Text",
+        })
+        self.assertEqual([], validate.validate_generated(sb_files, self.lists))
+        sb_ch = json.loads(sb_files["column_formatting/Properties.PropertyId.column.json"])["children"]
+        self.assertEqual(f"{web}/Lists/List/DispForm.aspx?ID=77", eval_sp_expr(sb_ch[0]["attributes"]["href"], ctx))
+        self.assertEqual(
+            f"{web}/Lists/List1/AllItems.aspx?FilterField1=PropertyCode&FilterValue1=B0001&FilterType1=Text",
+            eval_sp_expr(sb_ch[1]["attributes"]["href"], ctx),
+        )
+        self.assertEqual(
+            f"{web}/Lists/AfterCare/AllItems.aspx?FilterField1=PropertyCode&FilterValue1=B0001&FilterType1=Text",
+            eval_sp_expr(sb_ch[2]["attributes"]["href"], ctx),
+        )
+        self.assertEqual(
+            f"{web}/Lists/AfterCare/AllItems.aspx",
+            eval_sp_expr(sb_ch[2]["attributes"]["href"], {**ctx, "@currentField": "B0001&x=1"}),
+        )
+
+    def test_opportunities_opportunity_id_column_formatting_and_override(self):
+        doc = self.fmt("Opportunities.OpportunityId.column.json")
+        self.assertEqual(generate.SCHEMA_URL, doc["$schema"])
+        self.assertEqual("a", doc["elmType"])
+        self.assertEqual("@currentField", doc["txtContent"])
+        self.assertEqual("_blank", doc["attributes"]["target"])
+        self.assertEqual("noopener noreferrer", doc["attributes"]["rel"])
+        self.assertEqual("ms-fontColor-themePrimary", doc["attributes"]["class"])
+        self.assertEqual("underline", doc["style"]["text-decoration"])
+        self.assertEqual("600", doc["style"]["font-weight"])
+
+        web = "/sites/crm"
+        ctx = {"@currentWeb": web, "@currentField": "OPP-0001", "[$ID]": 91, "[$OpportunityId]": "OPP-0001"}
+        self.assertEqual("inline", eval_sp_expr(doc["style"]["display"], ctx))
+        self.assertEqual(f"{web}/Lists/Opportunities/DispForm.aspx?ID=91",
+                         eval_sp_expr(doc["attributes"]["href"], ctx))
+        ctx_empty = {"@currentWeb": web, "@currentField": "", "[$ID]": 91, "[$OpportunityId]": ""}
+        self.assertEqual("none", eval_sp_expr(doc["style"]["display"], ctx_empty))
+
+        # Pattern override (including guarded {OpportunityId}) works and validates
+        over_files = generate.generate(self.inp, {
+            "opportunity_detail": "{web}/Lists/Deals/AllItems.aspx?FilterField1=OpportunityId&FilterValue1={OpportunityId}&FilterType1=Text",
+        })
+        self.assertEqual([], validate.validate_generated(over_files, self.lists))
+        over_href = json.loads(over_files["column_formatting/Opportunities.OpportunityId.column.json"])["attributes"]["href"]
+        self.assertEqual(
+            f"{web}/Lists/Deals/AllItems.aspx?FilterField1=OpportunityId&FilterValue1=OPP-0001&FilterType1=Text",
+            eval_sp_expr(over_href, ctx),
+        )
+        self.assertEqual(
+            f"{web}/Lists/Deals/AllItems.aspx",
+            eval_sp_expr(over_href, {**ctx, "[$OpportunityId]": "OPP-0001&evil=1"}),
+        )
+
+    def test_customers_v1_status_board_view_and_card_formatting(self):
+        cust_views = next(e for e in self.views["lists"] if e["list"] == "CustomersV1")["views"]
+        board_view = next(v for v in cust_views if v["name"] == "顧客ステータス別ボード")
+        self.assertEqual("board", board_view["viewType"])
+        self.assertTrue(board_view["isPublic"])
+        self.assertFalse(board_view["isDefaultCandidate"])
+        self.assertEqual("CustomerStatus", board_view["groupBy"])
+        self.assertEqual("DedupState", board_view["safety"]["firstFilterField"])
+        self.assertTrue(board_view["safety"]["firstFilterIndexed"])
+        self.assertEqual("view_formatting/CustomersV1.StatusBoard.board.json", board_view["viewFormatting"])
+
+        doc = self.vfmt("CustomersV1.StatusBoard.board.json")
+        self.assertEqual(generate.BOARD_SCHEMA_URL, doc["$schema"])
+        self.assertFalse(doc["hideSelection"])
+        top_children = doc["formatter"]["children"]
+        self.assertEqual("button", top_children[0]["elmType"])
+        self.assertEqual({"action": "defaultClick"}, top_children[0]["customRowAction"])
+        self.assertEqual("sp-card-defaultClickButton", top_children[0]["attributes"]["class"])
+
+        links = [n for n in _walk_nodes(doc["formatter"]) if n.get("elmType") == "a"]
+        self.assertEqual(1, len(links))
+        cid_link = links[0]
+        self.assertEqual("[$CustomerId]", cid_link["txtContent"])
+        self.assertEqual("relative", cid_link["style"]["position"])
+        self.assertEqual("2", cid_link["style"]["z-index"])
+        self.assertEqual("_blank", cid_link["attributes"]["target"])
+        self.assertEqual("noopener noreferrer", cid_link["attributes"]["rel"])
+
+        web = "/sites/crm"
+        ctx = {"@currentWeb": web, "[$ID]": 18, "[$CustomerId]": "C1001"}
+        self.assertEqual(f"{web}/Lists/CustomersV1/DispForm.aspx?ID=18",
+                         eval_sp_expr(cid_link["attributes"]["href"], ctx))
+        self.assertEqual("inline", eval_sp_expr(cid_link["style"]["display"], ctx))
+        self.assertEqual("none", eval_sp_expr(cid_link["style"]["display"], {**ctx, "[$CustomerId]": ""}))
+
+        # Sandbox --pattern override for customer_karte applies to status board too
+        sb_files = generate.generate(self.inp, {"customer_karte": "{web}/Lists/V1/DispForm.aspx?ID={ItemId}"})
+        self.assertEqual([], validate.validate_generated(sb_files, self.lists))
+        sb_doc = json.loads(sb_files["view_formatting/CustomersV1.StatusBoard.board.json"])
+        sb_link = next(n for n in _walk_nodes(sb_doc["formatter"]) if n.get("elmType") == "a")
+        self.assertEqual(f"{web}/Lists/V1/DispForm.aspx?ID=18", eval_sp_expr(sb_link["attributes"]["href"], ctx))
+
+    def test_opportunities_sales_phase_board_view_and_card_formatting(self):
+        opp_views = next(e for e in self.views["lists"] if e["list"] == "Opportunities")["views"]
+        board_view = next(v for v in opp_views if v["name"] == "営業フェーズ別ボード")
+        self.assertEqual("board", board_view["viewType"])
+        self.assertTrue(board_view["isPublic"])
+        self.assertFalse(board_view["isDefaultCandidate"])
+        self.assertEqual("Phase", board_view["groupBy"])
+        self.assertEqual("Outcome", board_view["safety"]["firstFilterField"])
+        self.assertTrue(board_view["safety"]["firstFilterIndexed"])
+        self.assertNotIn("<Neq", board_view["caml"])
+        self.assertEqual("view_formatting/Opportunities.SalesPhaseBoard.board.json", board_view["viewFormatting"])
+
+        doc = self.vfmt("Opportunities.SalesPhaseBoard.board.json")
+        self.assertEqual(generate.BOARD_SCHEMA_URL, doc["$schema"])
+        self.assertFalse(doc["hideSelection"])
+        top_children = doc["formatter"]["children"]
+        self.assertEqual("button", top_children[0]["elmType"])
+        self.assertEqual({"action": "defaultClick"}, top_children[0]["customRowAction"])
+        self.assertEqual("sp-card-defaultClickButton", top_children[0]["attributes"]["class"])
+
+        links = [n for n in _walk_nodes(doc["formatter"]) if n.get("elmType") == "a"]
+        self.assertEqual(2, len(links))
+        by_txt = {n["txtContent"]: n for n in links}
+        self.assertEqual({"[$OpportunityId]", "[$CustomerCode]"}, set(by_txt))
+        for ref, node in by_txt.items():
+            self.assertEqual("relative", node["style"]["position"], ref)
+            self.assertEqual("2", node["style"]["z-index"], ref)
+            self.assertEqual("_blank", node["attributes"]["target"], ref)
+            self.assertEqual("noopener noreferrer", node["attributes"]["rel"], ref)
+
+        web = "/sites/crm"
+        base_ctx = {
+            "@currentWeb": web,
+            "[$ID]": 33,
+            "[$OpportunityId]": "OPP-0001",
+            "[$CustomerCode]": "C1001",
+            "[$CustomerId.lookupId]": 12,
+            "[$CustomerId.lookupValue]": "C1001",
+        }
+        self.assertEqual(f"{web}/Lists/Opportunities/DispForm.aspx?ID=33",
+                         eval_sp_expr(by_txt["[$OpportunityId]"]["attributes"]["href"], base_ctx))
+        self.assertEqual(f"{web}/Lists/CustomersV1/DispForm.aspx?ID=12",
+                         eval_sp_expr(by_txt["[$CustomerCode]"]["attributes"]["href"], base_ctx))
+        no_lkp = dict(base_ctx, **{"[$CustomerId.lookupId]": 0, "[$CustomerId.lookupValue]": ""})
+        self.assertEqual(
+            f"{web}/Lists/CustomersV1/AllItems.aspx?FilterField1=CustomerId&FilterValue1=C1001&FilterType1=Text",
+            eval_sp_expr(by_txt["[$CustomerCode]"]["attributes"]["href"], no_lkp),
+        )
+        mismatch = dict(base_ctx, **{"[$CustomerId.lookupId]": 99, "[$CustomerId.lookupValue]": "C9999"})
+        self.assertEqual(
+            f"{web}/Lists/CustomersV1/AllItems.aspx?FilterField1=CustomerId&FilterValue1=C1001&FilterType1=Text",
+            eval_sp_expr(by_txt["[$CustomerCode]"]["attributes"]["href"], mismatch),
+        )
+        blank = dict(no_lkp, **{"[$OpportunityId]": "", "[$CustomerCode]": ""})
+        self.assertEqual("none", eval_sp_expr(by_txt["[$OpportunityId]"]["style"]["display"], blank))
+        self.assertEqual("none", eval_sp_expr(by_txt["[$CustomerCode]"]["style"]["display"], blank))
+        self.assertEqual(f"{web}/Lists/CustomersV1/AllItems.aspx",
+                         eval_sp_expr(by_txt["[$CustomerCode]"]["attributes"]["href"], blank))
+        for ch in generate.UNSAFE_QUERY_CHARS:
+            with self.subTest(ch=ch):
+                inj = dict(no_lkp, **{"[$CustomerCode]": "C1001" + ch + "x"})
+                self.assertEqual(f"{web}/Lists/CustomersV1/AllItems.aspx",
+                                 eval_sp_expr(by_txt["[$CustomerCode]"]["attributes"]["href"], inj))
+
+        # Sandbox --pattern overrides (/Lists/V1/) work and validate cleanly
+        sb_files = generate.generate(self.inp, {
+            "opportunity_customer_lookup": "{web}/Lists/V1/DispForm.aspx?ID={OppCustomerLookupId}",
+            "customer_code_fallback": "{web}/Lists/V1/AllItems.aspx?FilterField1=CustomerId&FilterValue1={CurrentField}&FilterType1=Text",
+        })
+        self.assertEqual([], validate.validate_generated(sb_files, self.lists))
+        sb_board = json.loads(sb_files["view_formatting/Opportunities.SalesPhaseBoard.board.json"])
+        sb_links = {n["txtContent"]: n["attributes"]["href"]
+                    for n in _walk_nodes(sb_board["formatter"]) if n.get("elmType") == "a"}
+        self.assertEqual(f"{web}/Lists/V1/DispForm.aspx?ID=12", eval_sp_expr(sb_links["[$CustomerCode]"], base_ctx))
+        self.assertEqual(
+            f"{web}/Lists/V1/AllItems.aspx?FilterField1=CustomerId&FilterValue1=C1001&FilterType1=Text",
+            eval_sp_expr(sb_links["[$CustomerCode]"], no_lkp),
+        )
+        self.assertEqual(
+            f"{web}/Lists/V1/AllItems.aspx",
+            eval_sp_expr(sb_links["[$CustomerCode]"], {**no_lkp, "[$CustomerCode]": "C1001&evil=1"}),
+        )
 
     def test_properties_age_band_board_view(self):
         props = next(e for e in self.views["lists"] if e["list"] == "Properties")["views"]
@@ -1058,7 +1296,8 @@ class FormatValidatorNegativeTests(Base):
         self.has(validate.validate_generated(files, self.lists), "not listed in views.json viewFormatting")
 
         views = json.loads(self.files["views.json"])
-        views["viewFormatting"][0]["appliesToView"] = "進行中の工事"
+        wh_entry = next(e for e in views["viewFormatting"] if e["list"] == "WorkHistory")
+        wh_entry["appliesToView"] = "進行中の工事"
         files2 = dict(self.files)
         files2["views.json"] = json.dumps(views, ensure_ascii=False)
         self.has(validate.validate_generated(files2, self.lists), "not a board view")
@@ -1066,6 +1305,44 @@ class FormatValidatorNegativeTests(Base):
         files3 = dict(self.files)
         del files3["view_formatting/WorkHistory.ProgressBoard.board.json"]
         self.has(validate.validate_generated(files3, self.lists), "listed in views.json viewFormatting but missing")
+
+        # CustomersV1 / Opportunities board negative checks: bad customRowAction and column not in view fields
+        cust_board = copy.deepcopy(self.vfmt("CustomersV1.StatusBoard.board.json"))
+        cust_view = next(v for e in self.views["lists"] if e["list"] == "CustomersV1"
+                         for v in e["views"] if v["name"] == "顧客ステータス別ボード")
+        self.assertEqual([], validate.validate_board_format("cb.json", cust_board, self.lists, "CustomersV1", cust_view["fields"]))
+        bad_cra = copy.deepcopy(cust_board)
+        bad_cra["formatter"]["children"][0]["customRowAction"] = {"action": "unknownAction"}
+        self.has(validate.validate_board_format("cb.json", bad_cra, self.lists, "CustomersV1", cust_view["fields"]),
+                 "unsupported customRowAction action")
+        bad_cra_type = copy.deepcopy(cust_board)
+        bad_cra_type["formatter"]["children"][0]["customRowAction"] = "defaultClick"
+        self.has(validate.validate_board_format("cb.json", bad_cra_type, self.lists, "CustomersV1", cust_view["fields"]),
+                 "customRowAction must be an object")
+
+        opp_board = copy.deepcopy(self.vfmt("Opportunities.SalesPhaseBoard.board.json"))
+        opp_view = next(v for e in self.views["lists"] if e["list"] == "Opportunities"
+                        for v in e["views"] if v["name"] == "営業フェーズ別ボード")
+        self.assertEqual([], validate.validate_board_format("ob.json", opp_board, self.lists, "Opportunities", opp_view["fields"]))
+        opp_missing_col = copy.deepcopy(opp_board)
+        opp_missing_col["formatter"]["children"][1]["children"].append({"elmType": "div", "txtContent": "[$LostReason]"})
+        self.has(validate.validate_board_format("ob.json", opp_missing_col, self.lists, "Opportunities", opp_view["fields"]),
+                 "not present in target view fields")
+
+        # Unguarded [$PropertyId] and [$OpportunityId] in href are rejected
+        for list_name, fmt_name, field_ref in (
+            ("Properties", "Properties.PropertyId.column.json", "[$PropertyId]"),
+            ("Opportunities", "Opportunities.OpportunityId.column.json", "[$OpportunityId]"),
+        ):
+            with self.subTest(field_ref=field_ref):
+                bad_href = "=@currentWeb + '/Lists/AfterService/AllItems.aspx?v=' + " + field_ref
+                doc_bad = copy.deepcopy(self.fmt(fmt_name))
+                if doc_bad["elmType"] == "a":
+                    doc_bad["attributes"]["href"] = bad_href
+                else:
+                    doc_bad["children"][1]["attributes"]["href"] = bad_href
+                self.has(validate.validate_format(fmt_name, doc_bad, self.lists, list_name),
+                         "outside a full indexOf guard then-branch")
 
     def test_unguarded_title_in_href_rejected(self):
         title_guard = generate._value_safe_guard("[$Title]")
@@ -1150,7 +1427,7 @@ class CliTests(Base):
         import tempfile
         with tempfile.TemporaryDirectory() as d:
             out = Path(d)
-            self.assertEqual(10, len(generate.check_outputs(self.files, out)))  # missing => differ
+            self.assertEqual(13, len(generate.check_outputs(self.files, out)))  # missing => differ
             generate.write_outputs(self.files, out)
             self.assertEqual([], generate.check_outputs(self.files, out))
             (out / "views.json").write_text("{}", encoding="utf-8")
