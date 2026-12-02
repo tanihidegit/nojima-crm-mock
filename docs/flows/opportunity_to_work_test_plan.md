@@ -28,7 +28,8 @@
 | C1 | A1 の商談を再保存（別項目の編集）／フロー再実行 | WorkHistory 件数**不変**（WorkId 設定済みスキップ） |
 | C2 | 系統1 実行後に系統2（手動ボタン）を押す | 件数不変 |
 | C3 | 系統1 と系統2 をほぼ同時に起動（同一商談、`WorkCreationLock` 配備環境） | `WorkCreationLock` の ETag 条件付き更新により**一方のみ成功**、他方は `LOCK_HELD` で冪等スキップ（系統2は「別の処理が実行中/完了」表示）。**最終的に WorkHistory は1件のみ**。ActivityLogs に失敗行なし |
-| C3b | ロック列**未配備**の旧環境（フォールバック G1〜G5）で C3 を 10 回反復 | 非原子の窓があるため、2件作成され得る。その場合 G5 が `DUPLICATE_WORKID` を警告ログに記録し、SharePoint ID 最小の行が WorkId に採用され、人が余剰行を削除して**最終的に1件へ収束** |
+| C3b | ロック列**未配備**の旧環境（フォールバック G1〜G5）で C3 を 10 回反復 | 非原子の窓があるため2件作成され得る。その場合 G5 はどの行も `WorkId` に採用せず、`DUPLICATE_WORKID` と `ActiveMatches` / `ManualReconciliationRequired` を記録し、担当者へ照合を要求する |
+| C3k | `OpportunityCode` 一致が0件 / 1件 / 複数件の合成 fixture | 0件は通常作成し、1件はその行だけを復旧リンクする。複数件は作成/採用を停止し、`WorkId` を空のまま `DUPLICATE_WORKID` の決定的な診断ログを1件記録 |
 | C3c | ロック取得の二重試行耐性: 同一商談で L2（ETag 条件付き更新）を2プロセスから同時に実行／ロック保持中に再実行 | 成功は1プロセスのみ（他は 412→`LOCK_HELD`）。保持中の再実行は作成なし。成功時に `LockToken` がちょうど +1 される |
 | C3d | **fencing**: 保持者Aを L3（作成直後）で一時停止 → 期限(10分)超過後に保持者Bが奪取（`LockToken` +1、ETag 条件付き）→ Bが完了 → Aを再開 | A は L4/L5 で再取得した LockToken 不一致により `LOCK_FENCED` と判定され、自分の行を**削除せず廃棄マーク**（`Source='Opportunity転記(廃棄)'`／RunId `-ABANDONED`）。`WorkId` は B のコミット値のまま。**有効な WorkHistory は1件**、ActivityLogs に `ErrorCode=LOCK_FENCED` 1件 |
 | C3e | 奪取後、Bが A の残した行を採用（行 ETag 条件付きで `-ADOPTED-T{T}` を付与）した状態で A が再開 | A の廃棄マーク更新は行 ETag 不一致（412）→ 行を再読取して `-ADOPTED-` を確認し**廃棄しない**（`LOCK_FENCED` のログのみ）。採用済み行は壊れず `WorkId` の参照先として有効。逆に A が先に廃棄済みなら B は `-ABANDONED` 行を採用しない。**同じ行で採用と廃棄が両方成功することはない** |
