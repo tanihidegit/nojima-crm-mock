@@ -1,8 +1,8 @@
 # 現場カンニングペーパー（A4 1 ページ・印刷用／11/30 限定利用）
 
-> PR #136（FIELD_FAQ_AND_GLOSSARY_1130.md）には無い印刷用 1 枚。印刷設定: A4 縦・1 ページ。詳しくは [FIELD_FAQ.md](FIELD_FAQ.md)・[GLOSSARY.md](GLOSSARY.md)・[ROLE_USAGE_GUIDE.md](ROLE_USAGE_GUIDE.md)。基準 `origin/main` = `3d381dd`（2026-11-26）。
+> [FIELD_FAQ_AND_GLOSSARY_1130.md](FIELD_FAQ_AND_GLOSSARY_1130.md) の印刷用 1 枚補足。印刷設定: A4 縦・1 ページ。詳しくは [SANDBOX_QUICKSTART_1130.md](SANDBOX_QUICKSTART_1130.md)・[FIELD_FAQ.md](FIELD_FAQ.md)・[GLOSSARY.md](GLOSSARY.md)・[ROLE_USAGE_GUIDE.md](ROLE_USAGE_GUIDE.md)。更新: 2026-11-30（11/28 CONDITIONAL-GO・PR #178/#180 反映）。
 
-**サイト**: `nojimak.sharepoint.com/sites/nojima-crm-sandbox`（**旧デモ `nojima-crm-mock` は開かない**）／データは全行「(架空)」
+**サイト**: `nojimak.sharepoint.com/sites/nojima-crm-sandbox`（ホーム v2.0: `/SitePages/TopicHome.aspx`／カルテ: `/SitePages/顧客カルテ（検証用）.aspx`／**旧デモ `nojima-crm-mock` は開かない**）／データは全行「(架空)」
 
 ## ★ 更新ルール「3つだけ守って」
 
@@ -24,8 +24,8 @@
 
 ## 主な遷移動線
 
-顧客V1（検索）→ 行を開く（ステータス・担当・最終接点日）→ 物件（同じ C番号で検索）→ 工事履歴（同じ C番号／物件IDで検索）
-※顧客を選んでも物件・工事は**自動では絞られない**。選択解除で全件に戻らない時は**再読み込み → PO へ**。
+ホーム v2.0（`/SitePages/TopicHome.aspx`）→ 顧客カルテ（`/SitePages/顧客カルテ（検証用）.aspx`：顧客選択で物件・工事履歴を動的絞り込み）／または各リスト（顧客V1 `/Lists/V1` → 物件 `/Lists/List` → 工事履歴 `/Lists/List1`）で同じ C番号を検索
+※選択解除で全件に戻らない時は**再読み込み → PO へ**。ボードは「顧客ステータス別」「工事状況別（8段階）」の 2 種のみ（物件種別ボードなし）。
 
 ## ステータス早見
 
