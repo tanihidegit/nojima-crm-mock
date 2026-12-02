@@ -215,6 +215,32 @@ class Approval(unittest.TestCase):
 
 
 class Planner(unittest.TestCase):
+    def test_explicit_list_scope_never_emits_out_of_scope_mutations(self):
+        full = load_pr30_schema(REPO_ROOT)
+        selected = [x["internalName"] for x in full["lists"] if x["internalName"] != "CustomersV1"]
+        plan = p.build_plan(full, selected)
+        self.assertEqual(set(plan["scope"]["lists"]), set(selected))
+        self.assertIn("CustomersV1", plan["scope"]["dependencyOnlyLists"])
+        self.assertEqual(set(s["list"] for s in plan["steps"]), set(selected))
+        for s in plan["steps"]:
+            if s["action"] == "add_field" and s["field"]["type"] == "Lookup":
+                target = s["field"]["lookupList"]
+                self.assertTrue(target in selected or target in plan["scope"]["dependencyOnlyLists"])
+
+    def test_selected_subset_retains_phased_lookup_order_even_for_cycles(self):
+        full = load_pr30_schema(REPO_ROOT)
+        selected = ["WorkHistory", "Opportunities"]
+        plan = p.build_plan(full, selected)
+        steps = plan["steps"]
+        self.assertLess(max(s["seq"] for s in steps if s["action"] == "create_list"),
+                        min(s["seq"] for s in steps if s["action"] == "add_field" and s["field"]["type"] == "Lookup"))
+        self.assertEqual({"CustomersV1", "Properties"}, set(plan["scope"]["dependencyOnlyLists"]))
+
+    def test_explicit_scope_rejects_unknown_or_duplicate_names(self):
+        for names in (["MissingList"], ["Customers", "customers"], []):
+            with self.subTest(names=names), self.assertRaises(p.SchemaError):
+                p.build_plan(schema(), names)
+
     def test_lookup_target_list_created_before_lookup_field(self):
         steps = p.build_plan(schema())["steps"]
         create = {s["list"]: s["seq"] for s in steps if s["action"] == "create_list"}
@@ -1021,7 +1047,7 @@ class PlanIntegerTypeTests(unittest.TestCase):
         if not cls.shells:
             raise unittest.SkipTest("Neither pwsh nor powershell found")
 
-    def _dry_run(self, shell, plan_text):
+    def _dry_run(self, shell, plan_text, lists=None):
         ps_script = os.path.join(HERE, "Invoke-Provision.ps1")
         with tempfile.TemporaryDirectory() as d:
             allow_fp = os.path.join(d, "allow.txt")
@@ -1030,9 +1056,12 @@ class PlanIntegerTypeTests(unittest.TestCase):
             plan_fp = os.path.join(d, "plan.json")
             with open(plan_fp, "w", encoding="utf-8") as f:
                 f.write(plan_text)
+            cmd = [shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps_script,
+                   "-PlanPath", plan_fp, "-TargetSiteUrl", self.SANDBOX_URL, "-AllowlistPath", allow_fp]
+            if lists is not None:
+                cmd += ["-Lists"] + list(lists)
             res = subprocess.run(
-                [shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps_script,
-                 "-PlanPath", plan_fp, "-TargetSiteUrl", self.SANDBOX_URL, "-AllowlistPath", allow_fp],
+                cmd,
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             return res.returncode, decode_ps_output(res.stdout), decode_ps_output(res.stderr)
 
@@ -1048,6 +1077,23 @@ class PlanIntegerTypeTests(unittest.TestCase):
                 rc, out, err = self._dry_run(shell, text)
                 self.assertEqual(rc, 0, err)
                 self.assertIn("DRY-RUN", out)
+
+    def test_scoped_plan_requires_exact_executor_allowlist(self):
+        full = load_pr30_schema(REPO_ROOT)
+        selected = ["Properties"]
+        plan = p.build_plan(full, selected)
+        text = json.dumps(plan, ensure_ascii=False)
+        for shell in self.shells:
+            rc, _, err = self._dry_run(shell, text)
+            self.assertNotEqual(rc, 0)
+            self.assertIn("PLAN_SCOPED_REQUIRES_LIST_ALLOWLIST", err)
+            rc, out, err = self._dry_run(shell, text, selected)
+            self.assertEqual(rc, 0, err)
+            self.assertIn("Scoped plan", out)
+            self.assertIn("Mutation allowlist: Properties", out)
+            rc, _, err = self._dry_run(shell, text, ["CustomersV1"])
+            self.assertNotEqual(rc, 0)
+            self.assertIn("PLAN_LIST_ALLOWLIST_MISMATCH", err)
 
     def test_pwsh_really_parses_json_integers_as_int64(self):
         # 回帰テストの前提確認: PS7 で Int64 になる環境でも、ここで型を固定して検証する

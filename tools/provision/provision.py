@@ -245,19 +245,24 @@ def validate_schema(schema):
 
 # -------------------------------------------------------------------- plan
 def _order_lists(lists):
-    """Lookup target lists first; stable; cycles fall back to schema order."""
+    """Stable dependency order; Lookup fields are emitted only after all plain fields."""
     by = {l["internalName"].lower(): l for l in lists}
     out, state = [], {}
 
     def visit(l):
         k = l["internalName"].lower()
-        if state.get(k):
+        if state.get(k) == 1:
+            # Cycles are safe under this planner's explicit phases: every list
+            # and every non-Lookup field is created before any Lookup field.
+            return
+        if state.get(k) == 2:
             return
         state[k] = 1
         for f in l.get("fields", []):
-            if f["type"] == "Lookup":
+            if f["type"] == "Lookup" and f["lookupList"].lower() in by:
                 visit(by[f["lookupList"].lower()])
         out.append(l)
+        state[k] = 2
 
     for l in lists:
         visit(l)
@@ -277,10 +282,29 @@ def _field(f):
     return d
 
 
-def build_plan(schema):
+def build_plan(schema, selected_lists=None):
     """Pure function of the schema: same input -> identical plan."""
     validate_schema(schema)
-    ordered = _order_lists(schema["lists"])
+    all_lists = schema["lists"]
+    if selected_lists is None:
+        selected = {l["internalName"].lower() for l in all_lists}
+    else:
+        if not isinstance(selected_lists, (list, tuple)) or not selected_lists:
+            raise SchemaError("--lists must name at least one list")
+        names = [x.strip() if isinstance(x, str) else "" for x in selected_lists]
+        if any(not NAME_RE.match(x) for x in names) or len({x.lower() for x in names}) != len(names):
+            raise SchemaError("--lists contains an invalid or duplicate list name")
+        known = {l["internalName"].lower() for l in all_lists}
+        unknown = [x for x in names if x.lower() not in known]
+        if unknown:
+            raise SchemaError("--lists contains unknown list: " + ", ".join(unknown))
+        selected = {x.lower() for x in names}
+    chosen = [l for l in all_lists if l["internalName"].lower() in selected]
+    ordered = _order_lists(chosen)
+    # A selected Lookup may target a pre-existing list outside this plan. Mark
+    # that dependency explicitly; it is never emitted as a mutation target.
+    dependencies = sorted({f["lookupList"] for l in chosen for f in l.get("fields", [])
+                           if f["type"] == "Lookup" and f["lookupList"].lower() not in selected}, key=str.lower)
     steps = []
 
     def add(**kw):
@@ -311,8 +335,12 @@ def build_plan(schema):
                 rowLimit=v.get("rowLimit", 100))
     digest = hashlib.sha256(json.dumps(schema, sort_keys=True, ensure_ascii=False)
                             .encode("utf-8")).hexdigest()
-    return {"planVersion": 1, "schemaSha256": digest, "dryRun": True,
+    plan = {"planVersion": 1, "schemaSha256": digest, "dryRun": True,
             "destructive": False, "steps": steps}
+    if selected_lists is not None:
+        plan["scope"] = {"lists": [l["internalName"] for l in chosen],
+                         "dependencyOnlyLists": dependencies}
+    return plan
 
 
 def main(argv=None):
@@ -324,10 +352,12 @@ def main(argv=None):
     ap.add_argument("--execute", action="store_true",
                     help="only affects the gate check; this tool never executes anything")
     ap.add_argument("--approval-ref")
+    ap.add_argument("--lists", help="explicit comma-separated mutation allowlist; omitted means the full schema")
     a = ap.parse_args(argv)
     try:
         with open(a.schema, encoding="utf-8") as f:
-            plan = build_plan(json.load(f))
+            requested = [x.strip() for x in a.lists.split(",")] if a.lists is not None else None
+            plan = build_plan(json.load(f), requested)
         if a.check_site:
             if not a.allowlist:
                 raise GuardError("--allowlist required with --check-site")

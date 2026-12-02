@@ -17,7 +17,32 @@ Status: tooling only. It has NOT been executed against any tenant or site.
 | `tools/provision/allowed_sites.txt` | Allowlist; committed with a placeholder that matches no real site. |
 | `tools/provision/test_provision.py` | Unit tests for the guard and planner. |
 
-Plan order: create lists (lookup target lists first) -> add plain fields -> add Lookup fields -> indexes -> views.
+Plan order: create lists -> add plain fields -> add Lookup fields -> indexes -> views. The phases allow Lookup cycles among lists in one plan.
+
+## Explicit list subsets
+
+The planner still plans the full schema when `--lists` is omitted, preserving the
+original behavior. For a bounded rollout, pass a comma-separated allowlist;
+only those lists can appear as mutation targets in the plan:
+
+```text
+python tools/provision/provision.py --schema provisioning/schema/lists.json --lists Properties,WorkHistory,Opportunities,ActivityLogs,AfterService,Vendors,SubcontractAssignments --out tools/provision/out/subset-plan.json
+pwsh tools/provision/Invoke-Provision.ps1 -PlanPath tools/provision/out/subset-plan.json -TargetSiteUrl <approved sandbox URL> -Lists Properties,WorkHistory,Opportunities,ActivityLogs,AfterService,Vendors,SubcontractAssignments
+```
+
+Scoped plans declare `scope.lists` and `scope.dependencyOnlyLists`. The executor
+requires `-Lists` and requires an exact match with the plan's mutation allowlist;
+it rejects steps outside that scope. Dependency-only Lookup targets are never
+created or modified by the plan and must already exist on the destination site
+with the referenced plain field. For the seven-list example above,
+`CustomersV1` is dependency-only. If any referenced dependency is not already
+present and verified, stop; do not add it to the execution allowlist without
+regenerating and reviewing the plan.
+
+Lookup cycles among selected lists are supported by the phase ordering: all
+selected lists are created first, then all plain fields, then all Lookup
+fields. This does not permit a dependency-only list to be missing. Stage names
+are not inferred from schema order; each explicitly scoped plan is a stage.
 
 Choice fields carry their validated `default` (specifically `CustomersV1.DedupState` default `通常`) into the plan; the executor applies it via standard XML schema (`<Default>...</Default>`) with `Add-PnPFieldFromXml` upon creation. Lookup fields strictly reject `default`.
 

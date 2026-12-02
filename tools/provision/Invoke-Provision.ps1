@@ -36,6 +36,7 @@ param(
     [Parameter(ParameterSetName = 'Plan')][string]$ApprovalRef,
     [Parameter(ParameterSetName = 'Plan')][string]$ClientId,
     [Parameter(ParameterSetName = 'Plan')][string]$ChangeLogPath,
+    [Parameter(ParameterSetName = 'Plan')][string[]]$Lists,
     [Parameter(Mandatory = $true, ParameterSetName = 'XmlOnly')][switch]$TestChoiceXml,
     [Parameter(Mandatory = $true, ParameterSetName = 'XmlOnly')][psobject]$TestField,
     [Parameter(Mandatory = $true, ParameterSetName = 'RedirectGuardOnly')][switch]$TestRedirectGuard,
@@ -216,6 +217,35 @@ function Assert-PlanShape {
         }
     }
     Assert-PlanValues -Steps $steps
+    if ($Plan.PSObject.Properties['scope']) {
+        $scope = $Plan.scope
+        if ($null -eq $scope -or -not $scope.PSObject.Properties['lists'] -or
+            $scope.lists -is [string] -or -not ($scope.lists -is [System.Collections.IEnumerable])) {
+            throw 'PLAN_INVALID_SCOPE'
+        }
+        $scopedLists = @($scope.lists | ForEach-Object { [string]$_ })
+        if ($scopedLists.Count -eq 0 -or @($scopedLists | Select-Object -Unique).Count -ne $scopedLists.Count) { throw 'PLAN_INVALID_SCOPE' }
+        if (-not $Lists -or $Lists.Count -eq 0) { throw 'PLAN_SCOPED_REQUIRES_LIST_ALLOWLIST' }
+        $requestedLists = @($Lists | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
+        if (@($requestedLists | Select-Object -Unique).Count -ne $requestedLists.Count -or
+            (@($requestedLists | Sort-Object -CaseSensitive) -join ',') -cne (@($scopedLists | Sort-Object -CaseSensitive) -join ',')) {
+            throw 'PLAN_LIST_ALLOWLIST_MISMATCH'
+        }
+        foreach ($name in $scopedLists) { if ($name -cnotmatch $script:NameRx) { throw 'PLAN_INVALID_SCOPE' } }
+        $dependencyOnly = @()
+        if ($scope.PSObject.Properties['dependencyOnlyLists']) { $dependencyOnly = @($scope.dependencyOnlyLists | ForEach-Object { [string]$_ }) }
+        foreach ($name in $dependencyOnly) {
+            if ($name -cnotmatch $script:NameRx -or $scopedLists -ccontains $name) { throw 'PLAN_INVALID_SCOPE' }
+        }
+        foreach ($s in $steps) {
+            if ($scopedLists -cnotcontains [string]$s.list) { throw 'PLAN_STEP_OUTSIDE_LIST_ALLOWLIST' }
+            if ($s.action -eq 'add_field' -and $s.field.type -eq 'Lookup' -and
+                $scopedLists -cnotcontains [string]$s.field.lookupList -and
+                $dependencyOnly -cnotcontains [string]$s.field.lookupList) { throw 'PLAN_LOOKUP_DEPENDENCY_UNDECLARED' }
+        }
+    } elseif ($Lists) {
+        throw 'PLAN_LIST_ALLOWLIST_REQUIRES_SCOPED_PLAN'
+    }
     return $steps
 }
 
@@ -378,6 +408,10 @@ if (-not $Execute) {
             [string]$s.list
         }
         Write-Host ("  [{0}] {1} {2}" -f $s.seq, $s.action, $name)
+    }
+    if ($plan.PSObject.Properties['scope']) {
+        Write-Host ("Scoped plan. Mutation allowlist: {0}; dependency-only (must already exist): {1}" -f
+            (@($plan.scope.lists) -join ', '), (@($plan.scope.dependencyOnlyLists) -join ', '))
     }
     return
 }
