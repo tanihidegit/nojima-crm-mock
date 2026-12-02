@@ -1,6 +1,6 @@
 # 商談 → 工事 遷移フロー仕様（成約時の WorkHistory 自動作成）
 
-> 状態: **設計（HIGH領域: provisioning/schema/lists.json を変更）**。Codex 独立レビュー待ち・PO ゲート待ち。Refs #60 #45 #95
+> 状態: **設計（HIGH領域: provisioning/schema/lists.json を変更）**。Item #69 PO承認済み（2026-12-02）。Codex 独立レビューと両OS CI確認後に実装へ進む。Refs #60 #45 #95 #203
 > 本書は仕様のみ。Power Automate フロー実体・本番テナントへの適用は含まない（別PR・PO承認後）。
 > 関連: `docs/migration/SALESFORCE_ALIGNMENT_1129.md`（SF準拠: Phase 7段階 / Outcome 4値）、`docs/flows/opportunity_to_work_test_plan.md`、`docs/flows/opportunity_to_work_rollback.md`、`docs/ui/opportunity_work_linkage.md`
 
@@ -9,10 +9,10 @@
 | 方向 | 列 | 型 | 備考 |
 |---|---|---|---|
 | 商談 → 顧客 | Opportunities.CustomerId / CustomerCode | Lookup / Text | 既存・必須 |
-| 商談 → 物件 | Opportunities.**Property** / **PropertyCode** | Lookup / Text | **新規**・任意 |
+| 商談 → 物件 | Opportunities.**Property** / **PropertyCode** | Lookup / Text | **新規**・任意（遷移時は両方必須） |
 | 商談 → 工事 | Opportunities.WorkId | Lookup | 既存・任意（遷移後に書き戻す） |
 | 工事 → 顧客 | WorkHistory.Customer / CustomerCode | Lookup / Text | 既存・必須 |
-| 工事 → 物件 | WorkHistory.Property / PropertyCode | Lookup / Text | 既存・任意 |
+| 工事 → 物件 | WorkHistory.Property / PropertyCode | Lookup / Text | 既存列は旧行互換で任意。新規作成フローは両方必須 |
 | 工事 → 商談 | WorkHistory.**Opportunity** / **OpportunityCode** | Lookup / Text | **新規**・任意（過去取込は空） |
 | 物件 → 顧客 | Properties.Customer / CustomerCode | Lookup / Text | 既存 |
 
@@ -21,7 +21,11 @@
 Lookup 列は全リスト・通常列の作成後に追加される（既存テストで担保）。
 `tools/loader` は Opportunities を投入しないため、Opportunities を指す Lookup（WorkHistory.Opportunity）は検証・書き込み対象外とした（loader.py の `_LOADED_LISTS`）。
 
-## 2. 現行スキーマと依頼文の差異（要PO確認）
+## 2. 現行スキーマと作成フローの責任分界
+
+`WorkHistory.Property` / `PropertyCode` のSharePoint列は旧レコード互換のため optional のまま維持する。これは既存行の保存・読取要件であり、新規WorkHistoryの作成条件を意味しない。新規作成直前にOpportunityの両列が同じ既存Properties.PropertyIdを指し、Properties側のCustomerIdもOpportunityのCustomerIdと一致することをフローが検証する。条件を満たさない場合は保存せず、物件確認キューへ記録する。過去のProperty未設定行を自動補完しない。
+
+## 2.1 現行スキーマと依頼文の差異
 
 依頼文の値のうち、現行 `lists.json` の選択肢に**存在しない**ものがある。選択肢の追加は loader/schema_diff/views 等に波及するため、
 本PRのスキーマ変更は **Source への `Opportunity転記` 追加**、および **PO承認済み Q1/Q2**（WorkType に `新築` を追加、`OpportunityPhase` を SF 7段階へ整合）。それ以外の差異は既存選択肢へ読み替える。
@@ -57,7 +61,7 @@ Opportunities のアイテム作成/更新時に評価する。次をすべて�
 | Title | `【{WorkCategory}】{顧客名} / {OpportunityId}` |
 | WorkId | 採番: `W` + 5桁連番（既存最大+1。同時実行数=1で衝突回避） |
 | Customer / CustomerCode | Opportunities.CustomerId（LookupId）/ CustomerCode |
-| Property / PropertyCode | Opportunities.Property / PropertyCode（未設定なら空。§6） |
+| Property / PropertyCode | Opportunities.Property / PropertyCode（§6の検証成功時だけ転記） |
 | WorkType | 下表 |
 | WorkClass | `通常`（固定。§2） |
 | Amount | Opportunities.EstimatedAmount（Number→Currency。空なら空） |
@@ -81,6 +85,8 @@ Opportunities のアイテム作成/更新時に評価する。次をすべて�
 | 大規模リノベーション | 増改築 | 暫定 |
 | 小口工事(100万円未満) | — **本フロー対象外** | 小口は別導線（WorkClass=`小口`） |
 
+`Property` / `PropertyCode` は上記転記前に§6の必須検証を通す。片方でも未設定、両者不一致、参照先が存在しない、または顧客が不一致の場合はWorkHistoryを作成しない。
+
 ## 5. 書き戻し（双方向リンク確立）
 
 WorkHistory 作成成功後、元 Opportunities の `WorkId` に新アイテムの ID（LookupId）をセットする。
@@ -94,8 +100,8 @@ WorkHistory 作成成功後、元 Opportunities の `WorkId` に新アイテム�
 
 | 状況 | 動作 |
 |---|---|
-| Property 未設定（`PROPERTY_EMPTY`） | **非エラー（警告扱い）**。WorkHistory は Property/PropertyCode 空で作成を続行。ActivityLogs に警告1件（Summary に `PROPERTY_EMPTY`）。後で人が物件を紐付ける。通知なし |
-| Property は設定済みだが Lookup 先物件が削除/無効化されている、または PropertyCode が Properties に存在しない（`PROPERTY_NOT_FOUND`） | **警告扱い（作成＋SharePoint 内で要確認化）**。新規 WorkHistory の Property/PropertyCode は**空のまま作成を続行**（古いコードは転記しない）。ActivityLogs を **`ActivityType=PropertyIssue`、`ErrorCode=PROPERTY_NOT_FOUND`**（Outcome=`その他`）で記録する。商談担当者（`SalesOwner`）は SharePoint ビュー「要物件確認(PROPERTY_NOT_FOUND)」（§8.1: `ErrorCode` の Choice 等価フィルター）を**物件確認タスク**として参照し、物件の復旧または再選択後に人が WorkHistory.Property を補完する。メール/Teams 通知は標準ルートに含めない（Teams/Outlook 通知は「別PRで検討（M365 標準通知の範囲内、追加課金なし）」） |
+| Property / PropertyCode が両方未設定、または片方のみ設定（`PROPERTY_REQUIRED`） | **失敗・作成停止**。ActivityLogs に `ActivityType=PropertyIssue`、`ErrorCode=PROPERTY_REQUIRED` を記録し、営業/物件責任者が既存物件を照合または作成してOpportunityの両列を一致させる。候補なしや同一住所の別建物は人手判断へ回す |
+| Lookup先が削除/無効、PropertyCodeがPropertiesに存在しない、またはLookupとCodeが不一致（`PROPERTY_NOT_FOUND`） | **失敗・作成停止**。古いコードをWorkHistoryへ転記しない。ActivityLogsに `ActivityType=PropertyIssue`、`ErrorCode=PROPERTY_NOT_FOUND` を記録し、人が有効な既存物件を選び直す |
 | Property の顧客 ≠ 商談の顧客 | 作成しない。失敗ログ `PROPERTY_CUSTOMER_MISMATCH`（loader の既存チェックと同じ整合） |
 | CustomerId 欠損 | 作成しない（必須列）。失敗ログ `CUSTOMER_MISSING` |
 
@@ -103,7 +109,7 @@ WorkHistory 作成成功後、元 Opportunities の `WorkId` に新アイテム�
 
 ### 系統1: Power Automate（本番推奨）
 - トリガー: SharePoint「アイテムが作成または変更されたとき」（Opportunities）。**同時実行制御=有効・並列度1**。
-- 手順: 条件（§3）→ 既存検索（§5）→ Properties 検証（§6）→ Create item（WorkHistory）→ Update item（Opportunities.WorkId）。
+- 手順: 条件（§3）→ 既存検索（§5）→ PropertiesとLookup/Codeの両方を検証（§6）→ 検証成功時だけCreate item（WorkHistory）→ Update item（Opportunities.WorkId）。検証失敗は保存前に停止し、物件確認キューへ記録する。
 - Phase/Outcome の変化判定は「Get changes for an item」。トリガー条件式の一次絞り込み例:
   `@and(equals(triggerOutputs()?['body/Phase/Value'],'7.契約'), equals(triggerOutputs()?['body/Outcome/Value'],'成約'), empty(triggerOutputs()?['body/WorkIdId']))`
 - 実行アカウントはサービスアカウント。接続は SharePoint のみ（外部送信なし）。
@@ -217,25 +223,24 @@ G2〜G4 の間に窓が残り、一時的な重複行が起こり得る（G5 で
 | `CREATE_FAILED` | 失敗 | 作成失敗 |
 | `WRITEBACK_FAILED` | 失敗 | 書き戻し失敗（工事は残る） |
 | `DUPLICATE_WORKID` | 失敗 | 重複作成を検知（§7.1 フォールバック G5）。人が削除 |
-| `PROPERTY_EMPTY` | 警告（非エラー） | Opportunities.Property 未設定。**作成する**（通知なし） |
-| `PROPERTY_NOT_FOUND` | 警告 | Lookup 先物件が削除/無効。Property 空で**作成する**＋ActivityLogs 記録（`ErrorCode` で SharePoint ビュー「要物件確認」に表示。§8.1） |
+| `PROPERTY_REQUIRED` | 失敗 | Opportunities.Property / PropertyCode が両方揃わない、または同じ物件を指さない。WorkHistoryは作成しない。ActivityLogsで人手確認へ |
+| `PROPERTY_NOT_FOUND` | 失敗 | Lookup参照先がない/無効、PropertyCodeがPropertiesに存在しない、またはLookupとCodeが不一致。WorkHistoryは作成しない |
 | `LOCK_HELD` | スキップ（非エラー） | 他系統がロック保持/先に更新済み。冪等スキップ（§7.1） |
 | `WRITE_OBSOLETE` | 中断（要ログ） | 412 後の再検証で `WorkId` が既に他の行を指していた。自分の書込みを中止し自分の行に `-ABANDONED-WONRACE` を付けて終了（§7.1.1） |
 | `LOCK_FENCED` | 中断（要ログ） | 再取得した LockToken/保持者が不一致（§7.1.1）。作成済み WorkHistory は**削除せず廃棄マーク**（§7.1.2）して終了 |
 
-警告は遷移自体を止めず、Outcome は `その他` で記録する。
-Power Automate の「失敗時に実行」分岐で記録し、フロー所有者へ通知する（本文に個人情報を載せない）。
+物件未解決エラーはWorkHistory作成前に停止し、Outcome=`その他`のActivityLogsへ固定コードを記録する。Power Automateの失敗分岐または確認キューで担当者へ提示し、本文に個人情報を載せない。
 
-### 8.1 ActivityLogs への ErrorCode 追加とビュー（設計・別PR実装）
+### 8.1 ActivityLogs の ErrorCode と確認ビュー
 `Summary` は Note（複数行テキスト）型で、SharePoint のビューフィルターは複数行テキスト列を条件にできず、Choice・単一行テキスト等の列で絞る。
 大規模リストでは部分一致フィルターも使えない。そのため**絞り込みは専用の列で行う**。
 （参考: Microsoft「Use filtering to modify a SharePoint view」 https://support.microsoft.com/en-us/sharepoint/data-and-lists/use-filtering-to-modify-a-sharepoint-view ）
 
-- ActivityLogs に **`ErrorCode`**(Choice・索引・任意) を追加する: `CUSTOMER_MISSING` `PROPERTY_CUSTOMER_MISMATCH` `CREATE_FAILED` `WRITEBACK_FAILED` `DUPLICATE_WORKID` `PROPERTY_EMPTY` `PROPERTY_NOT_FOUND` `LOCK_FENCED` `WRITE_OBSOLETE`（`LOCK_HELD` は記録しない）。
-- ActivityLogs.`ActivityType` に選択肢 **`PropertyIssue`** を追加する（物件警告用）。
-- ビュー「要物件確認(PROPERTY_NOT_FOUND)」の CAML 案（`<Neq>` 不使用）:
-  `<Where><Eq><FieldRef Name="ErrorCode"/><Value Type="Choice">PROPERTY_NOT_FOUND</Value></Eq></Where><OrderBy><FieldRef Name="ActivityDateTime" Ascending="FALSE"/></OrderBy>`
-- **スキーマ（`ErrorCode` 列・`PropertyIssue` 選択肢）とビュー追加は別PR**。本PRは spec change で `lists.json` 非変更。
+- ActivityLogs の **`ErrorCode`**(Choice・索引・任意) に `PROPERTY_REQUIRED` を追加する。既存ログ互換のため `PROPERTY_EMPTY` はlegacy値として残すが、新規フローは出力しない。`CUSTOMER_MISSING` `PROPERTY_CUSTOMER_MISMATCH` `CREATE_FAILED` `WRITEBACK_FAILED` `DUPLICATE_WORKID` `PROPERTY_NOT_FOUND` `LOCK_FENCED` `WRITE_OBSOLETE`（`LOCK_HELD` は記録しない）も保持する。
+- ActivityLogs.`ActivityType` に選択肢 **`PropertyIssue`** を追加する（物件未解決エラー用）。
+- ビュー「要物件確認」の CAML 案は `PROPERTY_REQUIRED` と `PROPERTY_NOT_FOUND` をOR条件で抽出する（`<Neq>` 不使用）:
+  `<Where><Or><Eq><FieldRef Name="ErrorCode"/><Value Type="Choice">PROPERTY_REQUIRED</Value></Eq><Eq><FieldRef Name="ErrorCode"/><Value Type="Choice">PROPERTY_NOT_FOUND</Value></Eq></Or></Where><OrderBy><FieldRef Name="ActivityDateTime" Ascending="FALSE"/></OrderBy>`
+- `ErrorCode` と `PropertyIssue` は `provisioning/schema/lists.json` および契約/fixtureに反映する。物件確認ビューは `PROPERTY_REQUIRED` / `PROPERTY_NOT_FOUND` の失敗キューに使用する。
 
 手動フォロー チェックリスト:
 - [ ] ActivityLogs を `ErrorCode` が空でない行で絞り、未対応を確認
@@ -250,8 +255,6 @@ Power Automate の「失敗時に実行」分岐で記録し、フロー所有�
 - ログに氏名・連絡先・金額を載せない（ID とエラーコードのみ）。
 - 本仕様の実装・本番適用は PO 承認後（Issue #11 方針）。
 
-## 10. PropertyId必須化の判断待ち（2026-12-02）
+## 10. PO承認記録（2026-12-02）
 
-後続のCRM入力要件では、工事レコード作成/着工時に `PropertyId` を必須関連付けとする。一方、本仕様§6/§8の承認済み動作は `PROPERTY_EMPTY` / `PROPERTY_NOT_FOUND` を警告として空の物件参照で工事を作成する。この意味変更を実装へ反映する前に [Issue #203](https://github.com/tanihidegit/nojima-crm-mock/issues/203) でPO判断を求めている。
-
-推奨案は、SharePoint列は既存レコード互換のため任意のままにして、新規作成処理で有効な `PropertyId` と `PropertyCode` の一致を必須検証すること。回答前は、既存の警告動作を維持し、該当候補を新規作成フローで作成前保留にする仕様へ切り替えない。
+Item #69でPO承認済み: 新規WorkHistoryは保存前にPropertyとPropertyCodeが同じ有効なPropertyIdを指す場合のみ作成する。列定義は旧行互換でoptionalのまま維持し、既存Property未設定行を自動修正しない。旧仕様との差分は [Issue #203](https://github.com/tanihidegit/nojima-crm-mock/issues/203) で解消した。

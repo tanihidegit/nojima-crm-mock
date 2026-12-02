@@ -42,8 +42,9 @@
 ## D. 失敗/欠損
 | # | 状況 | 期待 |
 |---|---|---|
-| D1 | Property 未設定 | WorkHistory は Property 空で作成（非エラー）。ActivityLogs に `PROPERTY_EMPTY`（警告）、通知なし |
-| D2 | Lookup 先物件が削除/無効、または PropertyCode が Properties に存在しない | Property/PropertyCode 空で作成を続行。ActivityLogs に `ActivityType=PropertyIssue`・`ErrorCode=PROPERTY_NOT_FOUND` で記録され、ビュー「要物件確認」（ErrorCode の Choice 等価フィルター）に表示される（メール通知なし）。Summary の部分一致には依存しない |
+| D1 | Property / PropertyCode 未設定（両方または片方） | 保存前に停止しWorkHistoryを作らない。ActivityLogs に `ActivityType=PropertyIssue`・`ErrorCode=PROPERTY_REQUIRED` を記録し、既存物件の照合/登録を人手確認へ回す |
+| D2 | Lookup先削除/無効、PropertyCodeが存在しない、またはLookup/Code不一致 | 保存前に停止しWorkHistoryを作らない。`PROPERTY_NOT_FOUND` を物件確認ビューで検出する。Opportunityの候補なし・同住所別建物は同様に自動解決せず人手判断へ |
+| D6 | WorkHistory.Property / PropertyCodeの旧レコード空欄 | schema/contractは両列optionalのまま。旧行は変更せず読み込み/検証でき、新規遷移だけがProperty必須ゲートを適用 |
 | D3 | 物件の顧客≠商談の顧客 | **作成されない**。`PROPERTY_CUSTOMER_MISMATCH` を ActivityLogs に記録、商談の WorkId は空のまま |
 | D4 | WorkHistory 作成を失敗させる（権限剥奪等の模擬） | `CREATE_FAILED` を記録。商談は不変。復旧後に系統2で再実行し1件作成 |
 | D5 | 書き戻し失敗 | WorkHistory は残る。`WRITEBACK_FAILED` を記録。C4 の手順で復旧 |

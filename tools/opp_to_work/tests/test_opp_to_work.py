@@ -127,7 +127,11 @@ class NormalAndWritebackTests(unittest.TestCase):
                 store, _ = make_store("current")
                 opp = store.get_by_key("Opportunities", opp_key)
                 self.assertEqual(opp["WorkCategory"], expected_cat)
-                store.update_item("Opportunities", opp["Id"], {"Phase": "7.契約", "Outcome": "成約"})
+                patch = {"Phase": "7.契約", "Outcome": "成約"}
+                if opp["Property"] is None:
+                    prop = next(p for p in store.list_items("Properties") if p["CustomerCode"] == opp["CustomerCode"])
+                    patch.update({"Property": prop["Id"], "PropertyCode": prop["PropertyId"]})
+                store.update_item("Opportunities", opp["Id"], patch)
                 res = run_opportunity_to_work(store, opp["Id"])
                 self.assertEqual(res.status, "CREATED")
                 work = store.get_item("WorkHistory", res.work_sp_id)
@@ -710,29 +714,84 @@ class IdempotencyAndLockingTests(unittest.TestCase):
 class MissingKeysAndFailureRecoveryTests(unittest.TestCase):
     """Test plan D1-D5 + CUSTOMER_MISSING and E1-E4 edge cases."""
 
-    def test_d1_property_empty_creates_with_warning(self):
+    def test_d1_property_empty_stops_before_create_and_queues_manual_resolution(self):
         store, _ = make_store("current")
         opp = store.get_by_key("Opportunities", "OPP-0004")  # Property is empty in sample
         self.assertIsNone(opp["Property"])
+        before_works = len(store.list_items("WorkHistory"))
         store.update_item("Opportunities", opp["Id"], {"Phase": "7.契約", "Outcome": "成約"})
         res = run_opportunity_to_work(store, opp["Id"])
 
-        self.assertEqual(res.status, "CREATED")
-        self.assertEqual(res.warning_code, "PROPERTY_EMPTY")
-        work = store.get_item("WorkHistory", res.work_sp_id)
-        self.assertIsNone(work["Property"])
-        self.assertIsNone(work["PropertyCode"])
+        self.assertEqual(res.status, "FAILED")
+        self.assertEqual(res.error_code, "PROPERTY_REQUIRED")
+        self.assertEqual(len(store.list_items("WorkHistory")), before_works)
+        self.assertIsNone(store.get_item("Opportunities", opp["Id"])["WorkId"])
         self.assertEqual(len(res.activity_log_ids), 1)
         log = store.get_item("ActivityLogs", res.activity_log_ids[0])
-        self.assertIn("PROPERTY_EMPTY", log["Summary"])
+        self.assertEqual(log["ActivityType"], "PropertyIssue")
+        self.assertEqual(log["ErrorCode"], "PROPERTY_REQUIRED")
         self.assertEqual(log["Outcome"], "その他")
         self.assertEqual(verify_store_integrity(store), [])
         self.assertEqual(validate_store_against_contract(store), [])
 
-    def test_d2_property_not_found_clears_property_and_appears_in_errorcode_view(self):
+    def test_property_lookup_and_code_must_both_resolve_to_same_existing_property(self):
+        cases = (
+            ("lookup_only", {"PropertyCode": ""}, "PROPERTY_REQUIRED"),
+            ("code_only", {"Property": None}, "PROPERTY_REQUIRED"),
+            ("mismatch", {"PropertyCode": "B0002"}, "PROPERTY_NOT_FOUND"),
+        )
+        for label, patch, error in cases:
+            with self.subTest(case=label):
+                store, _ = make_store("current")
+                opp = store.get_by_key("Opportunities", "OPP-0001")
+                self.assertIsNotNone(opp)
+                before_works = len(store.list_items("WorkHistory"))
+                store.update_item("Opportunities", opp["Id"], {
+                    "Phase": "7.契約", "Outcome": "成約", **patch,
+                })
+                res = run_opportunity_to_work(store, opp["Id"])
+                self.assertEqual((res.status, res.error_code), ("FAILED", error))
+                self.assertEqual(len(store.list_items("WorkHistory")), before_works)
+                self.assertIsNone(store.get_item("Opportunities", opp["Id"])["WorkId"])
+
+    def test_existing_propertyless_work_history_is_not_automatically_corrected(self):
+        store, _ = make_store("current")
+        opp = store.get_by_key("Opportunities", "OPP-0004")
+        self.assertIsNotNone(opp)
+        store.update_item("Opportunities", opp["Id"], {"Phase": "7.契約", "Outcome": "成約"})
+        legacy = store.create_item("WorkHistory", {
+            "Title": "旧形式の物件未設定工事(架空)",
+            "WorkId": "W99999",
+            "Customer": opp["CustomerId"],
+            "CustomerCode": opp["CustomerCode"],
+            "Property": None,
+            "PropertyCode": None,
+            "WorkClass": "通常",
+            "WorkType": "新築",
+            "WorkStatus": "図面確定",
+            "Source": "過去取込",
+            "RunId": "LEGACY-PROPERTY-EMPTY",
+            "OpportunityPhase": "7.契約",
+            "ContractStatus": "本契約",
+            "ContractSignedOn": "2026-12-02",
+            "Opportunity": opp["Id"],
+            "OpportunityCode": opp["OpportunityId"],
+        })
+
+        res = run_opportunity_to_work(store, opp["Id"])
+
+        self.assertEqual((res.status, res.error_code), ("FAILED", "PROPERTY_REQUIRED"))
+        unchanged = store.get_item("WorkHistory", legacy["Id"])
+        self.assertIsNone(unchanged["Property"])
+        self.assertIsNone(unchanged["PropertyCode"])
+        self.assertEqual(unchanged["RunId"], "LEGACY-PROPERTY-EMPTY")
+        self.assertIsNone(store.get_item("Opportunities", opp["Id"])["WorkId"])
+
+    def test_d2_property_not_found_stops_before_create_and_appears_in_errorcode_view(self):
         store, _ = make_store("lock_preview")
         opp = store.get_by_key("Opportunities", "OPP-0005")
         self.assertIsNotNone(opp["Property"])
+        before_works = len(store.list_items("WorkHistory"))
         # Delete target Property so Lookup becomes dangling
         store.soft_delete_item("Properties", opp["Property"])
         store.update_item(
@@ -743,12 +802,10 @@ class MissingKeysAndFailureRecoveryTests(unittest.TestCase):
         )
 
         res = run_opportunity_to_work(store, opp["Id"])
-        self.assertEqual(res.status, "CREATED")
-        self.assertEqual(res.warning_code, "PROPERTY_NOT_FOUND")
-        work = store.get_item("WorkHistory", res.work_sp_id)
-        # Stale PropertyCode MUST NOT be copied (§6)
-        self.assertIsNone(work["Property"])
-        self.assertIsNone(work["PropertyCode"])
+        self.assertEqual(res.status, "FAILED")
+        self.assertEqual(res.error_code, "PROPERTY_NOT_FOUND")
+        self.assertEqual(len(store.list_items("WorkHistory")), before_works)
+        self.assertIsNone(store.get_item("Opportunities", opp["Id"])["WorkId"])
 
         log = store.get_item("ActivityLogs", res.activity_log_ids[0])
         self.assertEqual(log["ActivityType"], "PropertyIssue")
@@ -1161,19 +1218,20 @@ class RollbackViewsAndNegativeControlTests(unittest.TestCase):
             allow_dangling_lookup=True,
         )
         res = run_opportunity_to_work(store, opp["Id"], system="F1")
-        self.assertEqual(res.status, "CREATED")
+        self.assertEqual(res.status, "FAILED")
         self.assertEqual(res.lock_token, 1)
-        self.assertEqual(res.warning_code, "PROPERTY_NOT_FOUND")
+        self.assertEqual(res.error_code, "PROPERTY_NOT_FOUND")
         final_opp = store.get_item("Opportunities", opp["Id"])
         self.assertEqual(final_opp["LockToken"], 1)
         self.assertIsNone(final_opp["WorkCreationLock"])
+        self.assertIsNone(final_opp["WorkId"])
 
         log = store.get_item("ActivityLogs", res.activity_log_ids[0])
         self.assertEqual(log["ActivityType"], "PropertyIssue")
         self.assertEqual(log["ErrorCode"], "PROPERTY_NOT_FOUND")
         self.assertEqual([r["Id"] for r in evaluate_caml_view(store, "ActivityLogs", PROPERTY_NOT_FOUND_VIEW_CAML)], [log["Id"]])
 
-        # D2 intentionally soft-deleted OPP-0005's Property; verify every ActivityLogs & newly created WorkHistory validates.
+        # D2 intentionally soft-deleted OPP-0005's Property; no WorkHistory is created for it.
         d2_contract_findings = [
             f for f in validate_store_against_contract(store)
             if not (f.code == "CONTRACT_LOOKUP_KEY" and f.record_id in ("OPP-0005", "W00005"))

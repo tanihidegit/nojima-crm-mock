@@ -69,4 +69,4 @@ SharePoint Lookupは画面選択用、安定したテキストIDは結合・照�
 
 今回のschema差分は `Properties` に住所/建物属性を追記、`WorkHistory` / `Opportunities` / `AfterService` にM365 Person lookupを追加、`AfterService.RelatedWork` を `WorkHistory.WorkId` Lookupとして追加し、`Vendors` / `SubcontractAssignments` を新設する追加変更である。既存担当テキスト列、既存行、住所未入力の旧物件との互換性を保つため住所列はschema上optionalとし、新規フォームの入力要件として検証する。業者マスタは個人連絡先を含めない。
 
-HIGH schema/provisioningコード変更は [Issue #203](https://github.com/tanihidegit/nojima-crm-mock/issues/203) に紐付け、独立CodexレビューとCIを必須とする。SharePoint sandbox/本番への実適用は含めない。列名の業務意味が確定していないものは既存列への自動割当を行わず、Itemで判断を求める。Property未設定時のWorkHistory作成可否は承認済みOpportunity→WorkHistory仕様と後続要件が異なるため、Issue #203の回答前は既存フロー仕様を維持する。
+HIGH schema/provisioningコード変更は [Issue #203](https://github.com/tanihidegit/nojima-crm-mock/issues/203) に紐付け、独立CodexレビューとCIを必須とする。Item #69の承認を受け、新規WorkHistoryは保存前にProperty/PropertyCodeの一致する有効なPropertyIdを必須検証する。schema列は旧レコード互換のためoptionalを維持し、既存Property未設定行を自動修正しない。候補なし、参照不整合、同一住所に別建物の可能性がある場合は作成停止・人手判断とする。SharePoint sandbox/本番への実適用は含めない。

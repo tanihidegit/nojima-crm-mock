@@ -778,6 +778,7 @@
             "CREATE_FAILED",
             "WRITEBACK_FAILED",
             "DUPLICATE_WORKID",
+            "PROPERTY_REQUIRED",
             "PROPERTY_EMPTY",
             "PROPERTY_NOT_FOUND",
             "LOCK_FENCED",

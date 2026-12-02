@@ -367,7 +367,7 @@ class SalesforceRetirePhase1SchemaTests(unittest.TestCase):
 
 
 # Issue #95 Sprint 1: the new ActivityLogs list (add-only: the 3 existing lists keep their columns, order and views).
-# Power Automate Flow sync: ActivityType += PropertyIssue, ErrorCode (Choice, indexed, optional, 10 codes) appended.
+# Power Automate Flow sync: ActivityType += PropertyIssue, ErrorCode (Choice, indexed, optional) appended.
 ACTIVITY_COLUMNS = [   # (internalName, type, required, indexed)
     ("ActivityType", "Choice", True, False), ("ActivityDateTime", "DateTime", True, True), ("AssignedTo", "User", True, False),
     ("CustomerId", "Lookup", True, True), ("WorkId", "Lookup", False, True), ("DurationMinutes", "Number", False, False),
@@ -376,7 +376,7 @@ ACTIVITY_COLUMNS = [   # (internalName, type, required, indexed)
 ]
 ACTIVITY_ERROR_CODES = [
     "CUSTOMER_MISSING", "PROPERTY_CUSTOMER_MISMATCH", "CREATE_FAILED", "WRITEBACK_FAILED", "DUPLICATE_WORKID",
-    "PROPERTY_EMPTY", "PROPERTY_NOT_FOUND", "LOCK_FENCED", "WRITE_OBSOLETE", "SWEEP_REF_NONZERO",
+    "PROPERTY_REQUIRED", "PROPERTY_EMPTY", "PROPERTY_NOT_FOUND", "LOCK_FENCED", "WRITE_OBSOLETE", "SWEEP_REF_NONZERO",
 ]
 
 
@@ -739,6 +739,13 @@ class WorkHistoryViewUnificationTests(unittest.TestCase):
         self.assertTrue(wid["required"])
         self.assertTrue(wid["indexed"])
         self.assertTrue(wid["unique"])
+
+    def test_property_columns_remain_optional_for_legacy_rows(self):
+        fields = {f["internalName"]: f for f in self.wh["fields"]}
+        self.assertFalse(fields["Property"]["required"])
+        self.assertFalse(fields["PropertyCode"]["required"])
+        self.assertEqual(("Properties", "PropertyId"),
+                         (fields["Property"]["lookupList"], fields["Property"]["lookupField"]))
 
     def test_workhistory_views_hide_workid_and_lead_with_property_code(self):
         by_name = {v["name"]: v for v in self.wh["views"]}

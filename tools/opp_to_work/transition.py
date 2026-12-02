@@ -149,7 +149,7 @@ def _log_activity(
     act_type = (
         "PropertyIssue"
         if store.has_property_issue_activity_type
-        and error_code in ("PROPERTY_EMPTY", "PROPERTY_NOT_FOUND")
+        and error_code in ("PROPERTY_REQUIRED", "PROPERTY_EMPTY", "PROPERTY_NOT_FOUND")
         else "その他"
     )
     summary = summary_override or f"[OPP2WORK] {opp_id} ErrorCode={error_code} RunId={run_id or '-'}"
@@ -179,6 +179,8 @@ def _validate_customer_and_property(
     """Validate §6 key invariants.
 
     Returns (customer_item, prop_sp_id, prop_code, warning_code, error_code).
+    The schema keeps Property optional for legacy rows; this gate rejects unresolved
+    or inconsistent property references before any new WorkHistory item is created.
     """
     cust_sp_id = opp.get("CustomerId")
     cust_code = (opp.get("CustomerCode") or "").strip()
@@ -192,31 +194,31 @@ def _validate_customer_and_property(
     prop_code = (opp.get("PropertyCode") or "").strip()
 
     if prop_sp_id is None and not prop_code:
-        return customer, None, None, "PROPERTY_EMPTY", None
+        return customer, None, None, None, "PROPERTY_REQUIRED"
 
     if prop_sp_id is None and prop_code:
         by_code = store.get_by_key("Properties", prop_code)
         if by_code is None:
-            return customer, None, None, "PROPERTY_NOT_FOUND", None
+            return customer, None, None, None, "PROPERTY_NOT_FOUND"
         if by_code.get("Customer") != customer["Id"] or by_code.get("CustomerCode") != cust_code:
             return customer, None, None, None, "PROPERTY_CUSTOMER_MISMATCH"
-        # Broken Lookup/Code mirror on Opportunity: clear property and warn for human verification.
-        return customer, None, None, "PROPERTY_NOT_FOUND", None
+        # Lookup and Code must both be set to the same target before creating the Work.
+        return customer, None, None, None, "PROPERTY_REQUIRED"
 
     # prop_sp_id is set
     prop = store.get_item("Properties", prop_sp_id)
     if prop is None:
-        return customer, None, None, "PROPERTY_NOT_FOUND", None
+        return customer, None, None, None, "PROPERTY_NOT_FOUND"
 
     if prop.get("Customer") != customer["Id"] or prop.get("CustomerCode") != cust_code:
         return customer, None, None, None, "PROPERTY_CUSTOMER_MISMATCH"
 
     if prop_code and prop.get("PropertyId") != prop_code:
-        # Stale/mismatched PropertyCode vs Lookup target -> do not copy stale code (§6).
-        return customer, None, None, "PROPERTY_NOT_FOUND", None
+        # Stale/mismatched PropertyCode vs Lookup target -> stop before create (§6).
+        return customer, None, None, None, "PROPERTY_NOT_FOUND"
 
     if not prop_code:
-        return customer, None, None, "PROPERTY_NOT_FOUND", None
+        return customer, None, None, None, "PROPERTY_REQUIRED"
 
     return customer, prop["Id"], prop["PropertyId"], None, None
 

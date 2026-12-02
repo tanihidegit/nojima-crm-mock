@@ -810,11 +810,11 @@ class ActivityLogsLoaderTests(Workspace):
             self.edit(10 + i, Outcome=o)
         for i, ec in enumerate((
             "CUSTOMER_MISSING", "PROPERTY_CUSTOMER_MISMATCH", "CREATE_FAILED", "WRITEBACK_FAILED",
-            "DUPLICATE_WORKID", "PROPERTY_EMPTY", "PROPERTY_NOT_FOUND", "LOCK_FENCED",
+            "DUPLICATE_WORKID", "PROPERTY_REQUIRED", "PROPERTY_EMPTY", "PROPERTY_NOT_FOUND", "LOCK_FENCED",
             "WRITE_OBSOLETE", "SWEEP_REF_NONZERO",
         )):
             self.edit(15 + i, ErrorCode=ec)
-        self.edit(25, Outcome="", ErrorCode="")                      # Outcome & ErrorCode are optional
+        self.edit(26, Outcome="", ErrorCode="")                      # Outcome & ErrorCode are optional
         self.loaded()
 
     def test_duration_range_0_to_720(self):
