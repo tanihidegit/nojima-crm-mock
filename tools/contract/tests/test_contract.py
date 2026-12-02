@@ -839,6 +839,7 @@ class AfterServiceContractTests(unittest.TestCase):
             ({"Customer": {"Id": 7, "CustomerId": "bad"}}, "LOOKUP_KEY"),
             ({"Property": 3}, "LOOKUP_SHAPE"),
             ({"Property": {"Id": 3, "PropertyId": "C1001"}}, "LOOKUP_KEY"),
+            ({"RelatedWork": {"Id": 5, "WorkId": "W0001"}, "RelatedWorkCode": "W0002"}, "LOOKUP_INCONSISTENT"),
             ({"Status": None}, "REQUIRED_MISSING"),
             ({"Status": "保留"}, "CHOICE_UNKNOWN"),
             ({"Category": None}, "REQUIRED_MISSING"),
@@ -871,6 +872,24 @@ class AfterServiceContractTests(unittest.TestCase):
 
 
 class VendorAssignmentContractTests(unittest.TestCase):
+    def test_assignment_lookup_and_code_pairs_must_match(self):
+        item = {
+            "Id": 1, "Title": "架空の協力会社割当", "AssignmentId": "SA-0001",
+            "Property": {"Id": 3, "PropertyId": "B0001"}, "PropertyCode": "B0001",
+            "Work": {"Id": 5, "WorkId": "W0001"}, "WorkCode": "W0001",
+            "TradeCategory": "大工", "Vendor": {"Id": 8, "VendorId": "V0001"}, "VendorCode": "V0001",
+            "AssignedToPerson": None, "AssignedOn": None, "ReleasedOn": None, "Notes": None,
+        }
+        C.validate_item("SubcontractAssignments", item)
+        for changes in (
+            {"WorkCode": "W0002"},
+            {"VendorCode": "V0002"},
+        ):
+            bad = dict(item, **changes)
+            with self.subTest(changes=changes), self.assertRaises(CE) as cm:
+                C.validate_item("SubcontractAssignments", bad)
+            self.assertEqual("LOOKUP_INCONSISTENT", str(cm.exception))
+
     def test_vendor_master_and_assignment_keys_and_parent_lookups(self):
         contract = C.build_contract()["lists"]
         vendor = contract["Vendors"]

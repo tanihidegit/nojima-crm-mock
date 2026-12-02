@@ -151,7 +151,10 @@ def validate_item(name, item, strict_choices=True):
             key = v.get(f["lookupField"])
             if not is_key(f["lookupList"], key):
                 raise ContractError("LOOKUP_KEY")
-            code_field = {"Customer": "CustomerCode", "CustomerId": "CustomerCode", "Property": "PropertyCode"}.get(fname, "")
+            code_field = {
+                "Customer": "CustomerCode", "CustomerId": "CustomerCode", "Property": "PropertyCode",
+                "RelatedWork": "RelatedWorkCode", "Work": "WorkCode", "Vendor": "VendorCode",
+            }.get(fname, "")
             code = item.get(code_field) if code_field in lst["fields"] else None
             if code is not None and code != key:
                 raise ContractError("LOOKUP_INCONSISTENT")
