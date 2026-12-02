@@ -1,7 +1,7 @@
 # schema_diff — offline SharePoint schema diff (read-only)
 
-Compares a JSON **snapshot of the ACTUAL Lists/columns** with `provisioning/schema/lists.json`
-(CustomersV1, Properties, WorkHistory). It reads two local files. No network, no credentials, no
+Compares a JSON **snapshot of the ACTUAL Lists/columns** with every list in `provisioning/schema/lists.json`
+(including CustomersV1, Properties, WorkHistory, ActivityLogs and Opportunities, plus future schema lists). It reads two local files. No network, no credentials, no
 subprocess, never modifies a list. It never suggests deleting a list or a column.
 
 > Status: verified only against fixtures built from the committed schema. It has **not** been run
@@ -31,10 +31,13 @@ Only list/column names, types, flags and schema vocabulary (choice option names,
 the schema). No item data, no snapshot values other than internal names and types. Error codes are fixed
 strings (`INPUT_NOT_JSON`, `INPUT_TOO_LARGE`, ...) and never echo file content.
 
-Codes: `LIST_MISSING`, `COLUMN_MISSING`, `INTERNAL_NAME_MISMATCH`, `TYPE_MISMATCH`, `CHOICE_MISSING`,
-`LOOKUP_TARGET_MISMATCH`, `LOOKUP_TARGET_UNRESOLVED`, `INDEXED_DIFF`, `UNIQUE_DIFF`, `UNIQUE_UNEXPECTED`,
-`REQUIRED_DIFF`, `REQUIRED_UNEXPECTED`, `DEFAULT_DIFF`, `*_UNVERIFIABLE` (all differences);
-`COLUMN_EXTRA`, `LIST_EXTRA`, `CHOICE_EXTRA`, `DEFAULT_EXTRA`, `INDEXED_EXTRA` (informational).
+Codes: `LIST_MISSING`, `COLUMN_MISSING`, `COLUMN_EXTRA`, `INTERNAL_NAME_MISMATCH`, `TYPE_MISMATCH`,
+`CHOICE_MISSING`, `CHOICE_EXTRA`, `LOOKUP_TARGET_MISMATCH`, `LOOKUP_TARGET_UNRESOLVED`, `INDEXED_DIFF`,
+`INDEXED_EXTRA`, `UNIQUE_DIFF`, `UNIQUE_UNEXPECTED`, `REQUIRED_DIFF`, `REQUIRED_UNEXPECTED`,
+`DEFAULT_DIFF`, and `*_UNVERIFIABLE` (all differences). Column/choice excesses and unexpected indexed flags
+are differences too. `LIST_EXTRA` and `DEFAULT_EXTRA` remain informational. The contract is also checked for
+more than 20 indexed columns per list, more than 12 Lookup/Person columns in a view, and forbidden `<Neq>`
+view query operators (`INDEX_LIMIT_EXCEEDED`, `VIEW_LOOKUP_PERSON_LIMIT_EXCEEDED`, `VIEW_NEQ_FORBIDDEN`).
 
 `INTERNAL_NAME_MISMATCH`: SharePoint encodes non-ASCII display names as `_xNNNN_`. A column whose internal
 name is not the one the loader/client uses, but whose display name (or decoded internal name) matches, is
@@ -91,12 +94,14 @@ Wrap each response:
 {"format":"simple","lists":[{"internalName":"Properties","columns":[
   {"internalName":"...","displayName":"...","type":"Text|Note|Choice|DateTime|Number|Currency|Lookup|Boolean|User",
    "required":false,"indexed":true,"unique":false,"choices":["..."],"default":null,
-   "lookupList":"...","lookupField":"..."}]}]}
+   "lookupList":"...","lookupField":"..."}],"views":[{"name":"...","query":"<Where>...</Where>"}]}]}
 ```
 
 Produce it from PnP PowerShell (read-only `Get-PnPField -List <list>`), mapping `InternalName`, `Title`,
-`TypeAsString`, `Required`, `Indexed`, `EnforceUniqueValues`, `Choices`, `DefaultValue`. Omit a key (or use
+`TypeAsString`, `Required`, `Indexed`, `EnforceUniqueValues`, `Choices`, `DefaultValue`; include view names and CAML queries when available. Omit a key (or use
 `null`) when the export does not know it: it is then reported as unverifiable, never assumed.
+In particular, an unknown `required` flag is reported as `REQUIRED_UNVERIFIABLE` even when the contract marks
+the column optional; `--allow-unknown` downgrades this to informational.
 
 ## Tests
 
