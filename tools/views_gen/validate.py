@@ -40,11 +40,14 @@ EXPR_FUNCS = {
     "appendTo", "removeFrom", "loopIndex", "getUserImage",
 }
 UNSAFE_QUERY_CHARS = ("&", "#", "?", "%", "=", "+", "/", "\\", " ")
+CUSTOM_ROW_ACTIONS = {"defaultClick", "editProps", "share", "delete", "executeFlow"}
 GUARDED_HREF_TARGETS = {
     ("at", "@currentField"),
     ("field", "[$PropertyCode]"),
     ("field", "[$CustomerCode]"),
     ("field", "[$Title]"),
+    ("field", "[$PropertyId]"),
+    ("field", "[$OpportunityId]"),
 }
 REF_RE = re.compile(r"\[\$([A-Za-z_][A-Za-z0-9_]*)(?:\.([A-Za-z]+))?\]")
 ROW_LIMIT_MAX = 5000
@@ -467,8 +470,8 @@ def _ast_has_unguarded_target(node, guarded=frozenset()):
 
 
 def _has_unguarded_current_field_in_href(expr):
-    """Structurally verify that @currentField / [$PropertyCode] / [$CustomerCode] / [$Title] in href are dominated by full guards."""
-    if not re.search(r"@currentField(?![A-Za-z0-9_.])|\[\$(?:PropertyCode|CustomerCode|Title)\]", expr):
+    """Structurally verify that guarded field tokens in href are dominated by full indexOf guards."""
+    if not re.search(r"@currentField(?![A-Za-z0-9_.])|\[\$(?:PropertyCode|CustomerCode|Title|PropertyId|OpportunityId)\]", expr):
         return False
     try:
         ast = _parse_expr(expr)
@@ -517,6 +520,12 @@ def _check_node(where, node, known, errs, depth, counter):
             errs.append(where + ": target must be _self or _blank")
         if _has_unguarded_current_field_in_href(h):
             errs.append(where + ": href uses guarded value outside a full indexOf guard then-branch")
+    if "customRowAction" in node:
+        cra = node["customRowAction"]
+        if not isinstance(cra, dict):
+            errs.append(where + ": customRowAction must be an object")
+        elif "action" in cra and cra["action"] not in CUSTOM_ROW_ACTIONS:
+            errs.append(where + ": unsupported customRowAction action %s" % cra["action"])
     if "txtContent" in node:
         if not isinstance(node["txtContent"], str):
             errs.append(where + ": txtContent must be a string")

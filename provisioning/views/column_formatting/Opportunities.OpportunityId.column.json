@@ -1,0 +1,16 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/sp/v2/column-formatting.schema.json",
+  "elmType": "a",
+  "txtContent": "@currentField",
+  "attributes": {
+    "target": "_blank",
+    "rel": "noopener noreferrer",
+    "class": "ms-fontColor-themePrimary",
+    "href": "=@currentWeb + '/Lists/Opportunities/DispForm.aspx?ID=' + [$ID]"
+  },
+  "style": {
+    "text-decoration": "underline",
+    "display": "=if(@currentField == '', 'none', 'inline')",
+    "font-weight": "600"
+  }
+}

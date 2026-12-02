@@ -403,7 +403,7 @@ class ActivityLogsTests(unittest.TestCase):
 
     def test_existing_lists_are_untouched(self):
         doc = json.loads(C.SCHEMA_PATH.read_text(encoding="utf-8-sig"))
-        self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities"], [l["internalName"] for l in doc["lists"]])
+        self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService"], [l["internalName"] for l in doc["lists"]])
         by = {l["internalName"]: l for l in doc["lists"]}
         for name, (_digest, n) in EXISTING_COLUMNS.items():
             self.assertEqual(n + sum(1 for c in ADDED_COLUMNS + LINKAGE_COLUMNS if c[0] == name), len(by[name]["fields"]), name)
@@ -743,6 +743,143 @@ class WorkHistoryViewUnificationTests(unittest.TestCase):
             self.assertNotIn("WorkId", fields, name)
             self.assertEqual("PropertyCode", fields[0], name)
             self.assertIn("Property", fields, name)
+
+
+class AfterServiceContractTests(unittest.TestCase):
+    """Item #63: AfterService (アフター管理) — 17 fields, 8 indexed (<=20), 2 nav Lookups (<=12), AS-NNNN key."""
+
+    STATUSES = ["未対応", "調査中", "手配中", "対応中", "完了", "クローズ"]
+    CATEGORIES = ["定期点検", "不具合・修繕", "クレーム", "保証請求", "設備トラブル", "その他"]
+    PRIORITIES = ["高", "中", "低"]
+    WARRANTY_TYPES = ["火災", "10年設備", "20年長期", "シロアリ", "対象外"]
+    BILLABLE = ["無償", "有償発展"]
+
+    def _item(self, **over):
+        d = {
+            "Id": 1,
+            "Title": "【定期点検】B0001 引渡後定期点検(架空)",
+            "AfterServiceId": "AS-0001",
+            "CustomerCode": "C1001",
+            "PropertyCode": "B0001",
+            "RelatedWorkCode": None,
+            "Customer": {"Id": 7, "CustomerId": "C1001"},
+            "Property": {"Id": 3, "PropertyId": "B0001"},
+            "Status": "未対応",
+            "Category": "定期点検",
+            "Priority": "中",
+            "AssignedTo": "小川美咲",
+            "ReceivedOn": "2026-11-20T00:00:00Z",
+            "ScheduledOn": "2026-12-10T00:00:00Z",
+            "CompletedOn": None,
+            "WarrantyType": "20年長期",
+            "IsBillable": "無償",
+            "Summary": "引渡後定期点検の日程調整(架空)",
+            "ResolutionNote": None,
+        }
+        d.update(over)
+        return d
+
+    def test_contract_exposes_after_service(self):
+        a = C.build_contract()["lists"]["AfterService"]
+        self.assertEqual(("Lists/AfterService", "AfterServiceId", "^AS-[0-9]{4,}$"),
+                         (a["urlName"], a["keyField"], a["keyPattern"]))
+        self.assertIn("Customer/Id,Customer/CustomerId", a["select"])
+        self.assertIn("Property/Id,Property/PropertyId", a["select"])
+        self.assertEqual("Customer,Property", a["expand"])
+        self.assertTrue(C.is_key("AfterService", "AS-0001"))
+        self.assertFalse(C.is_key("AfterService", "C1001"))
+        self.assertFalse(C.is_key("AfterService", "AS-123"))
+        self.assertEqual(17, len(a["fields"]))
+        self.assertEqual(8, sum(1 for f in a["fields"] if f["indexed"]))
+        self.assertEqual(2, sum(1 for f in a["fields"] if f["type"] == "Lookup"))
+        by = {f["name"]: f for f in a["fields"]}
+        self.assertEqual(self.STATUSES, by["Status"]["choices"])
+        self.assertEqual(self.CATEGORIES, by["Category"]["choices"])
+        self.assertEqual(self.PRIORITIES, by["Priority"]["choices"])
+        self.assertEqual(self.WARRANTY_TYPES, by["WarrantyType"]["choices"])
+        self.assertEqual(self.BILLABLE, by["IsBillable"]["choices"])
+        self.assertTrue(by["AfterServiceId"]["required"] and by["AfterServiceId"]["indexed"] and by["AfterServiceId"]["unique"])
+        self.assertTrue(by["CustomerCode"]["required"] and by["CustomerCode"]["indexed"])
+        self.assertTrue(by["PropertyCode"]["required"] and by["PropertyCode"]["indexed"])
+        self.assertTrue(not by["RelatedWorkCode"]["required"] and by["RelatedWorkCode"]["indexed"])
+        self.assertFalse(by["Customer"]["required"] or by["Customer"]["indexed"])
+        self.assertFalse(by["Property"]["required"] or by["Property"]["indexed"])
+
+    def test_validation_and_lying_fixtures(self):
+        dto = C.validate_item("AfterService", self._item())
+        self.assertEqual(("AS-0001", "C1001", "B0001", {"id": 7, "key": "C1001"}, {"id": 3, "key": "B0001"}),
+                         (dto["AfterServiceId"], dto["CustomerCode"], dto["PropertyCode"], dto["Customer"], dto["Property"]))
+        # Optional nav Lookups may be omitted/None when text code keys are present
+        no_lookup = C.validate_item("AfterService", self._item(Customer=None, Property=None))
+        self.assertIsNone(no_lookup["Customer"])
+        self.assertIsNone(no_lookup["Property"])
+        for v in self.STATUSES:
+            C.validate_item("AfterService", self._item(Status=v))
+        for v in self.CATEGORIES:
+            C.validate_item("AfterService", self._item(Category=v))
+        for v in self.PRIORITIES:
+            C.validate_item("AfterService", self._item(Priority=v))
+        for v in self.WARRANTY_TYPES:
+            C.validate_item("AfterService", self._item(WarrantyType=v))
+        for v in self.BILLABLE:
+            C.validate_item("AfterService", self._item(IsBillable=v))
+        for bad, code in (
+            ({"AfterServiceId": None}, "REQUIRED_MISSING"),
+            ({"AfterServiceId": "W00001"}, "KEY_FORMAT"),
+            ({"CustomerCode": None}, "REQUIRED_MISSING"),
+            ({"CustomerCode": "C9999"}, "LOOKUP_INCONSISTENT"),
+            ({"PropertyCode": None}, "REQUIRED_MISSING"),
+            ({"PropertyCode": "B9999"}, "LOOKUP_INCONSISTENT"),
+            ({"Customer": 7}, "LOOKUP_SHAPE"),
+            ({"Customer": {"Id": 7, "CustomerId": "bad"}}, "LOOKUP_KEY"),
+            ({"Property": 3}, "LOOKUP_SHAPE"),
+            ({"Property": {"Id": 3, "PropertyId": "C1001"}}, "LOOKUP_KEY"),
+            ({"Status": None}, "REQUIRED_MISSING"),
+            ({"Status": "保留"}, "CHOICE_UNKNOWN"),
+            ({"Category": None}, "REQUIRED_MISSING"),
+            ({"Category": "新築"}, "CHOICE_UNKNOWN"),
+            ({"Priority": "緊急"}, "CHOICE_UNKNOWN"),
+            ({"ReceivedOn": None}, "REQUIRED_MISSING"),
+            ({"ReceivedOn": "yesterday"}, "FIELD_TYPE"),
+            ({"WarrantyType": "30年"}, "CHOICE_UNKNOWN"),
+            ({"IsBillable": None}, "REQUIRED_MISSING"),
+            ({"IsBillable": "有償"}, "CHOICE_UNKNOWN"),
+            ({"Summary": None}, "REQUIRED_MISSING"),
+            ({"Summary": 123}, "FIELD_TYPE"),
+            ({"ResolutionNote": "x" * (C.MAX_NOTE + 1)}, "FIELD_TYPE"),
+        ):
+            with self.subTest(bad=bad), self.assertRaises(CE) as cm:
+                C.validate_item("AfterService", self._item(**bad))
+            self.assertEqual(code, str(cm.exception))
+
+    def test_queries_use_indexed_code_columns_only(self):
+        qc = unquote(C.after_service_by_customer("C1001", top=10))
+        self.assertIn("$filter=CustomerCode eq 'C1001'", qc)
+        self.assertIn("$orderby=ReceivedOn desc,Id", qc)
+        self.assertIn("$expand=Customer,Property", qc)
+        self.assertNotIn("$filter=Customer ", qc)
+        qp = unquote(C.after_service_by_property("B0001", top=10))
+        self.assertIn("$filter=PropertyCode eq 'B0001'", qp)
+        self.assertIn("$orderby=ReceivedOn desc,Id", qp)
+        self.assertIn("$expand=Customer,Property", qp)
+        self.assertNotIn("$filter=Property ", qp)
+        with self.assertRaises(CE) as cm:
+            C.after_service_by_property("C1001")
+        self.assertEqual("QUERY_VALUE", str(cm.exception))
+        with self.assertRaises(CE) as cm:
+            C._build("AfterService", "", "Priority,Id", 10)
+        self.assertEqual("NOT_INDEXED", str(cm.exception))
+
+    def test_views_caml_groupby_orderby_and_no_neq(self):
+        views = {v["name"]: v for v in C.SCHEMA["AfterService"]["views"]}
+        self.assertEqual(["定期点検予定", "未完了アフター", "物件別アフター履歴"], list(views))
+        for name, view in views.items():
+            self.assertNotIn("<Neq", view["query"], name)
+        self.assertEqual(
+            '<GroupBy Collapse="TRUE"><FieldRef Name="PropertyCode"/></GroupBy>'
+            '<OrderBy><FieldRef Name="ReceivedOn" Ascending="FALSE"/></OrderBy>',
+            views["物件別アフター履歴"]["query"],
+        )
 
 
 if __name__ == "__main__":

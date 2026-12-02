@@ -39,7 +39,7 @@ class SchemaTests(unittest.TestCase):
     def test_top_level(self):
         self.assertEqual(set(SCHEMA_DOC), {"schemaVersion", "lists"})
         self.assertEqual(SCHEMA_DOC["schemaVersion"], 1)
-        self.assertEqual({l["name"] for l in SCHEMA_DOC["lists"]}, {"顧客V1(検証用)", "物件", "工事履歴", "活動履歴", "商談"})
+        self.assertEqual({l["name"] for l in SCHEMA_DOC["lists"]}, {"顧客V1(検証用)", "物件", "工事履歴", "活動履歴", "商談", "アフター管理"})
 
     def test_lists_and_fields(self):
         self.assertEqual(len(LISTS), len(SCHEMA_DOC["lists"]), "list internalNames unique")
@@ -96,12 +96,18 @@ class SchemaTests(unittest.TestCase):
 
     def test_lookups_resolve(self):
         for l in SCHEMA_DOC["lists"]:
+            by_name = {x["internalName"]: x for x in l["fields"]}
             for f in l["fields"]:
                 if f["type"] == "Lookup":
                     self.assertIn(f["lookupList"], LISTS, f["internalName"])
                     tgt = {x["internalName"] for x in LISTS[f["lookupList"]]["fields"]}
                     self.assertIn(f["lookupField"], tgt)
-                    self.assertTrue(f["indexed"], "lookup columns are indexed")
+                    if l["internalName"] == "AfterService":
+                        code_col = {"Customer": "CustomerCode", "Property": "PropertyCode"}[f["internalName"]]
+                        self.assertFalse(f["indexed"], "AfterService nav Lookups stay unindexed; text code columns carry the index")
+                        self.assertTrue(by_name[code_col]["indexed"], code_col + " must be indexed")
+                    else:
+                        self.assertTrue(f["indexed"], "lookup columns are indexed")
                 else:
                     self.assertIsNone(f["lookupList"])
                     self.assertIsNone(f["lookupField"])
@@ -555,6 +561,150 @@ class OpportunitiesSampleTests(unittest.TestCase):
                     self.assertIn(r[k], f["choices"], k)
             if r["Probability"]:
                 self.assertTrue(0 <= int(r["Probability"]) <= 100)
+
+
+class AfterServiceSampleTests(unittest.TestCase):
+    """Item #63: AfterService (アフター管理) schema, views, and fictional 10-row sample integrity."""
+
+    STATUSES = ["未対応", "調査中", "手配中", "対応中", "完了", "クローズ"]
+    INCOMPLETE = {"未対応", "調査中", "手配中", "対応中"}
+    CATEGORIES = ["定期点検", "不具合・修繕", "クレーム", "保証請求", "設備トラブル", "その他"]
+    PRIORITIES = ["高", "中", "低"]
+    WARRANTY_TYPES = ["火災", "10年設備", "20年長期", "シロアリ", "対象外"]
+    BILLABLE = ["無償", "有償発展"]
+    EXPECTED_FIELDS = [
+        ("AfterServiceId", "アフターID", "Text", True, True, True),
+        ("CustomerCode", "顧客ID(文字列)", "Text", True, True, False),
+        ("PropertyCode", "物件ID(文字列)", "Text", True, True, False),
+        ("RelatedWorkCode", "関連工事ID", "Text", False, True, False),
+        ("Customer", "顧客", "Lookup", False, False, False),
+        ("Property", "物件", "Lookup", False, False, False),
+        ("Status", "対応状況", "Choice", True, True, False),
+        ("Category", "種別", "Choice", True, True, False),
+        ("Priority", "優先度", "Choice", False, False, False),
+        ("AssignedTo", "担当者", "Text", False, False, False),
+        ("ReceivedOn", "受付日", "DateTime", True, True, False),
+        ("ScheduledOn", "対応予定日", "DateTime", False, True, False),
+        ("CompletedOn", "完了日", "DateTime", False, False, False),
+        ("WarrantyType", "保証種別", "Choice", False, False, False),
+        ("IsBillable", "有償区分", "Choice", True, False, False),
+        ("Summary", "対応要約", "Text", True, False, False),
+        ("ResolutionNote", "対応結果メモ", "Note", False, False, False),
+    ]
+
+    @staticmethod
+    def read(name):
+        with open(SAMPLE / name, encoding="utf-8-sig", newline="") as fh:
+            return list(csv.DictReader(fh))
+
+    def test_schema_fields_choices_defaults_and_index_budget(self):
+        lst = LISTS["AfterService"]
+        self.assertEqual("アフター管理", lst["name"])
+        self.assertEqual("genericList", lst["template"])
+        fields = lst["fields"]
+        self.assertEqual(17, len(fields))
+        self.assertEqual(
+            self.EXPECTED_FIELDS,
+            [(f["internalName"], f["displayName"], f["type"], f["required"], f["indexed"], f["unique"]) for f in fields],
+        )
+        by = {f["internalName"]: f for f in fields}
+        self.assertEqual(("CustomersV1", "CustomerId"), (by["Customer"]["lookupList"], by["Customer"]["lookupField"]))
+        self.assertEqual(("Properties", "PropertyId"), (by["Property"]["lookupList"], by["Property"]["lookupField"]))
+        self.assertEqual(self.STATUSES, by["Status"]["choices"])
+        self.assertEqual("未対応", by["Status"]["default"])
+        self.assertEqual(self.CATEGORIES, by["Category"]["choices"])
+        self.assertNotIn("default", by["Category"])
+        self.assertEqual(self.PRIORITIES, by["Priority"]["choices"])
+        self.assertEqual("中", by["Priority"]["default"])
+        self.assertEqual(self.WARRANTY_TYPES, by["WarrantyType"]["choices"])
+        self.assertNotIn("default", by["WarrantyType"])
+        self.assertEqual(self.BILLABLE, by["IsBillable"]["choices"])
+        self.assertEqual("無償", by["IsBillable"]["default"])
+        indexed_count = sum(1 for f in fields if f["indexed"])
+        self.assertEqual(8, indexed_count)
+        self.assertLessEqual(indexed_count, 20)
+        lookup_count = sum(1 for f in fields if f["type"] == "Lookup")
+        self.assertEqual(2, lookup_count)
+        self.assertLessEqual(lookup_count, 12)
+
+    def test_views_are_threshold_safe_no_neq_binary_caml_and_within_lookup_limit(self):
+        views = LISTS["AfterService"]["views"]
+        fields = {f["internalName"]: f for f in LISTS["AfterService"]["fields"]}
+        self.assertEqual(["定期点検予定", "未完了アフター", "物件別アフター履歴"], [v["name"] for v in views])
+        for v in views:
+            self.assertNotIn("<Neq", v["query"], v["name"])
+            root = ET.fromstring("<Query>" + v["query"] + "</Query>")
+            for op in ("And", "Or"):
+                for node in root.iter(op):
+                    self.assertEqual(2, len(list(node)), f"{v['name']}: <{op}> must be binary")
+            lookup_person = [c for c in v["fields"] if fields.get(c, {}).get("type") in ("Lookup", "User")]
+            self.assertLessEqual(len(lookup_person), 12, v["name"])
+            first = root.find(".//FieldRef")
+            self.assertIsNotNone(first, v["name"])
+            self.assertTrue(fields[first.get("Name")]["indexed"], v["name"])
+        by_name = {v["name"]: v for v in views}
+        self.assertIn('<FieldRef Name="Category"/><Value Type="Choice">定期点検</Value>', by_name["定期点検予定"]["query"])
+        self.assertIn('<OrderBy><FieldRef Name="ScheduledOn"/></OrderBy>', by_name["定期点検予定"]["query"])
+        self.assertIn('<OrderBy><FieldRef Name="ReceivedOn" Ascending="FALSE"/></OrderBy>', by_name["未完了アフター"]["query"])
+        self.assertEqual(
+            '<GroupBy Collapse="TRUE"><FieldRef Name="PropertyCode"/></GroupBy><OrderBy><FieldRef Name="ReceivedOn" Ascending="FALSE"/></OrderBy>',
+            by_name["物件別アフター履歴"]["query"],
+        )
+
+    def test_sample_rows_follow_the_schema_and_have_no_orphans(self):
+        rows = self.read("after_service.csv")
+        fields = {f["internalName"]: f for f in LISTS["AfterService"]["fields"]}
+        self.assertEqual(["Title"] + list(fields), list(rows[0]))
+        self.assertEqual(gen.HEADERS["after_service"], list(rows[0]))
+        self.assertEqual(10, len(rows))
+        self.assertEqual([f"AS-{i:04d}" for i in range(1, 11)], [r["AfterServiceId"] for r in rows])
+        customers = {r["CustomerId"] for r in self.read("customers.csv")}
+        properties = {r["PropertyId"]: r for r in self.read("properties.csv")}
+        works = {r["WorkId"]: r for r in self.read("work_history.csv")}
+        self.assertEqual(set(self.STATUSES), {r["Status"] for r in rows})
+        self.assertEqual(set(self.CATEGORIES), {r["Category"] for r in rows})
+        self.assertEqual(set(self.PRIORITIES), {r["Priority"] for r in rows if r["Priority"]})
+        self.assertEqual(set(self.WARRANTY_TYPES), {r["WarrantyType"] for r in rows if r["WarrantyType"]})
+        self.assertEqual(set(self.BILLABLE), {r["IsBillable"] for r in rows})
+        linked_works = set()
+        for r in rows:
+            self.assertIn("(架空)", r["Title"])
+            self.assertRegex(r["AfterServiceId"], r"^AS-[0-9]{4,}$")
+            self.assertIn(r["CustomerCode"], customers)
+            self.assertTrue("C1001" <= r["CustomerCode"] <= "C1011", r["CustomerCode"])
+            if r["Customer"]:
+                self.assertEqual(r["CustomerCode"], r["Customer"])
+            self.assertIn(r["PropertyCode"], properties)
+            self.assertTrue("B0001" <= r["PropertyCode"] <= "B0011", r["PropertyCode"])
+            if r["Property"]:
+                self.assertEqual(r["PropertyCode"], r["Property"])
+            self.assertEqual(r["CustomerCode"], properties[r["PropertyCode"]]["CustomerCode"], r["AfterServiceId"])
+            if r["RelatedWorkCode"]:
+                self.assertIn(r["RelatedWorkCode"], works, r["AfterServiceId"])
+                w = works[r["RelatedWorkCode"]]
+                self.assertEqual(r["CustomerCode"], w["CustomerCode"], r["AfterServiceId"])
+                self.assertEqual(r["PropertyCode"], w["PropertyCode"], r["AfterServiceId"])
+                linked_works.add(r["RelatedWorkCode"])
+            if r["IsBillable"] == "有償発展":
+                self.assertTrue(r["RelatedWorkCode"], r["AfterServiceId"])
+            else:
+                self.assertEqual("", r["RelatedWorkCode"], r["AfterServiceId"])
+            rec = date.fromisoformat(r["ReceivedOn"])
+            if r["ScheduledOn"]:
+                date.fromisoformat(r["ScheduledOn"])
+            if r["Status"] in self.INCOMPLETE:
+                self.assertEqual("", r["CompletedOn"], r["AfterServiceId"])
+            else:
+                comp = date.fromisoformat(r["CompletedOn"])
+                self.assertLessEqual(rec, comp, r["AfterServiceId"])
+            for k, f in fields.items():
+                if f["required"]:
+                    self.assertTrue(r[k], (r["AfterServiceId"], k))
+                if f["type"] == "Choice" and r[k]:
+                    self.assertIn(r[k], f["choices"], (r["AfterServiceId"], k))
+        self.assertIn("W00007", linked_works)
+        pii = re.compile(r"\d{2,4}-\d{2,4}-\d{3,4}|\d{10,}|@|丁目|番地|〒")
+        self.assertIsNone(pii.search(" ".join(" ".join(r.values()) for r in rows)))
 
 
 if __name__ == "__main__":

@@ -60,6 +60,10 @@ HEADERS = {
                      "PlannerName", "DesignerName", "AfterServiceStatus", "AfterCompletedOn"],
     "activity_logs": ["Title", "ActivityType", "ActivityDateTime", "AssignedTo", "CustomerId", "WorkId",
                       "DurationMinutes", "Summary", "NextActionDate", "NextActionNote", "Outcome", "ErrorCode"],
+    "after_service": ["Title", "AfterServiceId", "CustomerCode", "PropertyCode", "RelatedWorkCode",
+                      "Customer", "Property", "Status", "Category", "Priority", "AssignedTo",
+                      "ReceivedOn", "ScheduledOn", "CompletedOn", "WarrantyType", "IsBillable",
+                      "Summary", "ResolutionNote"],
 }
 
 # ActivityLogs (Issue #95 Sprint 1).  Fictional activities; every Title/Summary/Note carries the (架空) marker.

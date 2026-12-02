@@ -21,7 +21,8 @@ ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_SCHEMA = ROOT / "provisioning" / "schema" / "lists.json"
 DEFAULT_SPEC = ROOT / "docs" / "impl" / "views"
 DEFAULT_OUT = ROOT / "provisioning" / "views"
-SPEC_FILES = ("customers_views.json", "properties_views.json", "workhistory_views.json")
+SPEC_FILES = ("customers_views.json", "properties_views.json", "workhistory_views.json", "opportunities_views.json")
+LIST_ORDER = ("CustomersV1", "Properties", "WorkHistory", "Opportunities")
 SCHEMA_URL = "https://developer.microsoft.com/json-schemas/sp/v2/column-formatting.schema.json"
 BOARD_SCHEMA_URL = "https://developer.microsoft.com/json-schemas/sp/v2/board-formatting.schema.json"
 BUILTIN = ("Title", "ID", "Created", "Modified", "Author", "Editor", "LinkTitle", "Attachments")
@@ -132,8 +133,8 @@ def _safety(view, fields):
 def build_views(inputs, view_format_files=None):
     vfmt_map = view_format_files or {}
     out = []
-    for lname in sorted(inputs["specs"], key=lambda n: ("CustomersV1", "Properties", "WorkHistory").index(n)
-                        if n in ("CustomersV1", "Properties", "WorkHistory") else 99):
+    for lname in sorted(inputs["specs"], key=lambda n: LIST_ORDER.index(n)
+                        if n in LIST_ORDER else 99):
         spec = inputs["specs"][lname]
         if lname not in inputs["lists"]:
             raise GenError("spec list %s is not in the schema" % lname)
@@ -172,8 +173,14 @@ DEFAULT_PATTERNS = {
     "customer_id_to_properties": "{web}/Lists/Properties/AllItems.aspx?FilterField1=CustomerCode&FilterValue1={CurrentField}&FilterType1=Text",
     "customer_id_to_work": "{web}/Lists/WorkHistory/AllItems.aspx?FilterField1=CustomerCode&FilterValue1={CurrentField}&FilterType1=Text",
     "customer_id_to_opportunities": "{web}/Lists/Opportunities/AllItems.aspx?FilterField1=CustomerCode&FilterValue1={CurrentField}&FilterType1=Text",
+    "customer_id_to_after_service": "{web}/Lists/AfterService/AllItems.aspx?FilterField1=CustomerCode&FilterValue1={CurrentField}&FilterType1=Text",
+    "property_detail": "{web}/Lists/Properties/DispForm.aspx?ID={ItemId}",
+    "property_id_to_work": "{web}/Lists/WorkHistory/AllItems.aspx?FilterField1=PropertyCode&FilterValue1={CurrentField}&FilterType1=Text",
+    "property_id_to_after_service": "{web}/Lists/AfterService/AllItems.aspx?FilterField1=PropertyCode&FilterValue1={CurrentField}&FilterType1=Text",
     "property_lookup_detail": "{web}/Lists/Properties/DispForm.aspx?ID={PropertyLookupId}",
     "property_code_fallback": "{web}/Lists/Properties/AllItems.aspx?FilterField1=PropertyId&FilterValue1={CurrentField}&FilterType1=Text",
+    "opportunity_detail": "{web}/Lists/Opportunities/DispForm.aspx?ID={ItemId}",
+    "opportunity_customer_lookup": "{web}/Lists/CustomersV1/DispForm.aspx?ID={OppCustomerLookupId}",
 }
 # pattern name -> (link_patterns.json id used as default, list whose columns the placeholders refer to)
 SPEC_PATTERN_IDS = {"customer_to_work": "L1", "customer_to_properties": "L2", "property_to_work": "L3"}
@@ -181,19 +188,24 @@ CONTEXT = {"customer_karte": "CustomersV1", "customer_to_work": "CustomersV1",
            "customer_to_properties": "CustomersV1", "customer_lookup_karte": None,
            "customer_code_fallback": None, "customer_id_to_properties": "CustomersV1",
            "customer_id_to_work": "CustomersV1", "customer_id_to_opportunities": "CustomersV1",
+           "customer_id_to_after_service": "CustomersV1", "property_detail": "Properties",
+           "property_id_to_work": "Properties", "property_id_to_after_service": "Properties",
            "property_lookup_detail": None, "property_code_fallback": None,
-           "property_to_work": "Properties"}
+           "property_to_work": "Properties", "opportunity_detail": "Opportunities",
+           "opportunity_customer_lookup": "Opportunities"}
 PLACEHOLDERS = {  # name -> (expression, (list, field) it requires or None)
     "web": ("@currentWeb", None),
     "ItemId": ("[$ID]", None),
     "Title": ("[$Title]", None),
     "CustomerId": ("[$CustomerId]", ("CustomersV1", "CustomerId")),
     "PropertyId": ("[$PropertyId]", ("Properties", "PropertyId")),
+    "OpportunityId": ("[$OpportunityId]", ("Opportunities", "OpportunityId")),
     "CustomerLookupId": ("[$Customer.lookupId]", None),
     "PropertyLookupId": ("[$Property.lookupId]", None),
+    "OppCustomerLookupId": ("[$CustomerId.lookupId]", ("Opportunities", "CustomerId")),
     "CurrentField": ("@currentField", None),
 }
-GUARDED_PLACEHOLDERS = ("CurrentField", "Title", "CustomerId", "PropertyId")
+GUARDED_PLACEHOLDERS = ("CurrentField", "Title", "CustomerId", "PropertyId", "OpportunityId")
 PATTERN_RE = re.compile(r"\{([A-Za-z]+)\}")
 # URL/query metacharacters that must not appear in interpolated text codes inside a query parameter
 UNSAFE_QUERY_CHARS = ("&", "#", "?", "%", "=", "+", "/", "\\", " ")
@@ -421,6 +433,45 @@ def _board_link_row(label, field_ref, href):
     }
 
 
+def _board_default_click_button():
+    return {
+        "elmType": "button",
+        "customRowAction": {"action": "defaultClick"},
+        "attributes": {"class": "sp-card-defaultClickButton"},
+    }
+
+
+def _board_title_row():
+    return {
+        "elmType": "p",
+        "txtContent": "=if([$Title] == '', '–', [$Title])",
+        "attributes": {
+            "title": "[$Title]",
+            "class": "ms-fontColor-neutralPrimary sp-card-content sp-card-highlightedContent",
+        },
+        "style": {"margin": "0", "font-weight": "600"},
+    }
+
+
+def _board_card_body(children):
+    return {
+        "elmType": "div",
+        "attributes": {
+            "class": (
+                "ms-bgColor-white sp-css-borderColor-neutralLight "
+                "sp-card-borderHighlight sp-card-subContainer sp-card-subContainer-borderRadius"
+            ),
+        },
+        "style": {
+            "padding": "12px",
+            "display": "flex",
+            "flex-direction": "column",
+            "gap": "6px",
+        },
+        "children": children,
+    }
+
+
 def _board_meta_row(prefix, field_ref, is_date=False):
     empty_cond = "toString(%s) == ''" % field_ref if is_date else "%s == ''" % field_ref
     val_expr = "toLocaleDateString(%s)" % field_ref if is_date else field_ref
@@ -450,23 +501,40 @@ def build_formats(inputs, overrides=None):
     cust_id_opp_href = _guarded_filter_href(
         "customer_id_to_opportunities", pats["customer_id_to_opportunities"], lists, "CustomersV1",
     )
+    cust_id_after_href = _guarded_filter_href(
+        "customer_id_to_after_service", pats["customer_id_to_after_service"], lists, "CustomersV1",
+    )
+    prop_detail_href = _guarded_filter_href(
+        "property_detail", pats["property_detail"], lists, "Properties",
+    )
+    prop_id_work_href = _guarded_filter_href(
+        "property_id_to_work", pats["property_id_to_work"], lists, "Properties",
+    )
+    prop_id_after_href = _guarded_filter_href(
+        "property_id_to_after_service", pats["property_id_to_after_service"], lists, "Properties",
+    )
+    opp_detail_href = _guarded_filter_href(
+        "opportunity_detail", pats["opportunity_detail"], lists, "Opportunities",
+    )
     note = "generated by tools/views_gen; " + UNVERIFIED
     flex = {"display": "flex", "flex-wrap": "nowrap", "align-items": "center", "gap": "8px"}
+    pill_row_style = {
+        "display": "=if(@currentField == '', 'none', 'flex')",
+        "flex-wrap": "nowrap",
+        "align-items": "center",
+        "gap": "6px",
+    }
     docs = {
         "CustomersV1.CustomerId.column.json": {
             "$schema": SCHEMA_URL,
             "elmType": "div",
-            "style": {
-                "display": "=if(@currentField == '', 'none', 'flex')",
-                "flex-wrap": "nowrap",
-                "align-items": "center",
-                "gap": "6px",
-            },
+            "style": dict(pill_row_style),
             "children": [
                 _code_link(f["customer_karte"], text="@currentField", extra_style={"font-weight": "600"}),
                 _quick_link("物件", cust_id_prop_href),
                 _quick_link("工事", cust_id_work_href),
                 _quick_link("商談", cust_id_opp_href),
+                _quick_link("ｱﾌﾀｰ", cust_id_after_href),
             ],
         },
         "CustomersV1.Title.column.json": {
@@ -474,12 +542,23 @@ def build_formats(inputs, overrides=None):
             "children": [_link("[$Title]", f["customer_karte"]),
                          _link("工事履歴", f["customer_to_work"]),
                          _link("物件", f["customer_to_properties"])]},
+        "Opportunities.OpportunityId.column.json": {
+            "$schema": SCHEMA_URL,
+            **_code_link(opp_detail_href, text="@currentField", hide_when_empty=True,
+                         extra_style={"font-weight": "600"}),
+        },
         "Properties.Customer.column.json": {"$schema": SCHEMA_URL, **_link("[$Customer.lookupValue]", f["customer_lookup_karte"])},
         "Properties.CustomerCode.column.json": {"$schema": SCHEMA_URL, **_customer_code_link(code_href)},
         "Properties.PropertyId.column.json": {
-            "$schema": SCHEMA_URL, "elmType": "div", "style": dict(flex),
-            "children": [{"elmType": "span", "txtContent": "[$PropertyId]"},
-                         _link("工事履歴", f["property_to_work"])]},
+            "$schema": SCHEMA_URL,
+            "elmType": "div",
+            "style": dict(pill_row_style),
+            "children": [
+                _code_link(prop_detail_href, text="@currentField", extra_style={"font-weight": "600"}),
+                _quick_link("工事", prop_id_work_href),
+                _quick_link("ｱﾌﾀｰ", prop_id_after_href),
+            ],
+        },
         "WorkHistory.Customer.column.json": {"$schema": SCHEMA_URL, **_link("[$Customer.lookupValue]", f["customer_lookup_karte"])},
         "WorkHistory.CustomerCode.column.json": {"$schema": SCHEMA_URL, **_customer_code_link(code_href)},
         "WorkHistory.PropertyCode.column.json": {
@@ -490,6 +569,7 @@ def build_formats(inputs, overrides=None):
     meta = {
         "CustomersV1.CustomerId.column.json": ("CustomersV1", "CustomerId"),
         "CustomersV1.Title.column.json": ("CustomersV1", "Title"),
+        "Opportunities.OpportunityId.column.json": ("Opportunities", "OpportunityId"),
         "Properties.Customer.column.json": ("Properties", "Customer"),
         "Properties.CustomerCode.column.json": ("Properties", "CustomerCode"),
         "Properties.PropertyId.column.json": ("Properties", "PropertyId"),
@@ -504,10 +584,67 @@ def build_view_formats(inputs, overrides=None):
     """Build SharePoint v2 board-formatting JSON documents for board views."""
     lists = inputs["lists"]
     pats = resolve_patterns(inputs, overrides)
-    wh_spec = inputs["specs"].get("WorkHistory", {})
-    board_names = {v["name"] for v in wh_spec.get("views", []) if v.get("viewType") == "board"}
     docs, meta = {}, {}
-    if "WorkHistory" in lists and "進捗管理ボード" in board_names:
+
+    cust_spec = inputs["specs"].get("CustomersV1", {})
+    cust_boards = {v["name"] for v in cust_spec.get("views", []) if v.get("viewType") == "board"}
+    if "CustomersV1" in lists and "顧客ステータス別ボード" in cust_boards:
+        cust_karte_href = to_formula("customer_karte", pats["customer_karte"], lists, "CustomersV1")
+        docs["CustomersV1.StatusBoard.board.json"] = {
+            "$schema": BOARD_SCHEMA_URL,
+            "hideSelection": False,
+            "formatter": {
+                "elmType": "div",
+                "attributes": {"class": "sp-card-container"},
+                "children": [
+                    _board_default_click_button(),
+                    _board_card_body([
+                        _board_title_row(),
+                        _board_link_row("顧客ID:", "[$CustomerId]", cust_karte_href),
+                        _board_meta_row("担当営業: ", "[$SalesRep]"),
+                        _board_meta_row("所在地: ", "[$Area]"),
+                        _board_meta_row("最終接点: ", "[$LastContactOn]", is_date=True),
+                    ]),
+                ],
+            },
+        }
+        meta["CustomersV1.StatusBoard.board.json"] = ("CustomersV1", "顧客ステータス別ボード", "board")
+
+    opp_spec = inputs["specs"].get("Opportunities", {})
+    opp_boards = {v["name"] for v in opp_spec.get("views", []) if v.get("viewType") == "board"}
+    if "Opportunities" in lists and "営業フェーズ別ボード" in opp_boards:
+        opp_detail_href = _guarded_filter_href(
+            "opportunity_detail", pats["opportunity_detail"], lists, "Opportunities",
+        )
+        opp_cust_board_href = _code_lookup_href(
+            "CustomerId", "opportunity_customer_lookup", pats["opportunity_customer_lookup"],
+            "customer_code_fallback", pats["customer_code_fallback"], lists, "[$CustomerCode]",
+        )
+        docs["Opportunities.SalesPhaseBoard.board.json"] = {
+            "$schema": BOARD_SCHEMA_URL,
+            "hideSelection": False,
+            "formatter": {
+                "elmType": "div",
+                "attributes": {"class": "sp-card-container"},
+                "children": [
+                    _board_default_click_button(),
+                    _board_card_body([
+                        _board_title_row(),
+                        _board_link_row("商談ID:", "[$OpportunityId]", opp_detail_href),
+                        _board_link_row("顧客ID:", "[$CustomerCode]", opp_cust_board_href),
+                        _board_meta_row("工事区分: ", "[$WorkCategory]"),
+                        _board_meta_row("担当: ", "[$SalesOwner]"),
+                        _board_meta_row("ヨミ: ", "[$YomiRank]"),
+                        _board_meta_row("完了予定: ", "[$ExpectedCloseOn]", is_date=True),
+                    ]),
+                ],
+            },
+        }
+        meta["Opportunities.SalesPhaseBoard.board.json"] = ("Opportunities", "営業フェーズ別ボード", "board")
+
+    wh_spec = inputs["specs"].get("WorkHistory", {})
+    wh_boards = {v["name"] for v in wh_spec.get("views", []) if v.get("viewType") == "board"}
+    if "WorkHistory" in lists and "進捗管理ボード" in wh_boards:
         prop_board_href = _code_lookup_href(
             "Property", "property_lookup_detail", pats["property_lookup_detail"],
             "property_code_fallback", pats["property_code_fallback"], lists, "[$PropertyCode]",
@@ -523,38 +660,15 @@ def build_view_formats(inputs, overrides=None):
                 "elmType": "div",
                 "attributes": {"class": "sp-card-container"},
                 "children": [
-                    {
-                        "elmType": "div",
-                        "attributes": {
-                            "class": (
-                                "ms-bgColor-white sp-css-borderColor-neutralLight "
-                                "sp-card-borderHighlight sp-card-subContainer sp-card-subContainer-borderRadius"
-                            ),
-                        },
-                        "style": {
-                            "padding": "12px",
-                            "display": "flex",
-                            "flex-direction": "column",
-                            "gap": "6px",
-                        },
-                        "children": [
-                            {
-                                "elmType": "p",
-                                "txtContent": "=if([$Title] == '', '–', [$Title])",
-                                "attributes": {
-                                    "title": "[$Title]",
-                                    "class": "ms-fontColor-neutralPrimary sp-card-content sp-card-highlightedContent",
-                                },
-                                "style": {"margin": "0", "font-weight": "600"},
-                            },
-                            _board_link_row("物件ID:", "[$PropertyCode]", prop_board_href),
-                            _board_link_row("顧客ID:", "[$CustomerCode]", cust_board_href),
-                            _board_meta_row("工種: ", "[$WorkType]"),
-                            _board_meta_row("担当: ", "[$AssignedTo]"),
-                            _board_meta_row("着工: ", "[$StartDate]", is_date=True),
-                            _board_meta_row("完成: ", "[$CompletedOn]", is_date=True),
-                        ],
-                    }
+                    _board_card_body([
+                        _board_title_row(),
+                        _board_link_row("物件ID:", "[$PropertyCode]", prop_board_href),
+                        _board_link_row("顧客ID:", "[$CustomerCode]", cust_board_href),
+                        _board_meta_row("工種: ", "[$WorkType]"),
+                        _board_meta_row("担当: ", "[$AssignedTo]"),
+                        _board_meta_row("着工: ", "[$StartDate]", is_date=True),
+                        _board_meta_row("完成: ", "[$CompletedOn]", is_date=True),
+                    ]),
                 ],
             },
         }

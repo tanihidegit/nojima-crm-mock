@@ -2,22 +2,60 @@
   "$schema": "https://developer.microsoft.com/json-schemas/sp/v2/column-formatting.schema.json",
   "elmType": "div",
   "style": {
-    "display": "flex",
+    "display": "=if(@currentField == '', 'none', 'flex')",
     "flex-wrap": "nowrap",
     "align-items": "center",
-    "gap": "8px"
+    "gap": "6px"
   },
   "children": [
     {
-      "elmType": "span",
-      "txtContent": "[$PropertyId]"
+      "elmType": "a",
+      "txtContent": "@currentField",
+      "attributes": {
+        "target": "_blank",
+        "rel": "noopener noreferrer",
+        "class": "ms-fontColor-themePrimary",
+        "href": "=@currentWeb + '/Lists/Properties/DispForm.aspx?ID=' + [$ID]"
+      },
+      "style": {
+        "text-decoration": "underline",
+        "font-weight": "600"
+      }
     },
     {
       "elmType": "a",
-      "txtContent": "工事履歴",
+      "txtContent": "工事",
       "attributes": {
-        "target": "_self",
-        "href": "=@currentWeb + '/Lists/WorkHistory/AllItems.aspx?FilterField1=PropertyCode&FilterValue1=' + [$PropertyId]"
+        "target": "_blank",
+        "rel": "noopener noreferrer",
+        "class": "ms-fontColor-themePrimary",
+        "href": "=@currentWeb + '/Lists/WorkHistory/' + if(@currentField != '' && indexOf(@currentField, '&') == -1 && indexOf(@currentField, '#') == -1 && indexOf(@currentField, '?') == -1 && indexOf(@currentField, '%') == -1 && indexOf(@currentField, '=') == -1 && indexOf(@currentField, '+') == -1 && indexOf(@currentField, '/') == -1 && indexOf(@currentField, '\\\\') == -1 && indexOf(@currentField, ' ') == -1, 'AllItems.aspx?FilterField1=PropertyCode&FilterValue1=' + @currentField + '&FilterType1=Text', 'AllItems.aspx')"
+      },
+      "style": {
+        "text-decoration": "none",
+        "font-size": "11px",
+        "padding": "1px 6px",
+        "border": "1px solid",
+        "border-radius": "10px",
+        "white-space": "nowrap"
+      }
+    },
+    {
+      "elmType": "a",
+      "txtContent": "ｱﾌﾀｰ",
+      "attributes": {
+        "target": "_blank",
+        "rel": "noopener noreferrer",
+        "class": "ms-fontColor-themePrimary",
+        "href": "=@currentWeb + '/Lists/AfterService/' + if(@currentField != '' && indexOf(@currentField, '&') == -1 && indexOf(@currentField, '#') == -1 && indexOf(@currentField, '?') == -1 && indexOf(@currentField, '%') == -1 && indexOf(@currentField, '=') == -1 && indexOf(@currentField, '+') == -1 && indexOf(@currentField, '/') == -1 && indexOf(@currentField, '\\\\') == -1 && indexOf(@currentField, ' ') == -1, 'AllItems.aspx?FilterField1=PropertyCode&FilterValue1=' + @currentField + '&FilterType1=Text', 'AllItems.aspx')"
+      },
+      "style": {
+        "text-decoration": "none",
+        "font-size": "11px",
+        "padding": "1px 6px",
+        "border": "1px solid",
+        "border-radius": "10px",
+        "white-space": "nowrap"
       }
     }
   ]

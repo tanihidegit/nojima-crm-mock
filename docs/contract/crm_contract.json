@@ -990,6 +990,212 @@
           "min": 0
         }
       ]
+    },
+    "AfterService": {
+      "urlName": "Lists/AfterService",
+      "keyField": "AfterServiceId",
+      "keyPattern": "^AS-[0-9]{4,}$",
+      "select": "Id,Title,AfterServiceId,CustomerCode,PropertyCode,RelatedWorkCode,Customer/Id,Customer/CustomerId,Property/Id,Property/PropertyId,Status,Category,Priority,AssignedTo,ReceivedOn,ScheduledOn,CompletedOn,WarrantyType,IsBillable,Summary,ResolutionNote",
+      "expand": "Customer,Property",
+      "fields": [
+        {
+          "name": "AfterServiceId",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": true,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "CustomerCode",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "PropertyCode",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "RelatedWorkCode",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "Customer",
+          "type": "Lookup",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": "CustomersV1",
+          "lookupField": "CustomerId"
+        },
+        {
+          "name": "Property",
+          "type": "Lookup",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": "Properties",
+          "lookupField": "PropertyId"
+        },
+        {
+          "name": "Status",
+          "type": "Choice",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "未対応",
+            "調査中",
+            "手配中",
+            "対応中",
+            "完了",
+            "クローズ"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "Category",
+          "type": "Choice",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "定期点検",
+            "不具合・修繕",
+            "クレーム",
+            "保証請求",
+            "設備トラブル",
+            "その他"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "Priority",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "高",
+            "中",
+            "低"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "AssignedTo",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "ReceivedOn",
+          "type": "DateTime",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "ScheduledOn",
+          "type": "DateTime",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "CompletedOn",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "WarrantyType",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "火災",
+            "10年設備",
+            "20年長期",
+            "シロアリ",
+            "対象外"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "IsBillable",
+          "type": "Choice",
+          "required": true,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "無償",
+            "有償発展"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "Summary",
+          "type": "Text",
+          "required": true,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "ResolutionNote",
+          "type": "Note",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        }
+      ]
     }
   }
 }

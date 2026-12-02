@@ -24,8 +24,8 @@ ROOT = Path(__file__).resolve().parents[2]
 
 # provisioning/schema/lists.json を canonical JSON (sort_keys・区切り最小・ensure_ascii=False) にした sha256。
 # 改行コード差(CRLF/LF)を吸収するためファイルバイトではなく内容で固定する。
-# スキーマを意図して変更したら、独立レビューのうえここを更新する。基準: main 7d4ef23 + Opportunity→WorkHistory Power Automate Flow 最小列/選択肢同期 (Opportunities.WorkCreationLock/LockToken, WorkHistory.Source 廃棄値, ActivityLogs.ActivityType PropertyIssue・ErrorCode)。
-EXPECTED_CONTRACT_HASH = "526187c420f19ff37a8ab2048d4dbf8899390fab965f631c5c776fb31ef2c704"
+# スキーマを意図して変更したら、独立レビューのうえここを更新する。基準: main + Opportunity→WorkHistory Flow 同期 + AfterService 17列・索引8列・標準ビュー3本追加。
+EXPECTED_CONTRACT_HASH = "51689cecc63f015b9c6e0f495eceebbb2cdd483a7776cc9dec99a41a6f37c6a3"
 SAMPLE_FILES = ("customers.csv", "properties.csv", "work_history.csv")
 DEFAULT_SAMPLE_ROWS = 30
 REQUIRED_DOCS = (

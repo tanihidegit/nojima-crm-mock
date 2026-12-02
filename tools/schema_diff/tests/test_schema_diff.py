@@ -185,8 +185,8 @@ class CleanMatchTests(Base):
 
     def test_the_committed_schema_has_the_expected_shape(self):
         m = model()
-        self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities"], [l["name"] for l in m])
-        self.assertEqual(78, sum(len(l["columns"]) for l in m))  # 12 + 8 + 26 + 11 + 21 (+ErrorCode, +WorkCreationLock/LockToken)
+        self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService"], [l["name"] for l in m])
+        self.assertEqual(95, sum(len(l["columns"]) for l in m))  # 12 + 8 + 26 + 12 + 20 + 17
 
     def test_pre_built_age_band_snapshot_gets_additive_only_fix_plan(self):
         m = model()
@@ -320,6 +320,43 @@ class CleanMatchTests(Base):
         self.assertEqual([], plan["manual"])
         self.assertFalse([a for a in plan["actions"] if any(w in a["action"] for w in sd.FORBIDDEN_ACTION_WORDS)])
 
+    def test_pre_after_service_snapshot_gets_create_list_plus_17_add_column_fix_plan(self):
+        cols = {c["internal"] for c in listof(model(), "AfterService")["columns"]}
+        self.assertEqual(17, len(cols))
+        for fmt in RENDERERS:
+            with self.subTest(fmt=fmt):
+                m = model()
+                m.remove(listof(m, "AfterService"))
+                plan_path = self.tmp / ("fix_as_%s.json" % fmt)
+                code, out = self.run_tool(self.write(RENDERERS[fmt](m)), "--fix-plan", str(plan_path))
+                self.assertEqual(1, code, out)
+                self.assertIn("LIST_MISSING", out)
+                plan = json.loads(plan_path.read_text(encoding="utf-8"))
+                self.assertEqual(1, sum(a["action"] == "create_list" for a in plan["actions"]))
+                self.assertEqual(cols, {a["column"] for a in plan["actions"] if a["action"] == "add_column"})
+                self.assertEqual({"AfterService"}, {a["list"] for a in plan["actions"]})
+                self.assertEqual(18, len(plan["actions"]))
+                self.assertFalse(plan["destructive"] or any(a["destructive"] for a in plan["actions"]))
+                self.assertEqual([], plan["manual"])
+                spec = {a["column"]: a["detail"]["spec"] for a in plan["actions"] if a["action"] == "add_column"}
+                self.assertEqual(("Text", True, True, True),
+                                 (spec["AfterServiceId"]["type"], spec["AfterServiceId"]["required"],
+                                  spec["AfterServiceId"]["indexed"], spec["AfterServiceId"]["unique"]))
+                self.assertEqual(("CustomersV1", "CustomerId", False, False),
+                                 (spec["Customer"]["lookupList"], spec["Customer"]["lookupField"],
+                                  spec["Customer"]["required"], spec["Customer"]["indexed"]))
+                self.assertEqual(("Properties", "PropertyId", False, False),
+                                 (spec["Property"]["lookupList"], spec["Property"]["lookupField"],
+                                  spec["Property"]["required"], spec["Property"]["indexed"]))
+                self.assertEqual(["未対応", "調査中", "手配中", "対応中", "完了", "クローズ"], spec["Status"]["choices"])
+                self.assertEqual("未対応", spec["Status"]["default"])
+                self.assertEqual(["定期点検", "不具合・修繕", "クレーム", "保証請求", "設備トラブル", "その他"], spec["Category"]["choices"])
+                self.assertEqual(["高", "中", "低"], spec["Priority"]["choices"])
+                self.assertEqual("中", spec["Priority"]["default"])
+                self.assertEqual(["火災", "10年設備", "20年長期", "シロアリ", "対象外"], spec["WarrantyType"]["choices"])
+                self.assertEqual(["無償", "有償発展"], spec["IsBillable"]["choices"])
+                self.assertEqual("無償", spec["IsBillable"]["default"])
+
     def test_activity_logs_column_specs_in_the_fix_plan(self):
         m = model()
         m.remove(listof(m, "ActivityLogs"))
@@ -362,6 +399,21 @@ class DiscrepancyTests(Base):
 
     def test_missing_activity_logs_list(self):
         self.assert_detected(lambda m: m.remove(listof(m, "ActivityLogs")), "LIST_MISSING", "ActivityLogs", None)
+
+    def test_missing_after_service_list(self):
+        self.assert_detected(lambda m: m.remove(listof(m, "AfterService")), "LIST_MISSING", "AfterService", None)
+
+    def test_after_service_column_drift(self):
+        self.assert_detected(lambda m: find(m, "AfterService", "AfterServiceId").update(unique=False), "UNIQUE_DIFF", "AfterService", "AfterServiceId")
+        self.assert_detected(lambda m: find(m, "AfterService", "Status")["choices"].remove("クローズ"), "CHOICE_MISSING", "AfterService", "Status")
+        self.assert_detected(lambda m: find(m, "AfterService", "Status").update(default=None), "DEFAULT_DIFF", "AfterService", "Status")
+        self.assert_detected(lambda m: find(m, "AfterService", "Category")["choices"].remove("保証請求"), "CHOICE_MISSING", "AfterService", "Category")
+        self.assert_detected(lambda m: find(m, "AfterService", "Priority").update(default="高"), "DEFAULT_DIFF", "AfterService", "Priority")
+        self.assert_detected(lambda m: find(m, "AfterService", "IsBillable").update(default=None), "DEFAULT_DIFF", "AfterService", "IsBillable")
+        self.assert_detected(lambda m: find(m, "AfterService", "ScheduledOn").update(indexed=False), "INDEXED_DIFF", "AfterService", "ScheduledOn")
+        self.assert_detected(lambda m: find(m, "AfterService", "RelatedWorkCode").update(indexed=False), "INDEXED_DIFF", "AfterService", "RelatedWorkCode")
+        self.assert_detected(lambda m: find(m, "AfterService", "Customer").update(lookup_field="Title"), "LOOKUP_TARGET_MISMATCH", "AfterService", "Customer")
+        self.assert_detected(lambda m: find(m, "AfterService", "Property").update(lookup_list="CustomersV1"), "LOOKUP_TARGET_MISMATCH", "AfterService", "Property")
 
     def test_activity_logs_column_drift(self):
         def person_as_text(m):
