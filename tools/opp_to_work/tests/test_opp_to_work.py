@@ -250,7 +250,7 @@ class IdempotencyAndLockingTests(unittest.TestCase):
             )
 
         res = run_opportunity_to_work(
-            store, opp["Id"], system="F1", on_after_create_before_l4=race_create_second
+            store, opp["Id"], system="F1", use_lock=False, on_after_create_before_l4=race_create_second
         )
         self.assertEqual(res.status, "DUPLICATE_DETECTED")
         self.assertEqual(res.error_code, "DUPLICATE_WORKID")
@@ -702,6 +702,9 @@ class IdempotencyAndLockingTests(unittest.TestCase):
         self.assertEqual(s2.deleted_work_ids, [])
         self.assertEqual(s2.blocked_referenced_work_ids, [bad_abandoned["WorkId"]])
         self.assertIsNotNone(store2.get_item("WorkHistory", bad_abandoned["Id"]))
+        ref_logs = [a for a in store2.list_items("ActivityLogs") if a.get("ErrorCode") == "SWEEP_REF_NONZERO"]
+        self.assertEqual(len(ref_logs), 1)
+        self.assertEqual(ref_logs[0]["WorkId"], bad_abandoned["Id"])
 
 
 class MissingKeysAndFailureRecoveryTests(unittest.TestCase):
@@ -804,25 +807,34 @@ class MissingKeysAndFailureRecoveryTests(unittest.TestCase):
         self.assertEqual(verify_store_integrity(store), [])
 
     def test_d5_writeback_failed_keeps_work_and_c4_recovers(self):
-        store, _ = make_store("current")
+        store, clock_box = make_store("current")
         opp = store.get_by_key("Opportunities", "OPP-0003")
         before_works = len(store.list_items("WorkHistory"))
         store.update_item("Opportunities", opp["Id"], {"Phase": "7.契約", "Outcome": "成約"})
 
-        store.inject_update_fault("Opportunities", StoreOperationError("SIMULATED_WRITEBACK_ERROR"))
-        r_fail = run_opportunity_to_work(store, opp["Id"])
+        r_fail = run_opportunity_to_work(
+            store,
+            opp["Id"],
+            on_before_writeback=lambda _w: store.inject_update_fault(
+                "Opportunities", StoreOperationError("SIMULATED_WRITEBACK_ERROR")
+            ),
+        )
 
         self.assertEqual(r_fail.status, "FAILED")
         self.assertEqual(r_fail.error_code, "WRITEBACK_FAILED")
         self.assertEqual(len(store.list_items("WorkHistory")), before_works + 1)
         self.assertIsNone(store.get_item("Opportunities", opp["Id"])["WorkId"])
+        wb_logs = [a for a in store.list_items("ActivityLogs") if a.get("ErrorCode") == "WRITEBACK_FAILED"]
+        self.assertEqual(len(wb_logs), 1)
 
-        # C4 recovery links the existing WorkHistory with 0 duplicates
+        # After lock TTL expires (10 min), C4 recovery adopts the existing WorkHistory with 0 duplicates
+        clock_box[0] = clock_box[0] + timedelta(minutes=11)
         r_rec = run_opportunity_to_work(store, opp["Id"], system="F2")
         self.assertEqual(r_rec.status, "RECOVERED_WRITEBACK")
         self.assertEqual(r_rec.work_sp_id, r_fail.work_sp_id)
         self.assertEqual(len(store.list_items("WorkHistory")), before_works + 1)
         self.assertEqual(verify_store_integrity(store), [])
+        self.assertEqual(validate_store_against_contract(store), [])
 
     def test_customer_missing_refuses_creation_and_records_audit_event(self):
         store, _ = make_store("current")
@@ -1090,10 +1102,27 @@ class RollbackViewsAndNegativeControlTests(unittest.TestCase):
                 },
             )
 
-        # 2. Schema guard rejects unknown columns in current mode (lists.json is strict)
+        # 2. Schema guard rejects unknown columns, negative LockToken, and unlogged ErrorCode ('LOCK_HELD')
         opp = store.get_by_key("Opportunities", "OPP-0001")
         with self.assertRaises(SchemaViolationError):
-            store.update_item("Opportunities", opp["Id"], {"WorkCreationLock": "F1:x|2026-12-02T10:00:00+09:00"})
+            store.update_item("Opportunities", opp["Id"], {"NonExistentColumn": "x"})
+        with self.assertRaises(SchemaViolationError):
+            store.update_item("Opportunities", opp["Id"], {"LockToken": -1})
+        cust0 = store.get_by_key("CustomersV1", "C1001")
+        with self.assertRaises(SchemaViolationError):
+            store.create_item(
+                "ActivityLogs",
+                {
+                    "Title": "商談→工事 テスト OPP-0001",
+                    "ActivityType": "その他",
+                    "ActivityDateTime": "2026-12-02T09:00:00",
+                    "AssignedTo": store.ensure_user("システム連携アカウント(架空)"),
+                    "CustomerId": cust0["Id"],
+                    "ErrorCode": "LOCK_HELD",
+                    "Summary": "[OPP2WORK] OPP-0001 ErrorCode=LOCK_HELD",
+                    "Outcome": "その他",
+                },
+            )
 
         # 3. Integrity verifier detects mirror mismatch, lost-without-reason, and customer name leak in log
         store.update_item("Opportunities", opp["Id"], {"CustomerCode": "C1002"})
@@ -1115,6 +1144,72 @@ class RollbackViewsAndNegativeControlTests(unittest.TestCase):
         )
         codes2 = {f.code for f in verify_store_integrity(store)}
         self.assertIn("LOG_CUSTOMER_NAME_LEAK", codes2)
+
+    def test_current_schema_supports_atomic_lock_error_code_and_contract_validation(self):
+        store, clock_box = make_store("current")
+        self.assertTrue(store.has_lock_columns)
+        self.assertTrue(store.has_abandoned_source)
+        self.assertTrue(store.has_property_issue_activity_type)
+        self.assertIn("SWEEP_REF_NONZERO", store.error_code_choices)
+
+        opp = store.get_by_key("Opportunities", "OPP-0005")
+        store.soft_delete_item("Properties", opp["Property"])
+        store.update_item(
+            "Opportunities",
+            opp["Id"],
+            {"Phase": "7.契約", "Outcome": "成約"},
+            allow_dangling_lookup=True,
+        )
+        res = run_opportunity_to_work(store, opp["Id"], system="F1")
+        self.assertEqual(res.status, "CREATED")
+        self.assertEqual(res.lock_token, 1)
+        self.assertEqual(res.warning_code, "PROPERTY_NOT_FOUND")
+        final_opp = store.get_item("Opportunities", opp["Id"])
+        self.assertEqual(final_opp["LockToken"], 1)
+        self.assertIsNone(final_opp["WorkCreationLock"])
+
+        log = store.get_item("ActivityLogs", res.activity_log_ids[0])
+        self.assertEqual(log["ActivityType"], "PropertyIssue")
+        self.assertEqual(log["ErrorCode"], "PROPERTY_NOT_FOUND")
+        self.assertEqual([r["Id"] for r in evaluate_caml_view(store, "ActivityLogs", PROPERTY_NOT_FOUND_VIEW_CAML)], [log["Id"]])
+
+        # D2 intentionally soft-deleted OPP-0005's Property; verify every ActivityLogs & newly created WorkHistory validates.
+        d2_contract_findings = [
+            f for f in validate_store_against_contract(store)
+            if not (f.code == "CONTRACT_LOOKUP_KEY" and f.record_id in ("OPP-0005", "W00005"))
+        ]
+        self.assertEqual(d2_contract_findings, [])
+
+        # Stage 2 SWEEP_REF_NONZERO on a clean store validates 100% of all 5 lists against crm_contract.json
+        store2, clock_box2 = make_store("current")
+        opp2 = store2.get_by_key("Opportunities", "OPP-0003")
+        store2.update_item("Opportunities", opp2["Id"], {"Phase": "7.契約", "Outcome": "成約"})
+        bad_abandoned = store2.create_item(
+            "WorkHistory",
+            {
+                "Title": "【増改築工事】株式会社あおば住建(架空) / OPP-0003",
+                "WorkId": store2.next_work_id(),
+                "Customer": opp2["CustomerId"],
+                "CustomerCode": opp2["CustomerCode"],
+                "WorkClass": "通常",
+                "WorkType": "増改築",
+                "WorkStatus": "図面確定",
+                "Source": ABANDONED_SOURCE,
+                "RunId": "OPP2WORK-CUR-ABANDONED-SWEEP",
+                "OpportunityPhase": "7.契約",
+                "ContractStatus": "本契約",
+                "ContractSignedOn": "2026-12-02",
+                "Opportunity": opp2["Id"],
+                "OpportunityCode": "OPP-0003",
+            },
+        )
+        store2.update_item("Opportunities", opp2["Id"], {"WorkId": bad_abandoned["Id"]})
+        clock_box2[0] = clock_box2[0] + timedelta(hours=25)
+        s2 = sweep_stage2_delete(store2)
+        self.assertEqual(s2.blocked_referenced_work_ids, [bad_abandoned["WorkId"]])
+        ref_logs = [a for a in store2.list_items("ActivityLogs") if a.get("ErrorCode") == "SWEEP_REF_NONZERO"]
+        self.assertEqual(len(ref_logs), 1)
+        self.assertEqual(validate_store_against_contract(store2), [])
 
     def test_acceptance_cli_runner_passes_json_and_md(self):
         buf = io.StringIO()

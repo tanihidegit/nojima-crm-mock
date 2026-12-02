@@ -23,12 +23,11 @@
 ## 2つのスキーマモード
 
 1. `schema_mode="current"`（既定）:
-   - コミット済みの `provisioning/schema/lists.json` をそのまま使用（追加列・追加選択肢なし）。
+   - コミット済みの `provisioning/schema/lists.json` をそのまま使用します（Power Automate 連携用の最小列・選択肢 `Opportunities.WorkCreationLock` / `LockToken`、`WorkHistory.Source='Opportunity転記(廃棄)'`、`ActivityLogs.ActivityType='PropertyIssue'`、`ActivityLogs.ErrorCode` を含む）。
    - 生成された全アイテムは `tools/contract/contract.py::validate_item(..., strict_choices=True)` で検証されます。
-   - 競合制御は仕様 §7.1 のフォールバック G1–G5 で動作します。
-2. `schema_mode="lock_preview"`（ローカル fixture プレビューのみ）:
-   - ディスク上の `lists.json` を変更せず、メモリ上のコピーにのみ仕様 §7.1 / §8.1 の将来列（`WorkCreationLock`, `LockToken`, `ActivityLogs.ErrorCode`, `ActivityType='PropertyIssue'`, `WorkHistory.Source='Opportunity転記(廃棄)'`）を有効化します。
-   - ETag 条件付きロック・`LockToken` fencing・412 リトライ分岐・採用/廃棄競合・2段階スイープ（C3〜C3j）をローカルで検証します。
+   - スキーマにロック列がある場合は標準の排他ロック/fencing（L1–L5）で動作し、`use_lock=False` 指定時またはロック列未配備スキーマ時はフォールバック G1–G5 で動作します。
+2. `schema_mode="lock_preview"`（後方互換モード）:
+   - ロック列未配備の旧 `lists.json` を読み込む場合にのみ、メモリ上のコピーへ上記の列・選択肢を補完します（現行 `lists.json` に対しては no-op）。
 
 ## 実行方法
 

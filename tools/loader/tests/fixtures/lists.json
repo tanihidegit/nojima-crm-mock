@@ -482,7 +482,8 @@
           "choices": [
             "システム入力",
             "過去取込",
-            "Opportunity転記"
+            "Opportunity転記",
+            "Opportunity転記(廃棄)"
           ],
           "lookupList": null,
           "lookupField": null
@@ -689,7 +690,8 @@
             "メール",
             "商談",
             "契約",
-            "その他"
+            "その他",
+            "PropertyIssue"
           ],
           "lookupList": null,
           "lookupField": null
@@ -799,6 +801,28 @@
             "不在",
             "継続",
             "その他"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "ErrorCode",
+          "displayName": "エラーコード",
+          "type": "Choice",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "CUSTOMER_MISSING",
+            "PROPERTY_CUSTOMER_MISMATCH",
+            "CREATE_FAILED",
+            "WRITEBACK_FAILED",
+            "DUPLICATE_WORKID",
+            "PROPERTY_EMPTY",
+            "PROPERTY_NOT_FOUND",
+            "LOCK_FENCED",
+            "WRITE_OBSOLETE",
+            "SWEEP_REF_NONZERO"
           ],
           "lookupList": null,
           "lookupField": null

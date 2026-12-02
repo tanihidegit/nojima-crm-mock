@@ -148,7 +148,7 @@ def _log_activity(
 
     act_type = (
         "PropertyIssue"
-        if store.schema_mode == "lock_preview"
+        if store.has_property_issue_activity_type
         and error_code in ("PROPERTY_EMPTY", "PROPERTY_NOT_FOUND")
         else "その他"
     )
@@ -166,7 +166,7 @@ def _log_activity(
         "Summary": summary,
         "Outcome": "その他",
     }
-    if store.schema_mode == "lock_preview" and error_code in LOCK_PREVIEW_ERROR_CODES:
+    if error_code in store.error_code_choices:
         payload["ErrorCode"] = error_code
 
     created = store.create_item("ActivityLogs", payload)
@@ -279,7 +279,7 @@ def _mark_work_abandoned(
 
     new_run_id = f"{current.get('RunId') or 'OPP2WORK'}{suffix}"
     patch: Dict[str, Any] = {"RunId": new_run_id}
-    if store.schema_mode == "lock_preview":
+    if store.has_abandoned_source:
         patch["Source"] = ABANDONED_SOURCE
 
     try:
@@ -294,7 +294,7 @@ def _mark_work_abandoned(
         # Row changed for a non-adopt reason; retry once with refreshed ETag.
         retry_run_id = f"{refreshed.get('RunId') or 'OPP2WORK'}{suffix}"
         retry_patch: Dict[str, Any] = {"RunId": retry_run_id}
-        if store.schema_mode == "lock_preview":
+        if store.has_abandoned_source:
             retry_patch["Source"] = ABANDONED_SOURCE
         try:
             updated = store.update_item(
@@ -338,6 +338,7 @@ def run_opportunity_to_work(
     run_suffix: Optional[str] = None,
     lock_ttl_seconds: int = DEFAULT_LOCK_TTL_SECONDS,
     backoff_schedule: Tuple[int, ...] = DEFAULT_BACKOFF_SECONDS,
+    use_lock: Optional[bool] = None,
     on_after_lock: Optional[Callable[[Dict[str, Any], int], None]] = None,
     on_after_create_before_l4: Optional[Callable[[Dict[str, Any]], None]] = None,
     on_before_writeback: Optional[Callable[[Dict[str, Any]], None]] = None,
@@ -378,7 +379,10 @@ def run_opportunity_to_work(
 
     base_run_id = _format_run_id(store.now(), run_suffix)
 
-    if store.schema_mode == "lock_preview":
+    should_use_lock = store.has_lock_columns if use_lock is None else use_lock
+    if should_use_lock:
+        if not store.has_lock_columns:
+            raise ValueError("use_lock=True requires Opportunities.WorkCreationLock and LockToken in schema")
         return _run_with_atomic_lock(
             store,
             opp_sp_id,
@@ -1275,7 +1279,7 @@ def sweep_stage1_mark(
             on_before_mark(work)
 
         patch: Dict[str, Any] = {"RunId": f"{work.get('RunId') or 'OPP2WORK'}-ABANDONED-SWEEP"}
-        if store.schema_mode == "lock_preview":
+        if store.has_abandoned_source:
             patch["Source"] = ABANDONED_SOURCE
 
         try:
