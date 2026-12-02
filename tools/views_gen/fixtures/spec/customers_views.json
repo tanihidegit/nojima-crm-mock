@@ -137,6 +137,36 @@
         }
       ],
       "rowLimit": 100
+    },
+    {
+      "name": "顧客ステータス別ボード",
+      "status": "PROPOSED",
+      "viewType": "board",
+      "isPublic": true,
+      "purpose": "顧客ステータス(CustomerStatus)でグループ化する非既定パブリックボードビュー（Item #62）。カード表面のsp-card-defaultClickButton＋CustomerId直接リンク対応。",
+      "fields": [
+        "CustomerId",
+        "Title",
+        "CustomerStatus",
+        "SalesRep",
+        "Area",
+        "LastContactOn"
+      ],
+      "filters": [
+        {
+          "field": "DedupState",
+          "op": "Eq",
+          "value": "通常"
+        }
+      ],
+      "groupBy": "CustomerStatus",
+      "orderBy": [
+        {
+          "field": "LastContactOn",
+          "ascending": false
+        }
+      ],
+      "rowLimit": 100
     }
   ]
 }

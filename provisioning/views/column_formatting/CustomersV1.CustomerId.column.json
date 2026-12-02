@@ -75,6 +75,24 @@
         "border-radius": "10px",
         "white-space": "nowrap"
       }
+    },
+    {
+      "elmType": "a",
+      "txtContent": "ｱﾌﾀｰ",
+      "attributes": {
+        "target": "_blank",
+        "rel": "noopener noreferrer",
+        "class": "ms-fontColor-themePrimary",
+        "href": "=@currentWeb + '/Lists/AfterService/' + if(@currentField != '' && indexOf(@currentField, '&') == -1 && indexOf(@currentField, '#') == -1 && indexOf(@currentField, '?') == -1 && indexOf(@currentField, '%') == -1 && indexOf(@currentField, '=') == -1 && indexOf(@currentField, '+') == -1 && indexOf(@currentField, '/') == -1 && indexOf(@currentField, '\\\\') == -1 && indexOf(@currentField, ' ') == -1, 'AllItems.aspx?FilterField1=CustomerCode&FilterValue1=' + @currentField + '&FilterType1=Text', 'AllItems.aspx')"
+      },
+      "style": {
+        "text-decoration": "none",
+        "font-size": "11px",
+        "padding": "1px 6px",
+        "border": "1px solid",
+        "border-radius": "10px",
+        "white-space": "nowrap"
+      }
     }
   ]
 }
