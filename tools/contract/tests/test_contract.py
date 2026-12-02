@@ -258,7 +258,8 @@ EXISTING_COLUMNS = {   # sha256 of the canonical JSON of the fields as of main e
     "Properties": ("5a362ba7cfd587082615aebe31a0e7c143cafe560e92327df0f4eaa6c4beb0c2", 7),
     # WorkHistory: 8フェーズ化(WorkStatus.choices を 計画/施工中/完成引渡済 → 図面確定〜引き渡し の8値へ)に伴い再計測。変更はこの1列の choices のみ。
     # 商談↔工事紐づき: Source に『Opportunity転記』、WorkType に『新築』を追加（choices のみ）。Q1/Q2 PO承認(HIGH, Refs #60 #45)。
-    "WorkHistory": ("7bb0405f458165a0128f8ca00b923b03c450e9530d0ce428a8cc26e1ec88ccb8", 16),
+    # Power Automate 連携同期: Source に『Opportunity転記(廃棄)』を追加（choices のみ、非破壊）。
+    "WorkHistory": ("641efd327b87a4e2c8a5e006842129e8cad95c742a703dbcb469b85d49731244", 16),
 }
 # (list, internalName, type, indexed, choices)
 ADDED_COLUMNS = [
@@ -298,7 +299,7 @@ class SalesforceRetirePhase1SchemaTests(unittest.TestCase):
             self.assertEqual((typ, True, False, False, target, key),
                              (x["type"], x["indexed"], x["required"], x["unique"], x["lookupList"], x["lookupField"]), col)
         src = next(f for f in self.lists["WorkHistory"]["fields"] if f["internalName"] == "Source")
-        self.assertEqual(["システム入力", "過去取込", "Opportunity転記"], src["choices"])
+        self.assertEqual(["システム入力", "過去取込", "Opportunity転記", "Opportunity転記(廃棄)"], src["choices"])
 
     def test_new_columns_are_appended_optional_and_exactly_as_specified(self):
         for lst, col, typ, indexed, choices in ADDED_COLUMNS:
@@ -366,11 +367,16 @@ class SalesforceRetirePhase1SchemaTests(unittest.TestCase):
 
 
 # Issue #95 Sprint 1: the new ActivityLogs list (add-only: the 3 existing lists keep their columns, order and views).
+# Power Automate Flow sync: ActivityType += PropertyIssue, ErrorCode (Choice, indexed, optional, 10 codes) appended.
 ACTIVITY_COLUMNS = [   # (internalName, type, required, indexed)
     ("ActivityType", "Choice", True, False), ("ActivityDateTime", "DateTime", True, True), ("AssignedTo", "User", True, False),
     ("CustomerId", "Lookup", True, True), ("WorkId", "Lookup", False, True), ("DurationMinutes", "Number", False, False),
     ("Summary", "Note", False, False), ("NextActionDate", "DateTime", False, False), ("NextActionNote", "Note", False, False),
-    ("Outcome", "Choice", False, False),
+    ("Outcome", "Choice", False, False), ("ErrorCode", "Choice", False, True),
+]
+ACTIVITY_ERROR_CODES = [
+    "CUSTOMER_MISSING", "PROPERTY_CUSTOMER_MISMATCH", "CREATE_FAILED", "WRITEBACK_FAILED", "DUPLICATE_WORKID",
+    "PROPERTY_EMPTY", "PROPERTY_NOT_FOUND", "LOCK_FENCED", "WRITE_OBSOLETE", "SWEEP_REF_NONZERO",
 ]
 
 
@@ -385,8 +391,10 @@ class ActivityLogsTests(unittest.TestCase):
         self.assertEqual([c[0] for c in ACTIVITY_COLUMNS], list(f))
         for name, typ, required, indexed in ACTIVITY_COLUMNS:
             self.assertEqual((typ, required, indexed, False), (f[name]["type"], f[name]["required"], f[name]["indexed"], f[name]["unique"]), name)
-        self.assertEqual(["訪問", "電話", "メール", "商談", "契約", "その他"], f["ActivityType"]["choices"])
+        self.assertEqual(["訪問", "電話", "メール", "商談", "契約", "その他", "PropertyIssue"], f["ActivityType"]["choices"])
         self.assertEqual(["成果あり", "情報収集", "不在", "継続", "その他"], f["Outcome"]["choices"])
+        self.assertEqual(ACTIVITY_ERROR_CODES, f["ErrorCode"]["choices"])
+        self.assertNotIn("LOCK_HELD", f["ErrorCode"]["choices"])
         self.assertEqual(("CustomersV1", "CustomerId"), (f["CustomerId"]["lookupList"], f["CustomerId"]["lookupField"]))
         self.assertEqual(("WorkHistory", "WorkId"), (f["WorkId"]["lookupList"], f["WorkId"]["lookupField"]))
         self.assertEqual((0, 720), (f["DurationMinutes"]["min"], f["DurationMinutes"]["max"]))
@@ -408,7 +416,7 @@ class ActivityLogsTests(unittest.TestCase):
         a = c["lists"]["ActivityLogs"]
         self.assertEqual(("Lists/ActivityLogs", "Id", None), (a["urlName"], a["keyField"], a["keyPattern"]))
         self.assertEqual("Id,Title,ActivityType,ActivityDateTime,AssignedTo/Id,AssignedTo/Title,CustomerId/Id,CustomerId/CustomerId,"
-                         "WorkId/Id,WorkId/WorkId,DurationMinutes,Summary,NextActionDate,NextActionNote,Outcome", a["select"])
+                         "WorkId/Id,WorkId/WorkId,DurationMinutes,Summary,NextActionDate,NextActionNote,Outcome,ErrorCode", a["select"])
         self.assertEqual("AssignedTo,CustomerId,WorkId", a["expand"])
         dur = next(x for x in a["fields"] if x["name"] == "DurationMinutes")
         self.assertEqual((0, 720), (dur["min"], dur["max"]))
@@ -425,12 +433,17 @@ class ActivityLogsTests(unittest.TestCase):
         self.assertIsNone(C.validate_item("ActivityLogs", activity())["WorkId"])     # optional columns may be blank
 
     def test_every_activity_type_and_outcome_is_accepted(self):
-        for t in ("訪問", "電話", "メール", "商談", "契約", "その他"):
+        for t in ("訪問", "電話", "メール", "商談", "契約", "その他", "PropertyIssue"):
             C.validate_item("ActivityLogs", activity(ActivityType=t))
         for o in ("成果あり", "情報収集", "不在", "継続", "その他"):
             C.validate_item("ActivityLogs", activity(Outcome=o))
+        for ec in ACTIVITY_ERROR_CODES:
+            self.assertEqual(ec, C.validate_item("ActivityLogs", activity(ErrorCode=ec))["ErrorCode"])
+        self.assertIsNone(C.validate_item("ActivityLogs", activity(ErrorCode=None))["ErrorCode"])
         self.assertFails(activity(ActivityType="来訪"), "CHOICE_UNKNOWN")
         self.assertFails(activity(Outcome="成功"), "CHOICE_UNKNOWN")
+        self.assertFails(activity(ErrorCode="LOCK_HELD"), "CHOICE_UNKNOWN")
+        self.assertFails(activity(ErrorCode=123), "FIELD_TYPE")
 
     def test_required_columns(self):
         for col in ("ActivityType", "ActivityDateTime", "AssignedTo", "CustomerId"):
@@ -477,6 +490,9 @@ class ActivityLogsTests(unittest.TestCase):
             C._build("ActivityLogs", "", "Outcome,Id", 10)
         self.assertEqual("NOT_INDEXED", str(cm.exception))
         self.assertIn("ActivityDateTime%20desc", C._build("ActivityLogs", "", "ActivityDateTime desc,Id", 10))
+        C._indexed("ActivityLogs", "ErrorCode")
+        self.assertIn("ErrorCode%20eq%20'PROPERTY_NOT_FOUND'",
+                      C._build("ActivityLogs", "ErrorCode eq 'PROPERTY_NOT_FOUND'", "ActivityDateTime desc,Id", 10))
 
 
 class PolicyTests(unittest.TestCase):
@@ -626,10 +642,18 @@ class OpportunitiesContractTests(unittest.TestCase):
         self.assertIn("LostReason", o["select"].split(","))
         self.assertIn("LeadSource", o["select"].split(","))
         self.assertIn("WorkId/Id,WorkId/WorkId", o["select"])
+        self.assertIn("WorkCreationLock", o["select"].split(","))
+        self.assertIn("LockToken", o["select"].split(","))
         self.assertEqual("CustomerId,WorkId,Property", o["expand"])
         self.assertTrue(C.is_key("Opportunities", "OPP-0001"))
         self.assertFalse(C.is_key("Opportunities", "C1001"))
         by_name = {f["name"]: f for f in o["fields"]}
+        self.assertEqual(("Text", False, False, False),
+                         (by_name["WorkCreationLock"]["type"], by_name["WorkCreationLock"]["required"],
+                          by_name["WorkCreationLock"]["indexed"], by_name["WorkCreationLock"]["unique"]))
+        self.assertEqual(("Number", False, False, False, 0),
+                         (by_name["LockToken"]["type"], by_name["LockToken"]["required"],
+                          by_name["LockToken"]["indexed"], by_name["LockToken"]["unique"], by_name["LockToken"]["min"]))
         self.assertEqual("Text", by_name["DecisionMaker"]["type"])
         self.assertEqual(255, by_name["DecisionMaker"]["maxLength"])
         self.assertEqual([], by_name["DecisionMaker"]["choices"])
@@ -662,6 +686,8 @@ class OpportunitiesContractTests(unittest.TestCase):
         for ls in self.LEAD_SOURCES:
             C.validate_item("Opportunities", self._opp(LeadSource=ls))
         C.validate_item("Opportunities", self._opp(DecisionMaker="あ" * 255))
+        C.validate_item("Opportunities", self._opp(WorkCreationLock="F1:OPP2WORK-20261202090000|2026-12-02T09:10:00+09:00", LockToken=1))
+        C.validate_item("Opportunities", self._opp(WorkCreationLock="", LockToken=0))
         for bad, code in (
             ({"Phase": "クローズ済み"}, "CHOICE_UNKNOWN"),
             ({"Phase": "契約"}, "CHOICE_UNKNOWN"),
@@ -679,6 +705,10 @@ class OpportunitiesContractTests(unittest.TestCase):
             ({"CustomerCode": "C9999"}, "LOOKUP_INCONSISTENT"),
             ({"Probability": 101}, "FIELD_RANGE"),
             ({"Probability": -1}, "FIELD_RANGE"),
+            ({"WorkCreationLock": 123}, "FIELD_TYPE"),
+            ({"LockToken": -1}, "FIELD_RANGE"),
+            ({"LockToken": "1"}, "FIELD_TYPE"),
+            ({"LockToken": True}, "FIELD_TYPE"),
         ):
             with self.subTest(bad=bad), self.assertRaises(CE) as cm:
                 C.validate_item("Opportunities", self._opp(**bad))

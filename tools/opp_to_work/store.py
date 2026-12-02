@@ -8,13 +8,13 @@ Strictly offline and synthetic-only:
   recycle bin semantics.
 
 Two schema modes:
-- "current" (default): uses provisioning/schema/lists.json verbatim without any extra
-  columns or choices.
-- "lock_preview": local in-memory preview extending only the in-memory schema copy with
-  the spec-only columns/choices from docs/flows/opportunity_to_work_transition.md
-  §7.1 / §8.1 (Opportunities.WorkCreationLock, Opportunities.LockToken,
+- "current" (default): uses provisioning/schema/lists.json verbatim (including the Flow
+  columns/choices once synced: Opportunities.WorkCreationLock/LockToken,
   WorkHistory.Source='Opportunity転記(廃棄)', ActivityLogs.ErrorCode,
-  ActivityLogs.ActivityType='PropertyIssue'). Never modifies lists.json on disk.
+  ActivityLogs.ActivityType='PropertyIssue').
+- "lock_preview": backwards-compatible mode that ensures those columns/choices exist on
+  an in-memory schema copy even when loading an older pre-sync lists.json. Never modifies
+  lists.json on disk.
 """
 
 from __future__ import annotations
@@ -67,7 +67,7 @@ POSTCODE_RE = re.compile(
 EMAIL_RE = re.compile(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", re.I)
 STREET_RE = re.compile(r"(?:都|道|府|県).{0,24}(?:市|区|町|村).{0,24}(?:丁目|番地|号)")
 
-# Spec-only preview choices from docs/flows/opportunity_to_work_transition.md §8.1.
+# ErrorCode choices aligned with provisioning/schema/lists.json (PR #200 §7.2: 9 base + SWEEP_REF_NONZERO).
 LOCK_PREVIEW_ERROR_CODES = (
     "CUSTOMER_MISSING",
     "PROPERTY_CUSTOMER_MISMATCH",
@@ -78,6 +78,7 @@ LOCK_PREVIEW_ERROR_CODES = (
     "PROPERTY_NOT_FOUND",
     "LOCK_FENCED",
     "WRITE_OBSOLETE",
+    "SWEEP_REF_NONZERO",
 )
 
 SERVICE_ACTOR_NAME = "システム連携アカウント(架空)"
@@ -157,6 +158,7 @@ def _apply_lock_preview_extensions(schema_doc: Dict[str, Any]) -> Dict[str, Any]
                 "choices": [],
                 "lookupList": None,
                 "lookupField": None,
+                "min": 0,
             }
         )
 
@@ -252,6 +254,28 @@ class SandboxStore:
 
     def set_clock(self, clock: Callable[[], datetime]) -> None:
         self._clock = clock
+
+    @property
+    def has_lock_columns(self) -> bool:
+        opp_fields = self.fields_by_list.get("Opportunities", {})
+        return "WorkCreationLock" in opp_fields and "LockToken" in opp_fields
+
+    @property
+    def has_abandoned_source(self) -> bool:
+        src = self.fields_by_list.get("WorkHistory", {}).get("Source", {})
+        return "Opportunity転記(廃棄)" in src.get("choices", [])
+
+    @property
+    def has_property_issue_activity_type(self) -> bool:
+        atype = self.fields_by_list.get("ActivityLogs", {}).get("ActivityType", {})
+        return "PropertyIssue" in atype.get("choices", [])
+
+    @property
+    def error_code_choices(self) -> Tuple[str, ...]:
+        ec = self.fields_by_list.get("ActivityLogs", {}).get("ErrorCode")
+        if not ec:
+            return ()
+        return tuple(ec.get("choices", []))
 
     def ensure_user(self, title: str) -> Dict[str, Any]:
         clean = (title or "").strip() or SERVICE_ACTOR_NAME

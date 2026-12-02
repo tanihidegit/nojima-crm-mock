@@ -800,13 +800,21 @@ class ActivityLogsLoaderTests(Workspace):
         self.fails_with("VALUE_INVALID", ActivityType="来訪")
         self.setUp()
         self.fails_with("VALUE_INVALID", Outcome="失敗")
+        self.setUp()
+        self.fails_with("VALUE_INVALID", ErrorCode="LOCK_HELD")
 
     def test_every_documented_choice_value_loads(self):
-        for i, t in enumerate(("訪問", "電話", "メール", "商談", "契約", "その他")):
+        for i, t in enumerate(("訪問", "電話", "メール", "商談", "契約", "その他", "PropertyIssue")):
             self.edit(i, ActivityType=t)
         for i, o in enumerate(("成果あり", "情報収集", "不在", "継続", "その他")):
             self.edit(10 + i, Outcome=o)
-        self.edit(20, Outcome="")                                    # Outcome is optional
+        for i, ec in enumerate((
+            "CUSTOMER_MISSING", "PROPERTY_CUSTOMER_MISMATCH", "CREATE_FAILED", "WRITEBACK_FAILED",
+            "DUPLICATE_WORKID", "PROPERTY_EMPTY", "PROPERTY_NOT_FOUND", "LOCK_FENCED",
+            "WRITE_OBSOLETE", "SWEEP_REF_NONZERO",
+        )):
+            self.edit(15 + i, ErrorCode=ec)
+        self.edit(25, Outcome="", ErrorCode="")                      # Outcome & ErrorCode are optional
         self.loaded()
 
     def test_duration_range_0_to_720(self):

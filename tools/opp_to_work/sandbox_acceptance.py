@@ -102,18 +102,30 @@ def _check_normal_transition_and_views() -> Tuple[str, str]:
 
 
 def _check_idempotency_and_writeback_recovery() -> Tuple[str, str]:
-    store = _fresh_store("current")
+    clock_box = [datetime(2026, 12, 2, 9, 0, 0, tzinfo=JST)]
+    store = SandboxStore.from_sample_csvs(
+        sample_dir=DEFAULT_SAMPLE_DIR,
+        schema_path=DEFAULT_SCHEMA_PATH,
+        schema_mode="current",
+        clock=lambda: clock_box[0],
+    )
     opp = store.get_by_key("Opportunities", "OPP-0002")
     assert opp is not None
     store.update_item("Opportunities", opp["Id"], {"Phase": "7.契約", "Outcome": "成約"})
 
-    # Simulate write-back failure (D5) then C4 recovery + duplicate re-runs (C1/C2)
-    store.inject_update_fault("Opportunities", StoreOperationError("SIMULATED_WRITEBACK_FAIL"))
-    r_fail = run_opportunity_to_work(store, opp["Id"])
+    # Simulate write-back failure (D5) at L5, then after lock TTL (10m) C4 recovery + duplicate re-runs (C1/C2)
+    r_fail = run_opportunity_to_work(
+        store,
+        opp["Id"],
+        on_before_writeback=lambda _w: store.inject_update_fault(
+            "Opportunities", StoreOperationError("SIMULATED_WRITEBACK_FAIL")
+        ),
+    )
     if r_fail.status != "FAILED" or r_fail.error_code != "WRITEBACK_FAILED":
         return "FAIL", f"expected WRITEBACK_FAILED, got {r_fail.status}/{r_fail.error_code}"
     works_after_fail = len(store.list_items("WorkHistory"))
 
+    clock_box[0] = clock_box[0] + timedelta(minutes=11)
     r_rec = run_opportunity_to_work(store, opp["Id"], system="F2")
     if r_rec.status != "RECOVERED_WRITEBACK" or r_rec.work_id != r_fail.work_id:
         return "FAIL", f"expected RECOVERED_WRITEBACK, got {r_rec.status}"
@@ -124,14 +136,14 @@ def _check_idempotency_and_writeback_recovery() -> Tuple[str, str]:
     r_manual = run_opportunity_to_work(store, opp["Id"], system="F2")
     if r_again.status != "SKIPPED_ALREADY_LINKED" or r_manual.status != "SKIPPED_ALREADY_LINKED":
         return "FAIL", f"re-run not idempotent: {r_again.status}, {r_manual.status}"
-    if verify_store_integrity(store):
-        return "FAIL", "post-recovery integrity findings"
+    if verify_store_integrity(store) or validate_store_against_contract(store):
+        return "FAIL", "post-recovery integrity/contract findings"
     return "PASS", f"D5->{r_fail.work_id} -> C4 recovered, C1/C2 duplicates=0"
 
 
 def _check_fencing_and_two_stage_sweep() -> Tuple[str, str]:
     clock_box = [datetime(2026, 12, 2, 9, 0, 0, tzinfo=JST)]
-    store = SandboxStore.from_sample_csvs(schema_mode="lock_preview", clock=lambda: clock_box[0])
+    store = SandboxStore.from_sample_csvs(schema_mode="current", clock=lambda: clock_box[0])
     opp = store.get_by_key("Opportunities", "OPP-0003")
     assert opp is not None
     store.update_item("Opportunities", opp["Id"], {"Phase": "7.契約", "Outcome": "成約"})
@@ -182,8 +194,8 @@ def _check_fencing_and_two_stage_sweep() -> Tuple[str, str]:
     s2 = sweep_stage2_delete(store)
     if orphan["WorkId"] not in s1.marked_work_ids or orphan["WorkId"] not in s2.deleted_work_ids:
         return "FAIL", f"sweep failed: s1={s1.marked_work_ids} s2={s2.deleted_work_ids}"
-    if verify_store_integrity(store):
-        return "FAIL", "integrity findings after fencing/sweep"
+    if verify_store_integrity(store) or validate_store_against_contract(store):
+        return "FAIL", "integrity/contract findings after fencing/sweep"
     return (
         "PASS",
         f"fencing LOCK_FENCED verified, B={holder_b_res[0].work_id}, sweep s1={len(s1.marked_work_ids)} s2={len(s2.deleted_work_ids)}",
@@ -191,7 +203,7 @@ def _check_fencing_and_two_stage_sweep() -> Tuple[str, str]:
 
 
 def _check_missing_keys_and_rollback() -> Tuple[str, str]:
-    store = _fresh_store("lock_preview")
+    store = _fresh_store("current")
     # D2: deleted property lookup -> PROPERTY_NOT_FOUND warning & view match
     opp = store.get_by_key("Opportunities", "OPP-0005")
     assert opp is not None
@@ -216,6 +228,14 @@ def _check_missing_keys_and_rollback() -> Tuple[str, str]:
     restored, relink = restore_from_recycle_bin(store, rb.recycle_bin_id, assign_new_id=True)
     if relink is None or relink.status != "RECOVERED_WRITEBACK" or relink.work_sp_id != restored["Id"]:
         return "FAIL", "recycle bin restore + System 2 relink failed"
+    # Note: OPP-0005's Property was intentionally soft-deleted to exercise D2, so exclude that
+    # intentional dangling-Property finding while verifying all ActivityLogs & created/restored WorkHistory.
+    contract_findings = [
+        f for f in validate_store_against_contract(store)
+        if not (f.code == "CONTRACT_LOOKUP_KEY" and f.record_id in ("OPP-0005", "W00005"))
+    ]
+    if contract_findings:
+        return "FAIL", f"contract findings after rollback+restore: {len(contract_findings)}"
     return "PASS", f"D2 view match={len(prop_view)}, rollback+restore relinked {restored['WorkId']}"
 
 

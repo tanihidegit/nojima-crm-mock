@@ -139,7 +139,8 @@ class SchemaTests(unittest.TestCase):
 
 
 DATA = gen.generate()
-ACTIVITY_DIGEST = "4b220211c64dd66c5901de1f539b5d309e9488f4bb2448a921b734d6453bb6f0"
+# 1000-scale ActivityLogs digest (updated after adding optional ErrorCode="" column for Power Automate Flow sync; existing 11 columns unchanged).
+ACTIVITY_DIGEST = "55c23b8492457b74bcbefe4dd8f9951f23792868308c92b290358ae99cb284ea"
 
 
 def by(rows, key):
@@ -342,7 +343,7 @@ class ActivityLogsSeedTests(unittest.TestCase):
     """Issue #95 Sprint 1: ActivityLogs sample/seed (fictional rows that reference the existing sample customers/works)."""
 
     COLS = ["Title", "ActivityType", "ActivityDateTime", "AssignedTo", "CustomerId", "WorkId", "DurationMinutes",
-            "Summary", "NextActionDate", "NextActionNote", "Outcome"]
+            "Summary", "NextActionDate", "NextActionNote", "Outcome", "ErrorCode"]
 
     @staticmethod
     def read(path):
@@ -438,6 +439,7 @@ class OpportunitiesSampleTests(unittest.TestCase):
         w = {x["internalName"]: x for x in LISTS["WorkHistory"]["fields"]}
         self.assertEqual(("Opportunities", "OpportunityId"), (w["Opportunity"]["lookupList"], w["Opportunity"]["lookupField"]))
         self.assertIn("Opportunity転記", w["Source"]["choices"])
+        self.assertIn("Opportunity転記(廃棄)", w["Source"]["choices"])
         opps = {r["OpportunityId"]: r for r in self.read("opportunities.csv")}
         works = {r["WorkId"]: r for r in self.read("work_history.csv")}
         props = {r["PropertyId"]: r for r in self.read("properties.csv")}
@@ -503,6 +505,12 @@ class OpportunitiesSampleTests(unittest.TestCase):
         self.assertTrue(f["CustomerCode"]["required"] and f["CustomerCode"]["indexed"] and not f["CustomerCode"]["unique"])
         self.assertTrue(f["OpportunityId"]["unique"] and f["OpportunityId"]["indexed"] and f["OpportunityId"]["required"])
         self.assertEqual((0, 100), (f["Probability"]["min"], f["Probability"]["max"]))
+        self.assertEqual(("Text", False, False, False),
+                         (f["WorkCreationLock"]["type"], f["WorkCreationLock"]["required"],
+                          f["WorkCreationLock"]["indexed"], f["WorkCreationLock"]["unique"]))
+        self.assertEqual(("Number", False, False, False, 0),
+                         (f["LockToken"]["type"], f["LockToken"]["required"],
+                          f["LockToken"]["indexed"], f["LockToken"]["unique"], f["LockToken"]["min"]))
         indexed_count = sum(1 for x in fields if x["indexed"])
         self.assertLessEqual(indexed_count, 20, "SharePoint index limit (20) exceeded")
         self.assertEqual(15, indexed_count)

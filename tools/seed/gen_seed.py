@@ -59,7 +59,7 @@ HEADERS = {
                      "OpportunityPhase", "OpportunityExpectedCloseOn", "ContractStatus", "ContractSignedOn",
                      "PlannerName", "DesignerName", "AfterServiceStatus", "AfterCompletedOn"],
     "activity_logs": ["Title", "ActivityType", "ActivityDateTime", "AssignedTo", "CustomerId", "WorkId",
-                      "DurationMinutes", "Summary", "NextActionDate", "NextActionNote", "Outcome"],
+                      "DurationMinutes", "Summary", "NextActionDate", "NextActionNote", "Outcome", "ErrorCode"],
     "after_service": ["Title", "AfterServiceId", "CustomerCode", "PropertyCode", "RelatedWorkCode",
                       "Customer", "Property", "Status", "Category", "Priority", "AssignedTo",
                       "ReceivedOn", "ScheduledOn", "CompletedOn", "WarrantyType", "IsBillable",
@@ -141,7 +141,7 @@ def make_activities(customers, works, count=None, seed=SEED + 1):
                      "AssignedTo": c["SalesRep"], "CustomerId": c["CustomerId"], "WorkId": wid,
                      "DurationMinutes": minutes, "Summary": "%s。要点を記録(架空)" % title,
                      "NextActionDate": nxt, "NextActionNote": ("%s(架空)" % r.choice(ACT_NEXT)) if has_next else "",
-                     "Outcome": outcome})
+                     "Outcome": outcome, "ErrorCode": ""})
     rows.sort(key=lambda a: (a["ActivityDateTime"], a["CustomerId"], a["Title"]))
     return rows
 
