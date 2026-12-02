@@ -212,11 +212,11 @@ class GeneratorTests(Base):
     def test_deterministic_and_valid(self):
         self.assertEqual(self.files, generate.generate(inputs()))
         self.assertEqual([], validate.validate_generated(self.files, self.lists))
-        self.assertEqual(13, len(self.files))
+        self.assertEqual(15, len(self.files))
 
-    def test_views_cover_four_lists_with_default_sort_filter_group(self):
+    def test_views_cover_five_lists_with_default_sort_filter_group(self):
         by = {e["list"]: e["views"] for e in self.views["lists"]}
-        self.assertEqual({"CustomersV1", "Properties", "WorkHistory", "Opportunities"}, set(by))
+        self.assertEqual({"CustomersV1", "Properties", "WorkHistory", "Opportunities", "AfterService"}, set(by))
         search = by["CustomersV1"][0]
         self.assertTrue(search["isDefaultCandidate"])
         self.assertEqual("DedupState", search["safety"]["firstFilterField"])
@@ -225,6 +225,33 @@ class GeneratorTests(Base):
         self.assertIn("<Where><Eq><FieldRef Name=\"DedupState\"/>", search["caml"])
         self.assertTrue(any(v["groupBy"] == "CustomerStatus" for v in by["CustomersV1"]))
         self.assertTrue(all(v["status"] == UNV for l in by.values() for v in l))
+
+    def test_afterservice_views_id_formatter_and_status_board(self):
+        views = {entry["list"]: entry["views"] for entry in self.views["lists"]}["AfterService"]
+        by_name = {view["name"]: view for view in views}
+        self.assertEqual(
+            ["定期点検予定", "未完了アフター", "物件別アフター履歴", "対応状況別ボード"],
+            list(by_name),
+        )
+        schema_views = {view["name"]: view for view in self.lists["AfterService"]["views"]}
+        for name, source in schema_views.items():
+            self.assertEqual(source["query"], by_name[name]["caml"])
+            self.assertEqual(source["fields"], by_name[name]["fields"])
+        board = by_name["対応状況別ボード"]
+        self.assertEqual(("board", "Status"), (board["viewType"], board["groupBy"]))
+        self.assertIn("AfterServiceId", board["fields"])
+        status_choices = self.lists["AfterService"]["fields"]
+        status_choices = next(field["choices"] for field in status_choices if field["internalName"] == "Status")
+        self.assertEqual(["未対応", "調査中", "手配中", "対応中", "完了", "クローズ"], status_choices)
+        column = self.fmt("AfterService.AfterServiceId.column.json")
+        self.assertEqual("@currentField", column["txtContent"])
+        self.assertIn("/Lists/AfterService/DispForm.aspx?ID=", column["attributes"]["href"])
+        self.assertIn("[$ID]", column["attributes"]["href"])
+        board_doc = self.vfmt("AfterService.StatusBoard.board.json")
+        self.assertTrue(any(node.get("txtContent") == "[$AfterServiceId]" and
+                            "DispForm.aspx?ID=" in node.get("attributes", {}).get("href", "") and
+                            "[$ID]" in node.get("attributes", {}).get("href", "")
+                            for node in _walk_nodes(board_doc["formatter"])))
 
     def test_or_filter_and_relative_date_caml(self):
         wh = next(e for e in self.views["lists"] if e["list"] == "WorkHistory")["views"]
@@ -1427,7 +1454,7 @@ class CliTests(Base):
         import tempfile
         with tempfile.TemporaryDirectory() as d:
             out = Path(d)
-            self.assertEqual(13, len(generate.check_outputs(self.files, out)))  # missing => differ
+            self.assertEqual(15, len(generate.check_outputs(self.files, out)))  # missing => differ
             generate.write_outputs(self.files, out)
             self.assertEqual([], generate.check_outputs(self.files, out))
             (out / "views.json").write_text("{}", encoding="utf-8")

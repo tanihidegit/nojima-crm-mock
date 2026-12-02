@@ -2,7 +2,7 @@
   "generator": "tools/views_gen/generate.py",
   "status": "unverified: not applied to or checked against any SharePoint tenant",
   "schemaSha256": "4547eb3e60252ec8ace74f85d75ea41d843f252fe4b08857e9e285ef5cc43ac7",
-  "specSha256": "034f682749bf3672e6f723c014b542aaef01a4bcda3077da76af43cc2d7d92ea",
+  "specSha256": "452dba00f5a12eaf6c8f7613bb26178beb550939c195a204f75da23a1b4b5e47",
   "lists": [
     {
       "list": "CustomersV1",
@@ -983,9 +983,248 @@
           "viewFormatting": "view_formatting/Opportunities.SalesPhaseBoard.board.json"
         }
       ]
+    },
+    {
+      "list": "AfterService",
+      "views": [
+        {
+          "name": "定期点検予定",
+          "isDefaultCandidate": true,
+          "fields": [
+            "AfterServiceId",
+            "Title",
+            "CustomerCode",
+            "PropertyCode",
+            "Customer",
+            "Property",
+            "Status",
+            "Priority",
+            "AssignedTo",
+            "ScheduledOn",
+            "Summary"
+          ],
+          "filters": [
+            {
+              "field": "Category",
+              "op": "Eq",
+              "value": "定期点検"
+            },
+            {
+              "field": "Status",
+              "op": "Eq",
+              "value": "未対応",
+              "join": "Or"
+            },
+            {
+              "field": "Status",
+              "op": "Eq",
+              "value": "調査中",
+              "join": "Or"
+            },
+            {
+              "field": "Status",
+              "op": "Eq",
+              "value": "手配中",
+              "join": "Or"
+            },
+            {
+              "field": "Status",
+              "op": "Eq",
+              "value": "対応中",
+              "join": "Or"
+            }
+          ],
+          "groupBy": null,
+          "orderBy": [
+            {
+              "field": "ScheduledOn",
+              "ascending": true
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<Where><And><Eq><FieldRef Name=\"Category\"/><Value Type=\"Choice\">定期点検</Value></Eq><Or><Or><Or><Eq><FieldRef Name=\"Status\"/><Value Type=\"Choice\">未対応</Value></Eq><Eq><FieldRef Name=\"Status\"/><Value Type=\"Choice\">調査中</Value></Eq></Or><Eq><FieldRef Name=\"Status\"/><Value Type=\"Choice\">手配中</Value></Eq></Or><Eq><FieldRef Name=\"Status\"/><Value Type=\"Choice\">対応中</Value></Eq></Or></And></Where><OrderBy><FieldRef Name=\"ScheduledOn\"/></OrderBy>",
+          "specStatus": "EXISTS_IN_SCHEMA",
+          "safety": {
+            "firstFilterField": "Category",
+            "firstFilterIndexed": true,
+            "firstFilterOpIndexable": true,
+            "orderByIndexed": {
+              "ScheduledOn": true
+            },
+            "groupByIndexed": null,
+            "lookupColumnsInView": 2,
+            "lookupColumnLimit": 12,
+            "notes": [
+              "Or filter: index use for Or queries is unverified"
+            ],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant"
+        },
+        {
+          "name": "未完了アフター",
+          "isDefaultCandidate": false,
+          "fields": [
+            "AfterServiceId",
+            "Title",
+            "CustomerCode",
+            "PropertyCode",
+            "Customer",
+            "Property",
+            "Category",
+            "Status",
+            "Priority",
+            "AssignedTo",
+            "ReceivedOn",
+            "ScheduledOn",
+            "Summary"
+          ],
+          "filters": [
+            {
+              "field": "Status",
+              "op": "Eq",
+              "value": "未対応"
+            },
+            {
+              "field": "Status",
+              "op": "Eq",
+              "value": "調査中",
+              "join": "Or"
+            },
+            {
+              "field": "Status",
+              "op": "Eq",
+              "value": "手配中",
+              "join": "Or"
+            },
+            {
+              "field": "Status",
+              "op": "Eq",
+              "value": "対応中",
+              "join": "Or"
+            }
+          ],
+          "groupBy": null,
+          "orderBy": [
+            {
+              "field": "ReceivedOn",
+              "ascending": false
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<Where><Or><Or><Or><Eq><FieldRef Name=\"Status\"/><Value Type=\"Choice\">未対応</Value></Eq><Eq><FieldRef Name=\"Status\"/><Value Type=\"Choice\">調査中</Value></Eq></Or><Eq><FieldRef Name=\"Status\"/><Value Type=\"Choice\">手配中</Value></Eq></Or><Eq><FieldRef Name=\"Status\"/><Value Type=\"Choice\">対応中</Value></Eq></Or></Where><OrderBy><FieldRef Name=\"ReceivedOn\" Ascending=\"FALSE\"/></OrderBy>",
+          "specStatus": "EXISTS_IN_SCHEMA",
+          "safety": {
+            "firstFilterField": "Status",
+            "firstFilterIndexed": true,
+            "firstFilterOpIndexable": true,
+            "orderByIndexed": {
+              "ReceivedOn": true
+            },
+            "groupByIndexed": null,
+            "lookupColumnsInView": 2,
+            "lookupColumnLimit": 12,
+            "notes": [
+              "Or filter: index use for Or queries is unverified"
+            ],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant"
+        },
+        {
+          "name": "物件別アフター履歴",
+          "isDefaultCandidate": false,
+          "fields": [
+            "PropertyCode",
+            "AfterServiceId",
+            "Title",
+            "CustomerCode",
+            "Property",
+            "Category",
+            "Status",
+            "ReceivedOn",
+            "CompletedOn",
+            "IsBillable",
+            "RelatedWorkCode",
+            "Summary"
+          ],
+          "filters": [],
+          "groupBy": "PropertyCode",
+          "orderBy": [
+            {
+              "field": "ReceivedOn",
+              "ascending": false
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<GroupBy Collapse=\"TRUE\"><FieldRef Name=\"PropertyCode\"/></GroupBy><OrderBy><FieldRef Name=\"ReceivedOn\" Ascending=\"FALSE\"/></OrderBy>",
+          "specStatus": "EXISTS_IN_SCHEMA",
+          "safety": {
+            "firstFilterField": null,
+            "firstFilterIndexed": null,
+            "firstFilterOpIndexable": null,
+            "orderByIndexed": {
+              "ReceivedOn": true
+            },
+            "groupByIndexed": true,
+            "lookupColumnsInView": 1,
+            "lookupColumnLimit": 12,
+            "notes": [
+              "no static filter: opening this view unfiltered relies on the row limit; above the list view threshold it must be narrowed by a URL filter on an indexed column (unverified)"
+            ],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant"
+        },
+        {
+          "name": "対応状況別ボード",
+          "isDefaultCandidate": false,
+          "fields": [
+            "AfterServiceId",
+            "Title",
+            "CustomerCode",
+            "PropertyCode",
+            "Status",
+            "Category",
+            "Priority",
+            "AssignedTo",
+            "ScheduledOn"
+          ],
+          "filters": [],
+          "groupBy": "Status",
+          "orderBy": [],
+          "rowLimit": 100,
+          "caml": "<GroupBy Collapse=\"TRUE\" GroupLimit=\"30\"><FieldRef Name=\"Status\"/></GroupBy>",
+          "specStatus": "PROPOSED",
+          "safety": {
+            "firstFilterField": null,
+            "firstFilterIndexed": null,
+            "firstFilterOpIndexable": null,
+            "orderByIndexed": {},
+            "groupByIndexed": true,
+            "lookupColumnsInView": 0,
+            "lookupColumnLimit": 12,
+            "notes": [
+              "no static filter: opening this view unfiltered relies on the row limit; above the list view threshold it must be narrowed by a URL filter on an indexed column (unverified)"
+            ],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant",
+          "viewType": "board",
+          "isPublic": true,
+          "viewFormatting": "view_formatting/AfterService.StatusBoard.board.json"
+        }
+      ]
     }
   ],
   "columnFormatting": [
+    {
+      "file": "column_formatting/AfterService.AfterServiceId.column.json",
+      "list": "AfterService",
+      "appliesToColumn": "AfterServiceId",
+      "kind": "column",
+      "status": "unverified: not applied to or checked against any SharePoint tenant"
+    },
     {
       "file": "column_formatting/CustomersV1.CustomerId.column.json",
       "list": "CustomersV1",
@@ -1051,6 +1290,13 @@
     }
   ],
   "viewFormatting": [
+    {
+      "file": "view_formatting/AfterService.StatusBoard.board.json",
+      "list": "AfterService",
+      "appliesToView": "対応状況別ボード",
+      "kind": "board",
+      "status": "unverified: not applied to or checked against any SharePoint tenant"
+    },
     {
       "file": "view_formatting/CustomersV1.StatusBoard.board.json",
       "list": "CustomersV1",

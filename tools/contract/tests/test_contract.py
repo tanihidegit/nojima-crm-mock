@@ -936,6 +936,44 @@ class VendorAssignmentContractTests(unittest.TestCase):
             views["物件別アフター履歴"]["query"],
         )
 
+    def test_afterservice_views_and_id_detail_links(self):
+        root = C.ROOT / "provisioning" / "views"
+        generated = json.loads((root / "views.json").read_text(encoding="utf-8"))
+        after = next(entry for entry in generated["lists"] if entry["list"] == "AfterService")
+        by_name = {view["name"]: view for view in after["views"]}
+        self.assertEqual(
+            ["定期点検予定", "未完了アフター", "物件別アフター履歴", "対応状況別ボード"],
+            list(by_name),
+        )
+        for name in ("定期点検予定", "未完了アフター", "物件別アフター履歴"):
+            self.assertIn("AfterServiceId", by_name[name]["fields"])
+            self.assertEqual(C.SCHEMA["AfterService"]["views"][
+                [v["name"] for v in C.SCHEMA["AfterService"]["views"]].index(name)
+            ]["query"], by_name[name]["caml"])
+        board = by_name["対応状況別ボード"]
+        self.assertEqual("board", board["viewType"])
+        self.assertEqual("Status", board["groupBy"])
+        self.assertIn("AfterServiceId", board["fields"])
+        self.assertEqual(
+            {"未対応", "調査中", "手配中", "対応中", "完了", "クローズ"},
+            set(C.SCHEMA["AfterService"]["fields"]["Status"]["choices"]),
+        )
+        column = json.loads((root / "column_formatting" / "AfterService.AfterServiceId.column.json").read_text(encoding="utf-8"))
+        href = column["attributes"]["href"]
+        self.assertEqual("@currentField", column["txtContent"])
+        self.assertIn("/Lists/AfterService/DispForm.aspx?ID=", href)
+        self.assertIn("[$ID]", href)
+        board_doc = json.loads((root / "view_formatting" / "AfterService.StatusBoard.board.json").read_text(encoding="utf-8"))
+        nodes = [board_doc["formatter"]]
+        found_nodes = []
+        while nodes:
+            node = nodes.pop()
+            found_nodes.append(node)
+            nodes.extend(node.get("children", []))
+        id_link = next(node for node in found_nodes if node.get("txtContent") == "[$AfterServiceId]")
+        self.assertIn("/Lists/AfterService/DispForm.aspx?ID=", id_link["attributes"]["href"])
+        self.assertIn("[$ID]", id_link["attributes"]["href"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)
