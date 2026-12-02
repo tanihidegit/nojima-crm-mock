@@ -52,18 +52,19 @@ DELIVERED = "引き渡し"
 HEADERS = {
     "customers": ["Title", "CustomerId", "CustomerType", "CustomerStatus", "SalesRep", "Area",
                   "RegisteredOn", "LastContactOn", "NameNormalized", "DedupState", "MergedIntoId", "RunId", "LastContactNote"],
-    "properties": ["Title", "PropertyId", "Customer", "CustomerCode", "City", "BuildingType", "BuiltYear", "RunId", "BuiltAgeBand"],
+    "properties": ["Title", "PropertyId", "Customer", "CustomerCode", "City", "BuildingType", "BuiltYear", "RunId", "BuiltAgeBand",
+                   "PostalCode", "StreetAddress", "AddressNormalized", "BuildingName"],
     "work_history": ["Title", "WorkId", "Customer", "CustomerCode", "Property", "PropertyCode", "ContractCode",
                      "WorkClass", "WorkType", "StartDate", "CompletedOn", "WorkStatus", "Amount",
                      "AssignedTo", "Source", "SalesRecordedOn", "RunId",
                      "OpportunityPhase", "OpportunityExpectedCloseOn", "ContractStatus", "ContractSignedOn",
-                     "PlannerName", "DesignerName", "AfterServiceStatus", "AfterCompletedOn"],
+                     "PlannerName", "DesignerName", "AfterServiceStatus", "AfterCompletedOn", "AssignedToPerson", "PlannerPerson", "DesignerPerson"],
     "activity_logs": ["Title", "ActivityType", "ActivityDateTime", "AssignedTo", "CustomerId", "WorkId",
                       "DurationMinutes", "Summary", "NextActionDate", "NextActionNote", "Outcome", "ErrorCode"],
     "after_service": ["Title", "AfterServiceId", "CustomerCode", "PropertyCode", "RelatedWorkCode",
                       "Customer", "Property", "Status", "Category", "Priority", "AssignedTo",
                       "ReceivedOn", "ScheduledOn", "CompletedOn", "WarrantyType", "IsBillable",
-                      "Summary", "ResolutionNote"],
+                      "Summary", "ResolutionNote", "RelatedWork", "AssignedToPerson"],
 }
 
 # ActivityLogs (Issue #95 Sprint 1).  Fictional activities; every Title/Summary/Note carries the (架空) marker.

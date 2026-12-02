@@ -1,8 +1,8 @@
-Title,PropertyId,Customer,CustomerCode,City,BuildingType,BuiltYear,RunId,BuiltAgeBand
-青空 太郎(架空) 物件1,B0001,C001,C001,さいたま市,,,SF-DRYRUN-001,
-株式会社みどり不動産(架空) 物件1,B0002,C002,C002,川越市,,,SF-DRYRUN-001,
-山川 花(架空) 物件1,B0003,C003,C003,所沢市,,,SF-DRYRUN-001,
-株式会社 みどり不動産(架空) 物件1,B0004,C005,C005,川越市,,,SF-DRYRUN-001,
-川村 光(架空) 物件1,B0005,C006,C006,東京都新宿区1-2,,,SF-DRYRUN-001,
-森田 空(架空) 物件1,B0006,C007,C007,鴻巣市,,,SF-DRYRUN-001,
-石川 渚(架空) 物件1,B0007,C008,C008,上尾市,,,SF-DRYRUN-001,
+Title,PropertyId,Customer,CustomerCode,City,BuildingType,BuiltYear,RunId,BuiltAgeBand,PostalCode,StreetAddress,AddressNormalized,BuildingName
+青空 太郎(架空) 物件1,B0001,C001,C001,さいたま市,,,SF-DRYRUN-001,,,,,
+株式会社みどり不動産(架空) 物件1,B0002,C002,C002,川越市,,,SF-DRYRUN-001,,,,,
+山川 花(架空) 物件1,B0003,C003,C003,所沢市,,,SF-DRYRUN-001,,,,,
+株式会社 みどり不動産(架空) 物件1,B0004,C005,C005,川越市,,,SF-DRYRUN-001,,,,,
+川村 光(架空) 物件1,B0005,C006,C006,東京都新宿区1-2,,,SF-DRYRUN-001,,,,,
+森田 空(架空) 物件1,B0006,C007,C007,鴻巣市,,,SF-DRYRUN-001,,,,,
+石川 渚(架空) 物件1,B0007,C008,C008,上尾市,,,SF-DRYRUN-001,,,,,

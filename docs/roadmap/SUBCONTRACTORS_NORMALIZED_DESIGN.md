@@ -1,6 +1,6 @@
 # Subcontractors（協力業者・仕様）縦持ち正規化設計
 
-**状態**: Phase 2 向け設計案（docs のみ）。Lists schema、Salesforce データの移行、SharePoint 実機操作は対象外。
+**状態**: 縦持ち業者割当の設計案。業者マスタ/割当リストのLists schemaは今回追加。Salesforceデータの移行、SharePoint実機操作は対象外。
 **基準**: `origin/main` `cff7c3dac79529b5fb3188e466b938b089598262`（2026-11-29）。Salesforce `ContractedCustomer__c` は READ-ONLY 棚卸しで 1,161 件。実顧客データは本書に含めない。
 
 > [!CAUTION]

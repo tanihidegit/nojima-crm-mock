@@ -67,13 +67,14 @@ POSTCODE_RE = re.compile(
 EMAIL_RE = re.compile(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", re.I)
 STREET_RE = re.compile(r"(?:都|道|府|県).{0,24}(?:市|区|町|村).{0,24}(?:丁目|番地|号)")
 
-# ErrorCode choices aligned with provisioning/schema/lists.json (PR #200 §7.2: 9 base + SWEEP_REF_NONZERO).
+# ErrorCode choices aligned with provisioning/schema/lists.json (property gate + legacy code included).
 LOCK_PREVIEW_ERROR_CODES = (
     "CUSTOMER_MISSING",
     "PROPERTY_CUSTOMER_MISMATCH",
     "CREATE_FAILED",
     "WRITEBACK_FAILED",
     "DUPLICATE_WORKID",
+    "PROPERTY_REQUIRED",
     "PROPERTY_EMPTY",
     "PROPERTY_NOT_FOUND",
     "LOCK_FENCED",

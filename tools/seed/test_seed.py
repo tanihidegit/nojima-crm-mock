@@ -39,7 +39,7 @@ class SchemaTests(unittest.TestCase):
     def test_top_level(self):
         self.assertEqual(set(SCHEMA_DOC), {"schemaVersion", "lists"})
         self.assertEqual(SCHEMA_DOC["schemaVersion"], 1)
-        self.assertEqual({l["name"] for l in SCHEMA_DOC["lists"]}, {"顧客V1(検証用)", "物件", "工事履歴", "活動履歴", "商談", "アフター管理"})
+        self.assertEqual({l["name"] for l in SCHEMA_DOC["lists"]}, {"顧客V1(検証用)", "物件", "工事履歴", "活動履歴", "商談", "アフター管理", "業者マスタ", "協力業者割当"})
 
     def test_lists_and_fields(self):
         self.assertEqual(len(LISTS), len(SCHEMA_DOC["lists"]), "list internalNames unique")
@@ -103,8 +103,8 @@ class SchemaTests(unittest.TestCase):
                     tgt = {x["internalName"] for x in LISTS[f["lookupList"]]["fields"]}
                     self.assertIn(f["lookupField"], tgt)
                     if l["internalName"] == "AfterService":
-                        code_col = {"Customer": "CustomerCode", "Property": "PropertyCode"}[f["internalName"]]
-                        self.assertFalse(f["indexed"], "AfterService nav Lookups stay unindexed; text code columns carry the index")
+                        code_col = {"Customer": "CustomerCode", "Property": "PropertyCode", "RelatedWork": "RelatedWorkCode"}[f["internalName"]]
+                        self.assertEqual(f["internalName"] == "RelatedWork", f["indexed"], "AfterService lookup indexing is explicit")
                         self.assertTrue(by_name[code_col]["indexed"], code_col + " must be indexed")
                     else:
                         self.assertTrue(f["indexed"], "lookup columns are indexed")
@@ -513,7 +513,7 @@ class OpportunitiesSampleTests(unittest.TestCase):
                           f["LockToken"]["indexed"], f["LockToken"]["unique"], f["LockToken"]["min"]))
         indexed_count = sum(1 for x in fields if x["indexed"])
         self.assertLessEqual(indexed_count, 20, "SharePoint index limit (20) exceeded")
-        self.assertEqual(15, indexed_count)
+        self.assertEqual(16, indexed_count)
 
     def test_views_are_threshold_safe_no_neq_and_within_lookup_limit(self):
         views = LISTS["Opportunities"]["views"]
@@ -590,6 +590,8 @@ class AfterServiceSampleTests(unittest.TestCase):
         ("IsBillable", "有償区分", "Choice", True, False, False),
         ("Summary", "対応要約", "Text", True, False, False),
         ("ResolutionNote", "対応結果メモ", "Note", False, False, False),
+        ("RelatedWork", "関連工事", "Lookup", False, True, False),
+        ("AssignedToPerson", "担当者(M365)", "User", False, True, False),
     ]
 
     @staticmethod
@@ -602,7 +604,7 @@ class AfterServiceSampleTests(unittest.TestCase):
         self.assertEqual("アフター管理", lst["name"])
         self.assertEqual("genericList", lst["template"])
         fields = lst["fields"]
-        self.assertEqual(17, len(fields))
+        self.assertEqual(19, len(fields))
         self.assertEqual(
             self.EXPECTED_FIELDS,
             [(f["internalName"], f["displayName"], f["type"], f["required"], f["indexed"], f["unique"]) for f in fields],
@@ -621,10 +623,10 @@ class AfterServiceSampleTests(unittest.TestCase):
         self.assertEqual(self.BILLABLE, by["IsBillable"]["choices"])
         self.assertEqual("無償", by["IsBillable"]["default"])
         indexed_count = sum(1 for f in fields if f["indexed"])
-        self.assertEqual(8, indexed_count)
+        self.assertEqual(10, indexed_count)
         self.assertLessEqual(indexed_count, 20)
         lookup_count = sum(1 for f in fields if f["type"] == "Lookup")
-        self.assertEqual(2, lookup_count)
+        self.assertEqual(3, lookup_count)
         self.assertLessEqual(lookup_count, 12)
 
     def test_views_are_threshold_safe_no_neq_binary_caml_and_within_lookup_limit(self):

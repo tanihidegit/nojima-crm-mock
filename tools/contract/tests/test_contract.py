@@ -311,7 +311,7 @@ class SalesforceRetirePhase1SchemaTests(unittest.TestCase):
             self.assertFalse(x["required"] or x["unique"], col)          # optional: blank is allowed
             self.assertNotIn("default", x, col)                          # blank by default (no implicit default)
             self.assertIsNone(x["lookupList"])
-        self.assertEqual(len(ADDED_COLUMNS) + len(LINKAGE_COLUMNS), sum(len(l["fields"]) - EXISTING_COLUMNS[l["internalName"]][1] for l in self.doc["lists"]
+        self.assertEqual(len(ADDED_COLUMNS) + len(LINKAGE_COLUMNS) + 7, sum(len(l["fields"]) - EXISTING_COLUMNS[l["internalName"]][1] for l in self.doc["lists"]
                                                   if l["internalName"] in EXISTING_COLUMNS))
 
     def test_views_are_unchanged(self):
@@ -367,7 +367,7 @@ class SalesforceRetirePhase1SchemaTests(unittest.TestCase):
 
 
 # Issue #95 Sprint 1: the new ActivityLogs list (add-only: the 3 existing lists keep their columns, order and views).
-# Power Automate Flow sync: ActivityType += PropertyIssue, ErrorCode (Choice, indexed, optional, 10 codes) appended.
+# Power Automate Flow sync: ActivityType += PropertyIssue, ErrorCode (Choice, indexed, optional) appended.
 ACTIVITY_COLUMNS = [   # (internalName, type, required, indexed)
     ("ActivityType", "Choice", True, False), ("ActivityDateTime", "DateTime", True, True), ("AssignedTo", "User", True, False),
     ("CustomerId", "Lookup", True, True), ("WorkId", "Lookup", False, True), ("DurationMinutes", "Number", False, False),
@@ -376,7 +376,7 @@ ACTIVITY_COLUMNS = [   # (internalName, type, required, indexed)
 ]
 ACTIVITY_ERROR_CODES = [
     "CUSTOMER_MISSING", "PROPERTY_CUSTOMER_MISMATCH", "CREATE_FAILED", "WRITEBACK_FAILED", "DUPLICATE_WORKID",
-    "PROPERTY_EMPTY", "PROPERTY_NOT_FOUND", "LOCK_FENCED", "WRITE_OBSOLETE", "SWEEP_REF_NONZERO",
+    "PROPERTY_REQUIRED", "PROPERTY_EMPTY", "PROPERTY_NOT_FOUND", "LOCK_FENCED", "WRITE_OBSOLETE", "SWEEP_REF_NONZERO",
 ]
 
 
@@ -403,10 +403,15 @@ class ActivityLogsTests(unittest.TestCase):
 
     def test_existing_lists_are_untouched(self):
         doc = json.loads(C.SCHEMA_PATH.read_text(encoding="utf-8-sig"))
-        self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService"], [l["internalName"] for l in doc["lists"]])
+        self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService", "Vendors", "SubcontractAssignments"], [l["internalName"] for l in doc["lists"]])
         by = {l["internalName"]: l for l in doc["lists"]}
+        self.assertEqual({"CustomersV1": 12, "Properties": 12, "WorkHistory": 29, "ActivityLogs": 11,
+                          "Opportunities": 22, "AfterService": 19, "Vendors": 5, "SubcontractAssignments": 10},
+                         {name: len(lst["fields"]) for name, lst in by.items()})
         for name, (_digest, n) in EXISTING_COLUMNS.items():
-            self.assertEqual(n + sum(1 for c in ADDED_COLUMNS + LINKAGE_COLUMNS if c[0] == name), len(by[name]["fields"]), name)
+            self.assertEqual(n + sum(1 for c in ADDED_COLUMNS + LINKAGE_COLUMNS if c[0] == name) +
+                             {"Properties": 4, "WorkHistory": 3, "Opportunities": 1, "AfterService": 2}.get(name, 0),
+                             len(by[name]["fields"]), name)
             for fld in by[name]["fields"]:
                 for k in ("min", "max", "maxLength"):
                     self.assertNotIn(k, fld)                         # the new optional limits exist only on ActivityLogs
@@ -644,7 +649,7 @@ class OpportunitiesContractTests(unittest.TestCase):
         self.assertIn("WorkId/Id,WorkId/WorkId", o["select"])
         self.assertIn("WorkCreationLock", o["select"].split(","))
         self.assertIn("LockToken", o["select"].split(","))
-        self.assertEqual("CustomerId,WorkId,Property", o["expand"])
+        self.assertEqual("CustomerId,WorkId,Property,SalesOwnerPerson", o["expand"])
         self.assertTrue(C.is_key("Opportunities", "OPP-0001"))
         self.assertFalse(C.is_key("Opportunities", "C1001"))
         by_name = {f["name"]: f for f in o["fields"]}
@@ -735,6 +740,13 @@ class WorkHistoryViewUnificationTests(unittest.TestCase):
         self.assertTrue(wid["indexed"])
         self.assertTrue(wid["unique"])
 
+    def test_property_columns_remain_optional_for_legacy_rows(self):
+        fields = {f["internalName"]: f for f in self.wh["fields"]}
+        self.assertFalse(fields["Property"]["required"])
+        self.assertFalse(fields["PropertyCode"]["required"])
+        self.assertEqual(("Properties", "PropertyId"),
+                         (fields["Property"]["lookupList"], fields["Property"]["lookupField"]))
+
     def test_workhistory_views_hide_workid_and_lead_with_property_code(self):
         by_name = {v["name"]: v for v in self.wh["views"]}
         self.assertEqual({"顧客別工事履歴", "進行中の工事"}, set(by_name))
@@ -785,13 +797,13 @@ class AfterServiceContractTests(unittest.TestCase):
                          (a["urlName"], a["keyField"], a["keyPattern"]))
         self.assertIn("Customer/Id,Customer/CustomerId", a["select"])
         self.assertIn("Property/Id,Property/PropertyId", a["select"])
-        self.assertEqual("Customer,Property", a["expand"])
+        self.assertEqual("Customer,Property,RelatedWork,AssignedToPerson", a["expand"])
         self.assertTrue(C.is_key("AfterService", "AS-0001"))
         self.assertFalse(C.is_key("AfterService", "C1001"))
         self.assertFalse(C.is_key("AfterService", "AS-123"))
-        self.assertEqual(17, len(a["fields"]))
-        self.assertEqual(8, sum(1 for f in a["fields"] if f["indexed"]))
-        self.assertEqual(2, sum(1 for f in a["fields"] if f["type"] == "Lookup"))
+        self.assertEqual(19, len(a["fields"]))
+        self.assertEqual(10, sum(1 for f in a["fields"] if f["indexed"]))
+        self.assertEqual(3, sum(1 for f in a["fields"] if f["type"] == "Lookup"))
         by = {f["name"]: f for f in a["fields"]}
         self.assertEqual(self.STATUSES, by["Status"]["choices"])
         self.assertEqual(self.CATEGORIES, by["Category"]["choices"])
@@ -834,6 +846,7 @@ class AfterServiceContractTests(unittest.TestCase):
             ({"Customer": {"Id": 7, "CustomerId": "bad"}}, "LOOKUP_KEY"),
             ({"Property": 3}, "LOOKUP_SHAPE"),
             ({"Property": {"Id": 3, "PropertyId": "C1001"}}, "LOOKUP_KEY"),
+            ({"RelatedWork": {"Id": 5, "WorkId": "W0001"}, "RelatedWorkCode": "W0002"}, "LOOKUP_INCONSISTENT"),
             ({"Status": None}, "REQUIRED_MISSING"),
             ({"Status": "保留"}, "CHOICE_UNKNOWN"),
             ({"Category": None}, "REQUIRED_MISSING"),
@@ -863,6 +876,48 @@ class AfterServiceContractTests(unittest.TestCase):
         self.assertIn("$orderby=ReceivedOn desc,Id", qp)
         self.assertIn("$expand=Customer,Property", qp)
         self.assertNotIn("$filter=Property ", qp)
+
+
+class VendorAssignmentContractTests(unittest.TestCase):
+    def test_assignment_lookup_and_code_pairs_must_match(self):
+        item = {
+            "Id": 1, "Title": "架空の協力会社割当", "AssignmentId": "SA-0001",
+            "Property": {"Id": 3, "PropertyId": "B0001"}, "PropertyCode": "B0001",
+            "Work": {"Id": 5, "WorkId": "W0001"}, "WorkCode": "W0001",
+            "TradeCategory": "大工", "Vendor": {"Id": 8, "VendorId": "V0001"}, "VendorCode": "V0001",
+            "AssignedToPerson": None, "AssignedOn": None, "ReleasedOn": None, "Notes": None,
+        }
+        C.validate_item("SubcontractAssignments", item)
+        for changes in (
+            {"WorkCode": "W0002"},
+            {"VendorCode": "V0002"},
+        ):
+            bad = dict(item, **changes)
+            with self.subTest(changes=changes), self.assertRaises(CE) as cm:
+                C.validate_item("SubcontractAssignments", bad)
+            self.assertEqual("LOOKUP_INCONSISTENT", str(cm.exception))
+
+    def test_vendor_master_and_assignment_keys_and_parent_lookups(self):
+        contract = C.build_contract()["lists"]
+        vendor = contract["Vendors"]
+        assignment = contract["SubcontractAssignments"]
+        self.assertEqual(("VendorId", "^V[0-9]{4,}$"), (vendor["keyField"], vendor["keyPattern"]))
+        self.assertEqual(("AssignmentId", "^SA-[0-9]{4,}$"), (assignment["keyField"], assignment["keyPattern"]))
+        fields = {f["name"]: f for f in assignment["fields"]}
+        self.assertEqual(("Properties", "PropertyId", True), (fields["Property"]["lookupList"], fields["Property"]["lookupField"], fields["Property"]["required"]))
+        self.assertEqual(("WorkHistory", "WorkId"), (fields["Work"]["lookupList"], fields["Work"]["lookupField"]))
+        self.assertEqual(("Vendors", "VendorId", True), (fields["Vendor"]["lookupList"], fields["Vendor"]["lookupField"], fields["Vendor"]["required"]))
+        self.assertTrue(fields["PropertyCode"]["required"] and fields["VendorCode"]["required"])
+        self.assertTrue(C.is_key("Vendors", "V0001"))
+        self.assertTrue(C.is_key("SubcontractAssignments", "SA-0001"))
+
+    def test_master_name_and_person_columns_are_in_contract(self):
+        lists = C.build_contract()["lists"]
+        vendors = {f["name"]: f for f in lists["Vendors"]["fields"]}
+        self.assertTrue(vendors["VendorNameNormalized"]["required"] and vendors["VendorNameNormalized"]["indexed"])
+        self.assertEqual(["法人", "個人事業主"], vendors["VendorType"]["choices"])
+        for list_name, field in (("WorkHistory", "AssignedToPerson"), ("Opportunities", "SalesOwnerPerson"), ("AfterService", "AssignedToPerson")):
+            self.assertEqual("User", next(f["type"] for f in lists[list_name]["fields"] if f["name"] == field))
         with self.assertRaises(CE) as cm:
             C.after_service_by_property("C1001")
         self.assertEqual("QUERY_VALUE", str(cm.exception))

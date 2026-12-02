@@ -204,9 +204,10 @@ def _check_fencing_and_two_stage_sweep() -> Tuple[str, str]:
 
 def _check_missing_keys_and_rollback() -> Tuple[str, str]:
     store = _fresh_store("current")
-    # D2: deleted property lookup -> PROPERTY_NOT_FOUND warning & view match
+    # D2: deleted property lookup -> stop before WorkHistory creation & queue a property issue
     opp = store.get_by_key("Opportunities", "OPP-0005")
     assert opp is not None
+    before_works = len(store.list_items("WorkHistory"))
     store.soft_delete_item("Properties", opp["Property"])
     store.update_item(
         "Opportunities",
@@ -215,28 +216,36 @@ def _check_missing_keys_and_rollback() -> Tuple[str, str]:
         allow_dangling_lookup=True,
     )
     res_d2 = run_opportunity_to_work(store, opp["Id"])
-    if res_d2.status != "CREATED" or res_d2.warning_code != "PROPERTY_NOT_FOUND":
-        return "FAIL", f"D2 failed: {res_d2.status}/{res_d2.warning_code}"
+    if res_d2.status != "FAILED" or res_d2.error_code != "PROPERTY_NOT_FOUND":
+        return "FAIL", f"D2 failed: {res_d2.status}/{res_d2.error_code}"
+    if len(store.list_items("WorkHistory")) != before_works or store.get_item("Opportunities", opp["Id"])["WorkId"] is not None:
+        return "FAIL", "D2 created a WorkHistory despite an unresolved PropertyId"
     prop_view = evaluate_caml_view(store, "ActivityLogs", PROPERTY_NOT_FOUND_VIEW_CAML)
     if not prop_view:
         return "FAIL", "PROPERTY_NOT_FOUND missing from ActivityLogs view"
 
-    # Rollback + Recycle Bin Restore
-    rb = rollback_work_history(store, res_d2.work_sp_id)
+    # Rollback + Recycle Bin Restore remains covered with a valid, resolved property.
+    rollback_opp = store.get_by_key("Opportunities", "OPP-0001")
+    assert rollback_opp is not None
+    store.update_item("Opportunities", rollback_opp["Id"], {"Phase": "7.契約", "Outcome": "成約"})
+    valid_res = run_opportunity_to_work(store, rollback_opp["Id"])
+    if valid_res.status != "CREATED":
+        return "FAIL", f"rollback fixture transition failed: {valid_res.status}/{valid_res.error_code}"
+    rb = rollback_work_history(store, valid_res.work_sp_id)
     if rb.status != "ROLLED_BACK":
         return "FAIL", f"rollback failed: {rb.status}"
     restored, relink = restore_from_recycle_bin(store, rb.recycle_bin_id, assign_new_id=True)
     if relink is None or relink.status != "RECOVERED_WRITEBACK" or relink.work_sp_id != restored["Id"]:
         return "FAIL", "recycle bin restore + System 2 relink failed"
-    # Note: OPP-0005's Property was intentionally soft-deleted to exercise D2, so exclude that
-    # intentional dangling-Property finding while verifying all ActivityLogs & created/restored WorkHistory.
+    # Note: OPP-0005's Property was intentionally soft-deleted to exercise D2, so exclude its
+    # intentional dangling-Property finding while verifying logs and the valid rollback/restore path.
     contract_findings = [
         f for f in validate_store_against_contract(store)
         if not (f.code == "CONTRACT_LOOKUP_KEY" and f.record_id in ("OPP-0005", "W00005"))
     ]
     if contract_findings:
         return "FAIL", f"contract findings after rollback+restore: {len(contract_findings)}"
-    return "PASS", f"D2 view match={len(prop_view)}, rollback+restore relinked {restored['WorkId']}"
+    return "PASS", f"D2 stopped before create and matched view={len(prop_view)}; rollback+restore relinked {restored['WorkId']}"
 
 
 SCENARIOS = (
@@ -244,7 +253,7 @@ SCENARIOS = (
     ("A1", "正常遷移(商談→工事)・キー整合・既存ビュー追跡", _check_normal_transition_and_views),
     ("A2", "書戻し失敗(D5)→C4復旧・再実行冪等(C1/C2)", _check_idempotency_and_writeback_recovery),
     ("A3", "排他ロック/fencing(C3d/C3e)・2段階スイープ(C3i)", _check_fencing_and_two_stage_sweep),
-    ("A4", "物件欠損警告(D2)・ロールバック・ごみ箱復元", _check_missing_keys_and_rollback),
+    ("A4", "物件不明時の作成停止(D2)・ロールバック・ごみ箱復元", _check_missing_keys_and_rollback),
 )
 
 
