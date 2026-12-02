@@ -16,7 +16,7 @@ PO は適用前に、対象サイト、対象7リスト、変更計画、バッ�
 
 ## 2. 実行可能性と制約
 
-- `tools/provision/provision.py` はローカルでスキーマ検証と順序付き計画を作るだけで、ネットワーク通信しない。`tools/provision/Invoke-Provision.ps1` はdry-run既定で、実行時は承認refと許可サイトを要求し、追加操作（リスト作成、列追加、index、view）だけを扱う。
+- `tools/provision/provision.py` はローカルでスキーマ検証と順序付き計画を作るだけで、ネットワーク通信しない。現行実装は `CustomersV1` を含む全schemaを計画し、stage/list filterを提供しない。`tools/provision/Invoke-Provision.ps1` はdry-run既定で、実行時は承認refと許可サイトを要求するが、stage/list filterを持たず、追加操作（リスト作成、列追加、index、view）を実行する。このため本書の対象7リストだけの段階適用に現行provisionerを使用できない。
 - provisioner は既存オブジェクトの列定義/ビューとの相違を照合・修正せず、既存オブジェクトを `skipped-exists` とする。Index は同じ実行で作成したフィールドにしか適用されない。既存の対象リストがある場合、この計画だけでスキーマの一致や修復を保証できない。
 - `tools/backup/export_lists_dryrun.py` はローカルの `provisioning/sample` CSVを読むドライランであり、SharePointからのバックアップではない。現状のリポジトリに実サイトのリストをエクスポート/インポートする実装は確認できない。よって以下の実データ退避と復旧は、人が承認済みのSharePoint標準UIで実施する運用案であり、画面表示名・機能可否は実機確認が必要。確認できなければ適用停止とする。
 - `docs/verify/SANDBOX_VERIFICATION_PLAN.md` のバックアップ節にCSV/テンプレート保存のクリック手順はあるが、`docs/ops/BACKUP_STRATEGY.md` はそれを未採用の選択肢とし、画面操作を「想定」、エクスポートはPO手動と記載する。テンプレート保存の可否や再適用方法も保証されない。CSVは列型/lookup/添付ファイルを完全に保全しないため、スキーマ復元の代替ではない。
@@ -36,7 +36,7 @@ PO は適用前に、対象サイト、対象7リスト、変更計画、バッ�
 | Vendors | 業者マスタ | 5 | 0 | なし |
 | SubcontractAssignments | 協力業者割当 | 10 | 0 | Properties.PropertyId, WorkHistory.WorkId, Vendors.VendorId |
 
-CustomersV1 は対象リストの指定に含まれないが複数Lookupの参照先である。現サイトに存在し、Lookup列の参照キーが解決可能かを確認する。新規作成/変更の要否があればこのランブックの範囲外として停止し、別途承認する。循環/先行関係を含む適用順序は、生成計画と実際の依存を人が確認して決める。ローカル定義の列数は実サイトの実測件数ではない。
+CustomersV1 は対象リストの指定に含まれないが複数Lookupの参照先である。現サイトに存在し、Lookup列の参照キーが解決可能かを確認する。新規作成/変更の要否があればこのランブックの範囲外として停止し、別途承認する。ローカル定義の列数は実サイトの実測件数ではない。現行provisionerの全体計画にはCustomersV1が含まれ得るため、7リスト限定の承認を全体計画に流用しない。
 
 ## 4. 適用前スナップショットとバックアップ
 
@@ -46,24 +46,23 @@ CustomersV1 は対象リストの指定に含まれないが複数Lookupの参�
 4. バックアップファイル名、対象リスト、取得時刻、件数、列ヘッダー、保管場所、取得者、保管先アクセス範囲を記録し、対象件数/列と照合する。ファイル自体に実データが混入していないことも人が確認する。ここでは実データの読み出し・保存は実施しない。
 5. アイテム変更ではないスキーマ適用であっても、設定の復旧元が `provisioning/schema/lists.json` と適用前記録だけで十分かをPOが判断する。CSVやSharePointのごみ箱から列/ビュー定義を戻せるとは扱わない。
 
-## 5. 段階適用ゲート
+## 5. 将来の段階設計・手動レビュー用チェックリスト
 
-各段階の直前に、POまたは指定サイト所有者が承認対象と実行計画を確認する。現行 provisioner は複数変更を順次追加し、トランザクション全体の自動ロールバック機能は資料上確認できない。段階の途中で失敗した場合は再実行せず停止し、変更ログと適用前後の状態をレビューする。
+以下の表は依存関係を人が将来レビューするための設計案であり、現在実行可能な段階や適用手順ではない。現行の `provision.py` は `CustomersV1` を含む全schemaの計画を作り、executorにもstage/list filterがないため、この表に対応する7リスト限定のsubset planを生成・実行できない。
 
-| 段階 | 対象 | 依存/完了条件 |
+| 将来の設計段階 | 対象 | 手動で確認する依存/完了条件 |
 |---|---|---|
 | A | Opportunities, Properties | Properties を先に確認。Opportunities の顧客・工事・物件Lookup先が解決できること。 |
-| B | WorkHistory | 顧客・物件・商談の参照先確認後。Opportunity→WorkHistory の相互依存が実行計画で解決するか確認。解決できない場合は停止し、推測で順序を固定しない。 |
+| B | WorkHistory | 顧客・物件・商談の参照先を確認。Opportunity→WorkHistory の相互依存が解決するかレビューし、解決できなければ停止する。 |
 | C | Vendors, SubcontractAssignments | Vendors を先に確認し、Assignment の物件・工事・業者Lookup先が存在すること。 |
-| D | AfterService, ActivityLogs | 顧客・物件・工事のLookup先確認後。 |
+| D | AfterService, ActivityLogs | 顧客・物件・工事のLookup先を確認する。 |
 
-この表は依存レビュー用で、実行可能な適用順が保証されたものではない。`provision.py` が出力する計画順を確認し、Lookup先の未作成、循環依存、計画にない変更があれば実行しない。7リスト以外を変更する計画も停止する。
+**実適用禁止:** stage-scoped plan生成とstage/list filter付きexecutorが実装され、その生成planが対象7リストのみを示すことを確認できるまで、provisionerを使った実適用を行わない。全体planやdry-runの出力を段階ごとに読み替えたり、手作業でsubset planとみなしたりしない。新機能が追加された場合も、planに7リスト以外（例: `CustomersV1`）が含まれる、依存が解決しない、または予期しないactionがあるときは実行を停止する。未実装actionやsubset planの作り方を推測してはならない。
 
-実適用は承認済み担当者が `docs/impl/PROVISIONING_RUNBOOK.md` の手順を使う。plan生成・dry-run・承認ref・許可サイトの条件は同書の通りとする。実行前に変更アクションがこの段階の許可リストと一致することを目視レビューする。管理者同意や新規Secretsが要求された場合は中断し、管理者へ別途エスカレーションする。`allowed_sites.txt` の編集、認証設定などは本書で行わない。
-
+この設計案の段階でPOまたは指定サイト所有者が依存とレビュー条件を確認することはできるが、それはprovisioner実行承認ではない。実適用を再検討する際は、`docs/impl/PROVISIONING_RUNBOOK.md` の承認ref・許可サイト等の条件に加え、上記のstage-scoped plan/executor条件が満たされたことを確認する。管理者同意や新規Secretsが要求された場合は中断し、管理者へ別途エスカレーションする。`allowed_sites.txt` の編集、認証設定などは本書で行わない。
 ## 6. 適用後検証と記録
 
-各段階完了ごとに、同じ担当者が適用前記録と比較して次を確認・記録する。未確認項目をPASSにしない。
+将来stage-scoped plan/executorが実装された後に限り、各承認済み段階の完了ごとに、同じ担当者が適用前記録と比較して次を確認・記録する。現時点では段階実適用を行わず、未確認項目をPASSにしない。
 
 - **件数:** 7リスト各々のアイテム数が前後で同じであること（新規の合成テストデータを別途PO承認した場合は、その予定数との差分を明示）。スキーマ専用適用で予期しない件数差があれば停止。
 - **リスト同一性:** 表示名、URL、GUIDが前後一致。異なれば停止。Lists本体の削除・再作成は禁止。
@@ -91,6 +90,6 @@ CustomersV1 は対象リストの指定に含まれないが複数Lookupの参�
 3. Verification Planの中心はCustomersV1/Properties/WorkHistoryの3リストであり、本書対象7リストの実機検証・バックアップ/復旧実績を示さない。
 4. `evidence/sharepoint-schema-audit-20261202.md` は2026-12-02実施のAfterService限定の読み取り専用監査記録である。AfterServiceのUI列一覧に `RelatedWork` (Lookup → `WorkHistory.WorkId`) と `AssignedToPerson` (User) が見当たらず、`Status` の選択肢は設計定義と一致した。リストGUIDは `6d279634-c169-4acd-9e54-212dd861bd5a`。これはAfterServiceの部分監査であり、他リストの監査完了を意味しない。
 5. `Category`、`Priority`、`WarrantyType`、`IsBillable` のchoice値、その他Lookup列の参照先、リスト件数は今回未確認。ユーザーデータは記録していない。CSV/Excel exportのUI可否、完全なデータ復元、添付ファイル、lookup ID保持、テンプレートの再適用、保持期間、バージョン設定、サイト復元担当、認証/リダイレクト動作も実機未確認。
-6. `provisioning/schema/lists.json` は設計SSOTであり、対象7リストの現行実サイト状態との一致は未確認。列/ビューの既存差分を自動検出・修復する機能、トランザクションrollback、7リスト向け実データのbackup/restore機能は資料から確認できない。
+6. `provisioning/schema/lists.json` は設計SSOTであり、対象7リストの現行実サイト状態との一致は未確認。現行 `provision.py` は `CustomersV1` を含む全schemaの計画を作成し、executorにstage/list filterがないため、本書の段階表どおりの7リストsubset plan/実行はできない。stage-scoped plan/executorが実装され、出力planが7リストだけを示すまでprovisionerによる実適用は禁止する。列/ビュー差分の自動修復、トランザクションrollback、7リスト向け実データbackup/restore機能は資料から確認できない。
 
 これらが解消されるまで、本書は段階適用の準備・レビュー用であり、実適用の成功や復元可能性を保証しない。
