@@ -576,9 +576,11 @@ def _run_fallback_g1_g5(
                     "Opportunities",
                     opp_sp_id,
                     {"WorkId": None},
+                    if_match=current_opp["_etag"],
                     allow_dangling_lookup=True,
                 )
             except StoreOperationError:
+                # The row changed after the read; preserve the concurrent WorkId and leave reconciliation to an operator.
                 pass
         lid = _log_activity(
             store,

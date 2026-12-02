@@ -335,6 +335,67 @@ class IdempotencyAndLockingTests(unittest.TestCase):
         self.assertEqual(log["ErrorCode"], "DUPLICATE_WORKID")
         self.assertIn("ActiveMatches=2 ManualReconciliationRequired", log["Summary"])
 
+    def test_g5_conditional_workid_clear_preserves_concurrent_manual_link(self):
+        store, _ = make_store("current")
+        manual_opp = store.get_by_key("Opportunities", "OPP-0002")
+        store.update_item(
+            "Opportunities", manual_opp["Id"], {"Phase": "7.契約", "Outcome": "成約"}
+        )
+        manual_work = run_opportunity_to_work(store, manual_opp["Id"])
+        target_opp = store.get_by_key("Opportunities", "OPP-0001")
+        store.update_item(
+            "Opportunities", target_opp["Id"], {"Phase": "7.契約", "Outcome": "成約"}
+        )
+
+        def create_concurrent_duplicate(created_work):
+            payload = {
+                key: value
+                for key, value in created_work.items()
+                if not key.startswith("_") and key != "Id"
+            }
+            payload["WorkId"] = store.next_work_id()
+            payload["RunId"] = "OPP2WORK-SYNTHETIC-CONCURRENT-DUPLICATE"
+            store.create_item("WorkHistory", payload)
+
+        def set_manual_link_during_clear(item_id, patch):
+            self.assertEqual(patch, {"WorkId": None})
+            store.update_item(
+                "Opportunities",
+                item_id,
+                {"WorkId": manual_work.work_sp_id},
+                allow_dangling_lookup=True,
+            )
+
+        def arm_race_after_writeback(_work):
+            # The first hook runs on this invocation's write-back, then arms a competing
+            # human update immediately before G5's conditional clear.
+            store.add_before_update_hook(
+                "Opportunities",
+                lambda _item_id, _patch: store.add_before_update_hook(
+                    "Opportunities", set_manual_link_during_clear
+                ),
+            )
+
+        result = run_opportunity_to_work(
+            store,
+            target_opp["Id"],
+            use_lock=False,
+            on_after_create_before_l4=create_concurrent_duplicate,
+            on_before_writeback=arm_race_after_writeback,
+        )
+        self.assertEqual(result.status, "DUPLICATE_DETECTED")
+        self.assertEqual(result.error_code, "DUPLICATE_WORKID")
+        updated_target = store.get_item("Opportunities", target_opp["Id"])
+        self.assertEqual(updated_target["WorkId"], manual_work.work_sp_id)
+        log = store.get_item("ActivityLogs", result.activity_log_ids[0])
+        self.assertEqual(log["ErrorCode"], "DUPLICATE_WORKID")
+        self.assertEqual(
+            log["Summary"],
+            f"[OPP2WORK] OPP-0001 ErrorCode=DUPLICATE_WORKID ActiveMatches=2 "
+            f"ManualReconciliationRequired RunId={result.run_id}",
+        )
+        self.assertNotIn("株式会社", log["Summary"])
+
     def test_c3_c3c_atomic_lock_blocks_concurrent_caller_with_lock_held_no_error_log(self):
         store, _ = make_store("lock_preview")
         opp = store.get_by_key("Opportunities", "OPP-0001")
