@@ -33,13 +33,14 @@ a:focus-visible,input:focus-visible,button:focus-visible{outline:3px solid var(-
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .banner{background:#3a2e08;color:#ffe9a8}}
 :root[data-theme="dark"] .banner{background:#3a2e08;color:#ffe9a8}
 /* ヒーロー */
-.hero{position:relative;overflow:hidden;color:#fff;background:linear-gradient(135deg,#0b2545 0%,#13376b 48%,#1d4f91 100%)}
+.hero{position:relative;isolation:isolate;overflow:hidden;color:#fff;background:#0b2545 url("assets/nojima-hero-original.jpg") center 56%/cover no-repeat}
+.hero::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(5,22,42,.94) 0%,rgba(5,22,42,.78) 42%,rgba(5,22,42,.20) 100%),linear-gradient(0deg,rgba(5,22,42,.30),transparent 55%)}
 .hero svg.deco{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .topbar{position:relative;display:flex;gap:16px;align-items:center;max-width:1200px;margin:0 auto;padding:14px 24px;font-size:13px}
 .topbar .logo{font-weight:700;letter-spacing:.08em}.topbar .r{margin-left:auto;display:flex;gap:16px;align-items:center}
 .theme{background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.55);border-radius:20px;padding:4px 14px;font:inherit;cursor:pointer}
 .theme:hover{background:rgba(255,255,255,.28)}
-.hero-in{position:relative;max-width:1200px;margin:0 auto;padding:44px 24px 96px}
+.hero-in{position:relative;max-width:1200px;margin:0 auto;padding:56px 24px 104px;min-height:310px;display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
 .eyebrow{display:inline-block;border:1px solid rgba(255,194,51,.8);color:#ffc233;border-radius:20px;padding:2px 14px;font-size:12.5px;letter-spacing:.12em}
 .hero h1{margin:14px 0 6px;font-size:clamp(32px,5vw,58px);line-height:1.15;font-weight:700;letter-spacing:.02em}
 .hero h1 em{font-style:normal;color:#ffc233}
@@ -74,6 +75,17 @@ h2::before{content:"";width:6px;height:24px;border-radius:3px;background:linear-
 .role svg{position:absolute;right:-8px;bottom:-8px;width:130px;height:130px;opacity:.28;transition:transform .35s ease}
 .role:hover svg{transform:rotate(-8deg) scale(1.12)}
 .landings{margin-top:12px}.landings a{margin-right:6px}
+/* CRMメニュー */
+.crm-menu{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.crm-card{--card-accent:#1d4f91;display:grid;grid-template-columns:56px minmax(0,1fr) 24px;gap:16px;align-items:center;min-height:132px;padding:20px;text-decoration:none;color:var(--ink);background:var(--glass);border:1px solid var(--glass-line);border-left:5px solid var(--card-accent);border-radius:18px;box-shadow:var(--glass-shadow);transition:transform .2s ease,box-shadow .2s ease,border-color .2s ease}
+.crm-card:hover{transform:translateY(-3px);box-shadow:0 14px 30px rgba(11,37,69,.2)}
+.crm-card:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+.crm-card:nth-child(2){--card-accent:#0b7a68}.crm-card:nth-child(3){--card-accent:#8051a6}.crm-card:nth-child(4){--card-accent:#b66b16}.crm-card:nth-child(5){--card-accent:#a84138}.crm-card:nth-child(6){--card-accent:#46637c}
+.crm-icon{display:grid;place-items:center;width:52px;height:52px;border-radius:16px;background:color-mix(in srgb,var(--card-accent) 12%,transparent);color:var(--card-accent)}
+.crm-icon svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.crm-copy strong{display:block;font-size:18px;line-height:1.35}.crm-copy span{display:block;margin-top:5px;color:var(--sub);font-size:13px;line-height:1.5}
+.crm-arrow{color:var(--card-accent);font-size:21px;font-weight:700}
+@supports not (color:color-mix(in srgb, white, black)){.crm-icon{background:#eaf0f6}}
 /* 検索 */
 .search{padding:34px 28px;text-align:center}
 .search h2{justify-content:center;margin-top:0}.search h2::before{display:none}
@@ -112,12 +124,14 @@ h2::before{content:"";width:6px;height:24px;border-radius:3px;background:linear-
 .news .body{padding:16px 20px 20px}.news .when{font-size:12.5px;color:var(--sub)}.news h3{margin:2px 0 4px;font-size:16px}.news p{margin:0;font-size:14px}
 .i1{background:linear-gradient(135deg,#1d4f91,#5aa0f0)}.i2{background:linear-gradient(135deg,#0f7b6c,#52c7b0)}.i3{background:linear-gradient(135deg,#7a4a00,#e09a2b)}
 footer{max-width:1200px;margin:0 auto;padding:20px 24px 40px;color:var(--sub);font-size:13px;display:flex;gap:18px;flex-wrap:wrap}
-@media(max-width:900px){.kpis,.roles,.grid3,.news-grid,.two{grid-template-columns:1fr}.role .dd{max-width:70%}}
-@media(max-width:480px){.hero-in{padding:28px 18px 80px}main{padding:0 14px 30px}.topbar{padding:12px 16px}.topbar .r span{display:none}.stat{font-size:46px}.search-box{flex-direction:column}.search-box button{padding:14px}.search{padding:26px 16px}}
+@media(max-width:900px){.kpis,.roles,.grid3,.news-grid,.two{grid-template-columns:1fr}.crm-menu{grid-template-columns:repeat(2,minmax(0,1fr))}.role .dd{max-width:70%}}
+@media(max-width:480px){.hero{background-position:58% center}.hero::before{background:linear-gradient(90deg,rgba(5,22,42,.9),rgba(5,22,42,.48)),linear-gradient(0deg,rgba(5,22,42,.38),transparent)}.hero-in{padding:28px 18px 80px;min-height:280px}main{padding:0 14px 30px}.topbar{padding:12px 16px}.topbar .r span{display:none}.stat{font-size:46px}.search-box{flex-direction:column}.search-box button{padding:14px}.search{padding:26px 16px}.crm-menu{grid-template-columns:1fr;gap:12px}.crm-card{min-height:106px;padding:16px;grid-template-columns:48px minmax(0,1fr) 20px;gap:13px}.crm-icon{width:46px;height:46px;border-radius:14px}.crm-copy strong{font-size:17px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.draw{stroke-dashoffset:0}html{scroll-behavior:auto}}
 html.static *{animation:none!important;transition:none!important}html.static .draw{stroke-dashoffset:0}
 .kpis>*,.roles>*,.two>*,.grid3>*,.news-grid>*{min-width:0}
-html{font-size:15px}body{max-width:375px;margin:0 auto}.hero-in{padding:28px 16px 90px}.kpis,.roles,.two,.grid3{grid-template-columns:minmax(0,1fr)!important}.news-grid{grid-template-columns:1fr!important}.hero h1{font-size:30px}.search-box{flex-direction:column}.search-box button{width:100%}.topbar .r{display:none}.stat{font-size:40px}
+/*MOBILE*/
+
+html{font-size:15px}body{max-width:375px;margin:0 auto}.hero{background-position:58% center}.hero::before{background:linear-gradient(90deg,rgba(5,22,42,.9),rgba(5,22,42,.48)),linear-gradient(0deg,rgba(5,22,42,.38),transparent)}.hero-in{padding:28px 16px 90px;min-height:280px}.kpis,.roles,.two,.grid3{grid-template-columns:minmax(0,1fr)!important}.crm-menu{grid-template-columns:1fr!important;gap:12px}.crm-card{min-height:106px;padding:16px;grid-template-columns:48px minmax(0,1fr) 20px;gap:13px}.crm-icon{width:46px;height:46px;border-radius:14px}.crm-copy strong{font-size:17px}.news-grid{grid-template-columns:1fr!important}.hero h1{font-size:30px}.search-box{flex-direction:column}.search-box button{width:100%}.topbar .r{display:none}.stat{font-size:40px}
 </style>
 </head>
 <body>
@@ -138,7 +152,7 @@ html{font-size:15px}body{max-width:375px;margin:0 auto}.hero-in{padding:28px 16p
   <div class="hero-in">
     <span class="eyebrow">NOJIMA CONSTRUCTION</span>
     <h1>野島建設 <em>CRM</em></h1>
-    <p class="lead">顧客・工事・活動をひとつに。今日の状況をひと目で確認して、次の一手へ。</p>
+    <p class="lead">富山の暮らしに、ずっと続く心地よさを。お客様との出会いから工事・お引き渡しまで、確かな住まいづくりを支えます。</p>
   </div>
 </header>
 <main id="main">
@@ -160,7 +174,17 @@ html{font-size:15px}body{max-width:375px;margin:0 auto}.hero-in{padding:28px 16p
     </div>
   </section>
 
-  <h2 id="h-roles">役割別クイック入口</h2>
+  <h2 id="h-crm-menu">CRMメニュー</h2>
+  <nav class="crm-menu" aria-labelledby="h-crm-menu">
+    <a class="crm-card" href="https://nojimak.sharepoint.com/sites/nojima-crm-mock/Lists/List/AllItems.aspx"><span class="crm-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20v-1.5a6.5 6.5 0 0 1 13 0V20M17 5.2a3.5 3.5 0 0 1 0 6.7M18 14a5 5 0 0 1 3.5 4.8V20"/></svg></span><span class="crm-copy"><strong>顧客</strong><span>お客様情報と担当状況を確認</span></span><span class="crm-arrow" aria-hidden="true">→</span></a>
+    <a class="crm-card" href="https://nojimak.sharepoint.com/sites/nojima-crm-mock/Lists/List1/AllItems.aspx"><span class="crm-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20V5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5V20zM8 8h8M8 12h8M8 16h5"/></svg></span><span class="crm-copy"><strong>商談</strong><span>提案・見積もりの進捗を管理</span></span><span class="crm-arrow" aria-hidden="true">→</span></a>
+    <a class="crm-card" href="https://nojimak.sharepoint.com/sites/nojima-crm-mock/Lists/List2/AllItems.aspx"><span class="crm-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v5h5M9 12h6M9 16h6M9 8h2"/></svg></span><span class="crm-copy"><strong>契約</strong><span>契約内容と手続き状況を確認</span></span><span class="crm-arrow" aria-hidden="true">→</span></a>
+    <a class="crm-card" href="https://nojimak.sharepoint.com/sites/nojima-crm-mock/Lists/List3/AllItems.aspx"><span class="crm-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m3 11 9-7 9 7M5.5 10v10h13V10M9 20v-6h6v6"/></svg></span><span class="crm-copy"><strong>工事</strong><span>現場の進捗と完成予定を確認</span></span><span class="crm-arrow" aria-hidden="true">→</span></a>
+    <a class="crm-card" href="https://nojimak.sharepoint.com/sites/nojima-crm-mock/Lists/ToDo/AllItems.aspx"><span class="crm-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4h14v17H5zM8 9l1.5 1.5L12 8M14 10h2M8 15l1.5 1.5L12 14M14 16h2"/></svg></span><span class="crm-copy"><strong>ToDo</strong><span>次の対応と期限を見える化</span></span><span class="crm-arrow" aria-hidden="true">→</span></a>
+    <a class="crm-card" href="https://nojimak.sharepoint.com/sites/nojima-crm-mock/Shared%20Documents/%E9%87%8E%E5%B3%B6%E5%BB%BA%E8%A8%ADCRM_%E5%A3%B2%E4%B8%8A%E3%83%80%E3%83%83%E3%82%B7%E3%83%A5%E3%83%9C%E3%83%BC%E3%83%89_v2.xlsx"><span class="crm-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20V4M4 20h17M7 16l4-5 3 2 5-7"/><circle cx="7" cy="16" r=".8"/><circle cx="11" cy="11" r=".8"/><circle cx="14" cy="13" r=".8"/><circle cx="19" cy="6" r=".8"/></svg></span><span class="crm-copy"><strong>売上ダッシュボード</strong><span>売上と実績をグラフで確認（Excel）</span></span><span class="crm-arrow" aria-hidden="true">→</span></a>
+  </nav>
+
+  <h2 id="h-roles">役割別ダッシュボード</h2>
   <nav class="roles" aria-labelledby="h-roles">
     <a class="role s" data-nav="dash_sales" href="../../dashboard/mock/dashboard_sales.html"><span class="badge">営業</span><div class="t">営業ダッシュボード</div><div class="dd">顧客・担当営業別の状況と商談の動きを確認</div><div class="go">開く →</div>
       <svg viewBox="0 0 100 100" aria-hidden="true" focusable="false"><g fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 80l25-30 20 15 35-45"/><path d="M62 20h28v28"/></g></svg></a>
