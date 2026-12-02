@@ -23,9 +23,10 @@ CONTRACT_JSON = ROOT / "docs" / "contract" / "crm_contract.json"
 
 KEY_PATTERN = {"CustomersV1": r"C[0-9]{4,}", "Properties": r"B[0-9]{4,}", "WorkHistory": r"W[0-9]{4,}",
                "ActivityLogs": None,                       # ActivityLogs has no business key: the auto item Id is its key
-               "Opportunities": r"OPP-[0-9]{4,}"}
+               "Opportunities": r"OPP-[0-9]{4,}",
+               "AfterService": r"AS-[0-9]{4,}"}
 KEY_FIELD = {"CustomersV1": "CustomerId", "Properties": "PropertyId", "WorkHistory": "WorkId", "ActivityLogs": "Id",
-             "Opportunities": "OpportunityId"}
+             "Opportunities": "OpportunityId", "AfterService": "AfterServiceId"}
 DEFAULT_TOP, MAX_TOP, MAX_PAGES, MAX_SEARCH_LEN, MAX_TEXT = 50, 100, 50, 60, 2000
 MAX_NOTE = 20000                 # multi-line Note column (CustomersV1.LastContactNote); generous, still bounded
 LIST_URL = "Lists/%s"            # list URL name = internalName; confirm with the first real snapshot (docs/contract)
@@ -234,6 +235,17 @@ def work_by_customer(customer_id, top=DEFAULT_TOP):
 
 def opportunities_by_customer(customer_id, top=DEFAULT_TOP):
     return _by_customer("Opportunities", customer_id, "ExpectedCloseOn,Id", top)
+
+
+def after_service_by_customer(customer_id, top=DEFAULT_TOP):
+    return _by_customer("AfterService", customer_id, "ReceivedOn desc,Id", top)
+
+
+def after_service_by_property(property_id, top=DEFAULT_TOP):
+    if not is_key("Properties", property_id):
+        raise ContractError("QUERY_VALUE")
+    _indexed("AfterService", "PropertyCode")
+    return _build("AfterService", "PropertyCode eq %s" % odata_quote(property_id), "ReceivedOn desc,Id", top)
 
 
 # ------------------------------------------------------------------ paging
