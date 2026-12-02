@@ -8,14 +8,15 @@
 
 ## 1. DTO (内部名 = 契約上の名前。表示名は使わない)
 
-共通: `Id` (int, >=1, SharePoint の item id), `Title` (text, 必須。顧客名/物件名/工事名)。
-キー列は 必須・一意・インデックス済み・Text。キー形式: 顧客 `^C[0-9]{4,}$` / 物件 `^B[0-9]{4,}$` / 工事 `^W[0-9]{4,}$`。
+共通: `Id` (int, >=1, SharePoint の item id), `Title` (text, 必須。顧客名/物件名/工事名/アフター案件名)。
+キー列は 必須・一意・インデックス済み・Text。キー形式: 顧客 `^C[0-9]{4,}$` / 物件 `^B[0-9]{4,}$` / 工事 `^W[0-9]{4,}$` / 商談 `^OPP-[0-9]{4,}$` / アフター `^AS-[0-9]{4,}$`。
 
 | List (internalName) | 列 internalName : 型 [必須/一意/Idx] |
 |---|---|
 | CustomersV1 | CustomerId:Text [必須/一意/Idx]、CustomerType:Choice(個人,法人)、CustomerStatus:Choice [Idx]、SalesRep:Text [Idx]、Area:Text [Idx]、RegisteredOn:DateTime、LastContactOn:DateTime、NameNormalized:Text [Idx]、DedupState:Choice [Idx] (既定=通常)、MergedIntoId:Text |
 | Properties | PropertyId:Text [必須/一意/Idx]、Customer:Lookup→CustomersV1.CustomerId [必須/Idx]、CustomerCode:Text [必須/Idx]、City:Text [必須/Idx]、BuildingType:Choice、BuiltYear:Number、RunId:Text [Idx]、BuiltAgeBand:Choice [Idx] |
 | WorkHistory | WorkId:Text [必須/一意/Idx]、Customer:Lookup→CustomersV1.CustomerId [必須/Idx]、CustomerCode:Text [必須/Idx]、Property:Lookup→Properties.PropertyId [Idx]、PropertyCode:Text [Idx]、ContractCode:Text [Idx]、WorkClass:Choice [必須/Idx]、WorkType:Choice [Idx]、StartDate:DateTime、CompletedOn:DateTime [Idx]、WorkStatus:Choice [必須/Idx]、Amount:Currency、AssignedTo:Text、Source:Choice |
+| AfterService | AfterServiceId:Text [必須/一意/Idx]、CustomerCode:Text [必須/Idx]、PropertyCode:Text [必須/Idx]、RelatedWorkCode:Text [Idx]、Customer:Lookup→CustomersV1.CustomerId (任意・画面ナビ用)、Property:Lookup→Properties.PropertyId (任意・画面ナビ用)、Status:Choice [必須/Idx] (既定=未対応)、Category:Choice [必須/Idx]、Priority:Choice (既定=中)、AssignedTo:Text、ReceivedOn:DateTime [必須/Idx]、ScheduledOn:DateTime [Idx]、CompletedOn:DateTime、WarrantyType:Choice、IsBillable:Choice [必須] (既定=無償)、Summary:Text [必須]、ResolutionNote:Note |
 
 (正は常に lists.json。Choice の選択肢は `crm_contract.json` の `fields[].choices`。)
 
@@ -42,6 +43,8 @@ DateTime=ISO 8601 文字列、Number/Currency=有限の数値 (bool/文字列/Na
 | 顧客一覧 | なし | `NameNormalized,Id` | `$top` 必須 |
 | 物件 by 顧客 | `CustomerCode eq 'C1001'` | `PropertyId` | |
 | 工事履歴 by 顧客 | `CustomerCode eq 'C1001'` | `CompletedOn desc,Id` | |
+| アフター管理 by 顧客 | `CustomerCode eq 'C1001'` | `ReceivedOn desc,Id` | `after_service_by_customer`。Lookup ではなく `CustomerCode` で絞込 |
+| アフター管理 by 物件 | `PropertyCode eq 'B0001'` | `ReceivedOn desc,Id` | `after_service_by_property`。Lookup ではなく `PropertyCode` で絞込 |
 
 * **閾値安全 (5,000 件)**: すべての `$filter`/`$orderby` 列はスキーマ上 `indexed:true` であること。満たさなければビルダーが `NOT_INDEXED` で拒否 (テストで担保)。
 * **OData エスケープ**: 値は文字列リテラル化し `'`→`''`、制御文字/空/61文字以上は `QUERY_VALUE` で拒否、全体を URL エンコード (`& # + %` が壊れない)。

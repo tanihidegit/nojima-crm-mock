@@ -78,6 +78,14 @@ class SeedDqTests(unittest.TestCase):
             dq.print_report(findings, {"CustomersV1": 1})
         self.assertNotIn("090-0000-0000", output.getvalue())
 
+    def test_after_service_orphan_work_and_choice_fixture(self):
+        sample = self.fixture()
+        self.change(sample / "after_service.csv", 0, "RelatedWorkCode", "W99999")
+        self.change(sample / "after_service.csv", 1, "Status", "無効ステータス")
+        codes = self.codes(sample)
+        self.assertIn("WORK_LOOKUP_INVALID", codes)
+        self.assertIn("CHOICE_INVALID", codes)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

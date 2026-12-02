@@ -620,23 +620,23 @@
           "internalName": "Opportunity",
           "displayName": "元商談",
           "type": "Lookup",
-          "lookupList": "Opportunities",
-          "lookupField": "OpportunityId",
           "required": false,
           "indexed": true,
           "unique": false,
-          "choices": []
+          "choices": [],
+          "lookupList": "Opportunities",
+          "lookupField": "OpportunityId"
         },
         {
           "internalName": "OpportunityCode",
           "displayName": "商談ID(文字列)",
           "type": "Text",
-          "lookupList": null,
-          "lookupField": null,
           "required": false,
           "indexed": true,
           "unique": false,
-          "choices": []
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
         }
       ],
       "views": [
@@ -805,6 +805,630 @@
         }
       ],
       "views": []
+    },
+    {
+      "name": "商談",
+      "internalName": "Opportunities",
+      "template": "genericList",
+      "fields": [
+        {
+          "internalName": "OpportunityId",
+          "displayName": "商談ID",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": true,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "CustomerId",
+          "displayName": "取引先名",
+          "type": "Lookup",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "CustomersV1",
+          "lookupField": "CustomerId"
+        },
+        {
+          "internalName": "CustomerCode",
+          "displayName": "顧客ID(文字列)",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Phase",
+          "displayName": "フェーズ",
+          "type": "Choice",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "1.資料請求/問い合わせ",
+            "2.初回接客",
+            "3.資金計画",
+            "4.土地提案/決定",
+            "5.プラン申込/概算見積り",
+            "6.プラン修正/本見積り",
+            "7.契約"
+          ],
+          "default": "1.資料請求/問い合わせ",
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Outcome",
+          "displayName": "終了区分",
+          "type": "Choice",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "進行中",
+            "成約",
+            "失注",
+            "契約解除"
+          ],
+          "default": "進行中",
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "LostReason",
+          "displayName": "失注理由",
+          "type": "Choice",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "融資不可",
+            "競合",
+            "家族の反対",
+            "計画中止",
+            "連絡不通",
+            "その他"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "WorkCategory",
+          "displayName": "工事区分",
+          "type": "Choice",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "新築工事",
+            "リフォーム工事(100万円以上)",
+            "小口工事(100万円未満)",
+            "増改築工事",
+            "大規模リノベーション"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "SalesOwner",
+          "displayName": "商談所有者",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "YomiRank",
+          "displayName": "ヨミ管理",
+          "type": "Choice",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "Close",
+            "A",
+            "B",
+            "C"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Probability",
+          "displayName": "確度(%)",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 0,
+          "max": 100
+        },
+        {
+          "internalName": "ExpectedCloseOn",
+          "displayName": "完了予定日",
+          "type": "DateTime",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "DesiredTiming",
+          "displayName": "希望時期",
+          "type": "Choice",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "すぐにでも",
+            "半年以内",
+            "1年以内",
+            "2,3年以内",
+            "未定"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "DecisionMaker",
+          "displayName": "決定権者",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "maxLength": 255
+        },
+        {
+          "internalName": "LeadSource",
+          "displayName": "反響媒体",
+          "type": "Choice",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "WEB検索",
+            "LINE",
+            "Instagram",
+            "YouTube",
+            "知人の紹介",
+            "業者からの紹介",
+            "イエタッグ",
+            "折込チラシ",
+            "建築現場を見て",
+            "その他"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "EstimatedAmount",
+          "displayName": "見込金額",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "NextActionNote",
+          "displayName": "次アクション・メモ",
+          "type": "Note",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "maxLength": 2000
+        },
+        {
+          "internalName": "WorkId",
+          "displayName": "関連工事",
+          "type": "Lookup",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "WorkHistory",
+          "lookupField": "WorkId"
+        },
+        {
+          "internalName": "Property",
+          "displayName": "物件",
+          "type": "Lookup",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "Properties",
+          "lookupField": "PropertyId"
+        },
+        {
+          "internalName": "PropertyCode",
+          "displayName": "物件ID(文字列)",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        }
+      ],
+      "views": [
+        {
+          "name": "進行中の商談",
+          "query": "<Where><Eq><FieldRef Name=\"Outcome\"/><Value Type=\"Choice\">進行中</Value></Eq></Where><OrderBy><FieldRef Name=\"ExpectedCloseOn\"/></OrderBy>",
+          "fields": [
+            "OpportunityId",
+            "Title",
+            "CustomerCode",
+            "CustomerId",
+            "Phase",
+            "Outcome",
+            "WorkCategory",
+            "SalesOwner",
+            "YomiRank",
+            "ExpectedCloseOn"
+          ],
+          "rowLimit": 100
+        },
+        {
+          "name": "フェーズ別商談",
+          "query": "<Where><Eq><FieldRef Name=\"Outcome\"/><Value Type=\"Choice\">進行中</Value></Eq></Where><GroupBy Collapse=\"TRUE\"><FieldRef Name=\"Phase\"/></GroupBy><OrderBy><FieldRef Name=\"ExpectedCloseOn\"/></OrderBy>",
+          "fields": [
+            "OpportunityId",
+            "Title",
+            "CustomerCode",
+            "CustomerId",
+            "Phase",
+            "Outcome",
+            "WorkCategory",
+            "SalesOwner",
+            "YomiRank",
+            "ExpectedCloseOn"
+          ],
+          "rowLimit": 100
+        },
+        {
+          "name": "顧客別商談",
+          "query": "<OrderBy><FieldRef Name=\"CustomerCode\"/><FieldRef Name=\"ExpectedCloseOn\"/></OrderBy>",
+          "fields": [
+            "OpportunityId",
+            "Title",
+            "CustomerCode",
+            "CustomerId",
+            "Phase",
+            "Outcome",
+            "WorkCategory",
+            "SalesOwner",
+            "ExpectedCloseOn",
+            "WorkId"
+          ],
+          "rowLimit": 100
+        },
+        {
+          "name": "終了商談一覧",
+          "query": "<Where><Or><Or><Eq><FieldRef Name=\"Outcome\"/><Value Type=\"Choice\">成約</Value></Eq><Eq><FieldRef Name=\"Outcome\"/><Value Type=\"Choice\">失注</Value></Eq></Or><Eq><FieldRef Name=\"Outcome\"/><Value Type=\"Choice\">契約解除</Value></Eq></Or></Where><OrderBy><FieldRef Name=\"ExpectedCloseOn\" Ascending=\"FALSE\"/></OrderBy>",
+          "fields": [
+            "OpportunityId",
+            "Title",
+            "CustomerCode",
+            "CustomerId",
+            "Phase",
+            "Outcome",
+            "LostReason",
+            "WorkCategory",
+            "SalesOwner",
+            "ExpectedCloseOn",
+            "WorkId"
+          ],
+          "rowLimit": 100
+        }
+      ]
+    },
+    {
+      "name": "アフター管理",
+      "internalName": "AfterService",
+      "template": "genericList",
+      "fields": [
+        {
+          "internalName": "AfterServiceId",
+          "displayName": "アフターID",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": true,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "CustomerCode",
+          "displayName": "顧客ID(文字列)",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "PropertyCode",
+          "displayName": "物件ID(文字列)",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "RelatedWorkCode",
+          "displayName": "関連工事ID",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Customer",
+          "displayName": "顧客",
+          "type": "Lookup",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": "CustomersV1",
+          "lookupField": "CustomerId"
+        },
+        {
+          "internalName": "Property",
+          "displayName": "物件",
+          "type": "Lookup",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": "Properties",
+          "lookupField": "PropertyId"
+        },
+        {
+          "internalName": "Status",
+          "displayName": "対応状況",
+          "type": "Choice",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "未対応",
+            "調査中",
+            "手配中",
+            "対応中",
+            "完了",
+            "クローズ"
+          ],
+          "default": "未対応",
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Category",
+          "displayName": "種別",
+          "type": "Choice",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "定期点検",
+            "不具合・修繕",
+            "クレーム",
+            "保証請求",
+            "設備トラブル",
+            "その他"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Priority",
+          "displayName": "優先度",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "高",
+            "中",
+            "低"
+          ],
+          "default": "中",
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "AssignedTo",
+          "displayName": "担当者",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "ReceivedOn",
+          "displayName": "受付日",
+          "type": "DateTime",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "ScheduledOn",
+          "displayName": "対応予定日",
+          "type": "DateTime",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "CompletedOn",
+          "displayName": "完了日",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "WarrantyType",
+          "displayName": "保証種別",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "火災",
+            "10年設備",
+            "20年長期",
+            "シロアリ",
+            "対象外"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "IsBillable",
+          "displayName": "有償区分",
+          "type": "Choice",
+          "required": true,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "無償",
+            "有償発展"
+          ],
+          "default": "無償",
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Summary",
+          "displayName": "対応要約",
+          "type": "Text",
+          "required": true,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "ResolutionNote",
+          "displayName": "対応結果メモ",
+          "type": "Note",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        }
+      ],
+      "views": [
+        {
+          "name": "定期点検予定",
+          "query": "<Where><And><Eq><FieldRef Name=\"Category\"/><Value Type=\"Choice\">定期点検</Value></Eq><Or><Or><Or><Eq><FieldRef Name=\"Status\"/><Value Type=\"Choice\">未対応</Value></Eq><Eq><FieldRef Name=\"Status\"/><Value Type=\"Choice\">調査中</Value></Eq></Or><Eq><FieldRef Name=\"Status\"/><Value Type=\"Choice\">手配中</Value></Eq></Or><Eq><FieldRef Name=\"Status\"/><Value Type=\"Choice\">対応中</Value></Eq></Or></And></Where><OrderBy><FieldRef Name=\"ScheduledOn\"/></OrderBy>",
+          "fields": [
+            "AfterServiceId",
+            "Title",
+            "CustomerCode",
+            "PropertyCode",
+            "Customer",
+            "Property",
+            "Status",
+            "Priority",
+            "AssignedTo",
+            "ScheduledOn",
+            "Summary"
+          ],
+          "rowLimit": 100
+        },
+        {
+          "name": "未完了アフター",
+          "query": "<Where><Or><Or><Or><Eq><FieldRef Name=\"Status\"/><Value Type=\"Choice\">未対応</Value></Eq><Eq><FieldRef Name=\"Status\"/><Value Type=\"Choice\">調査中</Value></Eq></Or><Eq><FieldRef Name=\"Status\"/><Value Type=\"Choice\">手配中</Value></Eq></Or><Eq><FieldRef Name=\"Status\"/><Value Type=\"Choice\">対応中</Value></Eq></Or></Where><OrderBy><FieldRef Name=\"ReceivedOn\" Ascending=\"FALSE\"/></OrderBy>",
+          "fields": [
+            "AfterServiceId",
+            "Title",
+            "CustomerCode",
+            "PropertyCode",
+            "Customer",
+            "Property",
+            "Category",
+            "Status",
+            "Priority",
+            "AssignedTo",
+            "ReceivedOn",
+            "ScheduledOn",
+            "Summary"
+          ],
+          "rowLimit": 100
+        },
+        {
+          "name": "物件別アフター履歴",
+          "query": "<OrderBy><FieldRef Name=\"PropertyCode\"/><FieldRef Name=\"ReceivedOn\" Ascending=\"FALSE\"/></OrderBy>",
+          "fields": [
+            "PropertyCode",
+            "AfterServiceId",
+            "Title",
+            "CustomerCode",
+            "Property",
+            "Category",
+            "Status",
+            "ReceivedOn",
+            "CompletedOn",
+            "IsBillable",
+            "RelatedWorkCode",
+            "Summary"
+          ],
+          "rowLimit": 100
+        }
+      ]
     }
   ]
 }
