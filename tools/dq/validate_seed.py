@@ -26,6 +26,9 @@ DATASETS = {
     "Properties": ("properties.csv", "PropertyId"),
     "WorkHistory": ("work_history.csv", "WorkId"),
 }
+OPTIONAL_DATASETS = {
+    "AfterService": ("after_service.csv", "AfterServiceId"),
+}
 PHONE_RE = re.compile(r"(?<![0-9０-９])0[0-9０-９]{1,4}[-－ー−]?[0-9０-９]{1,4}[-－ー−]?[0-9０-９]{3,4}(?![0-9０-９])")
 POSTCODE_RE = re.compile(r"(?:〒\s*)?[0-9０-９]{3}[-－ー−]?[0-9０-９]{4}")
 EMAIL_RE = re.compile(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", re.I)
@@ -35,6 +38,7 @@ ID_RE = {
     "CustomerId": re.compile(r"^C[0-9]{4,}$"),
     "PropertyId": re.compile(r"^B[0-9]{4,}$"),
     "WorkId": re.compile(r"^W[0-9]{5,}$"),
+    "AfterServiceId": re.compile(r"^AS-[0-9]{4,}$"),
 }
 
 
@@ -89,7 +93,12 @@ def validate(schema_path=DEFAULT_SCHEMA, sample_dir=DEFAULT_SAMPLE):
     lists = {item["internalName"]: item for item in schema["lists"]}
     findings, rows_by_list, counts = [], {}, {}
 
-    for list_name, (filename, id_column) in DATASETS.items():
+    active_datasets = dict(DATASETS)
+    for list_name, spec in OPTIONAL_DATASETS.items():
+        if (Path(sample_dir) / spec[0]).is_file():
+            active_datasets[list_name] = spec
+
+    for list_name, (filename, id_column) in active_datasets.items():
         if list_name not in lists:
             findings.append(Finding("SCHEMA_LIST_MISSING", list_name, "<schema>"))
             continue
@@ -125,7 +134,7 @@ def validate(schema_path=DEFAULT_SCHEMA, sample_dir=DEFAULT_SAMPLE):
                     break
             # IDs and lookup keys must be ASCII/NFKC-stable, while titles deliberately
             # retain full-/half-width search fixtures and are not normalized here.
-            for key in (id_column, "Customer", "CustomerCode", "Property", "PropertyCode"):
+            for key in (id_column, "Customer", "CustomerCode", "Property", "PropertyCode", "RelatedWorkCode"):
                 value = row.get(key, "")
                 if value and (not value.isascii() or unicodedata.normalize("NFKC", value) != value):
                     add(findings, "IDENTIFIER_WIDTH_INVALID", list_name, row, id_column, index)
@@ -141,6 +150,7 @@ def validate(schema_path=DEFAULT_SCHEMA, sample_dir=DEFAULT_SAMPLE):
 
     customers = {row.get("CustomerId") for row in rows_by_list.get("CustomersV1", [])}
     properties = {row.get("PropertyId"): row for row in rows_by_list.get("Properties", [])}
+    works = {row.get("WorkId"): row for row in rows_by_list.get("WorkHistory", [])}
     for index, row in enumerate(rows_by_list.get("Properties", [])):
         if row.get("Customer") not in customers or row.get("CustomerCode") != row.get("Customer"):
             add(findings, "CUSTOMER_LOOKUP_INVALID", "Properties", row, "PropertyId", index)
@@ -151,6 +161,21 @@ def validate(schema_path=DEFAULT_SCHEMA, sample_dir=DEFAULT_SAMPLE):
         if (property_row is None or row.get("PropertyCode") != row.get("Property") or
                 property_row.get("Customer") != row.get("Customer")):
             add(findings, "PROPERTY_LOOKUP_INVALID", "WorkHistory", row, "WorkId", index)
+    for index, row in enumerate(rows_by_list.get("AfterService", [])):
+        cc = row.get("CustomerCode", "")
+        cust_lookup = row.get("Customer", "")
+        if cc not in customers or (cust_lookup and cust_lookup != cc):
+            add(findings, "CUSTOMER_LOOKUP_INVALID", "AfterService", row, "AfterServiceId", index)
+        pc = row.get("PropertyCode", "")
+        prop_lookup = row.get("Property", "")
+        property_row = properties.get(pc)
+        if property_row is None or (prop_lookup and prop_lookup != pc) or property_row.get("CustomerCode") != cc:
+            add(findings, "PROPERTY_LOOKUP_INVALID", "AfterService", row, "AfterServiceId", index)
+        rw = row.get("RelatedWorkCode", "")
+        if rw:
+            work_row = works.get(rw)
+            if work_row is None or work_row.get("CustomerCode") != cc or work_row.get("PropertyCode") != pc:
+                add(findings, "WORK_LOOKUP_INVALID", "AfterService", row, "AfterServiceId", index)
     return findings, counts
 
 
