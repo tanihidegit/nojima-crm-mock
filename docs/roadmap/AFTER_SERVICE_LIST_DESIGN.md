@@ -1,6 +1,6 @@
 # AfterService リスト設計書
 
-> 状態: 設計案（LOW / docs のみ）。実装・schema 変更・SharePoint 実機適用は含まない。
+> 状態: 設計案（LOW / docs のみ）。AfterService基本schemaはPR #199で実装済み。Property/Work参照・社内Person列の追加は今回のschema差分。SharePoint実機適用は含まない。
 > 前提: PO 確定決定 Item #39（e964）。Salesforce `Claim__c` は READ-ONLY 棚卸しで 1,183 件相当。
 
 ## 1. 目的と責務境界
@@ -12,6 +12,8 @@
 | 新築および有償の小口リフォーム | `WorkHistory`（`WorkClass=小口`） | 見積・受注・施工・売上・原価・入金まで一元管理する。小口の受注を `AfterService` に登録しない。 |
 | 引渡後の点検・不具合・クレーム・保証請求 | `AfterService` | 受付から完了までのサービス対応を管理する。無償対応は工事売上・原価・入金として計上しない。 |
 | アフター案件から有償修繕へ発展 | `AfterService` と `WorkHistory` | サービス記録は保持し、工事レコードを別途作成する。`RelatedWorkCode` に `WorkHistory.WorkId` を記録して追跡する。金額・原価・入金の正本は `WorkHistory` / `Payments` とし、AfterService 側で重複計上しない。 |
+
+関連付けは `Property` Lookup → `Properties.PropertyId` と `PropertyCode` を用い、点検/不具合ごとに独立したAfterService行を作成する。対象工事が分かる場合は `RelatedWork` Lookup → `WorkHistory.WorkId` と `RelatedWorkCode` を対にする。既存のテキスト担当列を残し、新規入力では追加した `AssignedToPerson` (M365 User) を優先する。
 
 この境界は PO 確定決定 Item #39（e964）に基づく。従来資料にある「小口とアフターを同じリストへ置く」案は採用しない。
 

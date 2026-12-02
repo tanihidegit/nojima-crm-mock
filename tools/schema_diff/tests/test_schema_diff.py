@@ -185,8 +185,8 @@ class CleanMatchTests(Base):
 
     def test_the_committed_schema_has_the_expected_shape(self):
         m = model()
-        self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService"], [l["name"] for l in m])
-        self.assertEqual(95, sum(len(l["columns"]) for l in m))  # 12 + 8 + 26 + 12 + 20 + 17
+        self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService", "Vendors", "SubcontractAssignments"], [l["name"] for l in m])
+        self.assertEqual(120, sum(len(l["columns"]) for l in m))  # base 95 + 10 additive fields + 15 new-list fields
 
     def test_pre_built_age_band_snapshot_gets_additive_only_fix_plan(self):
         m = model()
@@ -259,7 +259,7 @@ class CleanMatchTests(Base):
     def test_pre_opportunities_snapshot_gets_create_list_plus_21_add_column_fix_plan(self):
         # same two-step contract as ActivityLogs: a LIST_MISSING list is create_list (x1) followed by one add_column per column
         cols = {c["internal"] for c in listof(model(), "Opportunities")["columns"]}
-        self.assertEqual(21, len(cols))
+        self.assertEqual(22, len(cols))
         m = model()
         m.remove(listof(m, "Opportunities"))
         plan_path = self.tmp / "fix_opp.json"
@@ -269,7 +269,7 @@ class CleanMatchTests(Base):
         self.assertEqual(1, sum(a["action"] == "create_list" for a in plan["actions"]))
         self.assertEqual(cols, {a["column"] for a in plan["actions"] if a["action"] == "add_column"})
         self.assertEqual({"Opportunities"}, {a["list"] for a in plan["actions"]})
-        self.assertEqual(22, len(plan["actions"]))
+        self.assertEqual(23, len(plan["actions"]))
         self.assertFalse(plan["destructive"] or any(a["destructive"] for a in plan["actions"]))
         spec = {a["column"]: a["detail"]["spec"] for a in plan["actions"] if a["action"] == "add_column"}
         self.assertEqual("1.資料請求/問い合わせ", spec["Phase"]["default"])
@@ -320,9 +320,9 @@ class CleanMatchTests(Base):
         self.assertEqual([], plan["manual"])
         self.assertFalse([a for a in plan["actions"] if any(w in a["action"] for w in sd.FORBIDDEN_ACTION_WORDS)])
 
-    def test_pre_after_service_snapshot_gets_create_list_plus_17_add_column_fix_plan(self):
+    def test_pre_after_service_snapshot_gets_create_list_plus_19_add_column_fix_plan(self):
         cols = {c["internal"] for c in listof(model(), "AfterService")["columns"]}
-        self.assertEqual(17, len(cols))
+        self.assertEqual(19, len(cols))
         for fmt in RENDERERS:
             with self.subTest(fmt=fmt):
                 m = model()
@@ -335,7 +335,7 @@ class CleanMatchTests(Base):
                 self.assertEqual(1, sum(a["action"] == "create_list" for a in plan["actions"]))
                 self.assertEqual(cols, {a["column"] for a in plan["actions"] if a["action"] == "add_column"})
                 self.assertEqual({"AfterService"}, {a["list"] for a in plan["actions"]})
-                self.assertEqual(18, len(plan["actions"]))
+                self.assertEqual(20, len(plan["actions"]))
                 self.assertFalse(plan["destructive"] or any(a["destructive"] for a in plan["actions"]))
                 self.assertEqual([], plan["manual"])
                 spec = {a["column"]: a["detail"]["spec"] for a in plan["actions"] if a["action"] == "add_column"}

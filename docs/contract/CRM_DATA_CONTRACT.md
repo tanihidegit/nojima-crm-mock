@@ -20,6 +20,8 @@
 
 (正は常に lists.json。Choice の選択肢は `crm_contract.json` の `fields[].choices`。)
 
+2026-12 schema extension: `Properties` gains optional canonical address/building fields (`PostalCode`, `StreetAddress`, `AddressNormalized`, `BuildingName`); `WorkHistory`, `Opportunities`, and `AfterService` gain optional M365 `User` columns while legacy text assignee columns remain compatible. `AfterService.RelatedWork` is a Lookup to `WorkHistory.WorkId`. `Vendors` is the independent vendor master and `SubcontractAssignments` stores one property/work/trade/vendor assignment per row. See [the end-to-end input and lifecycle design](../customer_data/PROPERTY_OPPORTUNITY_AFTERCARE_IMPLEMENTATION.md). These additions are schema-only and are not applied to a SharePoint tenant by this PR.
+
 型の検証規則 (`validate_item`): Text=str(<=2000)、Choice=str かつ選択肢内 (`strict_choices=False` で未知値を許容)、
 DateTime=ISO 8601 文字列、Number/Currency=有限の数値 (bool/文字列/NaN は不可)、必須は null/空文字で不可、
 未知の追加プロパティ (`odata.*` など) は無視。エラーは固定コードのみで **入力値を含めない**。

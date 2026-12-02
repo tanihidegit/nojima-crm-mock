@@ -249,3 +249,9 @@ Power Automate の「失敗時に実行」分岐で記録し、フロー所有�
 - 変更対象は Opportunities.WorkId と WorkHistory の新規1行のみ。削除は行わない。
 - ログに氏名・連絡先・金額を載せない（ID とエラーコードのみ）。
 - 本仕様の実装・本番適用は PO 承認後（Issue #11 方針）。
+
+## 10. PropertyId必須化の判断待ち（2026-12-02）
+
+後続のCRM入力要件では、工事レコード作成/着工時に `PropertyId` を必須関連付けとする。一方、本仕様§6/§8の承認済み動作は `PROPERTY_EMPTY` / `PROPERTY_NOT_FOUND` を警告として空の物件参照で工事を作成する。この意味変更を実装へ反映する前に [Issue #203](https://github.com/tanihidegit/nojima-crm-mock/issues/203) でPO判断を求めている。
+
+推奨案は、SharePoint列は既存レコード互換のため任意のままにして、新規作成処理で有効な `PropertyId` と `PropertyCode` の一致を必須検証すること。回答前は、既存の警告動作を維持し、該当候補を新規作成フローで作成前保留にする仕様へ切り替えない。

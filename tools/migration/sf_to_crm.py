@@ -238,6 +238,7 @@ def convert(rows, schema, value_map=None, run_id="SF-DRYRUN-001"):
                 ("Title", f"{acc['name']} 物件1"), ("PropertyId", pid), ("Customer", cid),
                 ("CustomerCode", cid), ("City", area), ("BuildingType", ""), ("BuiltYear", ""), ("RunId", run_id),
                 ("BuiltAgeBand", ""),  # BuiltYear 未設定のため空欄（推測で埋めない）
+                ("PostalCode", ""), ("StreetAddress", ""), ("AddressNormalized", ""), ("BuildingName", ""),
             ]))
         else:
             issue(first_i, "PROPERTY_CITY_MISSING", "City", ref=aid)
@@ -295,6 +296,7 @@ def convert(rows, schema, value_map=None, run_id="SF-DRYRUN-001"):
             ("PlannerName", r.get("Planner__c", "")), ("DesignerName", r.get("Designer__c", "")),
             ("AfterServiceStatus", mapped["AfterServiceStatus"]), ("AfterCompletedOn", dates["AfterCompletedOn"]),
             ("Opportunity", ""), ("OpportunityCode", ""),  # 過去取込は元商談Lookupなし（商談→工事遷移フロー専用列）
+            ("AssignedToPerson", ""), ("PlannerPerson", ""), ("DesignerPerson", ""),
         ]))
 
     outputs = {"CustomersV1": customers, "Properties": properties, "WorkHistory": work_rows}
