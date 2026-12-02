@@ -2,7 +2,7 @@
 
 > 状態: **設計（HIGH領域: provisioning/schema/lists.json を変更）**。Item #69 PO承認済み（2026-12-02）。Codex 独立レビューと両OS CI確認後に実装へ進む。Refs #60 #45 #95 #203
 > 本書は仕様のみ。Power Automate フロー実体・本番テナントへの適用は含まない（別PR・PO承認後）。
-> 関連: `docs/migration/SALESFORCE_ALIGNMENT_1129.md`（SF準拠: Phase 7段階 / Outcome 4値）、`docs/flows/opportunity_to_work_test_plan.md`、`docs/flows/opportunity_to_work_rollback.md`、`docs/ui/opportunity_work_linkage.md`
+> 関連: `docs/migration/SALESFORCE_ALIGNMENT_1129.md`（SF準拠: Phase 7段階 / Outcome 4値）、[Power Automate 実装設計書](opportunity_to_work_power_automate_design.md)、`docs/flows/opportunity_to_work_test_plan.md`、`docs/flows/opportunity_to_work_rollback.md`、`docs/ui/opportunity_work_linkage.md`
 
 ## 1. 目的とリンク構造
 
