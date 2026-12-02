@@ -212,7 +212,7 @@ class GeneratorTests(Base):
     def test_deterministic_and_valid(self):
         self.assertEqual(self.files, generate.generate(inputs()))
         self.assertEqual([], validate.validate_generated(self.files, self.lists))
-        self.assertEqual(9, len(self.files))
+        self.assertEqual(10, len(self.files))
 
     def test_views_cover_three_lists_with_default_sort_filter_group(self):
         by = {e["list"]: e["views"] for e in self.views["lists"]}
@@ -373,6 +373,134 @@ class GeneratorTests(Base):
         self.assertEqual("=@currentWeb + '/SitePages/Karte.aspx?cid=' + [$CustomerId]",
                          title["children"][0]["attributes"]["href"])
         self.assertEqual([], validate.validate_generated(files, self.lists))
+
+    def test_customers_v1_customer_id_column_formatting_and_guards(self):
+        doc = self.fmt("CustomersV1.CustomerId.column.json")
+        self.assertEqual(generate.SCHEMA_URL, doc["$schema"])
+        self.assertEqual("div", doc["elmType"])
+        self.assertEqual("=if(@currentField == '', 'none', 'flex')", doc["style"]["display"])
+        self.assertEqual("center", doc["style"]["align-items"])
+        children = doc["children"]
+        self.assertEqual(4, len(children))
+        self.assertEqual(["@currentField", "物件", "工事", "商談"], [c["txtContent"] for c in children])
+        for ch in children:
+            self.assertEqual("a", ch["elmType"])
+            self.assertEqual("_blank", ch["attributes"]["target"])
+            self.assertEqual("noopener noreferrer", ch["attributes"]["rel"])
+            self.assertEqual("ms-fontColor-themePrimary", ch["attributes"]["class"])
+        self.assertEqual("underline", children[0]["style"]["text-decoration"])
+
+        web = "/sites/crm"
+        ctx = {"@currentWeb": web, "@currentField": "C1001", "[$ID]": 42, "[$Title]": "ノジマ太郎"}
+        self.assertEqual("flex", eval_sp_expr(doc["style"]["display"], ctx))
+        self.assertEqual("/sites/crm/Lists/CustomersV1/DispForm.aspx?ID=42",
+                         eval_sp_expr(children[0]["attributes"]["href"], ctx))
+        expected_lists = [
+            (1, "Properties"),
+            (2, "WorkHistory"),
+            (3, "Opportunities"),
+        ]
+        for idx, list_url in expected_lists:
+            href = children[idx]["attributes"]["href"]
+            u = eval_sp_expr(href, ctx)
+            self.assertEqual(
+                f"{web}/Lists/{list_url}/AllItems.aspx?FilterField1=CustomerCode&FilterValue1=C1001&FilterType1=Text",
+                u,
+            )
+            self.assertEqual(
+                {"FilterField1": ["CustomerCode"], "FilterValue1": ["C1001"], "FilterType1": ["Text"]},
+                parse_qs(urlsplit(u).query),
+            )
+
+        ctx_empty = {"@currentWeb": web, "@currentField": "", "[$ID]": 42, "[$Title]": ""}
+        self.assertEqual("none", eval_sp_expr(doc["style"]["display"], ctx_empty))
+        for idx, list_url in expected_lists:
+            u = eval_sp_expr(children[idx]["attributes"]["href"], ctx_empty)
+            self.assertEqual(f"{web}/Lists/{list_url}/AllItems.aspx", u)
+
+        for bad_ch in generate.UNSAFE_QUERY_CHARS:
+            with self.subTest(ch=bad_ch):
+                ctx_bad = {"@currentWeb": web, "@currentField": "C1001" + bad_ch + "Injected=1",
+                           "[$ID]": 42, "[$Title]": "ノジマ太郎"}
+                for idx, list_url in expected_lists:
+                    u = eval_sp_expr(children[idx]["attributes"]["href"], ctx_bad)
+                    self.assertEqual(f"{web}/Lists/{list_url}/AllItems.aspx", u)
+                    parsed = urlsplit(u)
+                    self.assertEqual("", parsed.query)
+                    self.assertEqual("", parsed.fragment)
+
+    def test_customers_v1_customer_id_sandbox_pattern_overrides_and_title_guard(self):
+        sandbox_files = generate.generate(self.inp, {
+            "customer_karte": "{web}/Lists/V1/DispForm.aspx?ID={ItemId}",
+            "customer_id_to_properties": "{web}/Lists/List/AllItems.aspx?FilterField1=CustomerCode&FilterValue1={CurrentField}&FilterType1=Text",
+            "customer_id_to_work": "{web}/Lists/List1/AllItems.aspx?FilterField1=CustomerCode&FilterValue1={CurrentField}&FilterType1=Text",
+            "customer_id_to_opportunities": "{web}/Lists/Opportunities/AllItems.aspx?FilterField1=CustomerLookup&FilterValue1={Title}&FilterType1=Lookup",
+        })
+        self.assertEqual([], validate.validate_generated(sandbox_files, self.lists))
+        doc = json.loads(sandbox_files["column_formatting/CustomersV1.CustomerId.column.json"])
+        ch = doc["children"]
+        web = "/sites/nojima-crm-sandbox"
+        ctx = {"@currentWeb": web, "@currentField": "C1001", "[$ID]": 15, "[$Title]": "株式会社ノジマ"}
+        self.assertEqual(f"{web}/Lists/V1/DispForm.aspx?ID=15", eval_sp_expr(ch[0]["attributes"]["href"], ctx))
+        self.assertEqual(
+            f"{web}/Lists/List/AllItems.aspx?FilterField1=CustomerCode&FilterValue1=C1001&FilterType1=Text",
+            eval_sp_expr(ch[1]["attributes"]["href"], ctx),
+        )
+        self.assertEqual(
+            f"{web}/Lists/List1/AllItems.aspx?FilterField1=CustomerCode&FilterValue1=C1001&FilterType1=Text",
+            eval_sp_expr(ch[2]["attributes"]["href"], ctx),
+        )
+        opp_u = eval_sp_expr(ch[3]["attributes"]["href"], ctx)
+        self.assertEqual(
+            f"{web}/Lists/Opportunities/AllItems.aspx?FilterField1=CustomerLookup&FilterValue1=株式会社ノジマ&FilterType1=Lookup",
+            opp_u,
+        )
+        self.assertEqual(
+            {"FilterField1": ["CustomerLookup"], "FilterValue1": ["株式会社ノジマ"], "FilterType1": ["Lookup"]},
+            parse_qs(urlsplit(opp_u).query),
+        )
+
+        # Unsafe/empty Title falls back to unfiltered Opportunities AllItems.aspx
+        self.assertEqual(
+            f"{web}/Lists/Opportunities/AllItems.aspx",
+            eval_sp_expr(ch[3]["attributes"]["href"], {**ctx, "[$Title]": ""}),
+        )
+        for bad_ch in generate.UNSAFE_QUERY_CHARS:
+            with self.subTest(title_ch=bad_ch):
+                u = eval_sp_expr(ch[3]["attributes"]["href"], {**ctx, "[$Title]": "顧客" + bad_ch + "Injected=1"})
+                self.assertEqual(f"{web}/Lists/Opportunities/AllItems.aspx", u)
+                self.assertEqual("", urlsplit(u).query)
+                self.assertEqual("", urlsplit(u).fragment)
+
+        # Static override without placeholder works and validates
+        static_files = generate.generate(self.inp, {
+            "customer_id_to_opportunities": "{web}/Lists/Opportunities/AllItems.aspx",
+        })
+        self.assertEqual([], validate.validate_generated(static_files, self.lists))
+        static_doc = json.loads(static_files["column_formatting/CustomersV1.CustomerId.column.json"])
+        self.assertEqual(
+            f"{web}/Lists/Opportunities/AllItems.aspx",
+            eval_sp_expr(static_doc["children"][3]["attributes"]["href"], ctx),
+        )
+
+        # Combined {CurrentField} + {Title} override guards both values and validates
+        both_files = generate.generate(self.inp, {
+            "customer_id_to_opportunities": "{web}/Lists/Opportunities/AllItems.aspx?FilterField1=CustomerCode&FilterValue1={CurrentField}&FilterField2=CustomerLookup&FilterValue2={Title}",
+        })
+        self.assertEqual([], validate.validate_generated(both_files, self.lists))
+        both_href = json.loads(both_files["column_formatting/CustomersV1.CustomerId.column.json"])["children"][3]["attributes"]["href"]
+        self.assertEqual(
+            f"{web}/Lists/Opportunities/AllItems.aspx?FilterField1=CustomerCode&FilterValue1=C1001&FilterField2=CustomerLookup&FilterValue2=株式会社ノジマ",
+            eval_sp_expr(both_href, ctx),
+        )
+        self.assertEqual(
+            f"{web}/Lists/Opportunities/AllItems.aspx",
+            eval_sp_expr(both_href, {**ctx, "[$Title]": "悪意&x=1"}),
+        )
+        self.assertEqual(
+            f"{web}/Lists/Opportunities/AllItems.aspx",
+            eval_sp_expr(both_href, {**ctx, "@currentField": "C1001&x=1"}),
+        )
 
     def test_customer_code_column_formatting_unified_across_properties_and_workhistory(self):
         prop_fmt = self.fmt("Properties.CustomerCode.column.json")
@@ -939,13 +1067,90 @@ class FormatValidatorNegativeTests(Base):
         del files3["view_formatting/WorkHistory.ProgressBoard.board.json"]
         self.has(validate.validate_generated(files3, self.lists), "listed in views.json viewFormatting but missing")
 
+    def test_unguarded_title_in_href_rejected(self):
+        title_guard = generate._value_safe_guard("[$Title]")
+        cf_guard = generate._current_field_safe_guard()
+        err_marker = "outside a full indexOf guard then-branch"
+
+        def check_opp_href(expr):
+            return self.check(
+                lambda d: d["children"][3]["attributes"].__setitem__("href", expr),
+                list_name="CustomersV1",
+                name="CustomersV1.CustomerId.column.json",
+            )
+
+        # 1. Valid full guard on [$Title] passes
+        valid_title_href = (
+            "=@currentWeb + '/Lists/Opportunities/' + if(%s, "
+            "'AllItems.aspx?FilterField1=CustomerLookup&FilterValue1=' + [$Title] + '&FilterType1=Lookup', "
+            "'AllItems.aspx')" % title_guard
+        )
+        self.assertEqual([], check_opp_href(valid_title_href))
+
+        # 2. Unguarded, cross-field, and bypass forms for [$Title] are rejected
+        bypasses = {
+            "raw_title": "=@currentWeb + '/Lists/Opportunities/AllItems.aspx?FilterField1=CustomerLookup&FilterValue1=' + [$Title] + '&FilterType1=Lookup'",
+            "cross_field_cf_guards_title": (
+                "=@currentWeb + '/Lists/Opportunities/' + if(%s, "
+                "'AllItems.aspx?FilterField1=CustomerLookup&FilterValue1=' + [$Title] + '&FilterType1=Lookup', "
+                "'AllItems.aspx')" % cf_guard
+            ),
+            "cross_field_title_guards_cf": (
+                "=@currentWeb + '/Lists/Opportunities/' + if(%s, "
+                "'AllItems.aspx?FilterField1=CustomerCode&FilterValue1=' + @currentField + '&FilterType1=Text', "
+                "'AllItems.aspx')" % title_guard
+            ),
+            "title_in_else_branch": (
+                "=@currentWeb + '/Lists/Opportunities/' + if(%s, 'AllItems.aspx', "
+                "'AllItems.aspx?FilterField1=CustomerLookup&FilterValue1=' + [$Title])" % title_guard
+            ),
+            "or_weakened_title_guard": (
+                "=@currentWeb + '/Lists/Opportunities/' + if(1 == 1 || %s, "
+                "'AllItems.aspx?FilterField1=CustomerLookup&FilterValue1=' + [$Title], 'AllItems.aspx')" % title_guard
+            ),
+            "negated_title_guard": (
+                "=@currentWeb + '/Lists/Opportunities/' + if(!(%s), "
+                "'AllItems.aspx?FilterField1=CustomerLookup&FilterValue1=' + [$Title], 'AllItems.aspx')" % title_guard
+            ),
+            "missing_title_non_empty": (
+                "=@currentWeb + '/Lists/Opportunities/' + if(%s, "
+                "'AllItems.aspx?FilterField1=CustomerLookup&FilterValue1=' + [$Title], 'AllItems.aspx')"
+                % title_guard.replace("[$Title] != '' && ", "")
+            ),
+        }
+        for label, bad_href in bypasses.items():
+            with self.subTest(case=label):
+                self.has(check_opp_href(bad_href), err_marker)
+
+        # 3. Missing any single forbidden-character indexOf guard for [$Title] must fail
+        for ch in validate.UNSAFE_QUERY_CHARS:
+            lit = generate._lit(ch)
+            clause = "indexOf([$Title], %s) == -1" % lit
+            self.assertIn(clause, valid_title_href)
+            if " && " + clause in valid_title_href:
+                incomplete = valid_title_href.replace(" && " + clause, "", 1)
+            else:
+                incomplete = valid_title_href.replace(clause + " && ", "", 1)
+            with self.subTest(missing_char=ch):
+                self.has(check_opp_href(incomplete), err_marker)
+
+        # 4. Deeply nested parentheses with [$Title] fail deterministically without RecursionError
+        deep_title = "=@currentWeb + '/Lists/Opportunities/AllItems.aspx?v=' + " + "(" * 1500 + "[$Title]" + ")" * 1500
+        errs = check_opp_href(deep_title)
+        self.has(errs, "exceeds max depth")
+        self.has(errs, err_marker)
+
+        # 5. Literal '[$Title]' inside a string literal (not a field ref token) is allowed
+        literal_only = "=@currentWeb + '/Lists/Opportunities/AllItems.aspx?note=[$Title]'"
+        self.assertEqual([], check_opp_href(literal_only))
+
 
 class CliTests(Base):
     def test_check_detects_drift_and_write_roundtrips(self):
         import tempfile
         with tempfile.TemporaryDirectory() as d:
             out = Path(d)
-            self.assertEqual(9, len(generate.check_outputs(self.files, out)))  # missing => differ
+            self.assertEqual(10, len(generate.check_outputs(self.files, out)))  # missing => differ
             generate.write_outputs(self.files, out)
             self.assertEqual([], generate.check_outputs(self.files, out))
             (out / "views.json").write_text("{}", encoding="utf-8")

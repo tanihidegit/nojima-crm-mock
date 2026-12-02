@@ -1,0 +1,80 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/sp/v2/column-formatting.schema.json",
+  "elmType": "div",
+  "style": {
+    "display": "=if(@currentField == '', 'none', 'flex')",
+    "flex-wrap": "nowrap",
+    "align-items": "center",
+    "gap": "6px"
+  },
+  "children": [
+    {
+      "elmType": "a",
+      "txtContent": "@currentField",
+      "attributes": {
+        "target": "_blank",
+        "rel": "noopener noreferrer",
+        "class": "ms-fontColor-themePrimary",
+        "href": "=@currentWeb + '/Lists/CustomersV1/DispForm.aspx?ID=' + [$ID]"
+      },
+      "style": {
+        "text-decoration": "underline",
+        "font-weight": "600"
+      }
+    },
+    {
+      "elmType": "a",
+      "txtContent": "物件",
+      "attributes": {
+        "target": "_blank",
+        "rel": "noopener noreferrer",
+        "class": "ms-fontColor-themePrimary",
+        "href": "=@currentWeb + '/Lists/Properties/' + if(@currentField != '' && indexOf(@currentField, '&') == -1 && indexOf(@currentField, '#') == -1 && indexOf(@currentField, '?') == -1 && indexOf(@currentField, '%') == -1 && indexOf(@currentField, '=') == -1 && indexOf(@currentField, '+') == -1 && indexOf(@currentField, '/') == -1 && indexOf(@currentField, '\\\\') == -1 && indexOf(@currentField, ' ') == -1, 'AllItems.aspx?FilterField1=CustomerCode&FilterValue1=' + @currentField + '&FilterType1=Text', 'AllItems.aspx')"
+      },
+      "style": {
+        "text-decoration": "none",
+        "font-size": "11px",
+        "padding": "1px 6px",
+        "border": "1px solid",
+        "border-radius": "10px",
+        "white-space": "nowrap"
+      }
+    },
+    {
+      "elmType": "a",
+      "txtContent": "工事",
+      "attributes": {
+        "target": "_blank",
+        "rel": "noopener noreferrer",
+        "class": "ms-fontColor-themePrimary",
+        "href": "=@currentWeb + '/Lists/WorkHistory/' + if(@currentField != '' && indexOf(@currentField, '&') == -1 && indexOf(@currentField, '#') == -1 && indexOf(@currentField, '?') == -1 && indexOf(@currentField, '%') == -1 && indexOf(@currentField, '=') == -1 && indexOf(@currentField, '+') == -1 && indexOf(@currentField, '/') == -1 && indexOf(@currentField, '\\\\') == -1 && indexOf(@currentField, ' ') == -1, 'AllItems.aspx?FilterField1=CustomerCode&FilterValue1=' + @currentField + '&FilterType1=Text', 'AllItems.aspx')"
+      },
+      "style": {
+        "text-decoration": "none",
+        "font-size": "11px",
+        "padding": "1px 6px",
+        "border": "1px solid",
+        "border-radius": "10px",
+        "white-space": "nowrap"
+      }
+    },
+    {
+      "elmType": "a",
+      "txtContent": "商談",
+      "attributes": {
+        "target": "_blank",
+        "rel": "noopener noreferrer",
+        "class": "ms-fontColor-themePrimary",
+        "href": "=@currentWeb + '/Lists/Opportunities/' + if(@currentField != '' && indexOf(@currentField, '&') == -1 && indexOf(@currentField, '#') == -1 && indexOf(@currentField, '?') == -1 && indexOf(@currentField, '%') == -1 && indexOf(@currentField, '=') == -1 && indexOf(@currentField, '+') == -1 && indexOf(@currentField, '/') == -1 && indexOf(@currentField, '\\\\') == -1 && indexOf(@currentField, ' ') == -1, 'AllItems.aspx?FilterField1=CustomerCode&FilterValue1=' + @currentField + '&FilterType1=Text', 'AllItems.aspx')"
+      },
+      "style": {
+        "text-decoration": "none",
+        "font-size": "11px",
+        "padding": "1px 6px",
+        "border": "1px solid",
+        "border-radius": "10px",
+        "white-space": "nowrap"
+      }
+    }
+  ]
+}

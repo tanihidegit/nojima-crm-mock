@@ -169,6 +169,9 @@ DEFAULT_PATTERNS = {
     "customer_karte": "{web}/Lists/CustomersV1/DispForm.aspx?ID={ItemId}",
     "customer_lookup_karte": "{web}/Lists/CustomersV1/DispForm.aspx?ID={CustomerLookupId}",
     "customer_code_fallback": "{web}/Lists/CustomersV1/AllItems.aspx?FilterField1=CustomerId&FilterValue1={CurrentField}&FilterType1=Text",
+    "customer_id_to_properties": "{web}/Lists/Properties/AllItems.aspx?FilterField1=CustomerCode&FilterValue1={CurrentField}&FilterType1=Text",
+    "customer_id_to_work": "{web}/Lists/WorkHistory/AllItems.aspx?FilterField1=CustomerCode&FilterValue1={CurrentField}&FilterType1=Text",
+    "customer_id_to_opportunities": "{web}/Lists/Opportunities/AllItems.aspx?FilterField1=CustomerCode&FilterValue1={CurrentField}&FilterType1=Text",
     "property_lookup_detail": "{web}/Lists/Properties/DispForm.aspx?ID={PropertyLookupId}",
     "property_code_fallback": "{web}/Lists/Properties/AllItems.aspx?FilterField1=PropertyId&FilterValue1={CurrentField}&FilterType1=Text",
 }
@@ -176,17 +179,21 @@ DEFAULT_PATTERNS = {
 SPEC_PATTERN_IDS = {"customer_to_work": "L1", "customer_to_properties": "L2", "property_to_work": "L3"}
 CONTEXT = {"customer_karte": "CustomersV1", "customer_to_work": "CustomersV1",
            "customer_to_properties": "CustomersV1", "customer_lookup_karte": None,
-           "customer_code_fallback": None, "property_lookup_detail": None,
-           "property_code_fallback": None, "property_to_work": "Properties"}
+           "customer_code_fallback": None, "customer_id_to_properties": "CustomersV1",
+           "customer_id_to_work": "CustomersV1", "customer_id_to_opportunities": "CustomersV1",
+           "property_lookup_detail": None, "property_code_fallback": None,
+           "property_to_work": "Properties"}
 PLACEHOLDERS = {  # name -> (expression, (list, field) it requires or None)
     "web": ("@currentWeb", None),
     "ItemId": ("[$ID]", None),
+    "Title": ("[$Title]", None),
     "CustomerId": ("[$CustomerId]", ("CustomersV1", "CustomerId")),
     "PropertyId": ("[$PropertyId]", ("Properties", "PropertyId")),
     "CustomerLookupId": ("[$Customer.lookupId]", None),
     "PropertyLookupId": ("[$Property.lookupId]", None),
     "CurrentField": ("@currentField", None),
 }
+GUARDED_PLACEHOLDERS = ("CurrentField", "Title", "CustomerId", "PropertyId")
 PATTERN_RE = re.compile(r"\{([A-Za-z]+)\}")
 # URL/query metacharacters that must not appear in interpolated text codes inside a query parameter
 UNSAFE_QUERY_CHARS = ("&", "#", "?", "%", "=", "+", "/", "\\", " ")
@@ -308,8 +315,58 @@ def _customer_code_href(lookup_tpl, fallback_tpl, lists):
     )
 
 
+def _guarded_filter_href(name, tpl, lists, context_list):
+    """Build a site-relative href with SP v2 indexOf safety guards for interpolated text placeholders.
+
+    If tpl contains any guarded placeholder ({CurrentField}, {Title}, {CustomerId}, {PropertyId}),
+    evaluates the filtered URL only when every such value is non-empty and free of UNSAFE_QUERY_CHARS;
+    otherwise falls back to the unfiltered safe list URL derived from tpl.
+    """
+    guarded_exprs = []
+    for ph in PATTERN_RE.findall(tpl):
+        if ph in GUARDED_PLACEHOLDERS:
+            expr = PLACEHOLDERS[ph][0]
+            if expr not in guarded_exprs:
+                guarded_exprs.append(expr)
+    if not guarded_exprs:
+        return to_formula(name, tpl, lists, context_list)
+    rel = tpl[len("{web}"):]
+    safe_rel_full = rel.split("?", 1)[0]
+    if "{" in safe_rel_full:
+        cut = safe_rel_full.rfind("/", 0, safe_rel_full.index("{"))
+        safe_rel_full = safe_rel_full[:cut + 1] if cut >= 0 else "/"
+    prefix_cut = safe_rel_full.rfind("/")
+    prefix = safe_rel_full[:prefix_cut + 1] if prefix_cut >= 0 else "/"
+    lit_prefix = _lit(prefix)
+    filtered_branch = _to_expr(name, rel[len(prefix):], lists, context_list)
+    safe_branch = _to_expr(name, safe_rel_full[len(prefix):], lists, context_list)
+    guard = " && ".join(_value_safe_guard(expr) for expr in guarded_exprs)
+    return "=@currentWeb + %s + if(%s, %s, %s)" % (lit_prefix, guard, filtered_branch, safe_branch)
+
+
 def _link(text, formula):
     return {"elmType": "a", "txtContent": text, "attributes": {"target": "_self", "href": formula}}
+
+
+def _quick_link(text, formula):
+    return {
+        "elmType": "a",
+        "txtContent": text,
+        "attributes": {
+            "target": "_blank",
+            "rel": "noopener noreferrer",
+            "class": "ms-fontColor-themePrimary",
+            "href": formula,
+        },
+        "style": {
+            "text-decoration": "none",
+            "font-size": "11px",
+            "padding": "1px 6px",
+            "border": "1px solid",
+            "border-radius": "10px",
+            "white-space": "nowrap",
+        },
+    }
 
 
 def _customer_code_link(formula):
@@ -384,9 +441,34 @@ def build_formats(inputs, overrides=None):
         "Property", "property_lookup_detail", pats["property_lookup_detail"],
         "property_code_fallback", pats["property_code_fallback"], lists, "@currentField",
     )
+    cust_id_prop_href = _guarded_filter_href(
+        "customer_id_to_properties", pats["customer_id_to_properties"], lists, "CustomersV1",
+    )
+    cust_id_work_href = _guarded_filter_href(
+        "customer_id_to_work", pats["customer_id_to_work"], lists, "CustomersV1",
+    )
+    cust_id_opp_href = _guarded_filter_href(
+        "customer_id_to_opportunities", pats["customer_id_to_opportunities"], lists, "CustomersV1",
+    )
     note = "generated by tools/views_gen; " + UNVERIFIED
     flex = {"display": "flex", "flex-wrap": "nowrap", "align-items": "center", "gap": "8px"}
     docs = {
+        "CustomersV1.CustomerId.column.json": {
+            "$schema": SCHEMA_URL,
+            "elmType": "div",
+            "style": {
+                "display": "=if(@currentField == '', 'none', 'flex')",
+                "flex-wrap": "nowrap",
+                "align-items": "center",
+                "gap": "6px",
+            },
+            "children": [
+                _code_link(f["customer_karte"], text="@currentField", extra_style={"font-weight": "600"}),
+                _quick_link("物件", cust_id_prop_href),
+                _quick_link("工事", cust_id_work_href),
+                _quick_link("商談", cust_id_opp_href),
+            ],
+        },
         "CustomersV1.Title.column.json": {
             "$schema": SCHEMA_URL, "elmType": "div", "style": dict(flex),
             "children": [_link("[$Title]", f["customer_karte"]),
@@ -406,6 +488,7 @@ def build_formats(inputs, overrides=None):
         },
     }
     meta = {
+        "CustomersV1.CustomerId.column.json": ("CustomersV1", "CustomerId"),
         "CustomersV1.Title.column.json": ("CustomersV1", "Title"),
         "Properties.Customer.column.json": ("Properties", "Customer"),
         "Properties.CustomerCode.column.json": ("Properties", "CustomerCode"),

@@ -165,8 +165,8 @@ class FormatterTests(unittest.TestCase):
                     self.assertNotIn(key, doc)
                 self.assertNotIn(Path(name).stem, names)
                 self.assertNotIn(name, existing_files)
-        # views.json は既定のビュー14件(Properties 築年帯別ボード・WorkHistory 進捗管理ボード含む)・列書式7件(CustomerCode 2件・PropertyCode 1件含む)
-        self.assertEqual(len(VIEWS["columnFormatting"]), 7)
+        # views.json は既定のビュー14件(Properties 築年帯別ボード・WorkHistory 進捗管理ボード含む)・列書式8件(CustomersV1.CustomerId・CustomerCode 2件・PropertyCode 1件含む)
+        self.assertEqual(len(VIEWS["columnFormatting"]), 8)
         self.assertEqual(len(names), 14)
 
 
