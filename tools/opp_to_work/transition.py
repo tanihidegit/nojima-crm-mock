@@ -434,8 +434,29 @@ def _run_fallback_g1_g5(
 
     # G3: Pre-create search by OpportunityCode (§5 / C4 write-back recovery)
     existing_active = [w for w in _find_work_by_opportunity(store, opp_id) if not is_abandoned_work(w)]
+    if len(existing_active) > 1:
+        lid = _log_activity(
+            store,
+            opp=opp,
+            error_code="DUPLICATE_WORKID",
+            run_id=base_run_id,
+            summary_override=(
+                f"[OPP2WORK] {opp_id} ErrorCode=DUPLICATE_WORKID "
+                f"ActiveMatches={len(existing_active)} ManualReconciliationRequired RunId={base_run_id}"
+            ),
+        )
+        if lid is not None:
+            logs.append(lid)
+        return TransitionResult(
+            status="DUPLICATE_DETECTED",
+            opportunity_id=opp_id,
+            run_id=base_run_id,
+            error_code="DUPLICATE_WORKID",
+            activity_log_ids=logs,
+            duplicate_work_ids=sorted(w["WorkId"] for w in existing_active),
+        )
     if existing_active:
-        canonical = min(existing_active, key=lambda w: w["Id"])
+        canonical = existing_active[0]
         if on_before_writeback:
             on_before_writeback(canonical)
         try:
@@ -545,39 +566,44 @@ def _run_fallback_g1_g5(
             activity_log_ids=logs,
         )
 
-    # G5: Post-create duplicate detection (smallest SharePoint Id wins; never auto-delete extras)
+    # G5: Post-create duplicate detection fails closed; an operator must reconcile all active rows.
     post_active = [w for w in _find_work_by_opportunity(store, opp_id) if not is_abandoned_work(w)]
     if len(post_active) >= 2:
-        canonical = min(post_active, key=lambda w: w["Id"])
-        if canonical["Id"] != created_work["Id"]:
+        current_opp = store.get_item("Opportunities", opp_sp_id)
+        if current_opp is not None and current_opp.get("WorkId") in {w["Id"] for w in post_active}:
             try:
                 store.update_item(
                     "Opportunities",
                     opp_sp_id,
-                    {"WorkId": canonical["Id"]},
+                    {"WorkId": None},
+                    if_match=current_opp["_etag"],
                     allow_dangling_lookup=True,
                 )
             except StoreOperationError:
+                # The row changed after the read; preserve the concurrent WorkId and leave reconciliation to an operator.
                 pass
         lid = _log_activity(
             store,
             opp=opp,
             error_code="DUPLICATE_WORKID",
             run_id=base_run_id,
-            work_sp_id=canonical["Id"],
+            summary_override=(
+                f"[OPP2WORK] {opp_id} ErrorCode=DUPLICATE_WORKID "
+                f"ActiveMatches={len(post_active)} ManualReconciliationRequired RunId={base_run_id}"
+            ),
         )
         if lid is not None:
             logs.append(lid)
         return TransitionResult(
             status="DUPLICATE_DETECTED",
             opportunity_id=opp_id,
-            work_sp_id=canonical["Id"],
-            work_id=canonical["WorkId"],
+            work_sp_id=None,
+            work_id=None,
             run_id=base_run_id,
             error_code="DUPLICATE_WORKID",
             warning_code=warning_code,
             activity_log_ids=logs,
-            duplicate_work_ids=[w["WorkId"] for w in post_active if w["Id"] != canonical["Id"]],
+            duplicate_work_ids=sorted(w["WorkId"] for w in post_active),
         )
 
     return TransitionResult(
@@ -758,6 +784,31 @@ def _run_with_atomic_lock(
 
     active_candidates = [w for w in existing_rows if not is_abandoned_work(w)]
     abandoned_candidates = [w for w in existing_rows if is_abandoned_work(w)]
+
+    if len(active_candidates) > 1:
+        lid = _log_activity(
+            store,
+            opp=opp,
+            error_code="DUPLICATE_WORKID",
+            run_id=run_id_with_token,
+            summary_override=(
+                f"[OPP2WORK] {opp_id} ErrorCode=DUPLICATE_WORKID "
+                f"ActiveMatches={len(active_candidates)} ManualReconciliationRequired RunId={run_id_with_token}"
+            ),
+        )
+        if lid is not None:
+            logs.append(lid)
+        _release_own_lock_if_held(store, opp_sp_id, my_token, holder_id)
+        return TransitionResult(
+            status="DUPLICATE_DETECTED",
+            opportunity_id=opp_id,
+            run_id=run_id_with_token,
+            lock_token=my_token,
+            error_code="DUPLICATE_WORKID",
+            activity_log_ids=logs,
+            duplicate_work_ids=sorted(w["WorkId"] for w in active_candidates),
+            backoff_seconds=backoffs,
+        )
 
     # §7.1.1 Adoption rejection rule: log LOCK_FENCED for abandoned rows when no active adoptable row exists.
     if abandoned_candidates and not active_candidates:

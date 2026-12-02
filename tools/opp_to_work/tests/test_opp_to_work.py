@@ -176,6 +176,74 @@ class NormalAndWritebackTests(unittest.TestCase):
         self.assertEqual(res.status, "SKIPPED_UNKNOWN_CATEGORY")
         self.assertEqual(len(store.list_items("WorkHistory")), before_works)
 
+    def test_active_opportunity_code_match_cardinality(self):
+        # Zero matches creates one row; exactly one active match is recovered; two matches fail closed.
+        store, _ = make_store("current")
+        opp = store.get_by_key("Opportunities", "OPP-0001")
+        store.update_item("Opportunities", opp["Id"], {"Phase": "7.契約", "Outcome": "成約"})
+        created = run_opportunity_to_work(store, opp["Id"])
+        self.assertEqual(created.status, "CREATED")
+        self.assertEqual(created.error_code, None)
+        self.assertEqual(created.activity_log_ids, [])
+
+        store.update_item("Opportunities", opp["Id"], {"WorkId": None})
+        recovered = run_opportunity_to_work(store, opp["Id"])
+        self.assertEqual(recovered.status, "RECOVERED_WRITEBACK")
+        self.assertEqual(recovered.work_sp_id, created.work_sp_id)
+        self.assertEqual(recovered.activity_log_ids, [])
+
+        original = store.get_item("WorkHistory", created.work_sp_id)
+        duplicate_payload = {
+            key: value
+            for key, value in original.items()
+            if not key.startswith("_") and key != "Id"
+        }
+        duplicate_payload["WorkId"] = store.next_work_id()
+        duplicate_payload["RunId"] = "OPP2WORK-SYNTHETIC-DUPLICATE"
+        duplicate = store.create_item("WorkHistory", duplicate_payload)
+        store.update_item("Opportunities", opp["Id"], {"WorkId": None})
+        before_logs = len(store.list_items("ActivityLogs"))
+
+        rejected = run_opportunity_to_work(store, opp["Id"])
+        self.assertEqual(rejected.status, "DUPLICATE_DETECTED")
+        self.assertEqual(rejected.error_code, "DUPLICATE_WORKID")
+        self.assertEqual(rejected.work_sp_id, None)
+        self.assertEqual(rejected.duplicate_work_ids, sorted([original["WorkId"], duplicate["WorkId"]]))
+        self.assertIsNone(store.get_item("Opportunities", opp["Id"])["WorkId"])
+        self.assertEqual(len(store.list_items("ActivityLogs")), before_logs + 1)
+        log = store.get_item("ActivityLogs", rejected.activity_log_ids[0])
+        self.assertEqual(log["ErrorCode"], "DUPLICATE_WORKID")
+        self.assertEqual(
+            log["Summary"],
+            "[OPP2WORK] OPP-0001 ErrorCode=DUPLICATE_WORKID ActiveMatches=2 "
+            f"ManualReconciliationRequired RunId={rejected.run_id}",
+        )
+
+        lock_store, _ = make_store("lock_preview")
+        lock_opp = lock_store.get_by_key("Opportunities", "OPP-0001")
+        lock_store.update_item(
+            "Opportunities", lock_opp["Id"], {"Phase": "7.契約", "Outcome": "成約"}
+        )
+        lock_first = run_opportunity_to_work(lock_store, lock_opp["Id"])
+        lock_original = lock_store.get_item("WorkHistory", lock_first.work_sp_id)
+        lock_duplicate_payload = {
+            key: value
+            for key, value in lock_original.items()
+            if not key.startswith("_") and key != "Id"
+        }
+        lock_duplicate_payload["WorkId"] = lock_store.next_work_id()
+        lock_duplicate = lock_store.create_item("WorkHistory", lock_duplicate_payload)
+        lock_store.update_item("Opportunities", lock_opp["Id"], {"WorkId": None})
+
+        lock_rejected = run_opportunity_to_work(lock_store, lock_opp["Id"])
+        self.assertEqual(lock_rejected.error_code, "DUPLICATE_WORKID")
+        self.assertEqual(
+            lock_rejected.duplicate_work_ids,
+            sorted([lock_original["WorkId"], lock_duplicate["WorkId"]]),
+        )
+        self.assertIsNone(lock_store.get_item("Opportunities", lock_opp["Id"])["WorkId"])
+        self.assertIsNone(lock_store.get_item("Opportunities", lock_opp["Id"])["WorkCreationLock"])
+
 
 class IdempotencyAndLockingTests(unittest.TestCase):
     """Test plan C1-C4 (idempotency, fallback G1-G5, atomic lock/fencing, 412 branching, 2-stage sweep)."""
@@ -219,7 +287,7 @@ class IdempotencyAndLockingTests(unittest.TestCase):
         self.assertEqual(store.get_item("Opportunities", opp["Id"])["WorkId"], first.work_sp_id)
         self.assertEqual(verify_store_integrity(store), [])
 
-    def test_c3b_fallback_g5_detects_duplicate_and_converges_without_autodelete(self):
+    def test_c3b_fallback_g5_fails_closed_on_duplicate_without_autodelete(self):
         store, _ = make_store("current")
         opp = store.get_by_key("Opportunities", "OPP-0001")
         store.update_item("Opportunities", opp["Id"], {"Phase": "7.契約", "Outcome": "成約"})
@@ -258,21 +326,75 @@ class IdempotencyAndLockingTests(unittest.TestCase):
         )
         self.assertEqual(res.status, "DUPLICATE_DETECTED")
         self.assertEqual(res.error_code, "DUPLICATE_WORKID")
-        self.assertEqual(len(res.duplicate_work_ids), 1)
-        # Canonical row is minimum SharePoint ID; extra row is NOT auto-deleted
+        self.assertEqual(len(res.duplicate_work_ids), 2)
+        # Both rows remain for an operator; no row is selected as canonical.
         all_for_opp = store.list_items("WorkHistory", lambda w: w.get("OpportunityCode") == "OPP-0001")
         self.assertEqual(len(all_for_opp), 2)
-        min_row = min(all_for_opp, key=lambda w: w["Id"])
-        max_row = max(all_for_opp, key=lambda w: w["Id"])
-        self.assertEqual(store.get_item("Opportunities", opp["Id"])["WorkId"], min_row["Id"])
+        self.assertIsNone(store.get_item("Opportunities", opp["Id"])["WorkId"])
+        log = store.get_item("ActivityLogs", res.activity_log_ids[0])
+        self.assertEqual(log["ErrorCode"], "DUPLICATE_WORKID")
+        self.assertIn("ActiveMatches=2 ManualReconciliationRequired", log["Summary"])
 
-        # Operator rolls back the extra duplicate row -> converges cleanly to 1 row
-        rb = rollback_work_history(store, max_row["Id"])
-        self.assertEqual(rb.status, "ROLLED_BACK")
-        remaining = store.list_items("WorkHistory", lambda w: w.get("OpportunityCode") == "OPP-0001")
-        self.assertEqual([w["Id"] for w in remaining], [min_row["Id"]])
-        self.assertEqual(store.get_item("Opportunities", opp["Id"])["WorkId"], min_row["Id"])
-        self.assertEqual(verify_store_integrity(store), [])
+    def test_g5_conditional_workid_clear_preserves_concurrent_manual_link(self):
+        store, _ = make_store("current")
+        manual_opp = store.get_by_key("Opportunities", "OPP-0002")
+        store.update_item(
+            "Opportunities", manual_opp["Id"], {"Phase": "7.契約", "Outcome": "成約"}
+        )
+        manual_work = run_opportunity_to_work(store, manual_opp["Id"])
+        target_opp = store.get_by_key("Opportunities", "OPP-0001")
+        store.update_item(
+            "Opportunities", target_opp["Id"], {"Phase": "7.契約", "Outcome": "成約"}
+        )
+
+        def create_concurrent_duplicate(created_work):
+            payload = {
+                key: value
+                for key, value in created_work.items()
+                if not key.startswith("_") and key != "Id"
+            }
+            payload["WorkId"] = store.next_work_id()
+            payload["RunId"] = "OPP2WORK-SYNTHETIC-CONCURRENT-DUPLICATE"
+            store.create_item("WorkHistory", payload)
+
+        def set_manual_link_during_clear(item_id, patch):
+            self.assertEqual(patch, {"WorkId": None})
+            store.update_item(
+                "Opportunities",
+                item_id,
+                {"WorkId": manual_work.work_sp_id},
+                allow_dangling_lookup=True,
+            )
+
+        def arm_race_after_writeback(_work):
+            # The first hook runs on this invocation's write-back, then arms a competing
+            # human update immediately before G5's conditional clear.
+            store.add_before_update_hook(
+                "Opportunities",
+                lambda _item_id, _patch: store.add_before_update_hook(
+                    "Opportunities", set_manual_link_during_clear
+                ),
+            )
+
+        result = run_opportunity_to_work(
+            store,
+            target_opp["Id"],
+            use_lock=False,
+            on_after_create_before_l4=create_concurrent_duplicate,
+            on_before_writeback=arm_race_after_writeback,
+        )
+        self.assertEqual(result.status, "DUPLICATE_DETECTED")
+        self.assertEqual(result.error_code, "DUPLICATE_WORKID")
+        updated_target = store.get_item("Opportunities", target_opp["Id"])
+        self.assertEqual(updated_target["WorkId"], manual_work.work_sp_id)
+        log = store.get_item("ActivityLogs", result.activity_log_ids[0])
+        self.assertEqual(log["ErrorCode"], "DUPLICATE_WORKID")
+        self.assertEqual(
+            log["Summary"],
+            f"[OPP2WORK] OPP-0001 ErrorCode=DUPLICATE_WORKID ActiveMatches=2 "
+            f"ManualReconciliationRequired RunId={result.run_id}",
+        )
+        self.assertNotIn("株式会社", log["Summary"])
 
     def test_c3_c3c_atomic_lock_blocks_concurrent_caller_with_lock_held_no_error_log(self):
         store, _ = make_store("lock_preview")

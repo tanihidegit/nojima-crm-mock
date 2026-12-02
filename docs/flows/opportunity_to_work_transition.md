@@ -194,11 +194,11 @@ WorkHistory 作成成功後、元 Opportunities の `WorkId` に新アイテム�
 |---|---|---|
 | G1 | 実行直前に Opportunities を Get item で再取得し、最新の `Phase`/`Outcome` を再判定 | 条件外なら中断 |
 | G2 | 最新 `WorkId` が非nullなら中断（系統1は無言スキップ、系統2は「既に工事あり」表示） | 中断 |
-| G3 | `WorkHistory.OpportunityCode eq '{OpportunityId}'` で既存検索。1件以上あれば作成せず書き戻しのみ（§5） | 書き戻しのみ |
+| G3 | `WorkHistory.OpportunityCode eq '{OpportunityId}'` で既存検索。0件なら作成へ進む。1件なら作成せず書き戻しのみ。複数の有効行ならどれも選ばず `DUPLICATE_WORKID` を記録し、人手照合へ回す | 1件のみ書き戻し / 複数は停止 |
 | G4 | Create item（WorkHistory）→ Update item（Opportunities.WorkId） | §8 |
-| G5 | 作成後に再度 `OpportunityCode` で検索し2件以上なら、SharePoint ID が最小の行を正として WorkId に採用、他は削除せず `DUPLICATE_WORKID` を記録（人がロールバック手順で削除） | `DUPLICATE_WORKID` |
+| G5 | 作成後に再度 `OpportunityCode` で検索し2件以上なら、どの行も `WorkId` に採用せず、`DUPLICATE_WORKID` と複数件数・人手照合必須の診断を記録する。行は削除しない | `DUPLICATE_WORKID` |
 
-G2〜G4 の間に窓が残り、一時的な重複行が起こり得る（G5 で事後検知・手動収束、警告ログ）。ロック列を配備した環境では G1〜G5 は使わない。
+G2〜G4 の間に窓が残り、一時的な重複行が起こり得る（G5 で事後検知し、参照を未設定にして手動照合へ回す）。ロック列を配備した環境では G1〜G5 は使わない。ロック環境でも複数の有効行を検出した場合は採用を行わず、ロックを解放して `DUPLICATE_WORKID` を記録する。
 
 ## 8. 失敗時の運用
 
@@ -222,7 +222,7 @@ G2〜G4 の間に窓が残り、一時的な重複行が起こり得る（G5 で
 | `PROPERTY_CUSTOMER_MISMATCH` | 失敗 | 物件の顧客≠商談の顧客。作成しない |
 | `CREATE_FAILED` | 失敗 | 作成失敗 |
 | `WRITEBACK_FAILED` | 失敗 | 書き戻し失敗（工事は残る） |
-| `DUPLICATE_WORKID` | 失敗 | 重複作成を検知（§7.1 フォールバック G5）。人が削除 |
+| `DUPLICATE_WORKID` | 失敗 | OpportunityCode に複数の有効行を検知。WorkId は選択せず、人が照合して余剰行を処理 |
 | `PROPERTY_REQUIRED` | 失敗 | Opportunities.Property / PropertyCode が両方揃わない、または同じ物件を指さない。WorkHistoryは作成しない。ActivityLogsで人手確認へ |
 | `PROPERTY_NOT_FOUND` | 失敗 | Lookup参照先がない/無効、PropertyCodeがPropertiesに存在しない、またはLookupとCodeが不一致。WorkHistoryは作成しない |
 | `LOCK_HELD` | スキップ（非エラー） | 他系統がロック保持/先に更新済み。冪等スキップ（§7.1） |
