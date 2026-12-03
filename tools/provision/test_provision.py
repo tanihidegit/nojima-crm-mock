@@ -235,6 +235,7 @@ class Planner(unittest.TestCase):
         self.assertLess(max(s["seq"] for s in steps if s["action"] == "create_list"),
                         min(s["seq"] for s in steps if s["action"] == "add_field" and s["field"]["type"] == "Lookup"))
         self.assertEqual({"CustomersV1", "Properties"}, set(plan["scope"]["dependencyOnlyLists"]))
+        self.assertEqual({"CustomersV1": "顧客V1(検証用)", "Properties": "物件"}, plan["scope"]["dependencyListTitles"])
 
     def test_explicit_scope_rejects_unknown_or_duplicate_names(self):
         for names in (["MissingList"], ["Customers", "customers"], []):
@@ -778,7 +779,7 @@ class ExecutorPowerShellExecutionTests(unittest.TestCase):
             with open(allow_fp, "w", encoding="utf-8") as f: f.write(SANDBOX + "\n")
             def make_plan(target="CustomersV1", field="Title"):
                 return {"planVersion": 1, "destructive": False,
-                    "scope": {"lists": ["Properties"], "dependencyOnlyLists": ["CustomersV1"]},
+                    "scope": {"lists": ["Properties"], "dependencyOnlyLists": ["CustomersV1"], "dependencyListTitles": {"CustomersV1": "顧客V1(検証用)"}},
                     "steps": [
                         {"seq": 1, "action": "create_list", "list": "Properties", "title": "物件"},
                         {"seq": 2, "action": "add_field", "list": "Properties", "field": {"internalName": "Customer", "displayName": "顧客", "type": "Lookup", "required": False, "lookupList": target, "lookupField": field}}]}
@@ -802,6 +803,9 @@ class ExecutorPowerShellExecutionTests(unittest.TestCase):
                 self.assertEqual(ok.returncode, 0, decode_ps_output(ok.stderr))
                 self.assertIn("TEST_MUTATION", decode_ps_output(ok.stdout))
                 self.assertIn("TEST_LOOKUP_GUID_RESOLVED", decode_ps_output(ok.stdout))
+                title_only = run(shell, "japanese-title-only", make_plan())
+                self.assertEqual(title_only.returncode, 0, decode_ps_output(title_only.stderr) + decode_ps_output(title_only.stdout))
+                self.assertIn("TEST_LOOKUP_GUID_RESOLVED", decode_ps_output(title_only.stdout))
                 with open(os.path.join(REPO_ROOT, "provisioning", "schema", "lists.json"), encoding="utf-8") as f:
                     provision_schema = json.load(f)
                 view_plan = p.build_plan(provision_schema, selected_lists=["Properties"])
@@ -817,6 +821,7 @@ class ExecutorPowerShellExecutionTests(unittest.TestCase):
                 self.assertEqual(same.returncode, 0, decode_ps_output(same.stdout) + decode_ps_output(same.stderr))
                 safe_omission = make_plan()
                 safe_omission["scope"].pop("dependencyOnlyLists")
+                safe_omission["scope"].pop("dependencyListTitles")
                 safe_omission["steps"] = safe_omission["steps"][:1]
                 safe_omission["steps"][0]["seq"] = 1
                 safe = run(shell, "ok", safe_omission)
@@ -835,6 +840,19 @@ class ExecutorPowerShellExecutionTests(unittest.TestCase):
                     self.assertNotIn("TEST_MUTATION", decode_ps_output(res.stdout))
                     with open(log_fp, encoding="utf-8-sig") as f: log = f.read()
                     self.assertIn(code, log)
+                for unsupported in ("Note", "Choice", "Currency", "Boolean", "User"):
+                    res = run(shell, "type-" + unsupported, make_plan())
+                    self.assertNotEqual(res.returncode, 0, unsupported)
+                    self.assertIn("TEST_DISCONNECT", decode_ps_output(res.stdout))
+                    self.assertNotIn("TEST_MUTATION", decode_ps_output(res.stdout))
+                    with open(log_fp, encoding="utf-8-sig") as f: log = f.read()
+                    self.assertIn("PREFLIGHT_LOOKUP_TARGET_FIELD_TYPE_UNSUPPORTED", log)
+                for bad_titles in ([], "bad", {"Unexpected": "不正"}, {"CustomersV1": None}, {"CustomersV1": ""}):
+                    invalid = make_plan()
+                    invalid["scope"]["dependencyListTitles"] = bad_titles
+                    rejected = run(shell, "ok", invalid)
+                    self.assertNotEqual(rejected.returncode, 0, repr(bad_titles))
+                    self.assertNotIn("TEST_MUTATION", decode_ps_output(rejected.stdout))
 
     def test_write_changelog_uses_redacted_record(self):
         """Mutation guard: restoring raw detail/approval fields leaks these sentinels."""
@@ -1238,6 +1256,7 @@ class PlanIntegerTypeTests(unittest.TestCase):
             cases.append((overlap, ["Properties"], "PLAN_INVALID_SCOPE"))
             missing_decl = copy.deepcopy(base)
             missing_decl["scope"].pop("dependencyOnlyLists")
+            missing_decl["scope"].pop("dependencyListTitles")
             cases.append((missing_decl, ["Properties"], "PLAN_LOOKUP_DEPENDENCY_UNDECLARED"))
             mismatch = copy.deepcopy(base)
             mismatch["steps"][0]["list"] = "CustomersV1"

@@ -245,6 +245,18 @@ function Assert-PlanShape {
         $dependencyKeys = @($dependencyOnly | ForEach-Object { $_.ToLowerInvariant() })
         if (@($dependencyKeys | Select-Object -Unique).Count -ne $dependencyOnly.Count -or @($dependencyKeys | Where-Object { $scopedKeys -contains $_ }).Count -gt 0) { throw 'PLAN_INVALID_SCOPE' }
         foreach ($name in $dependencyOnly) { if ($name -cnotmatch $script:NameRx) { throw 'PLAN_INVALID_SCOPE' } }
+        if ($scope.PSObject.Properties['dependencyListTitles']) {
+            $titles = $scope.dependencyListTitles
+            if ($null -eq $titles -or -not ($titles -is [psobject]) -or $titles -is [array]) { throw 'PLAN_INVALID_SCOPE' }
+            $titleKeys = @($titles.PSObject.Properties | ForEach-Object { $_.Name })
+            $titleKeysLower = @($titleKeys | ForEach-Object { $_.ToLowerInvariant() })
+            if (@($titleKeysLower | Select-Object -Unique).Count -ne $titleKeys.Count) { throw 'PLAN_INVALID_SCOPE' }
+            foreach ($key in $titleKeys) {
+                if ($dependencyKeys -cnotcontains $key.ToLowerInvariant() -or $key -cnotmatch $script:NameRx -or
+                    $titles.$key -isnot [string] -or [string]::IsNullOrWhiteSpace($titles.$key) -or
+                    [string]$titles.$key -match '[\x00-\x1f]') { throw 'PLAN_INVALID_SCOPE' }
+            }
+        }
         foreach ($s in $steps) {
             if ($scopedKeys -cnotcontains ([string]$s.list).ToLowerInvariant()) { throw 'PLAN_STEP_OUTSIDE_LIST_ALLOWLIST' }
             if ($s.action -eq 'add_field' -and $s.field.type -eq 'Lookup' -and
@@ -435,7 +447,8 @@ if ($TestPreflight) {
         param($Identity)
         if ($TestPreflightCase -eq 'list-missing') { return $null }
         if ($TestPreflightCase -eq 'same-plan' -and $script:TestMutationCount -lt 2) { return $null }
-        if ([string]$Identity -match 'CustomersV1|顧客V1') { return [pscustomobject]@{ Id = [guid]'11111111-2222-3333-4444-555555555555'; Title = '顧客V1(検証用)' } }
+        if ($TestPreflightCase -eq 'japanese-title-only' -and [string]$Identity -ceq [string]$plan.scope.dependencyListTitles.CustomersV1) { return [pscustomobject]@{ Id = [guid]'11111111-2222-3333-4444-555555555555'; Title = [string]$Identity } }
+        if ($TestPreflightCase -ne 'japanese-title-only' -and [string]$Identity -match 'CustomersV1|顧客V1') { return [pscustomobject]@{ Id = [guid]'11111111-2222-3333-4444-555555555555'; Title = '顧客V1(検証用)' } }
         return $null
     }
     function Get-PnPField {
@@ -447,6 +460,7 @@ if ($TestPreflight) {
         if ([string]$Identity -ceq 'DisplayOnly') { return [pscustomobject]@{ Title = 'DisplayOnly'; InternalName = 'OtherInternal' } }
         if ([string]$Identity -ceq 'Customer') { return $null }
         if ($TestPreflightCase -eq 'lookup-field-type') { return [pscustomobject]@{ InternalName = [string]$Identity; TypeAsString = 'Lookup' } }
+        if ($TestPreflightCase -match '^type-(Note|Choice|Currency|Boolean|User)$') { return [pscustomobject]@{ InternalName = [string]$Identity; TypeAsString = $Matches[1] } }
         if ($TestPreflightCase -eq 'unsupported-field-type') { return [pscustomobject]@{ InternalName = [string]$Identity; TypeAsString = 'TaxonomyFieldType' } }
         if ($TestPreflightCase -eq 'missing-field-type') { return [pscustomobject]@{ InternalName = [string]$Identity } }
         return [pscustomobject]@{ InternalName = [string]$Identity; TypeAsString = 'Text' }
@@ -508,7 +522,12 @@ if ($plan.PSObject.Properties['scope']) {
         $lookup = $lookupStep.field
         $targetList = [string]$lookup.lookupList
         try {
-            $existing = Find-ExistingList -Internal $targetList -Title $targetList
+            $targetTitle = $targetList
+            if ($plan.scope.PSObject.Properties['dependencyListTitles']) {
+                $titleProperty = $plan.scope.dependencyListTitles.PSObject.Properties[$targetList]
+                if ($titleProperty) { $targetTitle = [string]$titleProperty.Value }
+            }
+            $existing = Find-ExistingList -Internal $targetList -Title $targetTitle
             if (-not $existing) {
                 Write-ChangeLog -Action 'preflight_lookup' -Target $targetList -Result 'PREFLIGHT_LOOKUP_TARGET_LIST_MISSING' -Detail 'dependency-only Lookup target list missing'
                 Disconnect-PnPOnline -ErrorAction SilentlyContinue
@@ -529,7 +548,7 @@ if ($plan.PSObject.Properties['scope']) {
                 throw 'PREFLIGHT_LOOKUP_TARGET_FIELD_MISSING'
             }
             $targetFieldType = if ($targetField.PSObject.Properties['TypeAsString']) { [string]$targetField.TypeAsString } else { '' }
-            $allowedLookupTargetFieldTypes = @('Text', 'Note', 'Choice', 'DateTime', 'Number', 'Currency', 'Boolean', 'User', 'Counter')
+            $allowedLookupTargetFieldTypes = @('Text', 'Number', 'DateTime', 'Counter')
             if ([string]::IsNullOrWhiteSpace($targetFieldType) -or $allowedLookupTargetFieldTypes -cnotcontains $targetFieldType) {
                 Write-ChangeLog -Action 'preflight_lookup' -Target "$targetList.$($lookup.lookupField)" -Result 'PREFLIGHT_LOOKUP_TARGET_FIELD_TYPE_UNSUPPORTED' -Detail 'dependency-only Lookup target field type unsupported'
                 Disconnect-PnPOnline -ErrorAction SilentlyContinue
