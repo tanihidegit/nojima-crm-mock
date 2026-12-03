@@ -1,0 +1,169 @@
+{
+  "$comment": "AfterService views. Schema-defined list views preserve their CAML verbatim; board view is a generated proposal. Not applied to a SharePoint tenant.",
+  "list": "AfterService",
+  "views": [
+    {
+      "name": "定期点検予定",
+      "status": "EXISTS_IN_SCHEMA",
+      "purpose": "Schema-defined AfterService view; CAML preserved from lists.json.",
+      "fields": [
+        "AfterServiceId",
+        "Title",
+        "CustomerCode",
+        "PropertyCode",
+        "Customer",
+        "Property",
+        "Status",
+        "Priority",
+        "AssignedTo",
+        "ScheduledOn",
+        "Summary"
+      ],
+      "filters": [
+        {
+          "field": "Category",
+          "op": "Eq",
+          "value": "定期点検"
+        },
+        {
+          "field": "Status",
+          "op": "Eq",
+          "value": "未対応",
+          "join": "Or"
+        },
+        {
+          "field": "Status",
+          "op": "Eq",
+          "value": "調査中",
+          "join": "Or"
+        },
+        {
+          "field": "Status",
+          "op": "Eq",
+          "value": "手配中",
+          "join": "Or"
+        },
+        {
+          "field": "Status",
+          "op": "Eq",
+          "value": "対応中",
+          "join": "Or"
+        }
+      ],
+      "groupBy": null,
+      "orderBy": [
+        {
+          "field": "ScheduledOn",
+          "ascending": true
+        }
+      ],
+      "rowLimit": 100,
+      "caml": "<Where><And><Eq><FieldRef Name=\"Category\"/><Value Type=\"Choice\">定期点検</Value></Eq><Or><Or><Or><Eq><FieldRef Name=\"Status\"/><Value Type=\"Choice\">未対応</Value></Eq><Eq><FieldRef Name=\"Status\"/><Value Type=\"Choice\">調査中</Value></Eq></Or><Eq><FieldRef Name=\"Status\"/><Value Type=\"Choice\">手配中</Value></Eq></Or><Eq><FieldRef Name=\"Status\"/><Value Type=\"Choice\">対応中</Value></Eq></Or></And></Where><OrderBy><FieldRef Name=\"ScheduledOn\"/></OrderBy>"
+    },
+    {
+      "name": "未完了アフター",
+      "status": "EXISTS_IN_SCHEMA",
+      "purpose": "Schema-defined AfterService view; CAML preserved from lists.json.",
+      "fields": [
+        "AfterServiceId",
+        "Title",
+        "CustomerCode",
+        "PropertyCode",
+        "Customer",
+        "Property",
+        "Category",
+        "Status",
+        "Priority",
+        "AssignedTo",
+        "ReceivedOn",
+        "ScheduledOn",
+        "Summary"
+      ],
+      "filters": [
+        {
+          "field": "Status",
+          "op": "Eq",
+          "value": "未対応"
+        },
+        {
+          "field": "Status",
+          "op": "Eq",
+          "value": "調査中",
+          "join": "Or"
+        },
+        {
+          "field": "Status",
+          "op": "Eq",
+          "value": "手配中",
+          "join": "Or"
+        },
+        {
+          "field": "Status",
+          "op": "Eq",
+          "value": "対応中",
+          "join": "Or"
+        }
+      ],
+      "groupBy": null,
+      "orderBy": [
+        {
+          "field": "ReceivedOn",
+          "ascending": false
+        }
+      ],
+      "rowLimit": 100,
+      "caml": "<Where><Or><Or><Or><Eq><FieldRef Name=\"Status\"/><Value Type=\"Choice\">未対応</Value></Eq><Eq><FieldRef Name=\"Status\"/><Value Type=\"Choice\">調査中</Value></Eq></Or><Eq><FieldRef Name=\"Status\"/><Value Type=\"Choice\">手配中</Value></Eq></Or><Eq><FieldRef Name=\"Status\"/><Value Type=\"Choice\">対応中</Value></Eq></Or></Where><OrderBy><FieldRef Name=\"ReceivedOn\" Ascending=\"FALSE\"/></OrderBy>"
+    },
+    {
+      "name": "物件別アフター履歴",
+      "status": "EXISTS_IN_SCHEMA",
+      "purpose": "Schema-defined AfterService view; CAML preserved from lists.json.",
+      "fields": [
+        "PropertyCode",
+        "AfterServiceId",
+        "Title",
+        "CustomerCode",
+        "Property",
+        "Category",
+        "Status",
+        "ReceivedOn",
+        "CompletedOn",
+        "IsBillable",
+        "RelatedWorkCode",
+        "Summary"
+      ],
+      "filters": [],
+      "groupBy": "PropertyCode",
+      "orderBy": [
+        {
+          "field": "ReceivedOn",
+          "ascending": false
+        }
+      ],
+      "rowLimit": 100,
+      "caml": "<GroupBy Collapse=\"TRUE\"><FieldRef Name=\"PropertyCode\"/></GroupBy><OrderBy><FieldRef Name=\"ReceivedOn\" Ascending=\"FALSE\"/></OrderBy>"
+    },
+    {
+      "name": "対応状況別ボード",
+      "status": "PROPOSED",
+      "purpose": "案件を対応状況ごとに確認するボード。",
+      "fields": [
+        "AfterServiceId",
+        "Title",
+        "CustomerCode",
+        "PropertyCode",
+        "Status",
+        "Category",
+        "Priority",
+        "AssignedTo",
+        "ScheduledOn"
+      ],
+      "filters": [],
+      "groupBy": "Status",
+      "orderBy": [],
+      "rowLimit": 100,
+      "viewType": "board",
+      "isPublic": true
+    }
+  ]
+}
