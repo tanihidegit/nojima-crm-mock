@@ -35,7 +35,7 @@ PO承認済み Q1/Q2（WorkType に `新築` を追加、`OpportunityPhase` を 
 | WorkClass=`請負` | `通常` / `小口` | **`通常`** を使用（請負＝通常。小口は別導線） |
 | ContractStatus=`契約済` | 未契約/仮契約/**本契約**/完了/解約 | **`本契約`** を使用 |
 | OpportunityPhase=`7.契約` | **Q2 承認で SF 7段階に変更**（`1.資料請求/問い合わせ`〜`7.契約`。Opportunities.Phase と同一値） | 読み替えなし。**`7.契約` をそのまま転記** |
-| Source=`Opportunity転記` | システム入力/過去取込 | **選択肢を追加**（本PRのスキーマ変更） |
+| Source=`Opportunity転記` | システム入力/過去取込/**Opportunity転記**/**Opportunity転記(廃棄)** | **現行スキーマに存在**。新規作成行に `Opportunity転記`、廃棄マーク行に `Opportunity転記(廃棄)` を設定 |
 | WorkType=`新築工事` 等 | **Q1 承認で `新築` を追加**（新築/外壁・屋根/内装リフォーム/水回り/増改築/設備/補修・点検/その他） | §4 のマッピング（新築工事 → `新築`） |
 
 PO承認済み（反映済み）:
@@ -235,11 +235,11 @@ G2〜G4 の間に窓が残り、一時的な重複行が起こり得る（G5 で
 大規模リストでは部分一致フィルターも使えない。そのため**絞り込みは専用の列で行う**。
 （参考: Microsoft「Use filtering to modify a SharePoint view」 https://support.microsoft.com/en-us/sharepoint/data-and-lists/use-filtering-to-modify-a-sharepoint-view ）
 
-- ActivityLogs の **`ErrorCode`**(Choice・索引・任意) に `PROPERTY_REQUIRED` を追加する。既存ログ互換のため `PROPERTY_EMPTY` はlegacy値として残すが、新規フローは出力しない。`CUSTOMER_MISSING` `PROPERTY_CUSTOMER_MISMATCH` `CREATE_FAILED` `WRITEBACK_FAILED` `DUPLICATE_WORKID` `PROPERTY_NOT_FOUND` `LOCK_FENCED` `WRITE_OBSOLETE`（`LOCK_HELD` は記録しない）も保持する。
-- ActivityLogs.`ActivityType` に選択肢 **`PropertyIssue`** を追加する（物件未解決エラー用）。
+- ActivityLogs の **`ErrorCode`**(Choice・索引・任意) には `PROPERTY_REQUIRED` を含む現行コードが登録済み。`PROPERTY_EMPTY` はlegacy値として残し、新規フローは出力しない。現行 choices は `CUSTOMER_MISSING`、`PROPERTY_CUSTOMER_MISMATCH`、`CREATE_FAILED`、`WRITEBACK_FAILED`、`DUPLICATE_WORKID`、`PROPERTY_EMPTY`、`PROPERTY_REQUIRED`、`PROPERTY_NOT_FOUND`、`LOCK_FENCED`、`WRITE_OBSOLETE`、`SWEEP_REF_NONZERO`（`LOCK_HELD` は記録しない）。
+- ActivityLogs.`ActivityType` には物件未解決エラー用の **`PropertyIssue`** が登録済み。
 - ビュー「要物件確認」の CAML 案は `PROPERTY_REQUIRED` と `PROPERTY_NOT_FOUND` をOR条件で抽出する（`<Neq>` 不使用）:
   `<Where><Or><Eq><FieldRef Name="ErrorCode"/><Value Type="Choice">PROPERTY_REQUIRED</Value></Eq><Eq><FieldRef Name="ErrorCode"/><Value Type="Choice">PROPERTY_NOT_FOUND</Value></Eq></Or></Where><OrderBy><FieldRef Name="ActivityDateTime" Ascending="FALSE"/></OrderBy>`
-- `ErrorCode` と `PropertyIssue` は `provisioning/schema/lists.json` および契約/fixtureへ反映済み（PR #201）。一方、上記ビュー「要物件確認」（および `Opportunities`「成約済み(工事未作成)」）の `lists.json` への追加は未反映であり、別 **HIGH スキーマ PR** が必要（なお `tools/opp_to_work/integrity.py` の `PROPERTY_NOT_FOUND_VIEW_CAML` 定数は現時点で `PROPERTY_NOT_FOUND` 単独フィルタのまま）。
+- `PropertyIssue`、ErrorCode の基本 choices（`SWEEP_REF_NONZERO` を含む）、`WorkHistory.Source` の転記/廃棄 choices は PR #201 で schema/contract/fixture に反映済み。`PROPERTY_REQUIRED` は PR #204 が Item #69 の物件必須ゲート確認を受けて schema/contract/fixture に追加した。これらの一覧列挙と、下記監視ビューの実装状況は分けて扱う。ビュー「要物件確認」（および `Opportunities`「成約済み(工事未作成)」）は `provisioning/schema/lists.json` に未登録で、別 HIGH スキーマ PR が必要。`tools/opp_to_work/integrity.py` の `PROPERTY_NOT_FOUND_VIEW_CAML` 定数も現時点で `PROPERTY_NOT_FOUND` 単独フィルタのまま。
 
 手動フォロー チェックリスト:
 - [ ] ActivityLogs を `ErrorCode` が空でない行で絞り、未対応を確認

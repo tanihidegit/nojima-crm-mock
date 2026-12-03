@@ -207,9 +207,9 @@ Flow-A の「並列度 1」は Flow-A 内部にしか効かず、Flow-B（手動
 4. `WorkIdId == null` かつ `LockToken != varMyToken` または保持者が別プロセス → **`LOCK_FENCED`**。`varCreatedByUs == true` なら自作成行へ **`-ABANDONED`**（行 ETag `IF-MATCH`、412 時は再読取し `-ADOPTED-` なら廃棄しない）を付与し `LOCK_FENCED` を記録して終了。商談の `WorkCreationLock` / `WorkId` には触らない。
 5. 通常編集競合のまま N=3 回超過 → fenced ではないため**廃棄も削除もしない**。`WRITEBACK_FAILED` を記録し、ロックは TTL（10分）で自然失効させ、C4 再実行（系統2）で復旧する。
 
-### 4.4 旧スキーマ向けフォールバック案（参考のみ・現行 main では非適用）
+### 4.4 no-lock フォールバック案（旧スキーマ互換・非標準経路）
 
-以前の `lists.json` に対する互換性メモであり、現行 main ではロック列と監査列が存在するため使用しない。G1〜G5 による自動選択・最小 ID への収束は複数一致時に安全でないため廃止する。現在の `transition.py` は顧客・物件を検証した後、複数の有効一致があれば `DUPLICATE_WORKID` を記録して fail-closed となる。既存データ移行時も候補を自動選択せず手動照合へ送る。
+この節の G1〜G5 は旧スキーマ互換の no-lock fallback 経路（または明示的な no-lock 実行）を説明する。標準のロック経路 L1〜L5 は L3 で顧客・物件を検証してから既存行を検索し、複数の有効一致があれば `DUPLICATE_WORKID` を記録して fail-closed となる。fallback の G3 は単一有効一致を採用する前に G4 の顧客・物件検証へ進まないという順序差があるが、複数有効一致は同様に fail-closed で、最小 SharePoint ID を選択しない。通常運用では標準経路 L1〜L5 を用い、どちらの経路でも複数候補は手動照合へ送る。
 
 | 順 | 実装内容 | 制約・失敗時 |
 |---|---|---|
