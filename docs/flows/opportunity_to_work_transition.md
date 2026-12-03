@@ -1,6 +1,6 @@
 # 商談 → 工事 遷移フロー仕様（成約時の WorkHistory 自動作成）
 
-> 状態: **設計（HIGH領域: provisioning/schema/lists.json を変更）**。Item #69 PO承認済み（2026-12-02）。Codex 独立レビューと両OS CI確認後に実装へ進む。Refs #60 #45 #95 #203
+> 状態: **設計**。Item #69 PO承認済み（2026-12-02）。関連する列・選択肢は `provisioning/schema/lists.json` に反映済み。Power Automate フロー実体と監視ビューは未実装で、独立レビュー・両OS CI確認後に別途実装する。Refs #60 #45 #95 #203
 > 本書は仕様のみ。Power Automate フロー実体・本番テナントへの適用は含まない（別PR・PO承認後）。
 > 関連: `docs/migration/SALESFORCE_ALIGNMENT_1129.md`（SF準拠: Phase 7段階 / Outcome 4値）、[Power Automate 実装設計書](opportunity_to_work_power_automate_design.md)、`docs/flows/opportunity_to_work_test_plan.md`、`docs/flows/opportunity_to_work_rollback.md`、`docs/ui/opportunity_work_linkage.md`
 
@@ -27,8 +27,8 @@ Lookup 列は全リスト・通常列の作成後に追加される（既存テ�
 
 ## 2.1 現行スキーマと依頼文の差異
 
-依頼文の値のうち、現行 `lists.json` の選択肢に**存在しない**ものがある。選択肢の追加は loader/schema_diff/views 等に波及するため、
-本PRのスキーマ変更は **Source への `Opportunity転記` 追加**、および **PO承認済み Q1/Q2**（WorkType に `新築` を追加、`OpportunityPhase` を SF 7段階へ整合）。それ以外の差異は既存選択肢へ読み替える。
+依頼文の値のうち、現行 `lists.json` の選択肢に**存在しない**ものがある。`WorkHistory.Source` の `Opportunity転記` / `Opportunity転記(廃棄)`、`ActivityLogs.ActivityType` の `PropertyIssue`、および本仕様で使う `ActivityLogs.ErrorCode` はスキーマに反映済みである。
+PO承認済み Q1/Q2（WorkType に `新築` を追加、`OpportunityPhase` を SF 7段階へ整合）も反映済み。それ以外の差異は既存選択肢へ読み替える。
 
 | 依頼文の値 | 現行の選択肢 | 本仕様での扱い |
 |---|---|---|
@@ -119,13 +119,13 @@ WorkHistory 作成成功後、元 Opportunities の `WorkId` に新アイテム�
 
 ### 7.1 系統1/系統2 の排他制御（WorkCreationLock による原子的ロック）
 
-> **反映状況**: `WorkCreationLock` / `LockToken`・`Source='Opportunity転記(廃棄)'`・`ActivityType='PropertyIssue'`・`ActivityLogs.ErrorCode` は PR #201 で `provisioning/schema/lists.json` へ同期済み。Power Automate フロー実体および監視ビュー 2 本（`Opportunities`「成約済み(工事未作成)」・`ActivityLogs`「要物件確認」）は別 PR（監視ビューは別 HIGH スキーマ PR）で実装する。
+> **反映状況**: `WorkCreationLock` / `LockToken`、`WorkHistory.Source` の `Opportunity転記(廃棄)`、`ActivityLogs.ActivityType` の `PropertyIssue` と `ErrorCode` 選択肢は `provisioning/schema/lists.json` に存在する。これらのスキーマ定義とフロー実装は別の作業であり、Power Automate フロー実体および監視ビュー 2 本（`Opportunities`「成約済み(工事未作成)」・`ActivityLogs`「要物件確認」）は未実装（監視ビューは別 HIGH スキーマ PR）。
 
 「並列度1」はフロー定義1つの内部にしか効かない。系統1（SharePoint トリガー）と系統2（手動ボタン）は別プロセスで同時に走り得るため、
 読み取り→判定→作成を分けた「再確認ガード」では二重作成を**論理的に排除できない**（非原子的）。そこで**標準方式は排他ロック列**とする。
 
 #### 標準: 案A — `WorkCreationLock` + `LockToken`（fencing token）
-追加列（Opportunities、PR #201 で `lists.json` 同期済）: `WorkCreationLock`(Text, 任意) と `LockToken`(Number, 任意・初期空=0)。
+追加列（Opportunities、`provisioning/schema/lists.json` に反映済）: `WorkCreationLock`(Text, 任意) と `LockToken`(Number, 任意・初期空=0)。列定義の存在は Power Automate フロー実装済みを意味しない。
 
 - `WorkCreationLock` = `{系統}:{RunId}|{期限(ISO8601, 取得時刻+10分)}`（例 `F1:OPP2WORK-20261130120000-ab12|2026-11-30T12:10:00+09:00`）。空=ロックなし。
 - `LockToken` = 世代番号（fencing token）。**ロックを取得/奪取するたびに必ず +1**。保持者は取得時に得た値を以後すべての書込で提示する。
@@ -184,7 +184,7 @@ WorkHistory 作成成功後、元 Opportunities の `WorkId` に新アイテム�
 原子性の根拠: ETag は項目の更新ごとに変わるため、L1 で読んだ ETag を条件にした L2 は同時起動でも成功するのは1つだけ。新コード: `LOCK_HELD`（スキップ・ログ不要）、`LOCK_FENCED`（旧保持者の中断・ロールバック・要ログ）。
 系統2のボタンは独自実装で WorkHistory を作らず、**系統1と同一のフローを呼ぶだけ**にして L1〜L5 を一箇所に実装する。
 
-> **反映状況**: `lists.json` への `WorkCreationLock`・`LockToken`（Opportunities）追加は PR #201 で同期済み。Power Automate フロー実体および監視ビュー 2 本（別 HIGH スキーマ PR）は別 PR で実装する。
+> **反映状況**: `provisioning/schema/lists.json` に `WorkCreationLock`・`LockToken`（Opportunities）が存在する。Power Automate フロー実体および監視ビュー 2 本（別 HIGH スキーマ PR）は未実装で、別 PR で対応する。
 
 #### フォールバック（補償策）— ロック列が未設置の旧環境向け
 `WorkCreationLock` 未配備の環境でのみ、次の補償策を使う。**この補償策は原子性を保証しない。ロック列が標準であり、フォールバックは暫定。**
