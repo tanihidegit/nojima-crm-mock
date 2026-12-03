@@ -215,6 +215,32 @@ class Approval(unittest.TestCase):
 
 
 class Planner(unittest.TestCase):
+    def test_explicit_list_scope_never_emits_out_of_scope_mutations(self):
+        full = load_pr30_schema(REPO_ROOT)
+        selected = [x["internalName"] for x in full["lists"] if x["internalName"] != "CustomersV1"]
+        plan = p.build_plan(full, selected)
+        self.assertEqual(set(plan["scope"]["lists"]), set(selected))
+        self.assertIn("CustomersV1", plan["scope"]["dependencyOnlyLists"])
+        self.assertEqual(set(s["list"] for s in plan["steps"]), set(selected))
+        for s in plan["steps"]:
+            if s["action"] == "add_field" and s["field"]["type"] == "Lookup":
+                target = s["field"]["lookupList"]
+                self.assertTrue(target in selected or target in plan["scope"]["dependencyOnlyLists"])
+
+    def test_selected_subset_retains_phased_lookup_order_even_for_cycles(self):
+        full = load_pr30_schema(REPO_ROOT)
+        selected = ["WorkHistory", "Opportunities"]
+        plan = p.build_plan(full, selected)
+        steps = plan["steps"]
+        self.assertLess(max(s["seq"] for s in steps if s["action"] == "create_list"),
+                        min(s["seq"] for s in steps if s["action"] == "add_field" and s["field"]["type"] == "Lookup"))
+        self.assertEqual({"CustomersV1", "Properties"}, set(plan["scope"]["dependencyOnlyLists"]))
+
+    def test_explicit_scope_rejects_unknown_or_duplicate_names(self):
+        for names in (["MissingList"], ["Customers", "customers"], []):
+            with self.subTest(names=names), self.assertRaises(p.SchemaError):
+                p.build_plan(schema(), names)
+
     def test_lookup_target_list_created_before_lookup_field(self):
         steps = p.build_plan(schema())["steps"]
         create = {s["list"]: s["seq"] for s in steps if s["action"] == "create_list"}
@@ -313,6 +339,42 @@ class SchemaValidation(unittest.TestCase):
         for bad in (None, [], "x", {}):
             with self.assertRaises(p.SchemaError):
                 p.validate_schema(bad)
+
+    def test_lookup_target_internal_name_null_and_non_string_raise_schema_error(self):
+        for invalid in (None, 7, []):
+            bad = schema()
+            target = next(lst for lst in bad["lists"] if lst["internalName"] == "Customers")
+            target["fields"][0]["internalName"] = invalid
+            with self.subTest(value=invalid), self.assertRaises(p.SchemaError):
+                p.validate_schema(bad)
+
+    def test_validation_and_plan_do_not_mutate_input_schema(self):
+        original = schema()
+        lookup = next(f for lst in original["lists"] for f in lst["fields"] if f["type"] == "Lookup")
+        lookup["lookupList"] = lookup["lookupList"].lower()
+        lookup["lookupField"] = lookup["lookupField"].lower()
+        before = copy.deepcopy(original)
+        p.validate_schema(original)
+        self.assertEqual(original, before)
+        p.build_plan(original)
+        self.assertEqual(original, before)
+
+    def test_lookup_references_are_normalized_to_canonical_schema_names(self):
+        s = schema()
+        lookup = next(f for lst in s["lists"] for f in lst["fields"] if f["type"] == "Lookup")
+        lookup["lookupList"] = lookup["lookupList"].lower()
+        lookup["lookupField"] = lookup["lookupField"].lower()
+        plan = p.build_plan(s)
+        normalized = next(step["field"] for step in plan["steps"]
+                          if step["action"] == "add_field" and step["field"]["type"] == "Lookup")
+        target = next(lst for lst in s["lists"] if lst["internalName"].lower() == normalized["lookupList"].lower())
+        expected_field = next((builtin for builtin in ("Title", "ID")
+                               if builtin.lower() == normalized["lookupField"].lower()), None)
+        if expected_field is None:
+            expected_field = next(f["internalName"] for f in target["fields"]
+                                  if f["internalName"].lower() == normalized["lookupField"].lower())
+        self.assertEqual(normalized["lookupList"], target["internalName"])
+        self.assertEqual(normalized["lookupField"], expected_field)
 
     def test_cli_rejects_invalid_schema(self):
         import tempfile
@@ -687,6 +749,93 @@ class ExecutorPowerShellExecutionTests(unittest.TestCase):
         self.assertIn("Get-PnPWeb -Includes Url", source)
         self.assertIn("Disconnect-PnPOnline -ErrorAction SilentlyContinue", source)
 
+    def test_scoped_lookup_preflight_runs_before_mutation_and_fails_closed(self):
+        """Dependency-only Lookup targets and fields are checked before any mutation."""
+        with open(os.path.join(HERE, "Invoke-Provision.ps1"), encoding="utf-8") as f:
+            source = f.read()
+        connect = source.index("Connect-PnPOnline -Url $canonicalSite")
+        preflight = source.index("# Resolve dependency-only Lookup targets")
+        mutation_loop = source.index("foreach ($s in $steps) {\n    switch ($s.action)")
+        self.assertLess(connect, preflight)
+        self.assertLess(preflight, mutation_loop)
+        self.assertIn("$resolvedListIds[$targetList] = [guid]$listIdText", source)
+        self.assertIn("InternalName -cne [string]$lookup.lookupField", source)
+        self.assertIn("$targetField.TypeAsString", source)
+        self.assertIn("PREFLIGHT_LOOKUP_TARGET_FIELD_TYPE_UNSUPPORTED", source)
+        self.assertIn("PREFLIGHT_LOOKUP_TARGET_LIST_MISSING", source)
+        self.assertIn("PREFLIGHT_LOOKUP_TARGET_FIELD_MISSING", source)
+        self.assertIn("PREFLIGHT_LOOKUP_CHECK_FAILED", source)
+
+    def test_preflight_offline_runtime_stubs(self):
+        import shutil
+        shells = [shutil.which("pwsh"), shutil.which("powershell")]
+        shells = [s for s in shells if s]
+        if not shells:
+            self.skipTest("Neither pwsh nor powershell found")
+        ps_script = os.path.join(HERE, "Invoke-Provision.ps1")
+        with tempfile.TemporaryDirectory() as d:
+            allow_fp, plan_fp, log_fp = [os.path.join(d, n) for n in ("allow.txt", "plan.json", "log.jsonl")]
+            with open(allow_fp, "w", encoding="utf-8") as f: f.write(SANDBOX + "\n")
+            def make_plan(target="CustomersV1", field="Title"):
+                return {"planVersion": 1, "destructive": False,
+                    "scope": {"lists": ["Properties"], "dependencyOnlyLists": ["CustomersV1"]},
+                    "steps": [
+                        {"seq": 1, "action": "create_list", "list": "Properties", "title": "物件"},
+                        {"seq": 2, "action": "add_field", "list": "Properties", "field": {"internalName": "Customer", "displayName": "顧客", "type": "Lookup", "required": False, "lookupList": target, "lookupField": field}}]}
+            def run(shell, case, plan):
+                with open(plan_fp, "w", encoding="utf-8") as f: json.dump(plan, f, ensure_ascii=False)
+                if os.path.exists(log_fp): os.remove(log_fp)
+                return subprocess.run([shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps_script,
+                    "-PlanPath", plan_fp, "-TargetSiteUrl", SANDBOX, "-AllowlistPath", allow_fp,
+                    "-ChangeLogPath", log_fp, "-Lists", ",".join(plan["scope"]["lists"]), "-TestPreflight", "-TestPreflightCase", case],
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            for shell in shells:
+                reject_execute = subprocess.run([shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps_script,
+                    "-PlanPath", plan_fp, "-TargetSiteUrl", SANDBOX, "-AllowlistPath", allow_fp,
+                    "-TestPreflight", "-Execute"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                self.assertNotEqual(reject_execute.returncode, 0)
+                reject_case_only = subprocess.run([shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps_script,
+                    "-PlanPath", plan_fp, "-TargetSiteUrl", SANDBOX, "-AllowlistPath", allow_fp,
+                    "-TestPreflightCase", "ok", "-Execute"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                self.assertNotEqual(reject_case_only.returncode, 0)
+                ok = run(shell, "ok", make_plan())
+                self.assertEqual(ok.returncode, 0, decode_ps_output(ok.stderr))
+                self.assertIn("TEST_MUTATION", decode_ps_output(ok.stdout))
+                self.assertIn("TEST_LOOKUP_GUID_RESOLVED", decode_ps_output(ok.stdout))
+                with open(os.path.join(REPO_ROOT, "provisioning", "schema", "lists.json"), encoding="utf-8") as f:
+                    provision_schema = json.load(f)
+                view_plan = p.build_plan(provision_schema, selected_lists=["Properties"])
+                self.assertTrue(any(step["action"] == "create_view" for step in view_plan["steps"]))
+                view = run(shell, "ok", view_plan)
+                self.assertEqual(view.returncode, 0, decode_ps_output(view.stderr))
+                self.assertIn("TEST_MUTATION", decode_ps_output(view.stdout))
+                same_plan = make_plan()
+                same_plan["scope"] = {"lists": ["Properties", "CustomersV1"], "dependencyOnlyLists": []}
+                same_plan["steps"].insert(1, {"seq": 2, "action": "create_list", "list": "CustomersV1", "title": "顧客V1(検証用)"})
+                same_plan["steps"][2]["seq"] = 3
+                same = run(shell, "same-plan", same_plan)
+                self.assertEqual(same.returncode, 0, decode_ps_output(same.stdout) + decode_ps_output(same.stderr))
+                safe_omission = make_plan()
+                safe_omission["scope"].pop("dependencyOnlyLists")
+                safe_omission["steps"] = safe_omission["steps"][:1]
+                safe_omission["steps"][0]["seq"] = 1
+                safe = run(shell, "ok", safe_omission)
+                self.assertEqual(safe.returncode, 0, decode_ps_output(safe.stderr))
+                for case, field, code in (("list-missing", "Title", "PREFLIGHT_LOOKUP_TARGET_LIST_MISSING"),
+                                          ("field-missing", "Title", "PREFLIGHT_LOOKUP_TARGET_FIELD_MISSING"),
+                                          ("ok", "DisplayOnly", "PREFLIGHT_LOOKUP_TARGET_FIELD_MISSING"),
+                                          ("check-failed", "Title", "PREFLIGHT_LOOKUP_CHECK_FAILED"),
+                                          ("field-notfound-error", "Title", "PREFLIGHT_LOOKUP_TARGET_FIELD_MISSING"),
+                                          ("lookup-field-type", "Title", "PREFLIGHT_LOOKUP_TARGET_FIELD_TYPE_UNSUPPORTED"),
+                                          ("unsupported-field-type", "Title", "PREFLIGHT_LOOKUP_TARGET_FIELD_TYPE_UNSUPPORTED"),
+                                          ("missing-field-type", "Title", "PREFLIGHT_LOOKUP_TARGET_FIELD_TYPE_UNSUPPORTED")):
+                    res = run(shell, case, make_plan(field=field))
+                    self.assertNotEqual(res.returncode, 0, case)
+                    self.assertIn("TEST_DISCONNECT", decode_ps_output(res.stdout))
+                    self.assertNotIn("TEST_MUTATION", decode_ps_output(res.stdout))
+                    with open(log_fp, encoding="utf-8-sig") as f: log = f.read()
+                    self.assertIn(code, log)
+
     def test_write_changelog_uses_redacted_record(self):
         """Mutation guard: restoring raw detail/approval fields leaks these sentinels."""
         ps_script = os.path.join(HERE, "Invoke-Provision.ps1")
@@ -1021,7 +1170,7 @@ class PlanIntegerTypeTests(unittest.TestCase):
         if not cls.shells:
             raise unittest.SkipTest("Neither pwsh nor powershell found")
 
-    def _dry_run(self, shell, plan_text):
+    def _dry_run(self, shell, plan_text, lists=None):
         ps_script = os.path.join(HERE, "Invoke-Provision.ps1")
         with tempfile.TemporaryDirectory() as d:
             allow_fp = os.path.join(d, "allow.txt")
@@ -1030,9 +1179,12 @@ class PlanIntegerTypeTests(unittest.TestCase):
             plan_fp = os.path.join(d, "plan.json")
             with open(plan_fp, "w", encoding="utf-8") as f:
                 f.write(plan_text)
+            cmd = [shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps_script,
+                   "-PlanPath", plan_fp, "-TargetSiteUrl", self.SANDBOX_URL, "-AllowlistPath", allow_fp]
+            if lists is not None:
+                cmd += ["-Lists"] + list(lists)
             res = subprocess.run(
-                [shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps_script,
-                 "-PlanPath", plan_fp, "-TargetSiteUrl", self.SANDBOX_URL, "-AllowlistPath", allow_fp],
+                cmd,
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             return res.returncode, decode_ps_output(res.stdout), decode_ps_output(res.stderr)
 
@@ -1048,6 +1200,52 @@ class PlanIntegerTypeTests(unittest.TestCase):
                 rc, out, err = self._dry_run(shell, text)
                 self.assertEqual(rc, 0, err)
                 self.assertIn("DRY-RUN", out)
+
+    def test_scoped_plan_requires_exact_executor_allowlist(self):
+        full = load_pr30_schema(REPO_ROOT)
+        selected = ["Properties"]
+        plan = p.build_plan(full, selected)
+        text = json.dumps(plan, ensure_ascii=False)
+        for shell in self.shells:
+            rc, _, err = self._dry_run(shell, text)
+            self.assertNotEqual(rc, 0)
+            self.assertIn("PLAN_SCOPED_REQUIRES_LIST_ALLOWLIST", err)
+            rc, out, err = self._dry_run(shell, text, selected)
+            self.assertEqual(rc, 0, err)
+            self.assertIn("Scoped plan", out)
+            self.assertIn("Mutation allowlist: Properties", out)
+            rc, _, err = self._dry_run(shell, text, ["CustomersV1"])
+            self.assertNotEqual(rc, 0)
+            self.assertIn("PLAN_LIST_ALLOWLIST_MISMATCH", err)
+
+    def test_scope_shape_checks_are_case_insensitive_and_strict(self):
+        full = load_pr30_schema(REPO_ROOT)
+        base = p.build_plan(full, ["Properties"])
+        for shell in self.shells:
+            # Casing differences at the Python/PowerShell boundary remain valid.
+            rc, _, err = self._dry_run(shell, json.dumps(base, ensure_ascii=False), ["properties"])
+            self.assertEqual(rc, 0, err)
+            altered = copy.deepcopy(base)
+            altered["steps"][0]["list"] = altered["steps"][0]["list"].swapcase()
+            rc, _, err = self._dry_run(shell, json.dumps(altered, ensure_ascii=False), ["Properties"])
+            self.assertEqual(rc, 0, err)
+            cases = []
+            duplicate = copy.deepcopy(base)
+            duplicate["scope"]["lists"].append("properties")
+            cases.append((duplicate, ["Properties"], "PLAN_INVALID_SCOPE"))
+            overlap = copy.deepcopy(base)
+            overlap["scope"]["dependencyOnlyLists"].append("properties")
+            cases.append((overlap, ["Properties"], "PLAN_INVALID_SCOPE"))
+            missing_decl = copy.deepcopy(base)
+            missing_decl["scope"].pop("dependencyOnlyLists")
+            cases.append((missing_decl, ["Properties"], "PLAN_LOOKUP_DEPENDENCY_UNDECLARED"))
+            mismatch = copy.deepcopy(base)
+            mismatch["steps"][0]["list"] = "CustomersV1"
+            cases.append((mismatch, ["Properties"], "PLAN_STEP_OUTSIDE_LIST_ALLOWLIST"))
+            for plan, lists, code in cases:
+                rc, _, err = self._dry_run(shell, json.dumps(plan, ensure_ascii=False), lists)
+                self.assertNotEqual(rc, 0)
+                self.assertIn(code, err)
 
     def test_pwsh_really_parses_json_integers_as_int64(self):
         # 回帰テストの前提確認: PS7 で Int64 になる環境でも、ここで型を固定して検証する
