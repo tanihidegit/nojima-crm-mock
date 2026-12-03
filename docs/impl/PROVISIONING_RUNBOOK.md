@@ -39,6 +39,15 @@ with the referenced plain field. For the seven-list example above,
 present and verified, stop; do not add it to the execution allowlist without
 regenerating and reviewing the plan.
 
+Scoped plans also include `scope.dependencyListTitles`, mapping each
+dependency-only internal name to its schema display title. The executor checks
+this optional mapping and resolves the existing list by that title before its
+internal-name URL fallbacks; older scoped plans may omit the mapping. This
+supports sites where list URLs are `/Lists/V1`, `/Lists/List`, or `/Lists/List1`
+while their visible titles are Japanese. Lookup `ShowField` targets are limited
+to SharePoint `Text`, `Number`, `DateTime`, and `Counter` fields; other types
+fail preflight before any plan mutation.
+
 Lookup cycles among selected lists are supported by the phase ordering: all
 selected lists are created first, then all plain fields, then all Lookup
 fields. This does not permit a dependency-only list to be missing. Stage names

@@ -358,8 +358,11 @@ def build_plan(schema, selected_lists=None):
     plan = {"planVersion": 1, "schemaSha256": digest, "dryRun": True,
             "destructive": False, "steps": steps}
     if selected_lists is not None:
+        dependency_titles = {l["internalName"]: l["name"] for l in schema["lists"]
+                             if l["internalName"].lower() in {x.lower() for x in dependencies}}
         plan["scope"] = {"lists": [l["internalName"] for l in chosen],
-                         "dependencyOnlyLists": dependencies}
+                         "dependencyOnlyLists": dependencies,
+                         "dependencyListTitles": dependency_titles}
     return plan
 
 
