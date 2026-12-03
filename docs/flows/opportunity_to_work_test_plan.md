@@ -44,9 +44,9 @@
 | # | 状況 | 期待 |
 |---|---|---|
 | D1 | Property / PropertyCode 未設定（両方または片方） | 保存前に停止しWorkHistoryを作らない。ActivityLogs に `ActivityType=PropertyIssue`・`ErrorCode=PROPERTY_REQUIRED` を記録し、既存物件の照合/登録を人手確認へ回す |
-| D2 | Lookup先削除/無効、PropertyCodeが存在しない、またはLookup/Code不一致 | 保存前に停止しWorkHistoryを作らない。`PROPERTY_NOT_FOUND` を物件確認ビューで検出する。Opportunityの候補なし・同住所別建物は同様に自動解決せず人手判断へ |
-| D6 | WorkHistory.Property / PropertyCodeの旧レコード空欄 | schema/contractは両列optionalのまま。旧行は変更せず読み込み/検証でき、新規遷移だけがProperty必須ゲートを適用 |
-| D3 | 物件の顧客≠商談の顧客 | **作成されない**。`PROPERTY_CUSTOMER_MISMATCH` を ActivityLogs に記録、商談の WorkId は空のまま |
+| D2 | Lookup先削除/無効、PropertyCodeが存在しない、またはLookup/Code不一致 | 保存前に停止しWorkHistoryを作らない。ActivityLogs に `ActivityType=PropertyIssue`・`ErrorCode=PROPERTY_NOT_FOUND` を記録し、物件確認ビューで検出する。Opportunityの候補なし・同住所別建物は同様に自動解決せず人手判断へ |
+| D6 | WorkHistory.Property / PropertyCodeの旧レコード空欄 | schema/contractは両列optionalのまま。旧行は変更せず読み込み/検証できる。標準ロック経路（L3）では既存検索より先に商談の顧客・確認済み物件検証を実行するため、商談側の物件参照が未設定のままでは未接続の旧物件空欄 WorkHistory を自動修正・自動リンクせず `PROPERTY_REQUIRED` で停止する |
+| D3 | 物件の顧客≠商談の顧客 | **作成されない**。`ActivityType=その他`・`ErrorCode=PROPERTY_CUSTOMER_MISMATCH` を ActivityLogs に記録、商談の WorkId は空のまま |
 | D4 | WorkHistory 作成を失敗させる（権限剥奪等の模擬） | `CREATE_FAILED` を記録。商談は不変。復旧後に系統2で再実行し1件作成 |
 | D5 | 書き戻し失敗 | WorkHistory は残る。`WRITEBACK_FAILED` を記録。C4 の手順で復旧 |
 
