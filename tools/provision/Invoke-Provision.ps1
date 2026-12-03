@@ -421,6 +421,8 @@ Assert-NoRedirectBeforeConnect -CanonicalSite $canonicalSite
 Import-Module PnP.PowerShell -ErrorAction Stop
 Connect-PnPOnline -Url $canonicalSite -ClientId $ClientId -Interactive
 Assert-ConnectedWebMatchesTarget -CanonicalSite $canonicalSite
+$outDir = Split-Path -Parent $ChangeLogPath
+if ($outDir -and -not (Test-Path -LiteralPath $outDir)) { New-Item -ItemType Directory -Path $outDir | Out-Null }
 Write-ChangeLog -Action 'connect' -Target $canonicalSite -Result 'ok'
 
 $created = @{}
@@ -435,8 +437,43 @@ function Find-ExistingList {
     }
     return $null
 }
-$outDir = Split-Path -Parent $ChangeLogPath
-if ($outDir -and -not (Test-Path -LiteralPath $outDir)) { New-Item -ItemType Directory -Path $outDir | Out-Null }
+# Resolve dependency-only Lookup targets before the first mutation. Lists created
+# by this plan are intentionally excluded; their fields are created by the plan.
+if ($plan.PSObject.Properties['scope']) {
+    $planCreatedLists = @($steps | Where-Object { $_.action -eq 'create_list' } | ForEach-Object { [string]$_.list })
+    $dependencyLookups = @($steps | Where-Object {
+        $_.action -eq 'add_field' -and $_.field.type -eq 'Lookup' -and
+        $plan.scope.dependencyOnlyLists -ccontains [string]$_.field.lookupList -and
+        $planCreatedLists -cnotcontains [string]$_.field.lookupList
+    })
+    foreach ($lookupStep in $dependencyLookups) {
+        $lookup = $lookupStep.field
+        $targetList = [string]$lookup.lookupList
+        try {
+            $existing = Find-ExistingList -Internal $targetList -Title $targetList
+            if (-not $existing) {
+                Write-ChangeLog -Action 'preflight_lookup' -Target $targetList -Result 'PREFLIGHT_LOOKUP_TARGET_LIST_MISSING' -Detail 'dependency-only Lookup target list missing'
+                Disconnect-PnPOnline -ErrorAction SilentlyContinue
+                throw 'PREFLIGHT_LOOKUP_TARGET_LIST_MISSING'
+            }
+            $targetField = Get-PnPField -List $existing.Title -Identity ([string]$lookup.lookupField) -ErrorAction SilentlyContinue
+            if (-not $targetField) {
+                Write-ChangeLog -Action 'preflight_lookup' -Target "$targetList.$($lookup.lookupField)" -Result 'PREFLIGHT_LOOKUP_TARGET_FIELD_MISSING' -Detail 'dependency-only Lookup target field missing'
+                Disconnect-PnPOnline -ErrorAction SilentlyContinue
+                throw 'PREFLIGHT_LOOKUP_TARGET_FIELD_MISSING'
+            }
+        }
+        catch {
+            if ($_.Exception.Message -notmatch '^PREFLIGHT_LOOKUP_TARGET_(LIST|FIELD)_MISSING$') {
+                Write-ChangeLog -Action 'preflight_lookup' -Target $targetList -Result 'PREFLIGHT_LOOKUP_CHECK_FAILED' -Detail 'dependency-only Lookup preflight failed'
+                Disconnect-PnPOnline -ErrorAction SilentlyContinue
+                throw 'PREFLIGHT_LOOKUP_CHECK_FAILED'
+            }
+            throw
+        }
+    }
+    Write-ChangeLog -Action 'preflight_lookup' -Target $canonicalSite -Result 'ok'
+}
 foreach ($s in $steps) {
     switch ($s.action) {
         'create_list' {

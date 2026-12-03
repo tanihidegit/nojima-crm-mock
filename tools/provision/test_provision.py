@@ -713,6 +713,22 @@ class ExecutorPowerShellExecutionTests(unittest.TestCase):
         self.assertIn("Get-PnPWeb -Includes Url", source)
         self.assertIn("Disconnect-PnPOnline -ErrorAction SilentlyContinue", source)
 
+    def test_scoped_lookup_preflight_runs_before_mutation_and_fails_closed(self):
+        """Dependency-only Lookup targets and fields are checked before any mutation."""
+        with open(os.path.join(HERE, "Invoke-Provision.ps1"), encoding="utf-8") as f:
+            source = f.read()
+        connect = source.index("Connect-PnPOnline -Url $canonicalSite")
+        preflight = source.index("# Resolve dependency-only Lookup targets")
+        mutation_loop = source.index("foreach ($s in $steps) {\n    switch ($s.action)")
+        self.assertLess(connect, preflight)
+        self.assertLess(preflight, mutation_loop)
+        self.assertIn("$plan.scope.dependencyOnlyLists -ccontains [string]$_.field.lookupList", source)
+        self.assertIn("$planCreatedLists -cnotcontains [string]$_.field.lookupList", source)
+        self.assertIn("Get-PnPField -List $existing.Title -Identity ([string]$lookup.lookupField)", source)
+        self.assertIn("PREFLIGHT_LOOKUP_TARGET_LIST_MISSING", source)
+        self.assertIn("PREFLIGHT_LOOKUP_TARGET_FIELD_MISSING", source)
+        self.assertIn("PREFLIGHT_LOOKUP_CHECK_FAILED", source)
+
     def test_write_changelog_uses_redacted_record(self):
         """Mutation guard: restoring raw detail/approval fields leaks these sentinels."""
         ps_script = os.path.join(HERE, "Invoke-Provision.ps1")
