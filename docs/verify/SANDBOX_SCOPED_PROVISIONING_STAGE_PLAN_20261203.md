@@ -1,161 +1,149 @@
-# Sandbox Scoped Provisioning Stage Plan & Metadata Comparison Status (2026-12-03)
+# Sandbox Scoped Provisioning Stage Plan & Metadata Comparison (2026-12-03)
 
-- **分類**: Docs-only（LOW） / 計画・証跡ギャップ記録（実機未適用）
-- **対象サイト（計画上の境界）**: `https://nojimak.sharepoint.com/sites/nojima-crm-sandbox` のみ（旧デモ `/sites/nojima-crm-mock`・本番・他サイトは対象外）
-- **基準スキーマ（Intended Schema / SSOT）**: `origin/main` コミット `71c60fd` の `provisioning/schema/lists.json`（`schemaSha256`: `5c0fc734b21930a8cf401e18d5cac6f759b0f752f9e311f749a0d230d49d711a`）
-- **参照 PR**:
-  - PR #207（`tanihidegit/scoped-provisioning`、HEAD `d3954e29fe0c7737468f7eb6eafce47160368664`、**OPEN / 未マージ**）— `--lists` / `-Lists` スコープ制限・dependency-only 事前検査
-  - PR #206（`docs/sharepoint-audit-20261202`、HEAD `0a71b614ad0abeb1f860cc2d1ac9b999b6648b7a`、**OPEN / 未マージ**）— `evidence/sharepoint-schema-audit-20261202.md`（部分観測記録）
+- **分類**: Docs-only（LOW） / 読取専用比較・段階適用計画（実機未適用）
+- **対象サイト（境界）**: `https://nojimak.sharepoint.com/sites/nojima-crm-sandbox` のみ（旧デモ `/sites/nojima-crm-mock`・本番・他サイトは対象外）
+- **観測メタデータ出典（Observed Metadata）**:
+  - 主出典: Orca Item #75 棚卸し結果（2026-12-03 10:30–10:33 JST、REST API 読取専用メタデータ取得）— リポジトリ内サニタイズ要約: [`evidence/powerapps_crm_inventory_20261203.md`](../../evidence/powerapps_crm_inventory_20261203.md)
+  - 補助出典（部分確認）: PR #206（`docs/sharepoint-audit-20261202`、HEAD `0a71b614ad0abeb1f860cc2d1ac9b999b6648b7a`、**OPEN / 未マージ**）の `evidence/sharepoint-schema-audit-20261202.md`（2026-12-02 `AfterService` UI 部分確認）
+- **意図スキーマ出典（Intended Schema / SSOT）**: `origin/main` コミット `71c60fd` の `provisioning/schema/lists.json`（`schemaSha256`: `5c0fc734b21930a8cf401e18d5cac6f759b0f752f9e311f749a0d230d49d711a`）
+- **スコープ実行ツール参照 PR**: PR #207（`tanihidegit/scoped-provisioning`、HEAD `d3954e29fe0c7737468f7eb6eafce47160368664`、**OPEN / 未マージ**）
 - **実施境界**: 本書の作成にあたり、Power Apps / SharePoint 操作、プロビジョニング実行、データ・サイト権限変更、`provisioning/schema/lists.json` 編集、公開、マージは一切行っていない。
 
 ---
 
-## 1. 証跡ギャップ記録（Orca Item #75 / 5リスト メタデータ棚卸し）
+## 1. 観測メタデータと意図スキーマの区分原則
 
-> **重要（Evidence Gap / 適用ブロッカー）**
-> Orca Item #75（エントリ `e1558`）で報告された sandbox SharePoint 5リストのメタデータ棚卸しおよび参照先 `evidence/powerapps_crm_inventory_20261203.md` は、**2026-12-03 時点で本リポジトリ（`origin/main` `71c60fd`）、全リモートブランチ、全 GitHub Issue / PR のいずれにも存在せず、GitHub 上の成果物から独立に再現・検証できない。**
+本書では、以下の 3 区分を厳密に分けて記述する。
 
-- **位置付け**: 上記 5リスト棚卸しは **「Orca 上での報告のみ（GitHub 成果物として未コミット・独立再現不可）」** と記録する。
-- **推測・未確認詳細の不記載方針**: 本書では、リポジトリ上で検証できない列一覧・型・必須・索引・一意・Choice 候補・参照先・ビュー定義・件数等の詳細を**一切主張せず、そこから正確なスキーマ差分を導出しない**。
-- **正確なリスト別差分の確定条件**: リスト別の正確な列差分（不足列、型・必須・索引・一意・Choice・参照先・内部名ドリフト）の確定は、検証可能な読取専用メタデータ証跡（`evidence/powerapps_crm_inventory_20261203.md` または個人・業務データを含まない読取専用スナップショット）が GitHub リポジトリへコミットされ、`provisioning/schema/lists.json` と照合されるまで保留（BLOCKED）とする。
-- **番号の区別**: 本リポジトリの GitHub Issue #75（`[HIGH・要独立レビュー] RunLock`）は `tools/sandbox_client/run_sandbox.py` の排他ロック課題であり、Orca Item #75 のメタデータ棚卸しとは別件である。
+1. **観測メタデータ（Observed Metadata）**: 2026-12-03 10:30–10:33 JST の Item #75 読取専用 REST 棚卸し（[`evidence/powerapps_crm_inventory_20261203.md`](../../evidence/powerapps_crm_inventory_20261203.md)）および PR #206 部分確認（`AfterService` の `AssignedToPerson` UI 不在・`Status` 候補一致）により確認された実機事実のみ。
+2. **意図スキーマ（Intended Schema / SSOT）**: `origin/main`（`71c60fd`）の `provisioning/schema/lists.json`（全 8 SharePointリスト、カスタム列 120 列）に定義された目標構成。
+3. **未詳・要追加確認（Not Itemized in Summary）**: Item #75 要約表に個別列挙されていない残余列（Choice 候補、User 列、日付・メモ列、各リストの現在の総索引数、ビュー定義詳細）。これらについては推測で一致・不一致を断定せず、適用前ゲート（§5.1）で全列フルスナップショット（`tools/schema_diff/schema_diff.py`）による確認対象とする。
+
+> **番号の区別**: 本リポジトリの GitHub Issue #75（`[HIGH・要独立レビュー] RunLock`）は `tools/sandbox_client/run_sandbox.py` の排他ロック課題であり、本書の出典である Orca Item #75 とは別件である。
 
 ---
 
-## 2. 意図されたスキーマ（Intended Schema / SSOT：`origin/main` `71c60fd`）
+## 2. 意図スキーマ（Intended Schema：`origin/main` `71c60fd`）基準値
 
-以下は **実サイトの観測結果ではなく**、`origin/main`（`71c60fd`）の `provisioning/schema/lists.json` から機械抽出した**設計上の意図スキーマ**である（全 8 SharePointリスト、カスタム列合計 120 列、`schemaVersion: 1`）。
+以下は **設計正本（意図スキーマ）** であり、実機状態ではない。
 
-### 2.1 リスト別 意図スキーマ一覧
-
-| 内部名（URL名） | 表示名 | カスタム列数 | 必須列数 | 索引列数 / 20上限 | 一意キー列 | Choice列数 | User列 | 参照列（→ 参照先 `List.Field`） | 定義ビュー数 |
+| 内部名（意図URL名） | 表示名 | カスタム列数 | 必須列数 | 索引列数 / 20上限 | 一意キー列 | Choice列数 | User列 | 参照列（→ `List.Field`） | 定義ビュー数 |
 |---|---|---:|---:|---:|---|---:|---|---|---:|
 | `CustomersV1` | 顧客V1(検証用) | 12 | 1 | 7 / 20 | `CustomerId` | 3 | なし | なし | 2（`顧客検索`, `ステータス別`） |
-| `Properties` | 物件 | 12 | 4 | 8 / 20 | `PropertyId` | 2 | なし | `Customer` → `CustomersV1.CustomerId`（必須） | 1（`顧客別物件`） |
-| `WorkHistory` | 工事履歴 | 29 | 5 | **19 / 20** | `WorkId` | 7 | `AssignedToPerson`, `PlannerPerson`, `DesignerPerson` | `Customer` → `CustomersV1.CustomerId`（必須）<br>`Property` → `Properties.PropertyId`（任意）<br>`Opportunity` → `Opportunities.OpportunityId`（任意） | 2（`顧客別工事履歴`, `進行中の工事`） |
-| `ActivityLogs` | 活動履歴 | 11 | 4 | 4 / 20 | なし | 3 | `AssignedTo` | `CustomerId` → `CustomersV1.CustomerId`（必須）<br>`WorkId` → `WorkHistory.WorkId`（任意） | 0 |
-| `Opportunities` | 商談 | 22 | 5 | 16 / 20 | `OpportunityId` | 7 | `SalesOwnerPerson` | `CustomerId` → `CustomersV1.CustomerId`（必須）<br>`WorkId` → `WorkHistory.WorkId`（任意）<br>`Property` → `Properties.PropertyId`（任意） | 4（`進行中の商談`, `フェーズ別商談`, `顧客別商談`, `終了商談一覧`） |
-| `AfterService` | アフター管理 | 19 | 8 | 10 / 20 | `AfterServiceId` | 5 | `AssignedToPerson` | `Customer` → `CustomersV1.CustomerId`（任意）<br>`Property` → `Properties.PropertyId`（任意）<br>`RelatedWork` → `WorkHistory.WorkId`（任意） | 3（`定期点検予定`, `未完了アフター`, `物件別アフター履歴`） |
+| `Properties` | 物件 | 12 | 4 | 8 / 20 | `PropertyId` | 2 | なし | `Customer` → `CustomersV1.CustomerId`（必須・索引） | 1（`顧客別物件`） |
+| `WorkHistory` | 工事履歴 | 29 | 5 | **19 / 20** | `WorkId` | 7 | `AssignedToPerson`, `PlannerPerson`, `DesignerPerson` | `Customer` → `CustomersV1.CustomerId`（必須・索引）<br>`Property` → `Properties.PropertyId`（任意・索引）<br>`Opportunity` → `Opportunities.OpportunityId`（任意・索引） | 2（`顧客別工事履歴`, `進行中の工事`） |
+| `ActivityLogs` | 活動履歴 | 11 | 4 | 4 / 20 | なし | 3 | `AssignedTo` | `CustomerId` → `CustomersV1.CustomerId`（必須・索引）<br>`WorkId` → `WorkHistory.WorkId`（任意・索引） | 0 |
+| `Opportunities` | 商談 | 22 | 5 | 16 / 20 | `OpportunityId` | 7 | `SalesOwnerPerson` | `CustomerId` → `CustomersV1.CustomerId`（必須・索引）<br>`WorkId` → `WorkHistory.WorkId`（任意・索引）<br>`Property` → `Properties.PropertyId`（任意・索引） | 4（`進行中の商談`, `フェーズ別商談`, `顧客別商談`, `終了商談一覧`） |
+| `AfterService` | アフター管理 | 19 | 8 | 10 / 20 | `AfterServiceId` | 5 | `AssignedToPerson` | `Customer` → `CustomersV1.CustomerId`（任意・非索引）<br>`Property` → `Properties.PropertyId`（任意・非索引）<br>`RelatedWork` → `WorkHistory.WorkId`（任意・索引） | 3（`定期点検予定`, `未完了アフター`, `物件別アフター履歴`） |
 | `Vendors` | 業者マスタ | 5 | 5 | 5 / 20 | `VendorId` | 2 | なし | なし | 0 |
-| `SubcontractAssignments` | 協力業者割当 | 10 | 6 | 8 / 20 | `AssignmentId` | 1 | なし | `Property` → `Properties.PropertyId`（必須）<br>`Work` → `WorkHistory.WorkId`（任意）<br>`Vendor` → `Vendors.VendorId`（必須） | 0 |
-
-### 2.2 意図スキーマ上の構造的注意点（設計から確定できる事実）
-
-1. **相互参照サイクル（`WorkHistory` ↔ `Opportunities`）**:
-   - `WorkHistory.Opportunity` → `Opportunities.OpportunityId`
-   - `Opportunities.WorkId` → `WorkHistory.WorkId`
-   - この 2 リストは相互に参照列を持つため、スコープ分割時は後述（§4）の事前検査条件を満たす必要がある。
-2. **`CustomersV1` は 5 リストの共通依存先**:
-   - `Properties`, `WorkHistory`, `ActivityLogs`, `Opportunities`, `AfterService` のすべてが `CustomersV1.CustomerId` を参照先としている。
-3. **`WorkHistory` の索引上限余裕は残り 1 列（19 / 20）**:
-   - SharePointリストの索引上限は 20 列である。実機側にスキーマ外の既存索引が 2 列以上存在すると、新規索引適用が上限超過するリスクがあるため、適用前の実機索引棚卸しが必須となる。
+| `SubcontractAssignments` | 協力業者割当 | 10 | 6 | 8 / 20 | `AssignmentId` | 1 | なし | `Property` → `Properties.PropertyId`（必須・索引）<br>`Work` → `WorkHistory.WorkId`（任意・索引）<br>`Vendor` → `Vendors.VendorId`（必須・索引） | 0 |
 
 ---
 
-## 3. リポジトリ上で検証可能な観測メタデータ vs 意図スキーマ比較状況
+## 3. リスト別 比較結果（Observed Metadata vs Intended Schema）
 
-**観測メタデータ（Observed Metadata）** と **意図スキーマ（Intended Schema）** を厳密に分離して記録する。
+### 3.1 既存 5 リスト + 未作成 3 リスト 比較総括表
 
-### 3.1 リポジトリ上で検証可能な既存観測証跡（2026-12-03 時点）
+| 意図内部名（表示名） | 観測状態（Item #75, 2026-12-03） | URLパス比較（観測 vs 意図） | 確認済みの一致点 | 確認済みの差分・ギャップ | Item #75 要約表で未詳（適用前フルダンプ確認対象） |
+|---|---|---|---|---|---|
+| **`CustomersV1`**<br>（顧客V1(検証用)） | 存在 / 30 件<br>GUID: `8cd9e8da-66bb-4d41-b9dd-a24b3779c35a`<br>ビュー: 4（既定: すべてのアイテム） | **乖離**<br>観測: `/Lists/V1`<br>意図: `Lists/CustomersV1` | ・`CustomerId`: Required / Indexed / Unique<br>・参照列なし | ・**URLパスが `/Lists/V1`**（PR #207 dependency-only 解決に影響。§4.2 参照） | 残り 11 列（`CustomerType`, `CustomerStatus`, `SalesRep`, `Area`, `RegisteredOn`, `LastContactOn`, `NameNormalized`, `DedupState` 既定値, `MergedIntoId`, `RunId`, `LastContactNote`）の属性・総索引数・ビュー詳細 |
+| **`Properties`**<br>（物件） | 存在 / 30 件<br>GUID: `274d16a4-25c7-426c-9df6-236f291cb48e`<br>ビュー: 3（既定: すべてのアイテム） | **乖離**<br>観測: `/Lists/List`<br>意図: `Lists/Properties` | ・`PropertyId`: Required / Indexed / Unique<br>・`CustomerCode`: Required / Indexed<br>・`Customer` → 顧客V1 (`CustomerId`, Required, Indexed) | ・**URLパスが `/Lists/List`**（PR #207 dependency-only 解決に影響。§4.2 参照） | 残り 9 列（`City`, `BuildingType`, `BuiltYear`, `RunId`, `BuiltAgeBand`, `PostalCode`, `StreetAddress`, `AddressNormalized`, `BuildingName`）の有無・Choice候補・総索引数・ビュー詳細 |
+| **`WorkHistory`**<br>（工事履歴） | 存在 / 30 件<br>GUID: `37f87192-e9ee-43cc-9260-83211c84a63e`<br>ビュー: 4（既定: すべてのアイテム） | **乖離**<br>観測: `/Lists/List1`<br>意図: `Lists/WorkHistory` | ・`WorkId`: Required / Indexed / Unique<br>・`CustomerCode`: Required / Indexed<br>・`PropertyCode`: Indexed<br>・`ContractCode`: Indexed<br>・`Customer` → 顧客V1 (`CustomerId`, Required, Indexed)<br>・`Property` → 物件 (`PropertyId`, Optional, Indexed) | ・**URLパスが `/Lists/List1`**（PR #207 dependency-only 解決に影響。§4.2 参照）<br>・**欠落列**: `Opportunity`（参照列 → `Opportunities.OpportunityId`, 任意・索引）、`OpportunityCode`（Text, 任意・索引） | 残り 21 列（`WorkStatus` 8フェーズ、`Source` 拡張、PR #204 の User 3列 `AssignedToPerson`/`PlannerPerson`/`DesignerPerson` 等）の有無・Choice値・**既存総索引数（意図 19/20 のため上限超過リスク確認必須）**・ビュー詳細 |
+| **`Opportunities`**<br>（商談） | 存在 / 8 件<br>GUID: `a4717e2c-6ae4-4927-abcb-416e927bc396`<br>ビュー: 2（既定: 営業フェーズ別ボード） | **一致**<br>観測: `/Lists/Opportunities`<br>意図: `Lists/Opportunities` | ・リスト URL パス `/Lists/Opportunities` | ・**主キー制約欠落（非追加専用）**: `OpportunityId` が `Req=false, Idx=false, Unique=false`（意図: `Req=true, Idx=true, Unique=true`）<br>・**顧客参照列の構造乖離（非追加専用）**: 観測 `CustomerLookup`（表示名 `取引先名`）→ 顧客V1（`Title`, Optional, 非索引） vs 意図 `CustomerId`（表示名 `取引先名`）→ `CustomersV1`（`CustomerId`, Required, Indexed）<br>・**欠落列（確認済み）**: `CustomerCode`（必須・索引）, `Outcome`（必須・索引・既定 `進行中`）, `LostReason`（索引）, `WorkId`（参照列 → `WorkHistory.WorkId`・索引）, `Property`（参照列 → `Properties.PropertyId`・索引）, `PropertyCode`（索引） | その他列（`Phase`, `WorkCategory`, `SalesOwner`, `YomiRank`, `Probability`, `ExpectedCloseOn`, `DesiredTiming`, `DecisionMaker`, `LeadSource`, `EstimatedAmount`, `NextActionNote`, `WorkCreationLock`, `LockToken`, `SalesOwnerPerson`）の有無・Choice値・既存総索引数・ビュー詳細 |
+| **`AfterService`**<br>（アフター管理） | 存在 / 10 件<br>GUID: `6d279634-c169-4acd-9e54-212dd861bd5a`（PR #206 と一致）<br>ビュー: 3（既定: アフター対応ボード） | **一致**<br>観測: `/Lists/AfterService`<br>意図: `Lists/AfterService` | ・`AfterServiceId`: Required / Indexed / Unique<br>・`CustomerCode`: Required / Indexed<br>・`PropertyCode`: Required / Indexed<br>・`RelatedWorkCode`: Optional / Indexed<br>・`Customer` → 顧客V1 (`CustomerId`, Optional, 非索引)<br>・`Property` → 物件 (`PropertyId`, Optional, 非索引)<br>・（PR #206 UI確認）`Status` Choice 候補一致 | ・**欠落列（確認済み）**: `RelatedWork`（参照列 → `WorkHistory.WorkId`, 任意・索引。Item #75・PR #206 双方で確認）<br>・**欠落列（PR #206 UI確認）**: `AssignedToPerson`（User, 任意・索引） | その他列（`Category`, `Priority`, `WarrantyType`, `IsBillable` Choice候補、`AssignedTo`, `ReceivedOn`, `ScheduledOn`, `CompletedOn`, `Summary`, `ResolutionNote`）の詳細属性・総索引数・ビュー詳細 |
+| **`ActivityLogs`**<br>（活動履歴） | **実サイト未作成**（Item #75 確認済み） | 未作成（意図: `Lists/ActivityLogs`） | なし | リスト本体および全 11 列（うち参照列 2: `CustomersV1`, `WorkHistory`）が未作成 | なし（新規作成対象） |
+| **`Vendors`**<br>（業者マスタ） | **実サイト未作成**（Item #75 確認済み） | 未作成（意図: `Lists/Vendors`） | なし | リスト本体および全 5 列（参照列 0）が未作成 | なし（新規作成対象） |
+| **`SubcontractAssignments`**<br>（協力業者割当） | **実サイト未作成**（Item #75 確認済み） | 未作成（意図: `Lists/SubcontractAssignments`） | なし | リスト本体および全 10 列（うち参照列 3: `Properties`, `WorkHistory`, `Vendors`）が未作成 | なし（新規作成対象） |
 
-GitHub 上で確認できる sandbox スキーマ監査証跡は、現時点で **未マージの PR #206**（`origin/docs/sharepoint-audit-20261202`、HEAD `0a71b614ad0abeb1f860cc2d1ac9b999b6648b7a`）に含まれる `evidence/sharepoint-schema-audit-20261202.md` のみである。
+### 3.2 比較から判明した 3 つの重大運用リスク
 
-- **`AfterService`（2026-12-02 読取専用 UI 部分確認 / PR #206）**:
-  - 観測されたリスト GUID: `6d279634-c169-4acd-9e54-212dd861bd5a`
-  - 観測された差分: UI の列一覧で `RelatedWork`（参照列 → `WorkHistory.WorkId`）および `AssignedToPerson`（User）が見当たらなかった。
-  - 観測された一致: `Status` の候補値は監査時点の意図スキーマと一致していた。
-  - **未確認範囲**: `Category` / `Priority` / `WarrantyType` / `IsBillable` の候補値、その他参照列の参照先、その他全列の内部名・型・必須・索引・一意、ビュー定義、リスト項目件数。
-- **`Properties`（2026-12-03 読取専用 REST 追跡 / PR #206）**:
-  - 対象 GUID `274d16a4-25c7-426c-9df6-236f291cb48e` に対する REST GET は **HTTP 403**。列メタデータは一切取得できておらず、`lists.json` との比較は未実施。
-- **`WorkHistory`（2026-12-03 読取専用 REST 追跡 / PR #206）**:
-  - 対象 GUID `37f87192-e9ee-43cc-9260-83211c84a63e` は認証済み REST セッション未確立のため**未照会**。列メタデータは一切未確認。
-- **その他 5 リスト（`CustomersV1`, `Opportunities`, `ActivityLogs`, `Vendors`, `SubcontractAssignments`）**:
-  - PR #206 では監査対象外（未確認）。
-- **参考（非現行・履歴メモ）**: GitHub Issue #95 の 2026-11-29 コメント（Item #34）には、当時の `Opportunities` 初期作成時（13列）の作業記録があるが、その後 PR #183 / #187 / #201 / #204 / #205 でスキーマが更新されており、**2026-12-03 時点の最新実機メタデータ証跡としては扱わない**。
-
-### 3.2 リスト別 比較ステータス表（観測メタデータ vs 意図スキーマ）
-
-| リスト内部名 | 意図スキーマ（`origin/main` `71c60fd`） | GitHub 検証可能な観測メタデータ（2026-12-03） | 正確な列別差分ステータス | 差分確定に必要な前提 |
-|---|---|---|---|---|
-| `CustomersV1` | 12列 / 索引7 / ビュー2 / 一意 `CustomerId` | なし（PR #206 対象外。Orca Item #75 報告は GitHub 未コミット） | **未確認（証跡ギャップ）** | `evidence/powerapps_crm_inventory_20261203.md` 等のコミットと照合 |
-| `Properties` | 12列 / 索引8 / ビュー1 / 参照1 / 一意 `PropertyId` | PR #206（未マージ）: GUID `274d16a4-25c7-426c-9df6-236f291cb48e` に対し REST 403、列メタデータ未取得 | **未確認（証跡ギャップ）** | 同上（特に `PropertyId` 内部名・型、既存列ドリフト有無の確認） |
-| `WorkHistory` | 29列 / 索引19 / ビュー2 / 参照3 / User3 / 一意 `WorkId` | PR #206（未マージ）: GUID `37f87192-e9ee-43cc-9260-83211c84a63e` 未照会、列メタデータ未取得 | **未確認（証跡ギャップ）** | 同上（特に既存索引数と上限20の余裕、`WorkId` 内部名・型の確認） |
-| `Opportunities` | 22列 / 索引16 / ビュー4 / 参照3 / User1 / 一意 `OpportunityId` | PR #206 対象外（Issue #95 11/29 記録は履歴のみで非現行。Orca Item #75 報告は GitHub 未コミット） | **未確認（証跡ギャップ）** | 同上（特に `OpportunityId` 内部名・型、PR #183/#201/#204 追加列の確認） |
-| `AfterService` | 19列 / 索引10 / ビュー3 / 参照3 / User1 / 一意 `AfterServiceId` | PR #206（未マージ、UI部分確認のみ）: GUID `6d279634-c169-4acd-9e54-212dd861bd5a`、UI列一覧に `RelatedWork`・`AssignedToPerson` 不在、`Status` 候補一致。残り列・属性・ビューは未確認 | **部分観測のみ（全列差分は未確認）** | 全 19 列・属性・ビューの検証可能メタデータ証跡と照合 |
-| `ActivityLogs` | 11列 / 索引4 / ビュー0 / 参照2 / User1 | なし（存在有無を含め GitHub 証跡なし） | **未確認（証跡ギャップ）** | サイト上の存在有無・列メタデータの検証可能証跡 |
-| `Vendors` | 5列 / 索引5 / ビュー0 / 一意 `VendorId` | なし（存在有無を含め GitHub 証跡なし） | **未確認（証跡ギャップ）** | サイト上の存在有無・列メタデータの検証可能証跡 |
-| `SubcontractAssignments` | 10列 / 索引8 / ビュー0 / 参照3 / 一意 `AssignmentId` | なし（存在有無を含め GitHub 証跡なし） | **未確認（証跡ギャップ）** | サイト上の存在有無・列メタデータの検証可能証跡 |
+1. **実機 URL パス非標準化（`/Lists/V1`, `/Lists/List`, `/Lists/List1`）と PR #207 事前検査の衝突（§4.2 詳述）**:
+   - `CustomersV1`, `Properties`, `WorkHistory` の実機 URL パスが意図 `internalName` と一致していない。既存リストの削除・再作成は厳禁であるため、プロビジョニング側・クライアント側ともこの実機 URL/表示名・GUID を前提に扱う必要がある。
+2. **`Opportunities` の既存列ドリフトは追加専用プロビジョナーでは修復できない**:
+   - `OpportunityId` は既に存在するため、PR #207 の `Invoke-Provision.ps1` では `add_field` が `skipped-exists`、`set_index` が `skipped-preexisting-field` となり、**`Required / Indexed / Unique` は付与されない**。
+   - `CustomerLookup`（表示名 `取引先名`、参照先 `Title`）は内部名・参照先ともに意図 `CustomerId`（表示名 `取引先名`、参照先 `CustomerId`）と異なる。さらに既存 8 件が存在するため、必須列（`CustomerId`, `CustomerCode`, `Outcome`）追加時の表示名重複・既存 8 件バックフィル・旧 `CustomerLookup` 併存/廃止を PO が事前決定する必要がある。
+3. **`WorkHistory` の索引上限（19 / 20）**:
+   - 意図スキーマだけで 19 索引を使用している。実機側にスキーマ外の既存索引が 2 列以上あると新規索引（`Opportunity`, `OpportunityCode`, `AssignedToPerson` 等）の適用時に SharePoint 20 索引上限へ到達するため、適用前に `WorkHistory` の実機総索引数を確認する必要がある。
 
 ---
 
 ## 4. 最小スコープ `--lists` 段階適用計画（PR #207 準拠）
 
-本節は **意図スキーマ（`origin/main` `71c60fd`）の参照依存グラフ** と **PR #207（`tanihidegit/scoped-provisioning`、HEAD `d3954e29fe0c7737468f7eb6eafce47160368664`）の実装仕様** から機械的に定まる段階適用計画である。実機差分に依存する個別列の修正要否は、証跡コミット後に更新する。
+### 4.1 PR #207（HEAD `d3954e2`）で確認済みのスコープ仕様と追加専用制約
 
-### 4.1 PR #207 で確認済みのスコープ実行仕様と制約
+- `tools/provision/provision.py --lists <A,B,...>` は計画 JSON に `scope.lists`（変更許可対象）と `scope.dependencyOnlyLists`（非変更・参照先依存リスト）を出力し、`scope.lists` 以外の変更ステップは生成しない。
+- `tools/provision/Invoke-Provision.ps1` はスコープ付き計画の実行時に `-Lists` を必須とし、`scope.lists` との完全一致を検証する（不一致時は `PLAN_SCOPED_REQUIRES_LIST_ALLOWLIST` / `PLAN_LIST_ALLOWLIST_MISMATCH` / `PLAN_STEP_OUTSIDE_LIST_ALLOWLIST` で停止）。
+- 同一ステージ内のフェーズ順は `create_list` → 通常 `add_field` → 参照 `add_field` → `set_index` → `create_view` であり、同一ステージ内の相互参照サイクル（`WorkHistory` ↔ `Opportunities`）に対応する。
+- 追加専用制約: 既存リスト・列・ビューは `skipped-exists`、既存列への `set_index` は `skipped-preexisting-field` でスキップされる（既存列の制約変更・型変更・Choice追加・ビュー書き換えは行わない）。
 
-PR #207（未マージ）の `tools/provision/provision.py` および `tools/provision/Invoke-Provision.ps1` の実装仕様は次のとおりである。
+### 4.2 PR #207 に対する実機ブロッカー発見（`dependencyOnlyLists` 解決）
 
-1. **明示的リスト許可一覧（`--lists` / `-Lists`）**:
-   - `provision.py --lists <A,B,...>` は計画 JSON に `scope.lists`（変更許可対象）と `scope.dependencyOnlyLists`（計画外だが参照先として必要な既存リスト）を出力する。`scope.dependencyOnlyLists` に対する変更ステップは一切生成されない。
-   - `Invoke-Provision.ps1` はスコープ付き計画の実行時に `-Lists` を必須とし、`scope.lists` と完全一致しない場合は変更前に停止する（`PLAN_SCOPED_REQUIRES_LIST_ALLOWLIST`, `PLAN_LIST_ALLOWLIST_MISMATCH`, `PLAN_STEP_OUTSIDE_LIST_ALLOWLIST`）。
-2. **dependency-only 参照先の事前検査（Mutation 開始前）**:
-   - 最初の変更ステップ実行前に、`scope.dependencyOnlyLists` に属する参照先リストと参照先列を全件検証する。
-   - リスト解決は `Lists/<InternalName>` または `<InternalName>` で行われるため（表示名のみでは解決されない場合がある）、**dependency-only リストの URL 名（内部名）がスキーマの `internalName` と一致していること**が前提となる。
-   - リスト不在（`PREFLIGHT_LOOKUP_TARGET_LIST_MISSING`）、列の `InternalName` 不一致/不在（`PREFLIGHT_LOOKUP_TARGET_FIELD_MISSING`）、参照先列の `TypeAsString` が許可プレーン型（`Text`, `Note`, `Choice`, `DateTime`, `Number`, `Currency`, `Boolean`, `User`, `Counter`）以外（`PREFLIGHT_LOOKUP_TARGET_FIELD_TYPE_UNSUPPORTED`）、または取得エラー（`PREFLIGHT_LOOKUP_CHECK_FAILED`）の場合は即座に切断・停止する。
-3. **同一ステージ内のフェーズ順とサイクル対応**:
-   - 計画は `create_list` → 通常 `add_field` → 参照 `add_field` → `set_index` → `create_view` の順で生成されるため、同一ステージ内に相互参照サイクル（`WorkHistory` ↔ `Opportunities`）を含めても安全に順序付けられる。
-4. **追加専用（Additive-Only）の厳格な限界**:
-   - `create_list` / `add_field` / `create_view` は既存オブジェクトがあると `skipped-exists` を記録して**スキップ**する（既存列の型・必須・Choice候補・既定値・参照先、既存ビューのクエリは更新しない）。
-   - `set_index` は**同一実行内で新規作成された列（`$created`）のみ**に索引・一意を適用し、既存列は `skipped-preexisting-field` としてスキップする。
-   - したがって、実機棚卸しで「既存列の内部名不一致・型不一致・Choice候補不足・既存列への索引/一意不足」が見つかった場合、本プロビジョナー単体では修復できず、`docs/contract/SCHEMA_DIFF_RUNBOOK.md` に従う別途の PO 承認済み手順が必要になる。
+PR #207（HEAD `d3954e2`）の `tools/provision/Invoke-Provision.ps1` では、変更開始前の dependency-only 事前検査が次のコードで既存リストを検索している。
 
-### 4.2 Gate 0（適用開始前の必須前提 — 現時点で未達成 / BLOCKED）
-
-以下の 4 条件がすべて満たされるまで、いかなる `--lists` ステージも `-Execute` してはならない。
-
-1. **PR #207 のマージ**: `tanihidegit/scoped-provisioning`（HEAD `d3954e2` または独立レビュー反映済み最終 HEAD）が `main` にマージされていること。
-2. **検証可能な実機メタデータ証跡のコミットと差分照合**:
-   - `evidence/powerapps_crm_inventory_20261203.md`（または `docs/contract/SCHEMA_DIFF_RUNBOOK.md` 準拠の列定義スナップショット）を GitHub にコミットし、`tools/schema_diff/schema_diff.py` で全対象リストの exact diff を確定すること。
-   - 追加専用プロビジョナーで解消できない既存列ドリフト（`INTERNAL_NAME_MISMATCH`, `TYPE_MISMATCH`, `CHOICE_MISSING`, 既存列の `INDEXED_DIFF` / `UNIQUE_DIFF` 等）の有無を切り分け、必要なら別手順の PO 承認を得ること。
-3. **サイト境界・許可リスト・バックアップ確定**:
-   - 許可対象 URL が `https://nojimak.sharepoint.com/sites/nojima-crm-sandbox` のみであること、合成データのみであること、ロールバック/復元手順と責任者が確定していること（`docs/verify/SANDBOX_VERIFICATION_PLAN.md`, `docs/impl/PROVISIONING_RUNBOOK.md`）。
-4. **ステージ別 PO 承認**: 各ステージの dry-run 計画 JSON（`scope.lists`, `scope.dependencyOnlyLists`, `steps` 件数・内容）を PO がレビューし、`PO-APPROVED:<issue/comment ref>` を発行していること。
-
-### 4.3 依存関係に基づく最小スコープ段階表（`CustomersV1` は非変更・dependency-only 固定）
-
-| Stage | `--lists`（変更許可対象） | `dependencyOnlyLists`（非変更・事前検査対象） | 事前検査で必須となる既存リスト.列 | 最小スコープとする理由・備考 |
-|---|---|---|---|---|
-| **Stage 1** | `Properties` | `CustomersV1` | `CustomersV1.CustomerId` | 依存先が `CustomersV1` のみで影響範囲が最小。後続 4 ステージ（`WorkHistory`, `Opportunities`, `AfterService`, `SubcontractAssignments`）の参照先基盤となる。 |
-| **Stage 2** | `WorkHistory,Opportunities` | `CustomersV1`, `Properties` | `CustomersV1.CustomerId`, `Properties.PropertyId` | 意図スキーマ上で相互参照サイクル（`WorkHistory.Opportunity` ↔ `Opportunities.WorkId`）を持つ最小の閉じたペア。同一ステージにまとめることで PR #207 のフェーズ順によりサイクルを安全に処理できる。**条件付き分割注記**: 検証済みメタデータ証跡により、sandbox 上に `WorkHistory.WorkId` と `Opportunities.OpportunityId` の双方が正確な内部名・プレーン型で既存確認された場合に限り、`--lists WorkHistory` と `--lists Opportunities` への 1 リスト単位分割を検討可能（ただし現状は証跡未確認のためペアを既定とする）。 |
-| **Stage 3** | `AfterService` | `CustomersV1`, `Properties`, `WorkHistory` | `CustomersV1.CustomerId`, `Properties.PropertyId`, `WorkHistory.WorkId` | Stage 1・2 完了後に単独適用可能。PR #206 部分確認では `RelatedWork`・`AssignedToPerson` の UI 不在が記録されているが、全 19 列の正確差分は証跡コミット後に確定する。 |
-| **Stage 4** | `ActivityLogs` | `CustomersV1`, `WorkHistory` | `CustomersV1.CustomerId`, `WorkHistory.WorkId` | Stage 2 完了後に単独適用可能。`AfterService` や業者系リストとは独立。 |
-| **Stage 5a** | `Vendors` | なし（`[]`） | なし | 参照依存ゼロ。Stage 1〜4 とも独立して適用可能だが、業者割当機能導入フェーズに合わせて最小単位で分離。 |
-| **Stage 5b** | `SubcontractAssignments` | `Properties`, `WorkHistory`, `Vendors` | `Properties.PropertyId`, `WorkHistory.WorkId`, `Vendors.VendorId` | Stage 1・2・5a 完了後に単独適用可能（PO 判断で Stage 5a と一括 `--lists Vendors,SubcontractAssignments` にすることも可）。 |
-
-> **`CustomersV1` の扱い（保護方針）**:
-> Stage 1〜5 を通じて `CustomersV1` は `--lists` に含めず、常に `dependencyOnlyLists`（非変更）として維持する。検証済みメタデータ証跡により `CustomersV1` 側に不足列が判明した場合のみ、別途 PO 承認を取得した上で独立ステージとして計画する。
-
-### 4.4 コマンド雛形（未実行・PR #207 マージおよび Gate 0 完了後にのみ使用）
-
-以下は PR #207（HEAD `d3954e2`）のインターフェースに基づく**計画生成および dry-run 検証用の雛形**である。本書作成時点では実行していない。
-
-```text
-# 例: Stage 1 (Properties のみ) の計画生成（完全オフライン・非破壊）
-python tools/provision/provision.py \
-  --schema provisioning/schema/lists.json \
-  --lists Properties \
-  --out tools/provision/out/stage1-properties-plan.json
-
-# 例: Stage 1 の PowerShell dry-run 検証（-Execute なし・SharePoint 接続なし）
-pwsh tools/provision/Invoke-Provision.ps1 \
-  -PlanPath tools/provision/out/stage1-properties-plan.json \
-  -TargetSiteUrl https://nojimak.sharepoint.com/sites/nojima-crm-sandbox \
-  -AllowlistPath <PO承認済みallowlistファイル> \
-  -Lists Properties
+```powershell
+# tools/provision/Invoke-Provision.ps1 (PR #207 HEAD d3954e2)
+# Find-ExistingList は @($Title, "Lists/$Internal", $Internal) の順に Get-PnPList を試行する
+$existing = Find-ExistingList -Internal $targetList -Title $targetList
 ```
 
-実適用（`-Execute -ApprovalRef "PO-APPROVED:<ref>" -ClientId <approved-client-id>`）は、dry-run 結果と `steps` 全件の PO 確認完了後、承認済み運用者のみが実施する。Stage 2〜5b も同様に `--lists` と `-Lists` へ各ステージのリスト名のみを完全一致で指定する。
+- **影響**: `scope.lists` に含まれるリストは `create_list` ステップの `$s.title`（例: `物件`, `工事履歴`, `商談`, `アフター管理`）で解決できる一方、**`scope.dependencyOnlyLists` に入るリストは英語内部名（`CustomersV1`, `Properties`, `WorkHistory`）と `Lists/<Internal>` しか試行しない**。
+- Item #75 により、sandbox の実機 URL が `/Lists/V1`（表示名 `顧客V1(検証用)`）、`/Lists/List`（表示名 `物件`）、`/Lists/List1`（表示名 `工事履歴`）であることが確認されたため、**PR #207 HEAD `d3954e2` のままでは、`CustomersV1` / `Properties` / `WorkHistory` を `dependencyOnlyLists` に含む全ステージ（Stage 1〜5）が事前検査で `PREFLIGHT_LOOKUP_TARGET_LIST_MISSING` となりフェイルクローズする**。
+- **唯一の例外**: 参照依存ゼロの `Vendors`（Stage 0）のみ、`dependencyOnlyLists: []` のためこの制約を受けない。
+- **必須対策（Gate 0）**: PR #207 または後続 HIGH PR（要独立レビュー）で、`dependencyOnlyLists` の解決時に `lists.json` の表示名（`name`）または承認済みリスト解決情報を使えるよう修正すること。**既存リストの URL 変更・再作成や、`CustomersV1` を安易に `--lists` へ含める回避策は禁止する。**
+
+### 4.3 Gate 0（適用開始前の必須前提）
+
+1. **PR #207 のマージ＋§4.2 の `dependencyOnlyLists` 解決対応**（Stage 1〜5 実行前の必須条件。Stage 0 `Vendors` のみ PR #207 マージで実行可能）。
+2. **既存 5 リストの全列フルダンプと `tools/schema_diff/schema_diff.py` 照合**: Item #75 要約表で未詳の残余列および既存総索引数（特に `WorkHistory` 19/20）を確定する。
+3. **`Opportunities` 非追加専用ドリフトの PO 承認済み修復手順確定**:
+   - 既存 8 件の `OpportunityId` 重複・空値確認と `Indexed → EnforceUniqueValues → Required` の個別付与手順。
+   - `CustomerLookup`（`Title` 参照）と新 `CustomerId`（`CustomerId` 参照）・`CustomerCode` の表示名衝突回避、既存 8 件バックフィル、旧列の扱い（保持/非表示/廃止時期）の PO 決定。
+4. **サイト境界・許可リスト・バックアップ・ステージ別 PO 承認（`PO-APPROVED:<issue/comment ref>`）**の記録。
+
+### 4.4 最小スコープ段階適用表（`CustomersV1` は非変更・dependency-only 固定）
+
+| Stage | `--lists`（変更許可対象） | `dependencyOnlyLists`（非変更・事前検査対象） | 本ステージの主目的（Item #75 確認済み差分ベース） | 実行前提・特記事項 |
+|---|---|---|---|---|
+| **Stage 0** | `Vendors` | なし（`[]`） | 未作成の `Vendors`（5 列・参照列 0）を最小単位で新規作成 | PR #207 マージ＋PO 承認で先行可能（§4.2 ブロッカー非該当）。 |
+| **Stage 1** | `Properties` | `CustomersV1` | `Properties`（`/Lists/List`、表示名 `物件`）のフルダンプ照合で判明した不足列のみ追加（`PropertyId`/`CustomerCode`/`Customer` は既存整合済みのためスキップ想定） | Gate 0（§4.2 `CustomersV1` 解決対応＋フル列 diff）完了後。 |
+| **Stage 2** | `WorkHistory,Opportunities` | `CustomersV1`, `Properties` | 相互参照サイクルを閉じた最小ペアとして適用。<br>・`WorkHistory`（`/Lists/List1`）: 確認済み不足列 `Opportunity` / `OpportunityCode` 等を追加<br>・`Opportunities`（`/Lists/Opportunities`）: 確認済み不足列 `CustomerCode`, `Outcome`, `LostReason`, `WorkId`, `Property`, `PropertyCode` 等を追加 | **要注意**: 実行前に `WorkHistory` 既存索引数（上限 20）を確認。`Opportunities` の `OpportunityId` 制約欠落および `CustomerLookup`→`CustomerId` 移行・既存 8 件バックフィルは追加専用プロビジョナー対象外のため、Gate 0 の PO 承認済み手順と順序整合を取ること。 |
+| **Stage 3** | `AfterService` | `CustomersV1`, `Properties`, `WorkHistory` | `AfterService`（`/Lists/AfterService`）へ確認済み不足列 `RelatedWork`（参照列 → `WorkHistory.WorkId`）・`AssignedToPerson`（User）およびフル列 diff 確定分を追加 | Stage 1・2 完了後。`AfterServiceId`/`CustomerCode`/`PropertyCode`/`RelatedWorkCode`/`Customer`/`Property` は既存整合済みのためスキップ想定。 |
+| **Stage 4** | `ActivityLogs` | `CustomersV1`, `WorkHistory` | 未作成の `ActivityLogs`（11 列・参照列 2）を新規作成 | Stage 2 完了後。`AfterService` や業者系とは独立。 |
+| **Stage 5** | `SubcontractAssignments` | `Properties`, `WorkHistory`, `Vendors` | 未作成の `SubcontractAssignments`（10 列・参照列 3）を新規作成 | Stage 0・1・2 完了後。 |
+
+> **`CustomersV1`（`/Lists/V1`、30 件）保護方針**:
+> Stage 0〜5 を通じて `CustomersV1` は `--lists` に含めず、常に `dependencyOnlyLists`（非変更）とする。フル列 diff で `CustomersV1` 側に不足列が判明した場合のみ、別途 PO 承認を取得した独立ステージとして計画する。
+
+### 4.5 コマンド雛形（未実行・Gate 0 完了後にのみ使用）
+
+```text
+# 例: Stage 0 (Vendors のみ・依存先なし) の計画生成（完全オフライン・非破壊）
+python tools/provision/provision.py \
+  --schema provisioning/schema/lists.json \
+  --lists Vendors \
+  --out tools/provision/out/stage0-vendors-plan.json
+
+# 例: Stage 0 の PowerShell dry-run 検証（-Execute なし・SharePoint 接続なし）
+pwsh tools/provision/Invoke-Provision.ps1 \
+  -PlanPath tools/provision/out/stage0-vendors-plan.json \
+  -TargetSiteUrl https://nojimak.sharepoint.com/sites/nojima-crm-sandbox \
+  -AllowlistPath <PO承認済みallowlistファイル> \
+  -Lists Vendors
+
+# 例: Stage 3 (AfterService のみ・Gate 0 の dependencyOnlyLists 解決対応後)
+python tools/provision/provision.py \
+  --schema provisioning/schema/lists.json \
+  --lists AfterService \
+  --out tools/provision/out/stage3-afterservice-plan.json
+
+pwsh tools/provision/Invoke-Provision.ps1 \
+  -PlanPath tools/provision/out/stage3-afterservice-plan.json \
+  -TargetSiteUrl https://nojimak.sharepoint.com/sites/nojima-crm-sandbox \
+  -AllowlistPath <PO承認済みallowlistファイル> \
+  -Lists AfterService
+```
+
+実適用（`-Execute -ApprovalRef "PO-APPROVED:<ref>" -ClientId <approved-client-id>`）は、dry-run 結果・`steps` 全件確認・PO 承認完了後、承認済み運用者のみが実施する。
 
 ---
 
@@ -163,65 +151,43 @@ pwsh tools/provision/Invoke-Provision.ps1 \
 
 ### 5.1 適用前ゲート（Pre-Stage Checklist）
 
-- [ ] **証跡コミット済み**: `evidence/powerapps_crm_inventory_20261203.md`（または同等の読取専用列メタデータスナップショット）が GitHub にコミットされ、リスト項目データ・個人情報・実在顧客/業者/社員情報が含まれないことを確認した。
-- [ ] **schema_diff 完了**: `python tools/schema_diff/schema_diff.py --snapshot <snapshot> --json-report <diff.json> --fix-plan <fix.json>` を実行し、追加専用プロビジョナーで解消できる不足（`LIST_MISSING`, `COLUMN_MISSING`）と、別途人手/別承認が必要な既存列ドリフト（`INTERNAL_NAME_MISMATCH`, `TYPE_MISMATCH`, `CHOICE_MISSING`, 既存列の `INDEXED_DIFF` / `UNIQUE_DIFF` 等）を切り分けた。
-- [ ] **PR #207 マージ済み**: `main` 上で `tools/provision/provision.py --lists` および `tools/provision/Invoke-Provision.ps1 -Lists` が利用可能であり、`python -m unittest tools/provision/test_provision.py -v` が PASS である。
-- [ ] **スキーマ一致確認**: 計画 JSON の `schemaSha256` が承認時点の `origin/main:provisioning/schema/lists.json` のハッシュと一致し、`destructive: false` であることを確認した。
-- [ ] **スコープ境界確認**: 計画 JSON の `scope.lists` が対象ステージのリストのみであり、`CustomersV1` が `scope.lists` に含まれていないこと、`steps` 全件の `list` が `scope.lists` 内に収まることを確認した。
-- [ ] **URL・内部名前提確認**: `scope.dependencyOnlyLists` の各既存リストが `Lists/<InternalName>`（または `<InternalName>`）で解決でき、参照先列の `InternalName` とプレーン型（`TypeAsString`）が一致することを事前確認した。
-- [ ] **索引上限確認**: 対象リスト（特に意図スキーマで 19 / 20 となる `WorkHistory`）について、「実機の既存索引数 + 新規追加予定の索引数 ≤ 20」であることを確認した。
-- [ ] **サイト境界・データ・バックアップ確認**: 対象サイトが `https://nojimak.sharepoint.com/sites/nojima-crm-sandbox` のみであること、合成データのみであること、事前スナップショットおよびリスト項目件数記録を取得済みであること。
-- [ ] **PO 承認記録**: 当該ステージの `PO-APPROVED:<issue/comment ref>` が記録されていること。
+- [ ] **Item #75 基準確認＋フル列 diff 完了**: [`evidence/powerapps_crm_inventory_20261203.md`](../../evidence/powerapps_crm_inventory_20261203.md) の GUID（`8cd9e8da...`, `274d16a4...`, `37f87192...`, `a4717e2c...`, `6d279634...`）および件数（30 / 30 / 30 / 8 / 10）と現況が一致し、さらに未詳の残余列を含めた読取専用フルスナップショットで `tools/schema_diff/schema_diff.py` を完了した（実データ・個人情報なし）。
+- [ ] **PR #207 マージ＋§4.2 解決確認**: Stage 1〜5 の場合、`CustomersV1`（`/Lists/V1`）・`Properties`（`/Lists/List`）・`WorkHistory`（`/Lists/List1`）が `dependencyOnlyLists` として正常解決され、`PREFLIGHT_LOOKUP_TARGET_LIST_MISSING` にならないことをテストおよび承認済みドライランで確認した。
+- [ ] **非追加専用ドリフト切り分け確認**: `Opportunities.OpportunityId` の制約付与（`Req/Idx/Unique`）および `CustomerLookup`→`CustomerId` 移行・既存 8 件バックフィルについて、PR #207 追加専用ステップとは別の PO 承認済み手順・実行順序が確定している。
+- [ ] **索引上限確認（特に `WorkHistory`）**: 対象リストの「実機既存索引数 + 新規追加予定索引数 ≤ 20」を確認した。
+- [ ] **計画 JSON 検査**: `schemaSha256` が `origin/main` の `provisioning/schema/lists.json` と一致し、`destructive: false`、`scope.lists` が当該ステージ対象のみ（`CustomersV1` 不含）、全 `steps` が `scope.lists` 内であることを確認した。
+- [ ] **サイト境界・データ・バックアップ・PO 承認**: 対象 URL が `https://nojimak.sharepoint.com/sites/nojima-crm-sandbox` のみであること、合成データのみであること、事前スナップショット・件数記録・`PO-APPROVED:<ref>` を取得済みであること。
 
 ### 5.2 適用中の即時停止条件（Stop Conditions）
 
-以下のいずれかが発生した場合は**即座に停止**し、自動リトライや再作成を行わず、変更ログと現況を PO・サイト所有者へ報告する。
+以下のいずれかが発生した場合は**即座に停止**し、自動リトライや再作成を行わず、ChangeLog と現況を PO・サイト所有者へ報告する。
 
 - サイト URL 不一致、リダイレクト検知、旧デモ（`/sites/nojima-crm-mock`）または他サイトへの遷移。
-- PR #207 スコープ/事前検査エラーの発生:
-  - `PLAN_SCOPED_REQUIRES_LIST_ALLOWLIST`
-  - `PLAN_LIST_ALLOWLIST_MISMATCH`
-  - `PLAN_STEP_OUTSIDE_LIST_ALLOWLIST`
-  - `PLAN_INVALID_SCOPE`
-  - `PREFLIGHT_LOOKUP_TARGET_LIST_MISSING`
-  - `PREFLIGHT_LOOKUP_TARGET_FIELD_MISSING`
-  - `PREFLIGHT_LOOKUP_TARGET_FIELD_TYPE_UNSUPPORTED`
-  - `PREFLIGHT_LOOKUP_CHECK_FAILED`
-- 想定外の権限拡大要求、外部共有設定変更、管理者同意（Admin Consent）プロンプトの表示。
-- 実行途中のタイムアウト・接続断・成否不明（重複適用を防ぐため、必ず読取専用で現況確認してから判断する）。
-- リスト削除・既存データ改変の兆候（リスト削除・再作成は厳禁）。
+- PR #207 スコープ / 事前検査エラー:
+  - `PLAN_SCOPED_REQUIRES_LIST_ALLOWLIST` / `PLAN_LIST_ALLOWLIST_MISMATCH` / `PLAN_STEP_OUTSIDE_LIST_ALLOWLIST` / `PLAN_INVALID_SCOPE`
+  - `PREFLIGHT_LOOKUP_TARGET_LIST_MISSING` / `PREFLIGHT_LOOKUP_TARGET_FIELD_MISSING` / `PREFLIGHT_LOOKUP_TARGET_FIELD_TYPE_UNSUPPORTED` / `PREFLIGHT_LOOKUP_CHECK_FAILED`
+- `Opportunities` で `取引先名` の表示名衝突・必須列追加失敗が発生した場合、または `WorkHistory` で 20 索引上限エラーが発生した場合。
+- 想定外の権限拡大要求、外部共有変更、管理者同意（Admin Consent）プロンプトの表示。
+- タイムアウト・接続断による成否不明（重複適用を避け、必ず読取専用で現況確認してから判断する）。
+- リスト削除・既存リスト項目改変の兆候（リスト削除・再作成は厳禁）。
 
 ### 5.3 適用後検証チェックリスト（Post-Stage Read-Only Verification）
 
-各ステージ完了後、**次のステージへ進む前に**すべて読取専用で確認し、証跡を記録する。
+各ステージ完了後、**次ステージへ進む前に**すべて読取専用で確認・記録する。
 
-- [ ] **ChangeLog 突合**: `Invoke-Provision.ps1` が出力した ChangeLog を全行確認し、`connect=ok`、`preflight_lookup=ok`、`done=ok` であること、想定外の `skipped-exists` / `skipped-preexisting-field` が残っていないか確認した。
-- [ ] **読取専用メタデータ再取得**: 対象リストの列定義（`InternalName`, `Title`, `TypeAsString`, `Required`, `Indexed`, `EnforceUniqueValues`, `Choices`, `DefaultValue`, `LookupList`, `LookupField`）およびビュー定義を読取専用で再取得した（`/items` の実データ取得は行わない）。
-- [ ] **schema_diff 再照合**: 取得したスナップショットに対して `tools/schema_diff/schema_diff.py` を再実行し、当該ステージ対象リストについて意図した差分が解消されたことを確認した（残存差分がある場合は理由と次アクションを記録）。
-- [ ] **参照列リンク疎通確認（読取専用）**: 新規追加された参照列の `LookupList` GUID と `LookupField` が意図先（`CustomersV1.CustomerId`, `Properties.PropertyId`, `WorkHistory.WorkId`, `Opportunities.OpportunityId`, `Vendors.VendorId`）を正確に指していることを確認した。
+- [ ] **ChangeLog 全行突合**: `connect=ok`、`preflight_lookup=ok`、`done=ok` を確認し、想定どおりの `created` と `skipped-exists` / `skipped-preexisting-field` になっていることを照合した。
+- [ ] **読取専用メタデータ再取得**: 対象リストの列定義（`InternalName`, `Title`, `TypeAsString`, `Required`, `Indexed`, `EnforceUniqueValues`, `Choices`, `DefaultValue`, `LookupList`, `LookupField`）およびビュー定義を再取得した（`/items` 本文は取得しない）。
+- [ ] **`schema_diff` 再照合**: 再取得スナップショットへ `tools/schema_diff/schema_diff.py` を実行し、当該ステージで意図した不足列・新規リスト差分が解消されたことを確認した（残存する非追加専用差分がある場合は対応状況を記録）。
+- [ ] **参照先 GUID・LookupField 検証**: 新規追加された参照列の `LookupList` GUID が実機の正しいリスト GUID（`CustomersV1`: `8cd9e8da-66bb-4d41-b9dd-a24b3779c35a`、`Properties`: `274d16a4-25c7-426c-9df6-236f291cb48e`、`WorkHistory`: `37f87192-e9ee-43cc-9260-83211c84a63e`、`Opportunities`: `a4717e2c-6ae4-4927-abcb-416e927bc396`、新規 `Vendors` GUID）と意図 `LookupField` を正確に指していることを確認した。
 - [ ] **非変更領域の健全性確認**:
-  - `CustomersV1` および未着手ステージのリストについて、列構成・リスト項目件数・最終更新日時に意図しない変更がないこと。
-  - 既存合成データの件数が変化していないこと。
-  - サイト権限・継承状態・外部共有禁止・サイトナビゲーションに意図しない変更がないこと。
-- [ ] **次ステージ進行承認**: 当該ステージの検証結果（実行日時、ChangeLog 要約、schema_diff 終了コード、スナップショット SHA256）を記録し、次ステージの開始条件を満たしていることを確認した。
-
-### 5.4 Item #75 証跡コミット後の再突合手順（Re-Entry）
-
-`evidence/powerapps_crm_inventory_20261203.md`（または同等の読取専用メタデータ証跡）が GitHub にコミットされた後、別 PR にて以下を実施して本書を更新する。
-
-1. コミットされた証跡ファイルの正確なコミット SHA・取得日時・対象 5 リストを §1 / §3 に追記し、証跡ギャップを解消する。
-2. 各リストについて `origin/main:provisioning/schema/lists.json` との**正確な列別差分表**（追加対象列、既存一致列、既存ドリフト列、既存索引数、ビュー差分）を追記する。
-3. `WorkHistory` / `Opportunities` の相互参照について、Stage 2 をペア維持とするか単独分割可能とするかを検証済みメタデータに基づいて確定する。
-4. 既存列ドリフトが検出された場合は、PR #207 追加専用プロビジョナー対象外として別手順・PO 承認項目へ明示的に切り出す。
+  - `CustomersV1`（30 件）および未着手リストの列構成・URL パス・GUID・件数（30 / 30 / 30 / 8 / 10 の既存件数維持）・最終更新日時に意図しない変化がないこと。
+  - サイト権限・継承状態・外部共有禁止・Power Apps / Power Automate 環境（0 件維持）に意図しない変更がないこと。
+- [ ] **ステージ完了記録**: 実行日時、ChangeLog 要約、`schema_diff` 終了コード、スナップショット SHA256 を記録し、次ステージの開始条件を満たしていることを確認した。
 
 ---
 
-## 6. 本書の範囲と非実施事項
+## 6. 範囲・非実施宣言
 
-- 本書は **docs-only（LOW）** の計画・証跡ギャップ整理文書である。
-- 本書作成時点において、Power Apps / SharePoint の操作、プロビジョニングの実行、データ・サイト権限の変更、`provisioning/schema/lists.json` の編集、公開、および PR のマージは行っていない。
-- 関連正本:
-  - `provisioning/schema/lists.json`（スキーマ SSOT）
-  - `docs/impl/PROVISIONING_RUNBOOK.md`（プロビジョニング手順・PR #207 で `--lists` 追記予定）
-  - `docs/contract/SCHEMA_DIFF_RUNBOOK.md`（読取専用スナップショット取得・`schema_diff` 照合手順）
-  - `docs/verify/SANDBOX_VERIFICATION_PLAN.md`（sandbox 境界・合成データ・権限・監査・バックアップ方針）
+- 本書および [`evidence/powerapps_crm_inventory_20261203.md`](../../evidence/powerapps_crm_inventory_20261203.md) は **docs-only（LOW）** である。
+- Power Apps / SharePoint の操作、プロビジョニング実行、データ・サイト権限の変更、`provisioning/schema/lists.json` の編集、公開、および PR マージは一切行っていない。
+- 関連正本: `provisioning/schema/lists.json`、`docs/impl/PROVISIONING_RUNBOOK.md`、`docs/contract/SCHEMA_DIFF_RUNBOOK.md`、`docs/verify/SANDBOX_VERIFICATION_PLAN.md`。
