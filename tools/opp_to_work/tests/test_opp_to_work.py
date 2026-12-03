@@ -1406,5 +1406,10 @@ class RollbackViewsAndNegativeControlTests(unittest.TestCase):
             self.assertIn("**PASS**", md_path.read_text(encoding="utf-8"))
 
 
+from tools.opp_to_work.tests.test_opportunity_lifecycle_acceptance import (  # noqa: E402, F401
+    OpportunityLifecycleAcceptanceTests,
+)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
