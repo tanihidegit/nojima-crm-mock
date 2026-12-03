@@ -446,7 +446,10 @@ if ($TestPreflight) {
         if ($TestPreflightCase -eq 'field-missing') { return $null }
         if ([string]$Identity -ceq 'DisplayOnly') { return [pscustomobject]@{ Title = 'DisplayOnly'; InternalName = 'OtherInternal' } }
         if ([string]$Identity -ceq 'Customer') { return $null }
-        return [pscustomobject]@{ InternalName = [string]$Identity }
+        if ($TestPreflightCase -eq 'lookup-field-type') { return [pscustomobject]@{ InternalName = [string]$Identity; TypeAsString = 'Lookup' } }
+        if ($TestPreflightCase -eq 'unsupported-field-type') { return [pscustomobject]@{ InternalName = [string]$Identity; TypeAsString = 'TaxonomyFieldType' } }
+        if ($TestPreflightCase -eq 'missing-field-type') { return [pscustomobject]@{ InternalName = [string]$Identity } }
+        return [pscustomobject]@{ InternalName = [string]$Identity; TypeAsString = 'Text' }
     }
     function New-PnPList {
         [CmdletBinding()]
@@ -525,9 +528,17 @@ if ($plan.PSObject.Properties['scope']) {
                 Disconnect-PnPOnline -ErrorAction SilentlyContinue
                 throw 'PREFLIGHT_LOOKUP_TARGET_FIELD_MISSING'
             }
+            $targetFieldType = if ($targetField.PSObject.Properties['TypeAsString']) { [string]$targetField.TypeAsString } else { '' }
+            $allowedLookupTargetFieldTypes = @('Text', 'Note', 'Choice', 'DateTime', 'Number', 'Currency', 'Boolean', 'User', 'Counter')
+            if ([string]::IsNullOrWhiteSpace($targetFieldType) -or $allowedLookupTargetFieldTypes -cnotcontains $targetFieldType) {
+                Write-ChangeLog -Action 'preflight_lookup' -Target "$targetList.$($lookup.lookupField)" -Result 'PREFLIGHT_LOOKUP_TARGET_FIELD_TYPE_UNSUPPORTED' -Detail 'dependency-only Lookup target field type unsupported'
+                Disconnect-PnPOnline -ErrorAction SilentlyContinue
+                throw 'PREFLIGHT_LOOKUP_TARGET_FIELD_TYPE_UNSUPPORTED'
+            }
         }
         catch {
-            if ($_.Exception.Message -notmatch '^PREFLIGHT_LOOKUP_TARGET_(LIST|FIELD)_MISSING$') {
+            if ($_.Exception.Message -notmatch '^PREFLIGHT_LOOKUP_TARGET_(LIST|FIELD)_MISSING$' -and
+                $_.Exception.Message -ne 'PREFLIGHT_LOOKUP_TARGET_FIELD_TYPE_UNSUPPORTED') {
                 Write-ChangeLog -Action 'preflight_lookup' -Target $targetList -Result 'PREFLIGHT_LOOKUP_CHECK_FAILED' -Detail 'dependency-only Lookup preflight failed'
                 Disconnect-PnPOnline -ErrorAction SilentlyContinue
                 throw 'PREFLIGHT_LOOKUP_CHECK_FAILED'

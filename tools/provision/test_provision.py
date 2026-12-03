@@ -760,6 +760,8 @@ class ExecutorPowerShellExecutionTests(unittest.TestCase):
         self.assertLess(preflight, mutation_loop)
         self.assertIn("$resolvedListIds[$targetList] = [guid]$listIdText", source)
         self.assertIn("InternalName -cne [string]$lookup.lookupField", source)
+        self.assertIn("$targetField.TypeAsString", source)
+        self.assertIn("PREFLIGHT_LOOKUP_TARGET_FIELD_TYPE_UNSUPPORTED", source)
         self.assertIn("PREFLIGHT_LOOKUP_TARGET_LIST_MISSING", source)
         self.assertIn("PREFLIGHT_LOOKUP_TARGET_FIELD_MISSING", source)
         self.assertIn("PREFLIGHT_LOOKUP_CHECK_FAILED", source)
@@ -823,7 +825,10 @@ class ExecutorPowerShellExecutionTests(unittest.TestCase):
                                           ("field-missing", "Title", "PREFLIGHT_LOOKUP_TARGET_FIELD_MISSING"),
                                           ("ok", "DisplayOnly", "PREFLIGHT_LOOKUP_TARGET_FIELD_MISSING"),
                                           ("check-failed", "Title", "PREFLIGHT_LOOKUP_CHECK_FAILED"),
-                                          ("field-notfound-error", "Title", "PREFLIGHT_LOOKUP_TARGET_FIELD_MISSING")):
+                                          ("field-notfound-error", "Title", "PREFLIGHT_LOOKUP_TARGET_FIELD_MISSING"),
+                                          ("lookup-field-type", "Title", "PREFLIGHT_LOOKUP_TARGET_FIELD_TYPE_UNSUPPORTED"),
+                                          ("unsupported-field-type", "Title", "PREFLIGHT_LOOKUP_TARGET_FIELD_TYPE_UNSUPPORTED"),
+                                          ("missing-field-type", "Title", "PREFLIGHT_LOOKUP_TARGET_FIELD_TYPE_UNSUPPORTED")):
                     res = run(shell, case, make_plan(field=field))
                     self.assertNotEqual(res.returncode, 0, case)
                     self.assertIn("TEST_DISCONNECT", decode_ps_output(res.stdout))
