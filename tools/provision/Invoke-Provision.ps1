@@ -45,7 +45,9 @@ param(
     [Parameter(Mandatory = $true, ParameterSetName = 'RedirectGuardOnly')][int]$TestStatusCode,
     [Parameter(Mandatory = $true, ParameterSetName = 'RedactionOnly')][switch]$TestRedaction,
     [Parameter(Mandatory = $true, ParameterSetName = 'RedactionOnly')][string]$TestApprovalRef,
-    [Parameter(Mandatory = $true, ParameterSetName = 'RedactionOnly')][string]$TestDetail
+    [Parameter(Mandatory = $true, ParameterSetName = 'RedactionOnly')][string]$TestDetail,
+    [Parameter(ParameterSetName = 'Plan')][switch]$TestPreflight,
+    [Parameter(ParameterSetName = 'Plan')][string]$TestPreflightCase
 )
 
 Set-StrictMode -Version Latest
@@ -224,24 +226,30 @@ function Assert-PlanShape {
             throw 'PLAN_INVALID_SCOPE'
         }
         $scopedLists = @($scope.lists | ForEach-Object { [string]$_ })
-        if ($scopedLists.Count -eq 0 -or @($scopedLists | Select-Object -Unique).Count -ne $scopedLists.Count) { throw 'PLAN_INVALID_SCOPE' }
+        $scopedKeys = @($scopedLists | ForEach-Object { $_.ToLowerInvariant() })
+        if ($scopedLists.Count -eq 0 -or @($scopedKeys | Select-Object -Unique).Count -ne $scopedLists.Count) { throw 'PLAN_INVALID_SCOPE' }
         if (-not $Lists -or $Lists.Count -eq 0) { throw 'PLAN_SCOPED_REQUIRES_LIST_ALLOWLIST' }
         $requestedLists = @($Lists | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
-        if (@($requestedLists | Select-Object -Unique).Count -ne $requestedLists.Count -or
-            (@($requestedLists | Sort-Object -CaseSensitive) -join ',') -cne (@($scopedLists | Sort-Object -CaseSensitive) -join ',')) {
+        $requestedKeys = @($requestedLists | ForEach-Object { $_.ToLowerInvariant() })
+        if (@($requestedKeys | Select-Object -Unique).Count -ne $requestedLists.Count -or
+            (@($requestedKeys | Sort-Object) -join ',') -cne (@($scopedKeys | Sort-Object) -join ',')) {
             throw 'PLAN_LIST_ALLOWLIST_MISMATCH'
         }
         foreach ($name in $scopedLists) { if ($name -cnotmatch $script:NameRx) { throw 'PLAN_INVALID_SCOPE' } }
         $dependencyOnly = @()
-        if ($scope.PSObject.Properties['dependencyOnlyLists']) { $dependencyOnly = @($scope.dependencyOnlyLists | ForEach-Object { [string]$_ }) }
-        foreach ($name in $dependencyOnly) {
-            if ($name -cnotmatch $script:NameRx -or $scopedLists -ccontains $name) { throw 'PLAN_INVALID_SCOPE' }
+        if ($scope.PSObject.Properties['dependencyOnlyLists']) {
+            if ($null -eq $scope.dependencyOnlyLists -or $scope.dependencyOnlyLists -isnot [array]) { throw 'PLAN_INVALID_SCOPE' }
+            $dependencyOnly = @($scope.dependencyOnlyLists | ForEach-Object { [string]$_ })
         }
+        else { $scope | Add-Member -NotePropertyName dependencyOnlyLists -NotePropertyValue @() }
+        $dependencyKeys = @($dependencyOnly | ForEach-Object { $_.ToLowerInvariant() })
+        if (@($dependencyKeys | Select-Object -Unique).Count -ne $dependencyOnly.Count -or @($dependencyKeys | Where-Object { $scopedKeys -contains $_ }).Count -gt 0) { throw 'PLAN_INVALID_SCOPE' }
+        foreach ($name in $dependencyOnly) { if ($name -cnotmatch $script:NameRx) { throw 'PLAN_INVALID_SCOPE' } }
         foreach ($s in $steps) {
-            if ($scopedLists -cnotcontains [string]$s.list) { throw 'PLAN_STEP_OUTSIDE_LIST_ALLOWLIST' }
+            if ($scopedKeys -cnotcontains ([string]$s.list).ToLowerInvariant()) { throw 'PLAN_STEP_OUTSIDE_LIST_ALLOWLIST' }
             if ($s.action -eq 'add_field' -and $s.field.type -eq 'Lookup' -and
-                $scopedLists -cnotcontains [string]$s.field.lookupList -and
-                $dependencyOnly -cnotcontains [string]$s.field.lookupList) { throw 'PLAN_LOOKUP_DEPENDENCY_UNDECLARED' }
+                $scopedKeys -cnotcontains ([string]$s.field.lookupList).ToLowerInvariant() -and
+                $dependencyKeys -cnotcontains ([string]$s.field.lookupList).ToLowerInvariant()) { throw 'PLAN_LOOKUP_DEPENDENCY_UNDECLARED' }
         }
     } elseif ($Lists) {
         throw 'PLAN_LIST_ALLOWLIST_REQUIRES_SCOPED_PLAN'
@@ -392,7 +400,7 @@ if ($Execute) { Assert-ApprovalRef -Ref $ApprovalRef }
 $plan = (Read-StrictUtf8 -Path $PlanPath) | ConvertFrom-Json
 $steps = Assert-PlanShape -Plan $plan
 
-if (-not $Execute) {
+if (-not $Execute -and -not $TestPreflight) {
     Write-Host "DRY-RUN (no connection, no changes). Target accepted by guard: $canonicalSite"
     foreach ($s in $steps) {
         $name = if ($s.action -eq 'add_field') {
@@ -416,17 +424,50 @@ if (-not $Execute) {
     return
 }
 
-if ([string]::IsNullOrWhiteSpace($ClientId)) { throw '-ClientId (Entra app registration for PnP.PowerShell) is required with -Execute' }
-Assert-NoRedirectBeforeConnect -CanonicalSite $canonicalSite
-Import-Module PnP.PowerShell -ErrorAction Stop
-Connect-PnPOnline -Url $canonicalSite -ClientId $ClientId -Interactive
-Assert-ConnectedWebMatchesTarget -CanonicalSite $canonicalSite
+if ($TestPreflight) {
+    $script:TestMutationCount = 0
+    function Connect-PnPOnline { }
+    function Disconnect-PnPOnline { Write-Host 'TEST_DISCONNECT' }
+    function Get-PnPWeb { [pscustomobject]@{ Url = $canonicalSite } }
+    function Get-PnPList {
+        param($Identity, $ErrorAction)
+        if ($TestPreflightCase -eq 'list-missing') { return $null }
+        if ([string]$Identity -match 'CustomersV1|顧客V1') { return [pscustomobject]@{ Id = [guid]'11111111-2222-3333-4444-555555555555'; Title = '顧客V1(検証用)' } }
+        return $null
+    }
+    function Get-PnPField {
+        param($List, $Identity, $ErrorAction, $ErrorVariable)
+        if ($TestPreflightCase -eq 'check-failed') { Write-Error 'permission denied'; return }
+        if ($TestPreflightCase -eq 'field-missing' -or [string]$Identity -ceq 'DisplayOnly') { return $null }
+        if ([string]$Identity -ceq 'Customer') { return $null }
+        return [pscustomobject]@{ InternalName = [string]$Identity }
+    }
+    function New-PnPList { $script:TestMutationCount++; Write-Host 'TEST_MUTATION' }
+    function Add-PnPField { $script:TestMutationCount++; Write-Host 'TEST_MUTATION' }
+    function Add-PnPFieldFromXml {
+        param($List, $FieldXml)
+        $script:TestMutationCount++
+        Write-Host 'TEST_MUTATION'
+        if ($FieldXml -notmatch 'List="\{11111111-2222-3333-4444-555555555555\}"') { throw 'LOOKUP_GUID_NOT_RESOLVED' }
+        Write-Host 'TEST_LOOKUP_GUID_RESOLVED'
+    }
+    function Set-PnPField { $script:TestMutationCount++; Write-Host 'TEST_MUTATION' }
+    function Add-PnPView { $script:TestMutationCount++; Write-Host 'TEST_MUTATION' }
+    $Execute = $true
+} else {
+    if ([string]::IsNullOrWhiteSpace($ClientId)) { throw '-ClientId (Entra app registration for PnP.PowerShell) is required with -Execute' }
+    Assert-NoRedirectBeforeConnect -CanonicalSite $canonicalSite
+    Import-Module PnP.PowerShell -ErrorAction Stop
+    Connect-PnPOnline -Url $canonicalSite -ClientId $ClientId -Interactive
+    Assert-ConnectedWebMatchesTarget -CanonicalSite $canonicalSite
+}
 $outDir = Split-Path -Parent $ChangeLogPath
 if ($outDir -and -not (Test-Path -LiteralPath $outDir)) { New-Item -ItemType Directory -Path $outDir | Out-Null }
 Write-ChangeLog -Action 'connect' -Target $canonicalSite -Result 'ok'
 
 $created = @{}
 $listTitle = @{}   # internalName -> display title (the list is addressed by title after creation)
+$resolvedListIds = @{} # case-insensitive internalName -> resolved SharePoint GUID
 foreach ($s in $steps) { if ($s.action -eq 'create_list') { $listTitle[[string]$s.list] = [string]$s.title } }
 function Resolve-ListRef { param([string]$Internal) if ($listTitle.ContainsKey($Internal)) { return $listTitle[$Internal] } else { return $Internal } }
 function Find-ExistingList {
@@ -443,8 +484,8 @@ if ($plan.PSObject.Properties['scope']) {
     $planCreatedLists = @($steps | Where-Object { $_.action -eq 'create_list' } | ForEach-Object { [string]$_.list })
     $dependencyLookups = @($steps | Where-Object {
         $_.action -eq 'add_field' -and $_.field.type -eq 'Lookup' -and
-        $plan.scope.dependencyOnlyLists -ccontains [string]$_.field.lookupList -and
-        $planCreatedLists -cnotcontains [string]$_.field.lookupList
+        @($plan.scope.dependencyOnlyLists | ForEach-Object { ([string]$_).ToLowerInvariant() }) -contains ([string]$_.field.lookupList).ToLowerInvariant() -and
+        @($planCreatedLists | ForEach-Object { ([string]$_).ToLowerInvariant() }) -notcontains ([string]$_.field.lookupList).ToLowerInvariant()
     })
     foreach ($lookupStep in $dependencyLookups) {
         $lookup = $lookupStep.field
@@ -456,8 +497,16 @@ if ($plan.PSObject.Properties['scope']) {
                 Disconnect-PnPOnline -ErrorAction SilentlyContinue
                 throw 'PREFLIGHT_LOOKUP_TARGET_LIST_MISSING'
             }
-            $targetField = Get-PnPField -List $existing.Title -Identity ([string]$lookup.lookupField) -ErrorAction SilentlyContinue
-            if (-not $targetField) {
+            $listIdText = [string]$existing.Id
+            if (-not [regex]::IsMatch($listIdText, '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')) { throw 'invalid dependency list GUID' }
+            $resolvedListIds[$targetList] = [guid]$listIdText
+            $listTitle[$targetList] = [string]$existing.Title
+            $fieldErrors = @()
+            $targetField = Get-PnPField -List ([guid]$listIdText) -Identity ([string]$lookup.lookupField) -ErrorAction SilentlyContinue -ErrorVariable +fieldErrors
+            foreach ($fieldError in $fieldErrors) {
+                if ([string]$fieldError.Exception.Message -notmatch '(?i)(not found|does not exist|cannot find|could not be found)') { throw 'field lookup command failed' }
+            }
+            if (-not $targetField -or [string]$targetField.InternalName -cne [string]$lookup.lookupField) {
                 Write-ChangeLog -Action 'preflight_lookup' -Target "$targetList.$($lookup.lookupField)" -Result 'PREFLIGHT_LOOKUP_TARGET_FIELD_MISSING' -Detail 'dependency-only Lookup target field missing'
                 Disconnect-PnPOnline -ErrorAction SilentlyContinue
                 throw 'PREFLIGHT_LOOKUP_TARGET_FIELD_MISSING'
@@ -486,9 +535,18 @@ foreach ($s in $steps) {
             $target = "$($s.list).$($f.internalName)"
             if (Get-PnPField -List (Resolve-ListRef $s.list) -Identity $f.internalName -ErrorAction SilentlyContinue) { Write-ChangeLog 'add_field' $target 'skipped-exists'; break }
             if ($f.type -eq 'Lookup') {
-                $listId = (Get-PnPList -Identity (Resolve-ListRef $f.lookupList)).Id
-                $ok = [regex]::IsMatch([string]$listId, '^[0-9a-fA-F-]{36}$')
-                if (-not $ok) { throw 'Lookup target list id is not a GUID' }
+                $listId = $null
+                $lookupKey = ([string]$f.lookupList).ToLowerInvariant()
+                if ($resolvedListIds.ContainsKey($lookupKey)) { $listId = $resolvedListIds[$lookupKey] }
+                else {
+                    $lookupListTitle = Resolve-ListRef $f.lookupList
+                    $lookupList = Find-ExistingList -Internal $f.lookupList -Title $lookupListTitle
+                    if ($lookupList) {
+                        if (-not [regex]::IsMatch([string]$lookupList.Id, '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')) { throw 'Lookup target list id is not a GUID' }
+                        $listId = [guid]$lookupList.Id
+                    }
+                }
+                if ($null -eq $listId) { throw 'PREFLIGHT_LOOKUP_TARGET_LIST_MISSING: target list could not be resolved' }
                 $xml = '<Field Type="Lookup" DisplayName="{0}" Name="{1}" StaticName="{1}" List="{{{2}}}" ShowField="{3}" Required="{4}" />' -f [System.Security.SecurityElement]::Escape($f.displayName), $f.internalName, $listId, $f.lookupField, ([string]$f.required).ToUpperInvariant()
                 Add-PnPFieldFromXml -List (Resolve-ListRef $s.list) -FieldXml $xml | Out-Null
             }

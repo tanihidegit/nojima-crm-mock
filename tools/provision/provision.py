@@ -212,11 +212,15 @@ def validate_schema(schema):
                 if not isinstance(tf, str) or not tf:
                     raise SchemaError("%s.%s: lookupField required" % (n, fn))
                 target = by_name[tl.lower()]
-                ok = tf in ("Title", "ID") or any(
-                    isinstance(x, dict) and x.get("internalName") == tf and x.get("type") != "Lookup"
-                    for x in target.get("fields", []))
+                canonical_field = next((x["internalName"] for x in target.get("fields", [])
+                                        if isinstance(x, dict) and x.get("internalName", "").lower() == tf.lower()
+                                        and x.get("type") != "Lookup"), None)
+                builtin_field = next((x for x in ("Title", "ID") if x.lower() == tf.lower()), None)
+                ok = builtin_field is not None or canonical_field is not None
                 if not ok:
                     raise SchemaError("%s.%s: lookupField %r not a plain field of %s" % (n, fn, tf, tl))
+                f["lookupList"] = target["internalName"]
+                f["lookupField"] = builtin_field or canonical_field
                 if f.get("unique"):
                     raise SchemaError("%s.%s: Lookup cannot be unique" % (n, fn))
             elif f.get("lookupList") or f.get("lookupField"):
