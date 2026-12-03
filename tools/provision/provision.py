@@ -11,6 +11,7 @@ Usage:
         [--execute --approval-ref "PO-APPROVED:#22-issuecomment-123"]
 """
 import argparse
+import copy
 import hashlib
 import json
 import re
@@ -145,6 +146,8 @@ def authorize(site_url, allowlist_patterns, execute=False, approval_ref=None):
 
 # ------------------------------------------------------------------ schema
 def validate_schema(schema):
+    # Validation normalizes Lookup references; keep those edits off caller data.
+    schema = copy.deepcopy(schema)
     if not isinstance(schema, dict) or schema.get("schemaVersion") != 1:
         raise SchemaError("schemaVersion must be 1")
     lists = schema.get("lists")
@@ -213,7 +216,8 @@ def validate_schema(schema):
                     raise SchemaError("%s.%s: lookupField required" % (n, fn))
                 target = by_name[tl.lower()]
                 canonical_field = next((x["internalName"] for x in target.get("fields", [])
-                                        if isinstance(x, dict) and x.get("internalName", "").lower() == tf.lower()
+                                        if isinstance(x, dict) and isinstance(x.get("internalName"), str)
+                                        and x.get("internalName") and x["internalName"].lower() == tf.lower()
                                         and x.get("type") != "Lookup"), None)
                 builtin_field = next((x for x in ("Title", "ID") if x.lower() == tf.lower()), None)
                 ok = builtin_field is not None or canonical_field is not None
@@ -288,8 +292,20 @@ def _field(f):
 
 def build_plan(schema, selected_lists=None):
     """Pure function of the schema: same input -> identical plan."""
+    schema = copy.deepcopy(schema)
     validate_schema(schema)
     all_lists = schema["lists"]
+    lists_by_name = {l["internalName"].lower(): l for l in all_lists}
+    for current in all_lists:
+        for field in current.get("fields", []):
+            if field.get("type") == "Lookup":
+                target = lists_by_name[field["lookupList"].lower()]
+                field["lookupList"] = target["internalName"]
+                requested = field["lookupField"].lower()
+                field["lookupField"] = next((builtin for builtin in ("Title", "ID")
+                                              if builtin.lower() == requested), None) or next(
+                    candidate["internalName"] for candidate in target.get("fields", [])
+                    if candidate["internalName"].lower() == requested and candidate.get("type") != "Lookup")
     if selected_lists is None:
         selected = {l["internalName"].lower() for l in all_lists}
     else:

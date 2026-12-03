@@ -29,14 +29,14 @@
 #>
 [CmdletBinding(DefaultParameterSetName = 'Plan')]
 param(
-    [Parameter(Mandatory = $true, ParameterSetName = 'Plan')][string]$PlanPath,
-    [Parameter(Mandatory = $true, ParameterSetName = 'Plan')][string]$TargetSiteUrl,
-    [Parameter(ParameterSetName = 'Plan')][string]$AllowlistPath,
+    [Parameter(Mandatory = $true, ParameterSetName = 'Plan')][Parameter(Mandatory = $true, ParameterSetName = 'PreflightTestOnly')][string]$PlanPath,
+    [Parameter(Mandatory = $true, ParameterSetName = 'Plan')][Parameter(Mandatory = $true, ParameterSetName = 'PreflightTestOnly')][string]$TargetSiteUrl,
+    [Parameter(ParameterSetName = 'Plan')][Parameter(ParameterSetName = 'PreflightTestOnly')][string]$AllowlistPath,
     [Parameter(ParameterSetName = 'Plan')][switch]$Execute,
     [Parameter(ParameterSetName = 'Plan')][string]$ApprovalRef,
     [Parameter(ParameterSetName = 'Plan')][string]$ClientId,
-    [Parameter(ParameterSetName = 'Plan')][string]$ChangeLogPath,
-    [Parameter(ParameterSetName = 'Plan')][string[]]$Lists,
+    [Parameter(ParameterSetName = 'Plan')][Parameter(ParameterSetName = 'PreflightTestOnly')][string]$ChangeLogPath,
+    [Parameter(ParameterSetName = 'Plan')][Parameter(ParameterSetName = 'PreflightTestOnly')][string[]]$Lists,
     [Parameter(Mandatory = $true, ParameterSetName = 'XmlOnly')][switch]$TestChoiceXml,
     [Parameter(Mandatory = $true, ParameterSetName = 'XmlOnly')][psobject]$TestField,
     [Parameter(Mandatory = $true, ParameterSetName = 'RedirectGuardOnly')][switch]$TestRedirectGuard,
@@ -46,8 +46,8 @@ param(
     [Parameter(Mandatory = $true, ParameterSetName = 'RedactionOnly')][switch]$TestRedaction,
     [Parameter(Mandatory = $true, ParameterSetName = 'RedactionOnly')][string]$TestApprovalRef,
     [Parameter(Mandatory = $true, ParameterSetName = 'RedactionOnly')][string]$TestDetail,
-    [Parameter(ParameterSetName = 'Plan')][switch]$TestPreflight,
-    [Parameter(ParameterSetName = 'Plan')][string]$TestPreflightCase
+    [Parameter(Mandatory = $true, ParameterSetName = 'PreflightTestOnly')][switch]$TestPreflight,
+    [Parameter(ParameterSetName = 'PreflightTestOnly')][string]$TestPreflightCase
 )
 
 Set-StrictMode -Version Latest
@@ -426,23 +426,36 @@ if (-not $Execute -and -not $TestPreflight) {
 
 if ($TestPreflight) {
     $script:TestMutationCount = 0
+    $script:TestCreatedLists = [System.Collections.Generic.List[string]]::new()
     function Connect-PnPOnline { }
     function Disconnect-PnPOnline { Write-Host 'TEST_DISCONNECT' }
     function Get-PnPWeb { [pscustomobject]@{ Url = $canonicalSite } }
     function Get-PnPList {
-        param($Identity, $ErrorAction)
+        [CmdletBinding()]
+        param($Identity)
         if ($TestPreflightCase -eq 'list-missing') { return $null }
+        if ($TestPreflightCase -eq 'same-plan' -and $script:TestMutationCount -lt 2) { return $null }
         if ([string]$Identity -match 'CustomersV1|顧客V1') { return [pscustomobject]@{ Id = [guid]'11111111-2222-3333-4444-555555555555'; Title = '顧客V1(検証用)' } }
         return $null
     }
     function Get-PnPField {
-        param($List, $Identity, $ErrorAction, $ErrorVariable)
-        if ($TestPreflightCase -eq 'check-failed') { Write-Error 'permission denied'; return }
-        if ($TestPreflightCase -eq 'field-missing' -or [string]$Identity -ceq 'DisplayOnly') { return $null }
+        [CmdletBinding()]
+        param($List, $Identity)
+        if ($TestPreflightCase -eq 'check-failed') { Write-Error 'permission denied' -ErrorId 'PermissionDenied'; return }
+        if ($TestPreflightCase -eq 'field-notfound-error') { Write-Error 'field not found' -ErrorId 'FieldNotFound'; return }
+        if ($TestPreflightCase -eq 'field-missing') { return $null }
+        if ([string]$Identity -ceq 'DisplayOnly') { return [pscustomobject]@{ Title = 'DisplayOnly'; InternalName = 'OtherInternal' } }
         if ([string]$Identity -ceq 'Customer') { return $null }
         return [pscustomobject]@{ InternalName = [string]$Identity }
     }
-    function New-PnPList { $script:TestMutationCount++; Write-Host 'TEST_MUTATION' }
+    function New-PnPList {
+        [CmdletBinding()]
+        param($Title, $Url, $Template, $OnQuickLaunch)
+        $script:TestMutationCount++
+        $script:TestCreatedLists.Add([string]$Title)
+        $script:TestCreatedLists.Add([string]$Url)
+        Write-Host 'TEST_MUTATION'
+    }
     function Add-PnPField { $script:TestMutationCount++; Write-Host 'TEST_MUTATION' }
     function Add-PnPFieldFromXml {
         param($List, $FieldXml)
@@ -452,6 +465,7 @@ if ($TestPreflight) {
         Write-Host 'TEST_LOOKUP_GUID_RESOLVED'
     }
     function Set-PnPField { $script:TestMutationCount++; Write-Host 'TEST_MUTATION' }
+    function Get-PnPView { param($List, $Identity); return $null }
     function Add-PnPView { $script:TestMutationCount++; Write-Host 'TEST_MUTATION' }
     $Execute = $true
 } else {

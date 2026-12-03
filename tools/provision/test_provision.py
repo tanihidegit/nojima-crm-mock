@@ -340,6 +340,25 @@ class SchemaValidation(unittest.TestCase):
             with self.assertRaises(p.SchemaError):
                 p.validate_schema(bad)
 
+    def test_lookup_target_internal_name_null_and_non_string_raise_schema_error(self):
+        for invalid in (None, 7, []):
+            bad = schema()
+            target = next(lst for lst in bad["lists"] if lst["internalName"] == "Customers")
+            target["fields"][0]["internalName"] = invalid
+            with self.subTest(value=invalid), self.assertRaises(p.SchemaError):
+                p.validate_schema(bad)
+
+    def test_validation_and_plan_do_not_mutate_input_schema(self):
+        original = schema()
+        lookup = next(f for lst in original["lists"] for f in lst["fields"] if f["type"] == "Lookup")
+        lookup["lookupList"] = lookup["lookupList"].lower()
+        lookup["lookupField"] = lookup["lookupField"].lower()
+        before = copy.deepcopy(original)
+        p.validate_schema(original)
+        self.assertEqual(original, before)
+        p.build_plan(original)
+        self.assertEqual(original, before)
+
     def test_lookup_references_are_normalized_to_canonical_schema_names(self):
         s = schema()
         lookup = next(f for lst in s["lists"] for f in lst["fields"] if f["type"] == "Lookup")
@@ -769,16 +788,31 @@ class ExecutorPowerShellExecutionTests(unittest.TestCase):
                     "-ChangeLogPath", log_fp, "-Lists", ",".join(plan["scope"]["lists"]), "-TestPreflight", "-TestPreflightCase", case],
                     stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             for shell in shells:
+                reject_execute = subprocess.run([shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps_script,
+                    "-PlanPath", plan_fp, "-TargetSiteUrl", SANDBOX, "-AllowlistPath", allow_fp,
+                    "-TestPreflight", "-Execute"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                self.assertNotEqual(reject_execute.returncode, 0)
+                reject_case_only = subprocess.run([shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps_script,
+                    "-PlanPath", plan_fp, "-TargetSiteUrl", SANDBOX, "-AllowlistPath", allow_fp,
+                    "-TestPreflightCase", "ok", "-Execute"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                self.assertNotEqual(reject_case_only.returncode, 0)
                 ok = run(shell, "ok", make_plan())
                 self.assertEqual(ok.returncode, 0, decode_ps_output(ok.stderr))
                 self.assertIn("TEST_MUTATION", decode_ps_output(ok.stdout))
                 self.assertIn("TEST_LOOKUP_GUID_RESOLVED", decode_ps_output(ok.stdout))
+                with open(os.path.join(REPO_ROOT, "provisioning", "schema", "lists.json"), encoding="utf-8") as f:
+                    provision_schema = json.load(f)
+                view_plan = p.build_plan(provision_schema, selected_lists=["Properties"])
+                self.assertTrue(any(step["action"] == "create_view" for step in view_plan["steps"]))
+                view = run(shell, "ok", view_plan)
+                self.assertEqual(view.returncode, 0, decode_ps_output(view.stderr))
+                self.assertIn("TEST_MUTATION", decode_ps_output(view.stdout))
                 same_plan = make_plan()
                 same_plan["scope"] = {"lists": ["Properties", "CustomersV1"], "dependencyOnlyLists": []}
                 same_plan["steps"].insert(1, {"seq": 2, "action": "create_list", "list": "CustomersV1", "title": "顧客V1(検証用)"})
                 same_plan["steps"][2]["seq"] = 3
-                same = run(shell, "ok", same_plan)
-                self.assertEqual(same.returncode, 0, decode_ps_output(same.stderr))
+                same = run(shell, "same-plan", same_plan)
+                self.assertEqual(same.returncode, 0, decode_ps_output(same.stdout) + decode_ps_output(same.stderr))
                 safe_omission = make_plan()
                 safe_omission["scope"].pop("dependencyOnlyLists")
                 safe_omission["steps"] = safe_omission["steps"][:1]
@@ -788,7 +822,8 @@ class ExecutorPowerShellExecutionTests(unittest.TestCase):
                 for case, field, code in (("list-missing", "Title", "PREFLIGHT_LOOKUP_TARGET_LIST_MISSING"),
                                           ("field-missing", "Title", "PREFLIGHT_LOOKUP_TARGET_FIELD_MISSING"),
                                           ("ok", "DisplayOnly", "PREFLIGHT_LOOKUP_TARGET_FIELD_MISSING"),
-                                          ("check-failed", "Title", "PREFLIGHT_LOOKUP_CHECK_FAILED")):
+                                          ("check-failed", "Title", "PREFLIGHT_LOOKUP_CHECK_FAILED"),
+                                          ("field-notfound-error", "Title", "PREFLIGHT_LOOKUP_TARGET_FIELD_MISSING")):
                     res = run(shell, case, make_plan(field=field))
                     self.assertNotEqual(res.returncode, 0, case)
                     self.assertIn("TEST_DISCONNECT", decode_ps_output(res.stdout))
