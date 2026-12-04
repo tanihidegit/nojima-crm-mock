@@ -34,6 +34,8 @@
 
 ページに Read を付与しても、埋め込んだリスト Webパーツが読むリストに Read がなければ**アクセス拒否（Webパーツが空／エラー）**になる。ページとリストの両方に付与する。
 
+**監査ログ有効化について**: SharePoint サイトコレクション監査ログは別PRで設定する（目標時期: TBD）。本PR時点では監査ログは参考記録先であり、手動シート（[docs/ops/PERMISSION_CHANGE_LOG.md](../ops/PERMISSION_CHANGE_LOG.md)）が主要記録先となる。監査ログ有効化後は、自動記録＋手動記録の二系統で冗長性を確保する。
+
 **権限判断フロー（Payments を含む全リスト共通）**: ①既定は親サイトから継承 → ②役割ごとに閲覧範囲を絞る場合のみ継承を切って役割グループへ明示付与 → ③どちらの場合も変更前の状態（継承/独自権限・付与者）を記録。**Payments も他リストと同じ扱い**で、特別な例外はない（未作成の間は付与しない点のみ異なる）。
 
 | 役割 | 営業ページ | 工事ページ | 設計ページ | CustomersV1 | Properties | WorkHistory | Opportunities | ActivityLogs | AfterService | Payments |
@@ -45,10 +47,22 @@
 
 - 「Edit」は現行運用（担当者が自分の領域を更新）を変えないための付与で、**新たな編集権限を増やす意図ではない**。現行より広くなる場合は PO 確認のうえ Read に落とす。
 **Payments 権限について**: Payments リスト（Payments PR #221 で schema 追加、merged 済み）の権限は、営業=Read、工事=Read、設計=-（未付与）、管理者=Full で確定する。Payments リストが SharePoint 実機に作成された後に、下記の手順（本 runbook 内の T8〜T11。移行計画 §5 のタスク番号とは別）で付与する。**実機にリストが未作成の間は付与を実行しない**（Antigravity 復帰後の実機反映タスク）。
-- **T8**: 営業グループに Payments の Read を付与（継承を切って明示付与する場合のみ。上記「継承と明示付与の指針」に従う）。**変更ログ記録**: SharePoint 標準記録（サイトコレクション監査ログ。有効化は別PR、本PRでは参照のみ）＋ [docs/ops/PERMISSION_CHANGE_LOG.md](../ops/PERMISSION_CHANGE_LOG.md) の権限変更履歴シート（手動）で記録。ActivityLogs への記録は schema 変更（ActivityType Choice 追加）が必要なため別PR扱い。操作名は `PERMISSION_GRANT_PAYMENTS_READ_SALES`
-- **T9**: 工事グループに Payments の Read を付与（同上）。**変更ログ記録**: SharePoint 標準記録（サイトコレクション監査ログ。有効化は別PR、本PRでは参照のみ）＋ [docs/ops/PERMISSION_CHANGE_LOG.md](../ops/PERMISSION_CHANGE_LOG.md) の権限変更履歴シート（手動）で記録。ActivityLogs への記録は schema 変更（ActivityType Choice 追加）が必要なため別PR扱い。操作名は `PERMISSION_GRANT_PAYMENTS_READ_CONSTRUCTION`
-- **T10**: 管理者に Payments の Full を付与。既に Full の場合はスキップ（記録不要、確認のみ。権限状態のスクリーンショットを取る）。新規付与の場合は SharePoint サイト設定 → 権限 → 管理者グループ → Payments に Full を付与する。**変更ログ記録**: SharePoint 標準記録（サイトコレクション監査ログ。有効化は別PR、本PRでは参照のみ）＋ [docs/ops/PERMISSION_CHANGE_LOG.md](../ops/PERMISSION_CHANGE_LOG.md) の権限変更履歴シート（手動）で記録。ActivityLogs への記録は schema 変更（ActivityType Choice 追加）が必要なため別PR扱い。`PERMISSION_GRANT_PAYMENTS_FULL` は操作内容の識別名として履歴シートの「操作名」列にのみ使用し、ActivityLogs には記録しない（スキップ時は付与操作ではないため使用しない）
-- **T11**: 設計アカウントで Payments が表示されない（開けない）ことを確認（マトリクスどおり未付与。設計グループへ付与しないこと）。あわせて営業・工事アカウントで Payments が Read のみ（編集 UI が出ない）であることを確認し、結果を履歴シートの備考に記録する（確認のみで権限変更はないため監査ログ対象外、スクリーンショットを証跡とする）。**変更ログ記録**: SharePoint 標準記録（サイトコレクション監査ログ。有効化は別PR、本PRでは参照のみ）＋ [docs/ops/PERMISSION_CHANGE_LOG.md](../ops/PERMISSION_CHANGE_LOG.md) の権限変更履歴シート（手動）で記録。ActivityLogs への記録は schema 変更（ActivityType Choice 追加）が必要なため別PR扱い。
+- **T8**: 営業グループに Payments の Read を付与（継承を切って明示付与する場合は「継承と明示付与の指針」に従う）
+  - 権限操作: SharePoint サイト設定 → 権限 → 営業グループ → Payments に Read を付与
+  - **記録（必須）**: PERMISSION_CHANGE_LOG.md の手動シートに、日時・対象リスト（Payments）・役割・付与権限（Read）・付与者・操作名（`PERMISSION_GRANT_PAYMENTS_READ_SALES`）を記録
+  - **記録（参考、監査ログ有効時のみ）**: 別PRで監査ログが有効化されていれば自動記録される。未有効の間は得られないため、手動シートが唯一の記録となる
+- **T9**: 工事グループに Payments の Read を付与
+  - 権限操作: SharePoint サイト設定 → 権限 → 工事グループ → Payments に Read を付与
+  - **記録（必須）**: PERMISSION_CHANGE_LOG.md の手動シートに、日時・対象リスト（Payments）・役割・付与権限（Read）・付与者・操作名（`PERMISSION_GRANT_PAYMENTS_READ_CONSTRUCTION`）を記録
+  - **記録（参考、監査ログ有効時のみ）**: 別PRで監査ログが有効化されていれば自動記録される。未有効の間は得られないため、手動シートが唯一の記録となる
+- **T10**: 管理者に Payments の Full を付与（既に Full の場合はスキップ。確認のみで権限状態のスクリーンショットを取り、記録・操作名は不要）
+  - 権限操作: SharePoint サイト設定 → 権限 → 管理者グループ → Payments に Full を付与
+  - **記録（必須）**: PERMISSION_CHANGE_LOG.md の手動シートに、日時・対象リスト（Payments）・役割・付与権限（Full）・付与者・操作名（`PERMISSION_GRANT_PAYMENTS_FULL`）を記録
+  - **記録（参考、監査ログ有効時のみ）**: 別PRで監査ログが有効化されていれば自動記録される。未有効の間は得られないため、手動シートが唯一の記録となる
+- **T11**: 設計アカウントで Payments が表示されないことを確認
+  - **権限操作なし**（マトリクスどおり未付与、確認のみ。設計グループへ付与しないこと）。あわせて営業・工事アカウントで Payments が Read のみ（編集 UI が出ない）であることを確認
+  - **記録（必須）**: PERMISSION_CHANGE_LOG.md の確認結果欄（備考）に、スクリーンショットまたは確認日時・確認者を記録、操作名（`PERMISSION_VERIFY_PAYMENTS_DESIGN_HIDDEN`）
+  - 権限変更がないため監査ログには記録されない（監査ログの要求はなし）
 
 前提: T8〜T10 の前に Payments リストが検証環境に実際に作成されたことを確認する（READ ONLY）。
 
