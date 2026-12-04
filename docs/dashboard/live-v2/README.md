@@ -1,3 +1,5 @@
+> **【v3 へ移行・本ディレクトリは参照用】** 役割別（営業/工事/設計）ダッシュボードは最新スキーマ整合の [仕様 v3](../role_dashboards_spec_v3.md) に移行した（[runbook](../role_dashboards_runbook_v3.md) / [移行計画](../role_dashboards_migration_plan.md)）。本ディレクトリは旧スキーマ想定・合成データのモックで、**削除せず参照用に残す**。以降の記述は更新しない。
+
 # ダッシュボード v2 ビジュアルリッチ版(docs/dashboard/live-v2)
 
 > **LOW・docs のみ・ローカルのみ・合成データ(架空30件×3+活動30件)。SharePoint 実機・本番へは一切適用しない。**
