@@ -36,18 +36,19 @@
 
 | 役割 | 営業ページ | 工事ページ | 設計ページ | CustomersV1 | Properties | WorkHistory | Opportunities | ActivityLogs | AfterService | Payments |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 営業 | Read | - | - | Read | Read | Read | Read+Edit | Read+Edit | Read | **別PR決定待ち** |
-| 工事 | - | Read | - | Read | Read | Read+Edit | Read | Read+Edit | Read+Edit | **別PR決定待ち** |
+| 営業 | Read | - | - | Read | Read | Read | Read+Edit | Read+Edit | Read | Read |
+| 工事 | - | Read | - | Read | Read | Read+Edit | Read | Read+Edit | Read+Edit | Read |
 | 設計 | - | - | Read | Read | Read | Read+Edit | Read | Read+Edit | Read | - |
-| 管理者 | Full | Full | Full | Full | Full | Full | Full | Full | Full | 別PR決定待ち |
+| 管理者 | Full | Full | Full | Full | Full | Full | Full | Full | Full | Full |
 
 - 「Edit」は現行運用（担当者が自分の領域を更新）を変えないための付与で、**新たな編集権限を増やす意図ではない**。現行より広くなる場合は PO 確認のうえ Read に落とす。
-**Payments 権限について**: Payments リストは別PR(#221、設計PR)で schema 追加を承認中。本PR マージ時点では Payments は存在しないため、権限マトリクスでは全役割 '別PR決定待ち' とする（**本PRでは Payments への権限を一切付与しない**）。
-Payments PR #221 がマージされた後、以下の手順で権限を別途付与する:
-1. Payments リストが検証環境に実際に作成されたことを確認
-2. 権限マトリクス表の Payments 列を 営業=Read、工事=Read、設計=-、管理者=Full に更新する follow-up PR を作成
-3. SharePoint で役割グループに Payments の Read を明示付与
-4. 動作確認(各役割アカウントで Payments 表示/非表示が意図通り)
+**Payments 権限について**: Payments リスト（Payments PR #221 で schema 追加、merged 済み）の権限は、営業=Read、工事=Read、設計=-（未付与）、管理者=Full で確定する。Payments リストが SharePoint 実機に作成された後に、下記の手順（本 runbook 内の T8〜T11。移行計画 §5 のタスク番号とは別）で付与する。**実機にリストが未作成の間は付与を実行しない**（Antigravity 復帰後の実機反映タスク）。
+- **T8**: 営業グループに Payments の Read を付与（継承を切って明示付与する場合のみ。上記「継承と明示付与の指針」に従い、付与前の状態を記録）
+- **T9**: 工事グループに Payments の Read を付与（同上）
+- **T10**: 管理者に Payments の Full を付与
+- **T11**: 設計アカウントで Payments が表示されない（開けない）ことを確認（マトリクスどおり未付与。設計グループへ付与しないこと）。あわせて営業・工事アカウントで Payments が Read のみ（編集 UI が出ない）であることを確認
+
+前提: T8〜T10 の前に Payments リストが検証環境に実際に作成されたことを確認する（READ ONLY）。
 
 - **Payments を埋め込むページ・Webパーツは本PRにない**。
 - 工事ダッシュボードの `SubcontractAssignments` / `Vendors` は v3 の KPI・パーツに使わないため、付与しない（将来拡張時に追加。spec O5）。
@@ -60,7 +61,7 @@ Payments PR #221 がマージされた後、以下の手順で権限を別途付
 
 **実装手順（承認後・sandbox から。適用前に現状を記録）**
 1. 役割ごとの SharePoint グループ（例: CRM営業 / CRM工事 / CRM設計）を作成し、メンバーは M365 アカウントで追加する。
-2. 現在の権限（継承状態・付与者）を、対象のページ3枚とリスト6本（Payments は除く。CustomersV1・Properties・WorkHistory・Opportunities・ActivityLogs・AfterService）について記録する。
+2. 現在の権限（継承状態・付与者）を、対象のページ3枚とリスト6本（CustomersV1・Properties・WorkHistory・Opportunities・ActivityLogs・AfterService）。Payments は上記 T8〜T11 で別途付与・確認するについて記録する。
 3. 上記マトリクスに従い、ページ → リストの順で各グループに付与する（継承を切る場合は上記の指針に従う）。1リスト／1ページずつ実施し、都度記録する。
 4. **役割アカウントで動作確認**: 各ダッシュボードページを開き、全 Webパーツがアクセス拒否・空表示にならないこと。ボードの編集 UI の確認は §6-5（ドラッグ・値変更はしない）。マトリクスで `-` のページ／リストが開けないこと。
 5. 失敗時は §7 に従い、付与を記録済みの元の状態へ戻す。
