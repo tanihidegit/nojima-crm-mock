@@ -171,8 +171,14 @@
 **取消手順（取消可の場合・この順序、各段で再検索して冪等にする）**
 1. Payments 全件を取消状態へ更新する（物理削除しない）。ログ: `CANCEL_PAYMENT`
 2. 派生工事を取消扱いにする（物理削除しない。識別マークを付与）。ログ: `CANCEL_WORK_FROM_AFTERSERVICE`。使用する列（`ContractStatus` の取消値、`RunId` へのマーク `-CANCELLED-FROM-AFTERSERVICE` 等）は**列・選択肢の追加が要るかを H2 で確認**する（現行スキーマの選択肢に未確認）
-3. **（自動）** 親 AfterService の逆リンクを解除する。`RelatedWork`（Lookup Id）と `RelatedWorkCode` を**両方とも空**に更新する（**片方だけ空で残さない**＝整合性後処理）。あわせて `Status` を現行 `lists.json` に実在する選択肢のうち未確定扱いに近い **`調査中`** に設定する（`再評価中` という選択肢は存在せず、使用しない）。ログ: `UNLINK_WORK_FROM_AFTERSERVICE`
-4. **（PO 判断）** 親 AfterService の最終的な `Status` は、PO が手動解決キューを見て実在選択肢（`未対応` / `調査中` / `手配中` / `対応中` / `完了` / `クローズ`）から継続対応・取消（`クローズ`）・再発防止対応などを**手動で**設定する。自動では決めない。なお `IsBillable` を `有償発展` から `無償` へ戻すかも同じく PO 判断とする
+3. **（自動）** 親 AfterService の逆リンクを解除する。`RelatedWork`（Lookup Id）と `RelatedWorkCode` を**両方とも空**に更新する（**片方だけ空で残さない**＝整合性後処理）。同一の更新（同一トランザクション相当・1 回の書込）で `IsBillable` も見直す（下記「`IsBillable` の扱い」）。あわせて `Status` を現行 `lists.json` に実在する選択肢のうち未確定扱いに近い **`調査中`** に設定する（`再評価中` という選択肢は存在せず、使用しない）。ログ: `UNLINK_WORK_FROM_AFTERSERVICE`
+4. **（PO 判断）** 親 AfterService の最終的な `Status` は、PO が手動解決キューを見て実在選択肢（`未対応` / `調査中` / `手配中` / `対応中` / `完了` / `クローズ`）から継続対応・取消（`クローズ`）・再発防止対応などを**手動で**設定する。自動では決めない。`IsBillable` の最終確定（`無償` のままとするか、有償として再度工事を紐付けるか）も PO が確定する
+
+**`IsBillable` の扱い（手順 3 と同時に実施）**: 現行 `AfterService.IsBillable` の選択肢は **`無償` / `有償発展` の 2 値のみ**で、`保留` や `要再評価` は**存在しない**。`有償発展` のまま `RelatedWork` / `RelatedWorkCode` を空にすると、「有償発展なのに工事リンクなし」（`BILLABLE_MISSING_RELATED_WORK`）の不整合になる。選択肢は次のとおり。
+- **案A（推奨・自動）**: 逆リンク解除と同じ書込で `IsBillable` が `有償発展` だった場合のみ、実在値の **`無償`** へ戻す。派生工事は取消済み・入金なしのため二重計上は起きず、リンクなしの `有償発展` も残らない。`無償` は暫定値であり、PO が手順 4 で確定する。元の値が `有償発展` だったことは `UNLINK_WORK_FROM_AFTERSERVICE` のログに ID・コードのみで残す（金額・氏名は記録しない）
+- **案B（非推奨）**: `有償発展` のまま残し、`BILLABLE_MISSING_RELATED_WORK` を警告として記録し手動解決キューへ追加する。不整合状態を意図的に残すため、PO 確認までの間、他の検証（B8 の欠損検出）が誤検知する
+- 将来 `保留` 等の選択肢を足す案は、`IsBillable` の Choice 追加（スキーマ変更）が必要なため本書の範囲外（HIGH の別 PR）。
+- **整合性後処理（まとめ）**: 逆リンク解除後は、`RelatedWork` と `RelatedWorkCode` が両方空であり、かつ `IsBillable` が `有償発展` でないことを確認する。確認に失敗した場合は `BILLABLE_MISSING_RELATED_WORK` として停止し、手動解決キューへ回す。
 
 順序の理由: 先に親の逆リンクを外すと、工事が親キーを持たないため孤児化して機械的に特定できなくなる。工事と入金を取消済みにしてから最後に外す。途中失敗時は、取消済みの段を再検索で「書込済み」と判定して続きから再開する。
 
@@ -181,6 +187,19 @@
 **共通の被参照確認条件（§3.1 の判定基準 ② の具体化）**: 取消前に、派生工事を参照する他レコード（`ActivityLogs`、他の AfterService の `RelatedWork`、契約・Payments 以外の参照）を列挙する。参照が**親 1 件のみ**で、解除しても循環参照・孤児を生まない場合に限り取消可。他の AfterService など想定外の参照が見つかれば `AFTERSERVICE_CANCEL_BLOCKED` で停止し手動解決へ回す。
 
 **ログ・エラーコード（提案）**: `CANCEL_PAYMENT` / `CANCEL_WORK_FROM_AFTERSERVICE` / `UNLINK_WORK_FROM_AFTERSERVICE` / `AFTERSERVICE_CANCEL_BLOCKED` / `LOOKUP_CODE_MISMATCH`。いずれも ID・コードのみ記録（PII なし）。現行 `ActivityLogs` はこれらのキーを構造化して持てない（D4、§4 H3）ため、記録先は H3 が前提。
+
+**`ActivityLogs.ErrorCode` の現行 choices とのギャップ（`lists.json` で確認済み）**: 現行 `ErrorCode` の選択肢は `CUSTOMER_MISSING` / `PROPERTY_CUSTOMER_MISMATCH` / `CREATE_FAILED` / `WRITEBACK_FAILED` / `DUPLICATE_WORKID` / `PROPERTY_REQUIRED` / `PROPERTY_EMPTY` / `PROPERTY_NOT_FOUND` / `LOCK_FENCED` / `WRITE_OBSOLETE` / `SWEEP_REF_NONZERO` の 11 個。
+
+| 本節で使うコード | 現行 choices | 扱い |
+|---|---|---|
+| `LOOKUP_CODE_MISMATCH` | **なし** | H3 対象（追加が必要） |
+| `BILLABLE_MISSING_RELATED_WORK` | **なし** | H3 対象（追加が必要） |
+| `AFTERSERVICE_CANCEL_BLOCKED` | **なし** | H3 対象（追加が必要） |
+| `CANCEL_PAYMENT` / `CANCEL_WORK_FROM_AFTERSERVICE` / `UNLINK_WORK_FROM_AFTERSERVICE` | **なし** | 操作ログのキー。`ErrorCode`（エラー用）か別列かを H3 で決める |
+
+既存 choices で足りる語は使わず、上表の「なし」のコードだけを H3 の対象とする。
+
+**H3（スキーマゲート）**: 上表のコードは現行 `ActivityLogs.ErrorCode` choices に未登録のため、本 C5 を**実運用する前に** choices 追加のスキーマ変更（HIGH・別 PR）が必要である。本 PR は仕様を docs で規定するのみで、choice の実装は別 PR とする（`schema.json` / `lists.json` は本 PR で変更しない）。§4 H3 にも同旨を反映する。
 
 ---
 
@@ -198,7 +217,7 @@
 | **G6** | PO | 初回 live 承認（#11）。実機フロー配備・移行投入の前提。移行投入中のフロー停止・再開合意 | 全境界の U 解消、移行 | offline 検証のみ |
 | **H1** | HIGH | `Contracts` スキーマ PR（独立レビュー、schema_diff と CI 成功）。D1 の解消後 | B1, B6 | なし |
 | **H2** | HIGH | 冪等キー・`RunId` 列の追加（`Properties` 作成キー、`AfterService` イベントキー・`RunId`、`WorkHistory` の親キー）。`WorkHistory` は索引 19/20 で**残 1**、AfterService は 10/20、`Properties` は 8/20。列追加は索引枠を要する | B2, B7, B8 | なし |
-| **H3** | HIGH | 監視ビュー 2 本（`成約済み(工事未作成)`・`要物件確認`）と、手動解決キュー用の保存先（`ActivityLogs` 参照列の拡張を含む） | 手動解決、全境界の監査 | なし |
+| **H3** | HIGH | 監視ビュー 2 本（`成約済み(工事未作成)`・`要物件確認`）と、手動解決キュー用の保存先（`ActivityLogs` 参照列の拡張を含む）、および C5 用の `ActivityLogs.ErrorCode` choices 追加（`LOOKUP_CODE_MISMATCH` / `BILLABLE_MISSING_RELATED_WORK` / `AFTERSERVICE_CANCEL_BLOCKED`。§3.1.1 の表参照。実運用前に別 PR 必須） | 手動解決、全境界の監査 | なし |
 | **H4** | HIGH | sandbox の既存リスト実機追従（`AfterService.RelatedWork` / `AssignedToPerson` 未適用、`Opportunities` の非追加専用ドリフト）。PO 承認 `PO-APPROVED:` 後のスコープ付き段階適用 | 実機での全 U 確認 | read-only のスキーマ差分のみ |
 | **H5** | HIGH | 移行投入のコード拡張（`loader` / `graph_client` の対象リスト拡張、行単位チェックポイント、ソースキー対応表） | 移行（D6） | 合成データでの dry-run |
 
