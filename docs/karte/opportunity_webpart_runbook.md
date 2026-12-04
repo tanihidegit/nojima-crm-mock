@@ -4,6 +4,8 @@
 - 設計: [opportunity_webpart_design.md](opportunity_webpart_design.md)、検証: [opportunity_webpart_test_plan.md](opportunity_webpart_test_plan.md)。
 - 対象は承認済み sandbox のみ。旧デモ（`nojima-crm-mock`）は開かない。スクリーンショットの保存先は `docs/karte/screenshots/opportunity_webpart/`。
 
+**推奨実装順: 実装は段Bで開始、段Aは次段階で検証、段Cは恒久対応**（design §5.2）。本書の §4.2（段B）を先に実施し、§4.1（段A）は結果を記録する。
+
 ## 0. 作業前
 
 1. origin/main の最新を確認し、対象サイトが承認済み sandbox であることを確認する。

@@ -34,4 +34,4 @@
 
 ## オフライン確認
 
-- 本PRは docs のみ。`python -m pytest` は既知失敗（mock/customer_karte + karte_bundle 20件）以外に変化がないこと。
+- 本PRは docs のみ。`python -m pytest` は既知失敗**22件**（`mock/customer_karte/test_karte.py` 18件 + `mock/customer_karte/test_sp_rest.py` 1件 + `tools/karte_bundle/test_bundle.py` 3件。origin/main でも同一を確認）以外に変化がないこと。
