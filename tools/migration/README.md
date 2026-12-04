@@ -43,6 +43,13 @@ Designer__c, AfterService_Status__c, AfterService_Completed__c, OrderDate__c`。
 `new_customers_v1.csv`・`new_properties.csv`・`new_work_history.csv`（UTF-8・LF、先頭列 `Title` ＋ schema の列順。PR #101 の
 WorkHistory 8 列・`LastContactNote`、PR #89 の `SalesRecordedOn`・`RunId` を含む）と `migration_report.json`。
 
+## Payments 試作（任意・既定は無効）
+
+`--payments`（＋承認済み読替え表 `--payments-map`）で `new_payments.csv` と `手動確認_PAYMENTS_UNRESOLVED.csv` も出力する。
+列写像・エラー扱いは [sf_payments_mapping_design](../../docs/migration/sf_payments_mapping_design.md)、テストは
+[test_plan](../../docs/migration/sf_to_crm_payments_test_plan.md)。入力は商談の仮置き列（`Opportunity.Amount`／`Payment_Received_Date__c` 等）。
+入金事実はステージ（Closed Won 等）から推定せず、`Payment_Received_Date__c`＋`Amount_Received__c` が揃う場合のみ 入金済／一部入金 にする。金額は `Decimal`、日付は暦日検証あり。検証 FAIL 時は既存3 List も含め何も出力しない。`--check-only` で書込なしの検証ができる。
+
 ## 変換の要点
 
 - 顧客は `Account.Id` ごとに 1 件、`C001…` を採番（旧 ID は `id_crosswalk` に保持）。物件は顧客ごとに代表 1 件（`B0001…`、City が空なら生成せず記録）。

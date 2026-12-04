@@ -37,7 +37,7 @@
 |---|---|---|---|---|
 | 活動ログ | `ActivityLogs` | 追加済（PR #143） | [ACTIVITY_LOG_DESIGN](../sales_activity/ACTIVITY_LOG_DESIGN.md) | |
 | アフター | `AfterService` | 追加済（PR #199） | [AFTER_SERVICE_LIST_DESIGN](../roadmap/AFTER_SERVICE_LIST_DESIGN.md) | |
-| 入金 | `Payments` | **本 PR で追加**（HIGH・独立レビュー待ち） | [payment_management_design](../payments/payment_management_design.md) | SF 入金管理の実項目が未突合のため `tools/migration/sf_to_crm.py` の列写像は未追加（移行ツールは顧客・物件・工事のみ） |
+| 入金 | `Payments` | **本 PR で追加**（HIGH・独立レビュー待ち） | [payment_management_design](../payments/payment_management_design.md) | SF 入金管理の実項目は未突合。列写像の設計は [sf_payments_mapping_design](sf_payments_mapping_design.md)、`sf_to_crm.py --payments` で dry-run 試作（既定は無効・顧客/物件/工事の出力は不変） |
 | 協力業者 | `Vendors`／`SubcontractAssignments` | 追加済 | [SUBCONTRACTORS_NORMALIZED_DESIGN](../roadmap/SUBCONTRACTORS_NORMALIZED_DESIGN.md) | |
 
 ## 共通方針

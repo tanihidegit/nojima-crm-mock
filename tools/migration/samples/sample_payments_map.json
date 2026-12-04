@@ -1,0 +1,13 @@
+{
+  "status": {
+    "Closed Won": "請求前",
+    "Negotiation": "請求中",
+    "Collection": "未入金"
+  },
+  "type": {
+    "New Business": "契約金"
+  },
+  "method": {
+    "Bank Transfer": "銀行振込"
+  }
+}
