@@ -60,7 +60,8 @@
 ## 5. できないこと（11/30 では対応しない）
 
 - 顧客を選ぶだけの連動表示・「選択解除」ボタン → v2（11/30後）。
-- 商談・契約・アフター状況、連絡メモ（`LastContactNote`）→ [Issue #95](https://github.com/tanihidegit/nojima-crm-mock/issues/95)（11/30後・schema 追加・HIGH）。
+- 商談**一覧**の表示は既存 `Opportunities` リストで可能 → [opportunity_webpart_design.md](opportunity_webpart_design.md)（#95 不要。設計のみ、実機未反映）。
+- 契約・アフター状況、連絡メモ（`LastContactNote`）→ [Issue #95](https://github.com/tanihidegit/nojima-crm-mock/issues/95)（11/30後・schema 追加・HIGH）。
 - 工事のタイムライン表示（横軸）→ v2。現行は工事状況別ボードで状況を見る。
 
 ## 6. 未確認・要PO確認
