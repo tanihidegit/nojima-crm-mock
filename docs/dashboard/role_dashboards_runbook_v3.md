@@ -34,20 +34,37 @@
 
 ページに Read を付与しても、埋め込んだリスト Webパーツが読むリストに Read がなければ**アクセス拒否（Webパーツが空／エラー）**になる。ページとリストの両方に付与する。
 
+**監査ログ有効化について**: SharePoint サイトコレクション監査ログは別PRで設定する（目標時期: TBD）。本PR時点では監査ログは参考記録先であり、手動シート（[docs/ops/PERMISSION_CHANGE_LOG.md](../ops/PERMISSION_CHANGE_LOG.md)）が主要記録先となる。監査ログ有効化後は、自動記録＋手動記録の二系統で冗長性を確保する。
+
+**権限判断フロー（Payments を含む全リスト共通）**: ①既定は親サイトから継承 → ②役割ごとに閲覧範囲を絞る場合のみ継承を切って役割グループへ明示付与 → ③どちらの場合も変更前の状態（継承/独自権限・付与者）を記録。**Payments も他リストと同じ扱い**で、特別な例外はない（未作成の間は付与しない点のみ異なる）。
+
 | 役割 | 営業ページ | 工事ページ | 設計ページ | CustomersV1 | Properties | WorkHistory | Opportunities | ActivityLogs | AfterService | Payments |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 営業 | Read | - | - | Read | Read | Read | Read+Edit | Read+Edit | Read | **別PR決定待ち** |
-| 工事 | - | Read | - | Read | Read | Read+Edit | Read | Read+Edit | Read+Edit | **別PR決定待ち** |
+| 営業 | Read | - | - | Read | Read | Read | Read+Edit | Read+Edit | Read | Read |
+| 工事 | - | Read | - | Read | Read | Read+Edit | Read | Read+Edit | Read+Edit | Read |
 | 設計 | - | - | Read | Read | Read | Read+Edit | Read | Read+Edit | Read | - |
-| 管理者 | Full | Full | Full | Full | Full | Full | Full | Full | Full | 別PR決定待ち |
+| 管理者 | Full | Full | Full | Full | Full | Full | Full | Full | Full | Full |
 
 - 「Edit」は現行運用（担当者が自分の領域を更新）を変えないための付与で、**新たな編集権限を増やす意図ではない**。現行より広くなる場合は PO 確認のうえ Read に落とす。
-**Payments 権限について**: Payments リストは別PR(#221、設計PR)で schema 追加を承認中。本PR マージ時点では Payments は存在しないため、権限マトリクスでは全役割 '別PR決定待ち' とする（**本PRでは Payments への権限を一切付与しない**）。
-Payments PR #221 がマージされた後、以下の手順で権限を別途付与する:
-1. Payments リストが検証環境に実際に作成されたことを確認
-2. 権限マトリクス表の Payments 列を 営業=Read、工事=Read、設計=-、管理者=Full に更新する follow-up PR を作成
-3. SharePoint で役割グループに Payments の Read を明示付与
-4. 動作確認(各役割アカウントで Payments 表示/非表示が意図通り)
+**Payments 権限について**: Payments リスト（Payments PR #221 で schema 追加、merged 済み）の権限は、営業=Read、工事=Read、設計=-（未付与）、管理者=Full で確定する。Payments リストが SharePoint 実機に作成された後に、下記の手順（本 runbook 内の T8〜T11。移行計画 §5 のタスク番号とは別）で付与する。**実機にリストが未作成の間は付与を実行しない**（Antigravity 復帰後の実機反映タスク）。
+- **T8**: 営業グループに Payments の Read を付与（継承を切って明示付与する場合は「継承と明示付与の指針」に従う）
+  - 権限操作: SharePoint サイト設定 → 権限 → 営業グループ → Payments に Read を付与
+  - **記録（必須）**: PERMISSION_CHANGE_LOG.md の手動シートに、日時・対象リスト（Payments）・役割・付与権限（Read）・付与者・操作名（`PERMISSION_GRANT_PAYMENTS_READ_SALES`）を記録
+  - **記録（参考、監査ログ有効時のみ）**: 別PRで監査ログが有効化されていれば自動記録される。未有効の間は得られないため、手動シートが唯一の記録となる
+- **T9**: 工事グループに Payments の Read を付与
+  - 権限操作: SharePoint サイト設定 → 権限 → 工事グループ → Payments に Read を付与
+  - **記録（必須）**: PERMISSION_CHANGE_LOG.md の手動シートに、日時・対象リスト（Payments）・役割・付与権限（Read）・付与者・操作名（`PERMISSION_GRANT_PAYMENTS_READ_CONSTRUCTION`）を記録
+  - **記録（参考、監査ログ有効時のみ）**: 別PRで監査ログが有効化されていれば自動記録される。未有効の間は得られないため、手動シートが唯一の記録となる
+- **T10**: 管理者に Payments の Full を付与（既に Full の場合はスキップ。確認のみで権限状態のスクリーンショットを取り、記録・操作名は不要）
+  - 権限操作: SharePoint サイト設定 → 権限 → 管理者グループ → Payments に Full を付与
+  - **記録（必須）**: PERMISSION_CHANGE_LOG.md の手動シートに、日時・対象リスト（Payments）・役割・付与権限（Full）・付与者・操作名（`PERMISSION_GRANT_PAYMENTS_FULL`）を記録
+  - **記録（参考、監査ログ有効時のみ）**: 別PRで監査ログが有効化されていれば自動記録される。未有効の間は得られないため、手動シートが唯一の記録となる
+- **T11**: 設計アカウントで Payments が表示されないことを確認
+  - **権限操作なし**（マトリクスどおり未付与、確認のみ。設計グループへ付与しないこと）。あわせて営業・工事アカウントで Payments が Read のみ（編集 UI が出ない）であることを確認
+  - **記録（必須）**: PERMISSION_CHANGE_LOG.md の確認結果欄（備考）に、スクリーンショットまたは確認日時・確認者を記録、操作名（`PERMISSION_VERIFY_PAYMENTS_DESIGN_HIDDEN`）
+  - 権限変更がないため監査ログには記録されない（監査ログの要求はなし）
+
+前提: T8〜T10 の前に Payments リストが検証環境に実際に作成されたことを確認する（READ ONLY）。
 
 - **Payments を埋め込むページ・Webパーツは本PRにない**。
 - 工事ダッシュボードの `SubcontractAssignments` / `Vendors` は v3 の KPI・パーツに使わないため、付与しない（将来拡張時に追加。spec O5）。
@@ -60,8 +77,12 @@ Payments PR #221 がマージされた後、以下の手順で権限を別途付
 
 **実装手順（承認後・sandbox から。適用前に現状を記録）**
 1. 役割ごとの SharePoint グループ（例: CRM営業 / CRM工事 / CRM設計）を作成し、メンバーは M365 アカウントで追加する。
-2. 現在の権限（継承状態・付与者）を、対象のページ3枚とリスト6本（Payments は除く。CustomersV1・Properties・WorkHistory・Opportunities・ActivityLogs・AfterService）について記録する。
-3. 上記マトリクスに従い、ページ → リストの順で各グループに付与する（継承を切る場合は上記の指針に従う）。1リスト／1ページずつ実施し、都度記録する。
+2. **現状記録**: 権限変更前に、以下の各対象の現在の権限状態をスクリーンショットまたはエクスポートで記録する（READ ONLY）。
+   - ページ3枚（営業・工事・設計）
+   - CustomersV1 / Properties / WorkHistory / Opportunities / ActivityLogs / AfterService の各リスト（役割別の Read/Edit/-/Full 状態）
+   - **Payments**（リスト実在確認を含む。管理者 Full 前提。リストが未作成なら記録対象外とし、作成後に実施）
+   - 各対象について**権限継承状態（親サイトから継承 or 独自権限）と付与者**も記録する。§7 ロールバック時に使用する。
+3. 上記マトリクスに従い、ページ → リストの順で各グループに付与する（継承を切る場合は上記の指針に従う）。Payments の付与は上記 T8〜T11。1リスト／1ページずつ実施し、都度、権限変更履歴シート（docs/ops/PERMISSION_CHANGE_LOG.md）に記録する（Full 付与も同様。ActivityLogs には記録しない）。
 4. **役割アカウントで動作確認**: 各ダッシュボードページを開き、全 Webパーツがアクセス拒否・空表示にならないこと。ボードの編集 UI の確認は §6-5（ドラッグ・値変更はしない）。マトリクスで `-` のページ／リストが開けないこと。
 5. 失敗時は §7 に従い、付与を記録済みの元の状態へ戻す。
 
