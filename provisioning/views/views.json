@@ -1,8 +1,8 @@
 {
   "generator": "tools/views_gen/generate.py",
   "status": "unverified: not applied to or checked against any SharePoint tenant",
-  "schemaSha256": "4547eb3e60252ec8ace74f85d75ea41d843f252fe4b08857e9e285ef5cc43ac7",
-  "specSha256": "452dba00f5a12eaf6c8f7613bb26178beb550939c195a204f75da23a1b4b5e47",
+  "schemaSha256": "86da838b752b51368d5cc5498a659ea66a1c2e5efdfcb3a0846c947cb66468ee",
+  "specSha256": "0f59851cb5c953e80d61d8ba0d66d7aed1f27854248bbd23eb498ea4f43b8529",
   "lists": [
     {
       "list": "CustomersV1",
@@ -1213,6 +1213,153 @@
           "viewType": "board",
           "isPublic": true,
           "viewFormatting": "view_formatting/AfterService.StatusBoard.board.json"
+        }
+      ]
+    },
+    {
+      "list": "Payments",
+      "views": [
+        {
+          "name": "入金一覧",
+          "isDefaultCandidate": true,
+          "fields": [
+            "PaymentId",
+            "Title",
+            "WorkCode",
+            "CustomerCode",
+            "PaymentType",
+            "PaymentStatus",
+            "Amount",
+            "DueDate"
+          ],
+          "filters": [],
+          "groupBy": null,
+          "orderBy": [
+            {
+              "field": "DueDate",
+              "ascending": true
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<OrderBy><FieldRef Name=\"DueDate\"/></OrderBy>",
+          "specStatus": "EXISTS_IN_SCHEMA",
+          "safety": {
+            "firstFilterField": null,
+            "firstFilterIndexed": null,
+            "firstFilterOpIndexable": null,
+            "orderByIndexed": {
+              "DueDate": true
+            },
+            "groupByIndexed": null,
+            "lookupColumnsInView": 0,
+            "lookupColumnLimit": 12,
+            "notes": [
+              "no static filter: opening this view unfiltered relies on the row limit; above the list view threshold it must be narrowed by a URL filter on an indexed column (unverified)"
+            ],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant"
+        },
+        {
+          "name": "入金状態別ボード",
+          "isDefaultCandidate": false,
+          "fields": [
+            "PaymentId",
+            "Title",
+            "WorkCode",
+            "CustomerCode",
+            "PaymentType",
+            "PaymentStatus",
+            "Amount",
+            "DueDate"
+          ],
+          "filters": [],
+          "groupBy": "PaymentStatus",
+          "orderBy": [
+            {
+              "field": "DueDate",
+              "ascending": true
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<GroupBy Collapse=\"TRUE\"><FieldRef Name=\"PaymentStatus\"/></GroupBy><OrderBy><FieldRef Name=\"DueDate\"/></OrderBy>",
+          "specStatus": "EXISTS_IN_SCHEMA",
+          "safety": {
+            "firstFilterField": null,
+            "firstFilterIndexed": null,
+            "firstFilterOpIndexable": null,
+            "orderByIndexed": {
+              "DueDate": true
+            },
+            "groupByIndexed": true,
+            "lookupColumnsInView": 0,
+            "lookupColumnLimit": 12,
+            "notes": [
+              "no static filter: opening this view unfiltered relies on the row limit; above the list view threshold it must be narrowed by a URL filter on an indexed column (unverified)"
+            ],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant"
+        },
+        {
+          "name": "期日順",
+          "isDefaultCandidate": false,
+          "fields": [
+            "PaymentId",
+            "Title",
+            "WorkCode",
+            "CustomerCode",
+            "PaymentType",
+            "PaymentStatus",
+            "Amount",
+            "DueDate",
+            "ReceivedAmount"
+          ],
+          "filters": [
+            {
+              "field": "PaymentStatus",
+              "op": "Eq",
+              "value": "請求中"
+            },
+            {
+              "field": "PaymentStatus",
+              "op": "Eq",
+              "value": "未入金",
+              "join": "Or"
+            },
+            {
+              "field": "PaymentStatus",
+              "op": "Eq",
+              "value": "一部入金",
+              "join": "Or"
+            }
+          ],
+          "groupBy": null,
+          "orderBy": [
+            {
+              "field": "DueDate",
+              "ascending": true
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<Where><Or><Or><Eq><FieldRef Name=\"PaymentStatus\"/><Value Type=\"Choice\">請求中</Value></Eq><Eq><FieldRef Name=\"PaymentStatus\"/><Value Type=\"Choice\">未入金</Value></Eq></Or><Eq><FieldRef Name=\"PaymentStatus\"/><Value Type=\"Choice\">一部入金</Value></Eq></Or></Where><OrderBy><FieldRef Name=\"DueDate\" Ascending=\"TRUE\"/></OrderBy>",
+          "specStatus": "EXISTS_IN_SCHEMA",
+          "safety": {
+            "firstFilterField": "PaymentStatus",
+            "firstFilterIndexed": true,
+            "firstFilterOpIndexable": true,
+            "orderByIndexed": {
+              "DueDate": true
+            },
+            "groupByIndexed": null,
+            "lookupColumnsInView": 0,
+            "lookupColumnLimit": 12,
+            "notes": [
+              "Or filter: index use for Or queries is unverified"
+            ],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant"
         }
       ]
     }

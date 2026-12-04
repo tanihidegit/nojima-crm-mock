@@ -1,0 +1,100 @@
+{
+  "$comment": "Payments views. Schema-defined list views preserve their CAML verbatim. Not applied to a SharePoint tenant.",
+  "list": "Payments",
+  "views": [
+    {
+      "name": "入金一覧",
+      "status": "EXISTS_IN_SCHEMA",
+      "purpose": "Schema-defined Payments view; CAML preserved from lists.json.",
+      "fields": [
+        "PaymentId",
+        "Title",
+        "WorkCode",
+        "CustomerCode",
+        "PaymentType",
+        "PaymentStatus",
+        "Amount",
+        "DueDate"
+      ],
+      "filters": [],
+      "groupBy": null,
+      "orderBy": [
+        {
+          "field": "DueDate",
+          "ascending": true
+        }
+      ],
+      "rowLimit": 100,
+      "caml": "<OrderBy><FieldRef Name=\"DueDate\"/></OrderBy>"
+    },
+    {
+      "name": "入金状態別ボード",
+      "status": "EXISTS_IN_SCHEMA",
+      "purpose": "Schema-defined Payments view; CAML preserved from lists.json.",
+      "fields": [
+        "PaymentId",
+        "Title",
+        "WorkCode",
+        "CustomerCode",
+        "PaymentType",
+        "PaymentStatus",
+        "Amount",
+        "DueDate"
+      ],
+      "filters": [],
+      "groupBy": "PaymentStatus",
+      "orderBy": [
+        {
+          "field": "DueDate",
+          "ascending": true
+        }
+      ],
+      "rowLimit": 100,
+      "caml": "<GroupBy Collapse=\"TRUE\"><FieldRef Name=\"PaymentStatus\"/></GroupBy><OrderBy><FieldRef Name=\"DueDate\"/></OrderBy>"
+    },
+    {
+      "name": "期日順",
+      "status": "EXISTS_IN_SCHEMA",
+      "purpose": "Schema-defined Payments view; CAML preserved from lists.json.",
+      "fields": [
+        "PaymentId",
+        "Title",
+        "WorkCode",
+        "CustomerCode",
+        "PaymentType",
+        "PaymentStatus",
+        "Amount",
+        "DueDate",
+        "ReceivedAmount"
+      ],
+      "filters": [
+        {
+          "field": "PaymentStatus",
+          "op": "Eq",
+          "value": "請求中"
+        },
+        {
+          "field": "PaymentStatus",
+          "op": "Eq",
+          "value": "未入金",
+          "join": "Or"
+        },
+        {
+          "field": "PaymentStatus",
+          "op": "Eq",
+          "value": "一部入金",
+          "join": "Or"
+        }
+      ],
+      "groupBy": null,
+      "orderBy": [
+        {
+          "field": "DueDate",
+          "ascending": true
+        }
+      ],
+      "rowLimit": 100,
+      "caml": "<Where><Or><Or><Eq><FieldRef Name=\"PaymentStatus\"/><Value Type=\"Choice\">請求中</Value></Eq><Eq><FieldRef Name=\"PaymentStatus\"/><Value Type=\"Choice\">未入金</Value></Eq></Or><Eq><FieldRef Name=\"PaymentStatus\"/><Value Type=\"Choice\">一部入金</Value></Eq></Or></Where><OrderBy><FieldRef Name=\"DueDate\" Ascending=\"TRUE\"/></OrderBy>"
+    }
+  ]
+}

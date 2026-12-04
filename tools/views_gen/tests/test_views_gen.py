@@ -214,9 +214,26 @@ class GeneratorTests(Base):
         self.assertEqual([], validate.validate_generated(self.files, self.lists))
         self.assertEqual(15, len(self.files))
 
-    def test_views_cover_five_lists_with_default_sort_filter_group(self):
+    def test_payments_default_view_and_outstanding_filter(self):
+        by = {e["list"]: e["views"] for e in self.views["lists"]}["Payments"]
+        self.assertEqual(["入金一覧", "入金状態別ボード", "期日順"], [v["name"] for v in by])
+        default = by[0]
+        self.assertTrue(default["isDefaultCandidate"])
+        self.assertEqual(["PaymentId", "WorkCode", "CustomerCode", "PaymentType", "PaymentStatus", "Amount", "DueDate"],
+                         [f for f in default["fields"] if f != "Title"])
+        self.assertEqual("DueDate", default["orderBy"][0]["field"])
+        self.assertTrue(default["safety"]["orderByIndexed"]["DueDate"])
+        self.assertEqual("PaymentStatus", by[1]["groupBy"])
+        due = by[2]
+        self.assertTrue(due["safety"]["firstFilterIndexed"])
+        for status in ("請求中", "未入金", "一部入金"):
+            self.assertIn(status, due["caml"])
+        self.assertNotIn("入金済", due["caml"])
+        self.assertNotIn("<Neq", due["caml"])
+
+    def test_views_cover_six_lists_with_default_sort_filter_group(self):
         by = {e["list"]: e["views"] for e in self.views["lists"]}
-        self.assertEqual({"CustomersV1", "Properties", "WorkHistory", "Opportunities", "AfterService"}, set(by))
+        self.assertEqual({"CustomersV1", "Properties", "WorkHistory", "Opportunities", "AfterService", "Payments"}, set(by))
         search = by["CustomersV1"][0]
         self.assertTrue(search["isDefaultCandidate"])
         self.assertEqual("DedupState", search["safety"]["firstFilterField"])

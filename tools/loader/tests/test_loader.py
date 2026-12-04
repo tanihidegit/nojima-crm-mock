@@ -70,10 +70,10 @@ class DryRunTests(Workspace):
         rows, manifest = self.loaded()
         plan = loader.build_plan(rows, manifest, SITE)
         self.assertEqual("dry-run", plan["mode"])
-        self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs"], [l["list"] for l in plan["lists"]])
-        self.assertEqual([1, 2, 3, 4], [l["order"] for l in plan["lists"]])
-        self.assertEqual([30, 30, 30, 30], [l["rows"] for l in plan["lists"]])
-        self.assertEqual([30, 30, 30, 0], [l["wouldCreate"] for l in plan["lists"]])      # ActivityLogs: plan-only, never written
+        self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Payments"], [l["list"] for l in plan["lists"]])
+        self.assertEqual([1, 2, 3, 4, 5], [l["order"] for l in plan["lists"]])
+        self.assertEqual([30, 30, 30, 30, 30], [l["rows"] for l in plan["lists"]])
+        self.assertEqual([30, 30, 30, 0, 0], [l["wouldCreate"] for l in plan["lists"]])   # ActivityLogs/Payments: plan-only, never written
         self.assertEqual(30, len(plan["lists"][0]["ids"]))
         self.assertEqual(["C1001", "C1002", "C1003"], plan["lists"][0]["ids"][:3])
 
@@ -747,10 +747,10 @@ class ActivityLogsLoaderTests(Workspace):
         self.assertNotIn("WorkId", blank["fields"])                                       # blank optional values are omitted
         self.assertEqual(["CustomerId"], list(blank["lookups"]))
 
-    def test_dry_run_plan_lists_activity_logs_last_and_stays_value_free(self):
+    def test_dry_run_plan_lists_activity_logs_before_payments_and_stays_value_free(self):
         rows, manifest = self.loaded()
         plan = loader.build_plan(rows, manifest, SITE)
-        last = plan["lists"][-1]
+        last = plan["lists"][3]
         self.assertEqual(("ActivityLogs", 4, 30, 0, False), (last["list"], last["order"], last["rows"], last["wouldCreate"], last["executeSupported"]))
         self.assertEqual(["A%04d" % (i + 1) for i in range(30)], last["ids"])
         text = json.dumps(plan, ensure_ascii=False)
@@ -878,7 +878,7 @@ class ActivityLogsLoaderTests(Workspace):
 class RepoSampleTests(unittest.TestCase):
     def test_real_sample_validates_and_loads_into_fake(self):
         rows, manifest = loader.validate()  # also runs tools/dq/validate_seed.py when present
-        self.assertEqual({"CustomersV1": 30, "Properties": 30, "WorkHistory": 30, "ActivityLogs": 30}, manifest["rowCounts"])
+        self.assertEqual({"CustomersV1": 30, "Properties": 30, "WorkHistory": 30, "ActivityLogs": 30, "Payments": 33}, manifest["rowCounts"])
         d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, d, True)
         allow = Path(d) / "allow.txt"
@@ -1008,3 +1008,53 @@ class CliRobustnessTests(Workspace):
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)
+
+
+class PaymentsLoaderTests(Workspace):
+    """Payments (入金管理): plan-only list keyed PAY-NNNN; Lookups WorkHistory/CustomersV1 mirrored by WorkCode/CustomerCode."""
+
+    def edit(self, i, **cols):
+        p = self.sample / "payments.csv"
+        with p.open(encoding="utf-8-sig", newline="") as fh:
+            rows = list(csv.DictReader(fh))
+            header = list(rows[0])
+        rows[i].update(cols)
+        with p.open("w", encoding="utf-8-sig", newline="") as fh:
+            w = csv.DictWriter(fh, fieldnames=header)
+            w.writeheader()
+            w.writerows(rows)
+
+    def fails_with(self, code, **cols):
+        self.edit(0, **cols)
+        codes, _ = self.codes()
+        self.assertIn(code, codes)
+
+    def test_loads_lookups_and_is_plan_only(self):
+        rows, manifest = self.loaded()
+        first = rows["Payments"][0]
+        self.assertEqual("PAY-0001", first["key"])
+        self.assertEqual({"WorkId": ("WorkHistory", "W00001"), "CustomerId": ("CustomersV1", "C1001")}, first["lookups"])
+        self.assertEqual(("Currency", True), ("Currency", isinstance(first["fields"]["Amount"], int)))
+        plan = loader.build_plan(rows, manifest, SITE)
+        last = plan["lists"][-1]
+        self.assertEqual(("Payments", 5, 30, 0, False), (last["list"], last["order"], last["rows"], last["wouldCreate"], last["executeSupported"]))
+        c = FakeClient()
+        loader.execute(c, SITE, APPROVAL)
+        self.assertEqual(0, [x[1] for x in c.calls].count("Payments"))
+
+    def test_key_format_and_duplicates(self):
+        self.fails_with("ID_INVALID", PaymentId="W00001")
+        self.fails_with("DUPLICATE_ID", PaymentId="PAY-0002")
+
+    def test_orphans_and_code_mirrors(self):
+        self.fails_with("ORPHAN_REFERENCE", WorkId="W99999", WorkCode="W99999")
+        self.fails_with("CODE_MIRROR_MISMATCH", WorkCode="W00002")
+        self.fails_with("CODE_MIRROR_MISMATCH", CustomerCode="C1002")
+
+    def test_work_must_belong_to_the_same_customer(self):
+        self.fails_with("WORK_CUSTOMER_MISMATCH", CustomerId="C1002", CustomerCode="C1002")
+
+    def test_required_and_choices(self):
+        self.fails_with("REQUIRED_MISSING", Amount="")
+        self.fails_with("VALUE_INVALID", PaymentStatus="支払済")
+        self.fails_with("VALUE_INVALID", PaymentType="頭金")
