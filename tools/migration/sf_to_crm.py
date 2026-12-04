@@ -14,6 +14,8 @@ import re
 import sys
 import unicodedata
 from collections import Counter, OrderedDict
+from datetime import date
+from decimal import Decimal
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -102,14 +104,20 @@ def normalize_name(name):
 
 
 def parse_date(value):
-    """日付文字列を YYYY-MM-DD に。空は ("", None)、不正は ("", "INVALID_DATE")。"""
+    """日付文字列を YYYY-MM-DD に。空は ("", None)、不正は ("", "INVALID_DATE")。
+
+    暦日検証あり（2026-02-30・4/31・13月などは不正）。時刻・TZ 付き（SF DateTime）は書かれた日付部分を
+    そのまま採り、タイムゾーン換算は行わない（UTC 日付のまま。JST 換算が要る項目は手動確認）。
+    """
     if not value:
         return "", None
     m = DATE_RE.match(value)
     if m:
         y, mo, d = (int(g) for g in m.groups())
-        if 1 <= mo <= 12 and 1 <= d <= 31:
-            return f"{y:04d}-{mo:02d}-{d:02d}", None
+        try:
+            return date(y, mo, d).isoformat(), None
+        except ValueError:
+            pass
     return "", "INVALID_DATE"
 
 
@@ -327,16 +335,23 @@ def convert(rows, schema, value_map=None, run_id="SF-DRYRUN-001"):
 
 # --- Payments（入金管理）列写像の試作（設計: docs/migration/sf_payments_mapping_design.md）---
 # SF 側の入金実体は未確認のため、入力列は SF 商談の仮置き（Opportunity.Amount 等）。--payments 指定時のみ動く。
+# 入金事実は商談ステージ（Closed Won 等）から推定しない。明示の入金項目（Payment_Received_Date__c と
+# Amount_Received__c の両方）がある場合のみ 入金済/一部入金 とし ReceivedAmount を設定する。
 PAYMENT_STATUS_RECEIVED = ("入金済", "一部入金")
+PAYMENT_ID_RE = re.compile(r"^PAY-[0-9]{4,}$")
 
 
 def _payment_amount(value):
-    """金額文字列→整数円。空・非数・0以下は None（推測で補わない）。"""
+    """金額文字列→Decimal（float を介さない）。空・非数・0以下は None（推測で補わない）。"""
     v = unicodedata.normalize("NFKC", value or "").replace(",", "").replace("¥", "").replace("円", "").strip()
-    if not re.fullmatch(r"\d+(\.0+)?", v):
+    if not re.fullmatch(r"\d+(\.\d+)?", v):
         return None
-    n = int(float(v))
+    n = Decimal(v)
     return n if n > 0 else None
+
+
+def _money_str(d):
+    return format(d, "f") if isinstance(d, Decimal) else d
 
 
 def convert_payments(rows, schema, id_crosswalk, payment_map=None, run_id="SF-DRYRUN-001"):
@@ -345,6 +360,7 @@ def convert_payments(rows, schema, id_crosswalk, payment_map=None, run_id="SF-DR
     id_crosswalk は convert() の report["id_crosswalk"]。payment_map は PO 承認済みの
     {"status": {SF値: PaymentStatus}, "type": {SF値: PaymentType}, "method": {SF値: PaymentMethod}}。
     状態が読み替えられない行は出力せず手動確認へ回す。PaymentId は SF 商談ID 昇順で採番（入力順に依存しない）。
+    読替え表が 入金済/一部入金 を返しても、明示の入金項目が無ければ 請求中 に留め ReceivedAmount は空にする。
     """
     if not RUN_ID_RE.match(run_id):
         raise MigrationError("RUN_ID_INVALID")
@@ -391,15 +407,29 @@ def convert_payments(rows, schema, id_crosswalk, payment_map=None, run_id="SF-DR
         for fld, err in (("DueDate", due_err), ("ReceivedDate", recv_err)):
             if err:
                 queue(i, err, fld, opp)
-        if recv and status not in PAYMENT_STATUS_RECEIVED:
+        recv_amount = _payment_amount(r.get("Amount_Received__c"))
+        if r.get("Amount_Received__c") and recv_amount is None:
+            queue(i, "AMOUNT_INVALID", "ReceivedAmount", opp)
+
+        received_amount = ""
+        if status in PAYMENT_STATUS_RECEIVED:
+            if recv and recv_amount is not None and recv_amount <= amount:
+                # 明示の入金事実のみ採用。入金額と請求額の大小で状態を確定する
+                received_amount = recv_amount
+                actual = "入金済" if recv_amount == amount else "一部入金"
+                if actual != status:
+                    queue(i, "RECEIVED_STATUS_AMOUNT_MISMATCH", "PaymentStatus", opp, f"{status}→{actual}")
+                    status = actual
+            else:
+                # 商談ステージだけでは入金事実にならない（入金額が請求額超過も事実不明）。請求中へ戻し ReceivedAmount は空
+                code = "RECEIVED_AMOUNT_EXCEEDS_AMOUNT" if recv_amount and recv_amount > amount \
+                    else "RECEIVED_EVIDENCE_MISSING"
+                queue(i, code, "PaymentStatus", opp, f"{status}→請求中")
+                status = "請求中"
+                recv = ""
+        elif recv or recv_amount is not None:
             queue(i, "RECEIVED_DATE_STATUS_MISMATCH", "ReceivedDate", opp, status)
             recv = ""
-        if status in PAYMENT_STATUS_RECEIVED and not recv:
-            queue(i, "RECEIVED_DATE_MISSING", "ReceivedDate", opp, status)
-        # 全額入金のみ ReceivedAmount を確定。一部入金の実額は SF から特定できないため空欄で手動確認。
-        if status == "一部入金":
-            queue(i, "RECEIVED_AMOUNT_UNKNOWN", "ReceivedAmount", opp)
-        received_amount = amount if status == "入金済" else ""
         ptype = (payment_map.get("type") or {}).get(r.get("Opportunity.Type", ""))
         if not ptype:
             queue(i, "PAYMENT_TYPE_UNRESOLVED", "PaymentType", opp, "その他で仮置き")
@@ -415,33 +445,52 @@ def convert_payments(rows, schema, id_crosswalk, payment_map=None, run_id="SF-DR
             ("Memo", f"SF:{opp}"),  # SF 商談ID の追跡用。Description は個人情報混入の恐れがあり転記しない
             ("RunId", run_id),
         ]))
-    for row in out:
-        if list(row.keys()) != schema["Payments"]["columns"]:
-            raise MigrationError("OUTPUT_COLUMNS_MISMATCH", "Payments")
     return out, unresolved
 
 
-def write_payments(out_dir, payments, unresolved, schema, overwrite=False):
-    out_dir = Path(out_dir)
-    names = (OUT_PAYMENTS, OUT_PAYMENTS_UNRESOLVED)
-    exists = [n for n in names if (out_dir / n).exists()]
-    if exists and not overwrite:
-        raise MigrationError("OUTPUT_EXISTS", ",".join(exists))
-    out_dir.mkdir(parents=True, exist_ok=True)
-    write_csv(out_dir / OUT_PAYMENTS, schema["Payments"]["columns"], payments)
-    write_csv(out_dir / OUT_PAYMENTS_UNRESOLVED, UNRESOLVED_COLUMNS, unresolved)
+def validate_payments(payments, schema):
+    """出力前の検証。1件でも違反があれば MigrationError（呼び出し側は何も書き出さない）。"""
+    cols, choices = schema["Payments"]["columns"], schema["Payments"]["choices"]
+    errors, seen = [], set()
+    for k, p in enumerate(payments, start=1):
+        if list(p.keys()) != cols:
+            raise MigrationError("OUTPUT_COLUMNS_MISMATCH", "Payments")
+        pid = p["PaymentId"]
+        if not PAYMENT_ID_RE.match(pid) or pid in seen:
+            errors.append(f"{k}:PaymentId")
+        seen.add(pid)
+        for col in ("PaymentType", "PaymentStatus", "PaymentMethod"):
+            if p[col] and p[col] not in choices[col]:
+                errors.append(f"{k}:{col}")
+        amt, rcv = p["Amount"], p["ReceivedAmount"]
+        if not isinstance(amt, Decimal) or amt <= 0:
+            errors.append(f"{k}:Amount")
+        if rcv != "" and (not isinstance(rcv, Decimal) or rcv <= 0 or (isinstance(amt, Decimal) and rcv > amt)):
+            errors.append(f"{k}:ReceivedAmount")
+        if p["PaymentStatus"] in PAYMENT_STATUS_RECEIVED and (rcv == "" or not p["ReceivedDate"]):
+            errors.append(f"{k}:ReceivedEvidence")
+        if p["PaymentStatus"] not in PAYMENT_STATUS_RECEIVED and (rcv != "" or p["ReceivedDate"]):
+            errors.append(f"{k}:ReceivedWithoutStatus")
+        for col in ("DueDate", "ReceivedDate", "InvoiceDate"):
+            if p[col] and parse_date(p[col])[1]:
+                errors.append(f"{k}:{col}")
+    if errors:
+        raise MigrationError("PAYMENTS_VALIDATION_FAILED", ",".join(errors[:20]))
 
 
 def write_csv(path, columns, rows):
     with open(path, "w", encoding="utf-8", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=columns, lineterminator="\n")
         w.writeheader()
-        w.writerows(rows)
+        w.writerows({k: _money_str(v) for k, v in r.items()} for r in rows)
 
 
-def write_outputs(out_dir, outputs, report, schema, overwrite=False):
+def write_outputs(out_dir, outputs, report, schema, overwrite=False, payments=None):
+    """全出力をまとめて書く。payments=(行, 未解決) を渡すと Payments も同時に書く（先に存在確認のみ）。"""
     out_dir = Path(out_dir)
-    names = (OUT_CUSTOMERS, OUT_PROPERTIES, OUT_WORK, OUT_REPORT)
+    names = [OUT_CUSTOMERS, OUT_PROPERTIES, OUT_WORK, OUT_REPORT]
+    if payments is not None:
+        names += [OUT_PAYMENTS, OUT_PAYMENTS_UNRESOLVED]
     exists = [n for n in names if (out_dir / n).exists()]
     if exists and not overwrite:
         raise MigrationError("OUTPUT_EXISTS", ",".join(exists))
@@ -451,6 +500,9 @@ def write_outputs(out_dir, outputs, report, schema, overwrite=False):
     write_csv(out_dir / OUT_WORK, schema["WorkHistory"]["columns"], outputs["WorkHistory"])
     (out_dir / OUT_REPORT).write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n",
                                       encoding="utf-8", newline="\n")
+    if payments is not None:
+        write_csv(out_dir / OUT_PAYMENTS, schema["Payments"]["columns"], payments[0])
+        write_csv(out_dir / OUT_PAYMENTS_UNRESOLVED, UNRESOLVED_COLUMNS, payments[1])
 
 
 def is_under(path, parent):
@@ -471,6 +523,7 @@ def main(argv=None):
     p.add_argument("--run-id", default="SF-DRYRUN-001")
     p.add_argument("--schema", default=str(DEFAULT_SCHEMA))
     p.add_argument("--overwrite", action="store_true", help="既存の出力を上書き")
+    p.add_argument("--check-only", action="store_true", help="変換と検証のみ行い、何も書き出さない（dry-run）")
     p.add_argument("--i-confirm-synthetic", action="store_true",
                    help="samples 配下以外の入力を使う場合に必須（架空データであることの確認）")
     args = p.parse_args(argv)
@@ -485,12 +538,17 @@ def main(argv=None):
             raise MigrationError("POSSIBLE_PERSONAL_DATA", "rows=" + ",".join(map(str, hits[:20])))
         value_map = json.loads(Path(args.value_map).read_text(encoding="utf-8")) if args.value_map else None
         outputs, report = convert(rows, schema, value_map, args.run_id)
-        write_outputs(args.out_dir, outputs, report, schema, args.overwrite)
+        pay = None
         if args.payments:
             pmap = json.loads(Path(args.payments_map).read_text(encoding="utf-8")) if args.payments_map else None
-            payments, unresolved = convert_payments(rows, schema, report["id_crosswalk"], pmap, args.run_id)
-            write_payments(args.out_dir, payments, unresolved, schema, args.overwrite)
-            print(f"payments dry-run: payments={len(payments)} unresolved={len(unresolved)}")
+            pay = convert_payments(rows, schema, report["id_crosswalk"], pmap, args.run_id)
+            validate_payments(pay[0], schema)  # 検証 FAIL なら例外。既存3テーブルも含め何も書かない
+        if args.check_only:
+            print("check-only: 検証OK・出力なし" + (f" payments={len(pay[0])} unresolved={len(pay[1])}" if pay else ""))
+        else:
+            write_outputs(args.out_dir, outputs, report, schema, args.overwrite, pay)
+            if pay:
+                print(f"payments dry-run: payments={len(pay[0])} unresolved={len(pay[1])}")
     except MigrationError as e:
         print(f"ERROR {e}", file=sys.stderr)
         return 3 if e.code == "POSSIBLE_PERSONAL_DATA" else 2

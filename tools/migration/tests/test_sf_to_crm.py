@@ -9,6 +9,8 @@ import json
 import socket
 import tempfile
 import unittest
+from collections import OrderedDict
+from decimal import Decimal
 from pathlib import Path
 
 import tools.migration.sf_to_crm as m
@@ -356,7 +358,7 @@ class TestPayments(unittest.TestCase):
         p = out[0]
         self.assertEqual(list(p.keys()), SCHEMA["Payments"]["columns"])
         self.assertEqual((p["PaymentId"], p["WorkId"], p["CustomerId"]), ("PAY-0001", "W00001", "C001"))
-        self.assertEqual((p["Amount"], p["DueDate"], p["PaymentStatus"]), (1500000, "2026-01-31", "請求中"))
+        self.assertEqual((p["Amount"], p["DueDate"], p["PaymentStatus"]), (Decimal("1500000"), "2026-01-31", "請求中"))
         self.assertEqual((p["PaymentType"], p["PaymentMethod"], p["Memo"]), ("契約金", "銀行振込", "SF:OPP-1"))
         self.assertEqual(un, [])
 
@@ -387,9 +389,57 @@ class TestPayments(unittest.TestCase):
         out, un = pay([pay_row(**{"Payment_Received_Date__c": "2026-02-01"})])  # 請求中なのに入金日
         self.assertEqual(out[0]["ReceivedDate"], "")
         self.assertIn("RECEIVED_DATE_STATUS_MISMATCH", ucodes(un))
-        out, un = pay([pay_row(**{"Opportunity.StageName": "Closed Won"})])  # 入金済なのに入金日なし
-        self.assertEqual(out[0]["ReceivedAmount"], 1500000)
-        self.assertIn("RECEIVED_DATE_MISSING", ucodes(un))
+
+    def test_closed_won_never_creates_received_amount(self):
+        # 読替え表が Closed Won→入金済 でも、入金項目が無ければ ReceivedAmount は空・状態は請求中に留める
+        pm = {"status": {"Closed Won": "入金済"}}
+        out, un = pay([pay_row(**{"Opportunity.StageName": "Closed Won"})], pmap=pm)
+        self.assertEqual((out[0]["PaymentStatus"], out[0]["ReceivedAmount"], out[0]["ReceivedDate"]), ("請求中", "", ""))
+        self.assertIn("RECEIVED_EVIDENCE_MISSING", ucodes(un))
+        # 同梱の読替え表例は Closed Won→請求前（入金済へは自動昇格しない）
+        out, _ = pay([pay_row(**{"Opportunity.StageName": "Closed Won"})])
+        self.assertEqual((out[0]["PaymentStatus"], out[0]["ReceivedAmount"]), ("請求前", ""))
+        # 入金日だけ（金額なし）でも入金事実とは認めない
+        out, _ = pay([pay_row(**{"Opportunity.StageName": "Closed Won", "Payment_Received_Date__c": "2026-02-01"})], pmap=pm)
+        self.assertEqual((out[0]["PaymentStatus"], out[0]["ReceivedAmount"]), ("請求中", ""))
+
+    def test_explicit_received_fields_are_used(self):
+        pm = {"status": {"Closed Won": "入金済"}}
+        full = {"Opportunity.StageName": "Closed Won", "Payment_Received_Date__c": "2026-02-01",
+                "Amount_Received__c": "1,500,000"}
+        out, un = pay([pay_row(**full)], pmap=pm)
+        self.assertEqual((out[0]["PaymentStatus"], out[0]["ReceivedAmount"], out[0]["ReceivedDate"]),
+                         ("入金済", Decimal("1500000"), "2026-02-01"))
+        self.assertNotIn("RECEIVED_EVIDENCE_MISSING", ucodes(un))
+        part = dict(full, **{"Amount_Received__c": "500000"})  # 額が請求額未満なら一部入金へ補正
+        out, un = pay([pay_row(**part)], pmap=pm)
+        self.assertEqual((out[0]["PaymentStatus"], out[0]["ReceivedAmount"]), ("一部入金", Decimal("500000")))
+        self.assertIn("RECEIVED_STATUS_AMOUNT_MISMATCH", ucodes(un))
+        over = dict(full, **{"Amount_Received__c": "1500001"})  # 請求額超過は事実不明として請求中へ
+        out, un = pay([pay_row(**over)], pmap=pm)
+        self.assertEqual((out[0]["PaymentStatus"], out[0]["ReceivedAmount"]), ("請求中", ""))
+        self.assertIn("RECEIVED_AMOUNT_EXCEEDS_AMOUNT", ucodes(un))
+
+    def test_amount_is_decimal_without_float_loss(self):
+        for raw, exp in (("1234567.89", "1234567.89"), ("1,234,567.89円", "1234567.89"),
+                         ("９９９９９９９９９９９９９.０１", "9999999999999.01"), ("0.1", "0.1")):
+            out, _ = pay([pay_row(**{"Opportunity.Amount": raw})])
+            self.assertIsInstance(out[0]["Amount"], Decimal)
+            self.assertEqual(format(out[0]["Amount"], "f"), exp)
+        with tempfile.TemporaryDirectory() as d:  # CSV へも文字列のまま（指数表記・丸めなし）
+            rows_out = pay([pay_row(**{"Opportunity.Amount": "1234567.89"})])[0]
+            m.write_csv(Path(d) / "x.csv", SCHEMA["Payments"]["columns"], rows_out)
+            self.assertEqual(read_rows(Path(d) / "x.csv")[0]["Amount"], "1234567.89")
+
+    def test_calendar_invalid_dates_detected(self):
+        for bad in ("2026-02-30", "2026-04-31", "2026-13-01", "2026-00-10", "2025-02-29", "2026/2/30"):
+            self.assertEqual(m.parse_date(bad), ("", "INVALID_DATE"), bad)
+            out, un = pay([pay_row(**{"Opportunity.CloseDate": bad})])
+            self.assertEqual(out[0]["DueDate"], "")
+            self.assertIn("INVALID_DATE", ucodes(un))
+        self.assertEqual(m.parse_date("2024-02-29"), ("2024-02-29", None))  # 閏日は有効
+        self.assertEqual(m.parse_date("2026-1-5"), ("2026-01-05", None))
+        self.assertEqual(m.parse_date("2024-04-01T09:00:00.000+0000"), ("2024-04-01", None))  # TZ換算しない
 
     def test_invalid_date_queued(self):
         out, un = pay([pay_row(**{"Opportunity.CloseDate": "2026-13-40"})])
@@ -412,6 +462,87 @@ class TestPayments(unittest.TestCase):
         out, un = pay([pay_row(), pay_row(**{"Opportunity.Amount": "9"})])
         self.assertEqual(len(out), 1)
         self.assertIn("DUPLICATE_OPPORTUNITY_ID", ucodes(un))
+
+    @staticmethod
+    def _semantic(out):
+        return {p["Memo"]: (p["Amount"], p["PaymentStatus"], p["DueDate"], p["ReceivedAmount"], p["PaymentType"])
+                for p in out}
+
+    def test_reversed_input_order_is_semantically_identical(self):
+        rows = [pay_row("OPP-1", **{"Account.Id": "A1"}),
+                pay_row("OPP-2", **{"Account.Id": "A2", "Opportunity.Amount": "2000000.50"}),
+                pay_row("OPP-3", **{"Account.Id": "A3", "Opportunity.StageName": "Collection"})]
+        fwd, _ = pay(rows)
+        rev, _ = pay(list(reversed(rows)))
+        self.assertEqual(self._semantic(fwd), self._semantic(rev))
+        self.assertEqual([p["PaymentId"] for p in fwd], [p["PaymentId"] for p in rev])
+        self.assertEqual([p["Memo"] for p in rev], ["SF:OPP-1", "SF:OPP-2", "SF:OPP-3"])
+
+    def test_blank_and_duplicate_rows_do_not_change_result(self):
+        base = [pay_row("OPP-1"), pay_row("OPP-2", **{"Account.Id": "A2"})]
+        noisy = [base[0], {}, base[1], dict(base[0]), {"Account.Id": "", "Account.Name": ""}, base[1]]
+        a, _ = pay(base)
+        b, un = pay(noisy)
+        self.assertEqual(self._semantic(a), self._semantic(b))
+        self.assertEqual(len(b), 2)
+        self.assertNotIn("DUPLICATE_OPPORTUNITY_ID", ucodes(un))  # 完全同一行の重複は警告対象外
+
+    def test_account_row_after_opportunity_row_resolves(self):
+        # 顧客だけの行（商談なし）が商談行より後に現れても、順序を逆にしても Lookup は解決する
+        opp_row = pay_row("OPP-1", **{"Account.Id": "A9"})
+        acct_row = row(**{"Account.Id": "A9"})
+        for rows in ([opp_row, acct_row], [acct_row, opp_row]):
+            out, un = pay(rows)
+            self.assertEqual([p["Memo"] for p in out], ["SF:OPP-1"])
+            self.assertNotIn("LOOKUP_UNRESOLVED", ucodes(un))
+
+    def test_cli_validation_fail_writes_nothing(self):
+        pm = str(HERE / "samples" / "sample_payments_map.json")
+        orig = m.validate_payments
+
+        def fail(payments, schema):
+            raise m.MigrationError("PAYMENTS_VALIDATION_FAILED", "forced")
+        m.validate_payments = fail
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                rc, err = cli("--input", str(SAMPLE), "--out-dir", d, "--payments", "--payments-map", pm)
+                self.assertEqual(rc, 2)
+                self.assertIn("PAYMENTS_VALIDATION_FAILED", err)
+                self.assertEqual(list(Path(d).iterdir()), [])  # 既存3テーブル・レポートも含め何も作られない
+        finally:
+            m.validate_payments = orig
+
+    def test_cli_payments_error_before_any_write(self):
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as d2:
+            bad = Path(d2) / "bad_map.json"
+            bad.write_text(json.dumps({"status": {"Closed Won": "延滞"}}), encoding="utf-8")
+            rc, _ = cli("--input", str(SAMPLE), "--out-dir", d, "--payments", "--payments-map", str(bad))
+            self.assertEqual(rc, 2)
+            self.assertEqual(list(Path(d).iterdir()), [])
+
+    def test_validate_payments_catches_inconsistent_rows(self):
+        out, _ = pay([pay_row()])
+        m.validate_payments(out, SCHEMA)
+        for col, val in (("ReceivedAmount", Decimal("1")), ("Amount", Decimal("0")), ("PaymentId", "PAY-1")):
+            broken = [OrderedDict(out[0], **{col: val})]
+            with self.assertRaises(m.MigrationError):
+                m.validate_payments(broken, SCHEMA)
+
+    def test_cli_check_only_writes_nothing(self):
+        pm = str(HERE / "samples" / "sample_payments_map.json")
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(cli("--input", str(SAMPLE), "--out-dir", d, "--payments", "--payments-map", pm,
+                                 "--check-only")[0], 0)
+            self.assertEqual(list(Path(d).iterdir()), [])
+
+    def test_cli_existing_output_blocks_all_without_overwrite(self):
+        pm = str(HERE / "samples" / "sample_payments_map.json")
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / m.OUT_PAYMENTS).write_text("keep", encoding="utf-8")
+            rc, err = cli("--input", str(SAMPLE), "--out-dir", d, "--payments", "--payments-map", pm)
+            self.assertEqual(rc, 2)
+            self.assertIn("OUTPUT_EXISTS", err)
+            self.assertEqual(sorted(p.name for p in Path(d).iterdir()), [m.OUT_PAYMENTS])
 
     def test_cli_off_by_default_and_opt_in(self):
         pm = str(HERE / "samples" / "sample_payments_map.json")
