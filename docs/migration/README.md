@@ -29,6 +29,17 @@
 | [LEGACY_FIELD_MAPPING_SF](LEGACY_FIELD_MAPPING_SF.md) | SF 列 → 新 schema 対応表 |
 | [SCHEMA_ADDITIONS_PLAN](SCHEMA_ADDITIONS_PLAN.md) | schema 追加計画 |
 
+## Issue #95 残りリストの進捗（schema 追加）
+
+[Issue #95](https://github.com/tanihidegit/nojima-crm-mock/issues/95) の残り 4 リストについて、`provisioning/schema/lists.json` への追加状況。いずれも**実機未適用**（適用は PO 承認後に別途）。
+
+| リスト | List 名（internalName） | schema | 設計書 | 備考 |
+|---|---|---|---|---|
+| 活動ログ | `ActivityLogs` | 追加済（PR #143） | [ACTIVITY_LOG_DESIGN](../sales_activity/ACTIVITY_LOG_DESIGN.md) | |
+| アフター | `AfterService` | 追加済（PR #199） | [AFTER_SERVICE_LIST_DESIGN](../roadmap/AFTER_SERVICE_LIST_DESIGN.md) | |
+| 入金 | `Payments` | **本 PR で追加**（HIGH・独立レビュー待ち） | [payment_management_design](../payments/payment_management_design.md) | SF 入金管理の実項目が未突合のため `tools/migration/sf_to_crm.py` の列写像は未追加（移行ツールは顧客・物件・工事のみ） |
+| 協力業者 | `Vendors`／`SubcontractAssignments` | 追加済 | [SUBCONTRACTORS_NORMALIZED_DESIGN](../roadmap/SUBCONTRACTORS_NORMALIZED_DESIGN.md) | |
+
 ## 共通方針
 
 - Choice 値は**追加のみ**。旧値の置換・改名はしない。削除は参照ゼロ確認後、別 PR・PO 承認。

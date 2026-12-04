@@ -1793,6 +1793,257 @@
         }
       ],
       "views": []
+    },
+    {
+      "name": "入金管理",
+      "internalName": "Payments",
+      "template": "genericList",
+      "fields": [
+        {
+          "internalName": "PaymentId",
+          "displayName": "入金ID",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": true,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "WorkId",
+          "displayName": "関連工事",
+          "type": "Lookup",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "WorkHistory",
+          "lookupField": "WorkId"
+        },
+        {
+          "internalName": "CustomerId",
+          "displayName": "取引先名",
+          "type": "Lookup",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "CustomersV1",
+          "lookupField": "CustomerId"
+        },
+        {
+          "internalName": "WorkCode",
+          "displayName": "工事ID(文字列)",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "CustomerCode",
+          "displayName": "顧客ID(文字列)",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "PaymentType",
+          "displayName": "入金種別",
+          "type": "Choice",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "契約金",
+            "中間金",
+            "最終金",
+            "追加工事費",
+            "小口",
+            "その他"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "PaymentStatus",
+          "displayName": "入金状態",
+          "type": "Choice",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "請求前",
+            "請求中",
+            "入金済",
+            "一部入金",
+            "未入金",
+            "取消"
+          ],
+          "lookupList": null,
+          "lookupField": null,
+          "default": "請求前"
+        },
+        {
+          "internalName": "InvoiceDate",
+          "displayName": "請求日",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "DueDate",
+          "displayName": "支払期日",
+          "type": "DateTime",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "ReceivedDate",
+          "displayName": "入金日",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Amount",
+          "displayName": "請求額",
+          "type": "Currency",
+          "required": true,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "ReceivedAmount",
+          "displayName": "入金済額",
+          "type": "Currency",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "PaymentMethod",
+          "displayName": "支払方法",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "銀行振込",
+            "現金",
+            "手形",
+            "その他"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "BankAccount",
+          "displayName": "入金口座",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Memo",
+          "displayName": "メモ",
+          "type": "Note",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "RunId",
+          "displayName": "実行ID",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        }
+      ],
+      "views": [
+        {
+          "name": "入金一覧",
+          "query": "<OrderBy><FieldRef Name=\"DueDate\"/></OrderBy>",
+          "fields": [
+            "PaymentId",
+            "Title",
+            "WorkCode",
+            "CustomerCode",
+            "PaymentType",
+            "PaymentStatus",
+            "Amount",
+            "DueDate"
+          ],
+          "rowLimit": 100
+        },
+        {
+          "name": "入金状態別ボード",
+          "query": "<GroupBy Collapse=\"TRUE\"><FieldRef Name=\"PaymentStatus\"/></GroupBy><OrderBy><FieldRef Name=\"DueDate\"/></OrderBy>",
+          "fields": [
+            "PaymentId",
+            "Title",
+            "WorkCode",
+            "CustomerCode",
+            "PaymentType",
+            "PaymentStatus",
+            "Amount",
+            "DueDate"
+          ],
+          "rowLimit": 100
+        },
+        {
+          "name": "期日順",
+          "query": "<Where><Or><Or><Eq><FieldRef Name=\"PaymentStatus\"/><Value Type=\"Choice\">請求中</Value></Eq><Eq><FieldRef Name=\"PaymentStatus\"/><Value Type=\"Choice\">未入金</Value></Eq></Or><Eq><FieldRef Name=\"PaymentStatus\"/><Value Type=\"Choice\">一部入金</Value></Eq></Or></Where><OrderBy><FieldRef Name=\"DueDate\" Ascending=\"TRUE\"/></OrderBy>",
+          "fields": [
+            "PaymentId",
+            "Title",
+            "WorkCode",
+            "CustomerCode",
+            "PaymentType",
+            "PaymentStatus",
+            "Amount",
+            "DueDate",
+            "ReceivedAmount"
+          ],
+          "rowLimit": 100
+        }
+      ]
     }
   ]
 }

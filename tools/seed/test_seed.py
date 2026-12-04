@@ -39,7 +39,7 @@ class SchemaTests(unittest.TestCase):
     def test_top_level(self):
         self.assertEqual(set(SCHEMA_DOC), {"schemaVersion", "lists"})
         self.assertEqual(SCHEMA_DOC["schemaVersion"], 1)
-        self.assertEqual({l["name"] for l in SCHEMA_DOC["lists"]}, {"顧客V1(検証用)", "物件", "工事履歴", "活動履歴", "商談", "アフター管理", "業者マスタ", "協力業者割当"})
+        self.assertEqual({l["name"] for l in SCHEMA_DOC["lists"]}, {"顧客V1(検証用)", "物件", "工事履歴", "活動履歴", "商談", "アフター管理", "業者マスタ", "協力業者割当", "入金管理"})
 
     def test_lists_and_fields(self):
         self.assertEqual(len(LISTS), len(SCHEMA_DOC["lists"]), "list internalNames unique")
@@ -707,6 +707,132 @@ class AfterServiceSampleTests(unittest.TestCase):
         self.assertIn("W00007", linked_works)
         pii = re.compile(r"\d{2,4}-\d{2,4}-\d{3,4}|\d{10,}|@|丁目|番地|〒")
         self.assertIsNone(pii.search(" ".join(" ".join(r.values()) for r in rows)))
+
+
+class PaymentsSampleTests(unittest.TestCase):
+    """Payments (入金管理): schema, views and the fictional sample's integrity with work_history.csv."""
+
+    TYPES = ["契約金", "中間金", "最終金", "追加工事費", "小口", "その他"]
+    STATUSES = ["請求前", "請求中", "入金済", "一部入金", "未入金", "取消"]
+    METHODS = ["銀行振込", "現金", "手形", "その他"]
+
+    @staticmethod
+    def read(name):
+        with open(SAMPLE / name, encoding="utf-8-sig", newline="") as fh:
+            return list(csv.DictReader(fh))
+
+    def test_schema(self):
+        lst = LISTS["Payments"]
+        self.assertEqual(("入金管理", "genericList"), (lst["name"], lst["template"]))
+        by = {f["internalName"]: f for f in lst["fields"]}
+        self.assertEqual(["PaymentId", "WorkId", "CustomerId", "WorkCode", "CustomerCode", "PaymentType", "PaymentStatus",
+                          "InvoiceDate", "DueDate", "ReceivedDate", "Amount", "ReceivedAmount", "PaymentMethod", "BankAccount",
+                          "Memo", "RunId"], list(by))
+        self.assertTrue(by["PaymentId"]["required"] and by["PaymentId"]["indexed"] and by["PaymentId"]["unique"])
+        self.assertEqual(("WorkHistory", "WorkId", True), (by["WorkId"]["lookupList"], by["WorkId"]["lookupField"], by["WorkId"]["required"]))
+        self.assertEqual(("CustomersV1", "CustomerId", True), (by["CustomerId"]["lookupList"], by["CustomerId"]["lookupField"], by["CustomerId"]["required"]))
+        self.assertEqual(self.TYPES, by["PaymentType"]["choices"])
+        self.assertEqual(self.STATUSES, by["PaymentStatus"]["choices"])
+        self.assertEqual("請求前", by["PaymentStatus"]["default"])
+        self.assertEqual(self.METHODS, by["PaymentMethod"]["choices"])
+        self.assertEqual({"Amount": "Currency", "ReceivedAmount": "Currency", "Memo": "Note", "InvoiceDate": "DateTime",
+                          "DueDate": "DateTime", "ReceivedDate": "DateTime"},
+                         {k: by[k]["type"] for k in ("Amount", "ReceivedAmount", "Memo", "InvoiceDate", "DueDate", "ReceivedDate")})
+        self.assertEqual({"PaymentId", "WorkId", "CustomerId", "PaymentType", "PaymentStatus", "Amount"}, {k for k, f in by.items() if f["required"]})
+        self.assertLessEqual(sum(1 for f in by.values() if f["indexed"]), 20)
+        self.assertLessEqual(sum(1 for f in by.values() if f["type"] in ("Lookup", "User")), 12)
+
+    def test_views_are_threshold_safe(self):
+        views = LISTS["Payments"]["views"]
+        fields = {f["internalName"]: f for f in LISTS["Payments"]["fields"]}
+        self.assertEqual(["入金一覧", "入金状態別ボード", "期日順"], [v["name"] for v in views])
+        self.assertEqual(["PaymentId", "Title", "WorkCode", "CustomerCode", "PaymentType", "PaymentStatus", "Amount", "DueDate"], views[0]["fields"])
+        for v in views:
+            self.assertNotIn("<Neq", v["query"], v["name"])
+            root = ET.fromstring("<Query>" + v["query"] + "</Query>")
+            for op in ("And", "Or"):
+                for node in root.iter(op):
+                    self.assertEqual(2, len(list(node)), f"{v['name']}: <{op}> must be binary")
+            first = root.find(".//FieldRef")
+            self.assertTrue(fields[first.get("Name")]["indexed"], v["name"])
+            self.assertLessEqual(sum(1 for c in v["fields"] if fields.get(c, {}).get("type") in ("Lookup", "User")), 12)
+        self.assertIn('<GroupBy Collapse="TRUE"><FieldRef Name="PaymentStatus"/></GroupBy>', views[1]["query"])
+        due = views[2]["query"]
+        for s in ("請求中", "未入金", "一部入金"):
+            self.assertIn(">%s<" % s, due)
+        self.assertNotIn(">入金済<", due)
+        self.assertIn('<OrderBy><FieldRef Name="DueDate" Ascending="TRUE"/></OrderBy>', due)
+
+    def test_sample_follows_schema_and_work_history(self):
+        rows = self.read("payments.csv")
+        fields = {f["internalName"]: f for f in LISTS["Payments"]["fields"]}
+        self.assertEqual(["Title"] + list(fields), list(rows[0]))
+        self.assertEqual(gen.HEADERS["payments"], list(rows[0]))
+        self.assertTrue(30 <= len(rows) <= 40)
+        self.assertEqual([f"PAY-{i:04d}" for i in range(1, len(rows) + 1)], [r["PaymentId"] for r in rows])
+        works = {r["WorkId"]: r for r in self.read("work_history.csv")}
+        customers = {r["CustomerId"] for r in self.read("customers.csv")}
+        self.assertEqual(set(self.STATUSES), {r["PaymentStatus"] for r in rows})
+        self.assertTrue({"契約金", "中間金", "最終金", "小口"} <= {r["PaymentType"] for r in rows})
+        for r in rows:
+            pid = r["PaymentId"]
+            self.assertIn("(架空)", r["Title"], pid)
+            self.assertIn(r["WorkId"], works, pid)
+            self.assertEqual(r["WorkId"], r["WorkCode"], pid)                            # Lookup <-> redundant text
+            self.assertEqual(r["CustomerId"], r["CustomerCode"], pid)
+            self.assertEqual(works[r["WorkId"]]["CustomerCode"], r["CustomerId"], pid)   # same customer as the work
+            self.assertIn(r["CustomerId"], customers, pid)
+            self.assertIn(r["PaymentType"], self.TYPES, pid)
+            self.assertIn(r["PaymentMethod"], self.METHODS + [""], pid)
+            if works[r["WorkId"]]["WorkClass"] == "小口":
+                self.assertEqual("小口", r["PaymentType"], pid)
+            amount = int(r["Amount"])
+            self.assertGreater(amount, 0, pid)
+            received = int(r["ReceivedAmount"]) if r["ReceivedAmount"] else 0
+            for col in ("InvoiceDate", "DueDate", "ReceivedDate"):
+                if r[col]:
+                    date.fromisoformat(r[col])
+            st = r["PaymentStatus"]
+            if st == "入金済":
+                self.assertEqual((amount, True), (received, bool(r["ReceivedDate"])), pid)
+            elif st == "一部入金":
+                self.assertTrue(0 < received < amount and r["ReceivedDate"], pid)
+            elif st in ("請求中", "未入金"):
+                self.assertTrue(received == 0 and r["InvoiceDate"] and not r["ReceivedDate"], pid)
+            elif st == "請求前":
+                self.assertTrue(received == 0 and not r["InvoiceDate"] and not r["ReceivedDate"], pid)
+            else:  # 取消
+                self.assertTrue(received == 0 and not r["ReceivedDate"], pid)
+            if r["InvoiceDate"] and r["DueDate"]:
+                self.assertLessEqual(r["InvoiceDate"], r["DueDate"], pid)
+            if r["ReceivedDate"]:
+                self.assertGreaterEqual(r["ReceivedDate"], r["InvoiceDate"], pid)
+
+    def test_one_active_contract_final_or_petty_payment_per_work(self):
+        """Duplicate-entry guard (design 3.3-1): non-cancelled 契約金/最終金/小口 appear at most once per work."""
+        seen = set()
+        for r in self.read("payments.csv"):
+            if r["PaymentStatus"] != "取消" and r["PaymentType"] in ("契約金", "最終金", "小口"):
+                key = (r["WorkId"], r["PaymentType"])
+                self.assertNotIn(key, seen, r["PaymentId"])
+                seen.add(key)
+
+    def test_fixed_amount_works_are_fully_covered_by_their_instalments(self):
+        """Duplicate-entry guard: where WorkHistory.Amount is fixed, the non-cancelled Payments.Amount adds up to it."""
+        works = {r["WorkId"]: r for r in self.read("work_history.csv")}
+        rows = self.read("payments.csv")
+        total, count = {}, {}
+        for r in rows:
+            count[r["WorkId"]] = count.get(r["WorkId"], 0) + 1
+            if r["PaymentStatus"] != "取消":
+                total[r["WorkId"]] = total.get(r["WorkId"], 0) + int(r["Amount"])
+        self.assertTrue([w for w, n in count.items() if n >= 3], "sample includes a work with 契約金/中間金/最終金")
+        checked = 0
+        for wid, w in works.items():
+            if w["Amount"] and wid in total:
+                self.assertEqual(int(w["Amount"]), total[wid], wid)
+                checked += 1
+        self.assertGreaterEqual(checked, 15)
 
 
 if __name__ == "__main__":

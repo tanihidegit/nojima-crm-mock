@@ -403,10 +403,10 @@ class ActivityLogsTests(unittest.TestCase):
 
     def test_existing_lists_are_untouched(self):
         doc = json.loads(C.SCHEMA_PATH.read_text(encoding="utf-8-sig"))
-        self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService", "Vendors", "SubcontractAssignments"], [l["internalName"] for l in doc["lists"]])
+        self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService", "Vendors", "SubcontractAssignments", "Payments"], [l["internalName"] for l in doc["lists"]])
         by = {l["internalName"]: l for l in doc["lists"]}
         self.assertEqual({"CustomersV1": 12, "Properties": 12, "WorkHistory": 29, "ActivityLogs": 11,
-                          "Opportunities": 22, "AfterService": 19, "Vendors": 5, "SubcontractAssignments": 10},
+                          "Opportunities": 22, "AfterService": 19, "Vendors": 5, "SubcontractAssignments": 10, "Payments": 16},
                          {name: len(lst["fields"]) for name, lst in by.items()})
         for name, (_digest, n) in EXISTING_COLUMNS.items():
             self.assertEqual(n + sum(1 for c in ADDED_COLUMNS + LINKAGE_COLUMNS if c[0] == name) +
@@ -973,6 +973,49 @@ class VendorAssignmentContractTests(unittest.TestCase):
         id_link = next(node for node in found_nodes if node.get("txtContent") == "[$AfterServiceId]")
         self.assertIn("/Lists/AfterService/DispForm.aspx?ID=", id_link["attributes"]["href"])
         self.assertIn("[$ID]", id_link["attributes"]["href"])
+
+
+class PaymentsContractTests(unittest.TestCase):
+    """Payments (入金管理): 16 fields, 9 indexed (<=20), 2 nav Lookups (<=12), PAY-NNNN key."""
+
+    def _item(self, **over):
+        d = {"Id": 1, "Title": "契約金 W00001 新築工事(架空)", "PaymentId": "PAY-0001",
+             "WorkId": {"Id": 3, "WorkId": "W00001"}, "CustomerId": {"Id": 7, "CustomerId": "C1001"},
+             "WorkCode": "W00001", "CustomerCode": "C1001", "PaymentType": "契約金", "PaymentStatus": "入金済",
+             "InvoiceDate": "2026-05-15T00:00:00Z", "DueDate": "2026-05-31T00:00:00Z", "ReceivedDate": "2026-05-29T00:00:00Z",
+             "Amount": 8418000, "ReceivedAmount": 8418000, "PaymentMethod": "銀行振込", "BankAccount": None, "Memo": None, "RunId": None}
+        d.update(over)
+        return d
+
+    def test_contract_exposes_payments(self):
+        a = C.build_contract()["lists"]["Payments"]
+        self.assertEqual(("Lists/Payments", "PaymentId", "^PAY-[0-9]{4,}$"), (a["urlName"], a["keyField"], a["keyPattern"]))
+        self.assertIn("WorkId/Id,WorkId/WorkId", a["select"])
+        self.assertIn("CustomerId/Id,CustomerId/CustomerId", a["select"])
+        self.assertEqual("WorkId,CustomerId", a["expand"])
+        by = {f["name"]: f for f in a["fields"]}
+        self.assertEqual(16, len(by))
+        self.assertEqual(9, sum(1 for f in by.values() if f["indexed"]))
+        self.assertTrue(by["PaymentId"]["required"] and by["PaymentId"]["indexed"] and by["PaymentId"]["unique"])
+        self.assertEqual(("WorkHistory", "WorkId"), (by["WorkId"]["lookupList"], by["WorkId"]["lookupField"]))
+        self.assertEqual(("CustomersV1", "CustomerId"), (by["CustomerId"]["lookupList"], by["CustomerId"]["lookupField"]))
+        self.assertEqual(["契約金", "中間金", "最終金", "追加工事費", "小口", "その他"], by["PaymentType"]["choices"])
+        self.assertEqual(["請求前", "請求中", "入金済", "一部入金", "未入金", "取消"], by["PaymentStatus"]["choices"])
+        self.assertEqual(["銀行振込", "現金", "手形", "その他"], by["PaymentMethod"]["choices"])
+
+    def test_key_and_validate_item(self):
+        self.assertTrue(C.is_key("Payments", "PAY-0001"))
+        self.assertFalse(C.is_key("Payments", "W00001"))
+        self.assertFalse(C.is_key("Payments", "PAY-1"))
+        dto = C.validate_item("Payments", self._item())
+        self.assertEqual(("PAY-0001", {"id": 3, "key": "W00001"}, {"id": 7, "key": "C1001"}),
+                         (dto["PaymentId"], dto["WorkId"], dto["CustomerId"]))
+        for bad, code in (({"PaymentId": None}, "REQUIRED_MISSING"), ({"PaymentId": "W00001"}, "KEY_FORMAT"),
+                          ({"Amount": None}, "REQUIRED_MISSING"), ({"PaymentStatus": "支払済"}, "CHOICE_UNKNOWN"),
+                          ({"PaymentType": "頭金"}, "CHOICE_UNKNOWN"), ({"PaymentMethod": "小切手"}, "CHOICE_UNKNOWN")):
+            with self.assertRaises(C.ContractError) as ctx:
+                C.validate_item("Payments", self._item(**bad))
+            self.assertEqual(code, str(ctx.exception), bad)
 
 
 if __name__ == "__main__":

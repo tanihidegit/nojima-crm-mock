@@ -3,6 +3,7 @@
 - **状態**: 12月以降の設計案（docs のみ・LOW）。11/30 MVP の範囲外
 - **追跡**: [Issue #95](https://github.com/tanihidegit/nojima-crm-mock/issues/95)
 - **背景**: Salesforce 棚卸しで入金管理が 1,056 件あり、売上と連動する業務コアと判明（件数は PO 提供の棚卸し結果。本書では実データを扱わない）
+- **更新**: schema 追加（`Payments`）に伴い、列名・選択肢・遷移規則は [payment_management_design](../payments/payment_management_design.md) と `lists.json` を正とする（`Status`→`PaymentStatus`、`PaidDate`→`ReceivedDate`、`ScheduledDate`→`DueDate`、`Notes`→`Memo`。延滞は保存せず導出）。本書の §4 未決事項は引き続き有効
 - **関連**: [Opportunities 設計](OPPORTUNITIES_LIST_DESIGN.md) / [Contracts 設計](CONTRACTS_LIST_DESIGN.md) / [UI モック](PAYMENT_UI_MOCK.md) / [移行計画](PAYMENT_MIGRATION_PLAN.md)
 
 > [!CAUTION]

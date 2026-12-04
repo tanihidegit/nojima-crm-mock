@@ -185,8 +185,8 @@ class CleanMatchTests(Base):
 
     def test_the_committed_schema_has_the_expected_shape(self):
         m = model()
-        self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService", "Vendors", "SubcontractAssignments"], [l["name"] for l in m])
-        self.assertEqual(120, sum(len(l["columns"]) for l in m))  # base 95 + 10 additive fields + 15 new-list fields
+        self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService", "Vendors", "SubcontractAssignments", "Payments"], [l["name"] for l in m])
+        self.assertEqual(136, sum(len(l["columns"]) for l in m))  # base 95 + 10 additive fields + 15 new-list fields + 16 Payments fields
 
     def test_pre_built_age_band_snapshot_gets_additive_only_fix_plan(self):
         m = model()
@@ -319,6 +319,32 @@ class CleanMatchTests(Base):
         self.assertFalse(plan["destructive"] or any(a["destructive"] for a in plan["actions"]))
         self.assertEqual([], plan["manual"])
         self.assertFalse([a for a in plan["actions"] if any(w in a["action"] for w in sd.FORBIDDEN_ACTION_WORDS)])
+
+    def test_pre_payments_snapshot_differs_only_by_the_missing_payments_list(self):
+        cols = {c["internal"] for c in listof(model(), "Payments")["columns"]}
+        self.assertEqual(16, len(cols))
+        for fmt in RENDERERS:
+            with self.subTest(fmt=fmt):
+                m = model()
+                m.remove(listof(m, "Payments"))
+                code, found, out = self.codes(m, fmt)
+                self.assertEqual(1, code, out)
+                self.assertEqual({("LIST_MISSING", "Payments", None)}, found)   # Payments addition only; nothing else drifts
+                plan_path = self.tmp / ("fix_pay_%s.json" % fmt)
+                self.run_tool(self.write(RENDERERS[fmt](m)), "--fix-plan", str(plan_path))
+                plan = json.loads(plan_path.read_text(encoding="utf-8"))
+                self.assertEqual(1, sum(a["action"] == "create_list" for a in plan["actions"]))
+                self.assertEqual(cols, {a["column"] for a in plan["actions"] if a["action"] == "add_column"})
+                self.assertEqual({"Payments"}, {a["list"] for a in plan["actions"]})
+                self.assertEqual(17, len(plan["actions"]))
+                self.assertFalse(plan["destructive"] or any(a["destructive"] for a in plan["actions"]))
+                self.assertEqual([], plan["manual"])
+                spec = {a["column"]: a["detail"]["spec"] for a in plan["actions"] if a["action"] == "add_column"}
+                self.assertEqual(("WorkHistory", "WorkId", True), (spec["WorkId"]["lookupList"], spec["WorkId"]["lookupField"], spec["WorkId"]["required"]))
+                self.assertEqual(("CustomersV1", "CustomerId", True), (spec["CustomerId"]["lookupList"], spec["CustomerId"]["lookupField"], spec["CustomerId"]["required"]))
+                self.assertEqual(["請求前", "請求中", "入金済", "一部入金", "未入金", "取消"], spec["PaymentStatus"]["choices"])
+                self.assertEqual("請求前", spec["PaymentStatus"]["default"])
+                self.assertEqual("Currency", spec["Amount"]["type"])
 
     def test_pre_after_service_snapshot_gets_create_list_plus_19_add_column_fix_plan(self):
         cols = {c["internal"] for c in listof(model(), "AfterService")["columns"]}

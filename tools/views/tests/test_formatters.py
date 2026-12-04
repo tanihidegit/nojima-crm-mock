@@ -165,7 +165,7 @@ class FormatterTests(unittest.TestCase):
                     self.assertNotIn(key, doc)
                 self.assertNotIn(Path(name).stem, names)
                 self.assertNotIn(name, existing_files)
-        # views.json は既定のビュー24件・列書式10件・ボード書式4件
+        # views.json は既定のビュー27件(Payments 3件を含む)・列書式10件・ボード書式4件
         self.assertEqual(len(VIEWS["columnFormatting"]), 10)
         after_service_formatter = next(
             item for item in VIEWS["columnFormatting"]
@@ -173,7 +173,7 @@ class FormatterTests(unittest.TestCase):
         )
         self.assertEqual("column_formatting/AfterService.AfterServiceId.column.json", after_service_formatter["file"])
         self.assertEqual(len(VIEWS.get("viewFormatting", [])), 4)
-        self.assertEqual(len(names), 24)
+        self.assertEqual(len(names), 27)
 
 
 if __name__ == "__main__":

@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[2]
 # provisioning/schema/lists.json を canonical JSON (sort_keys・区切り最小・ensure_ascii=False) にした sha256。
 # 改行コード差(CRLF/LF)を吸収するためファイルバイトではなく内容で固定する。
 # スキーマを意図して変更したら、独立レビューのうえここを更新する。基準: main + Opportunity→WorkHistory Flow 同期 + AfterService 17列・索引8列・標準ビュー3本追加。
-EXPECTED_CONTRACT_HASH = "c5668aa644a5491b4bfa2d31aeae58807aeca481c50139f874ca95d72f5fb41e"
+EXPECTED_CONTRACT_HASH = "8ac3ca3318eb9648f354fbe01dccc4a13084b2ded1455de8ec842e17ac6ab553"
 SAMPLE_FILES = ("customers.csv", "properties.csv", "work_history.csv")
 DEFAULT_SAMPLE_ROWS = 30
 REQUIRED_DOCS = (

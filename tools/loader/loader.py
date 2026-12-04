@@ -36,11 +36,13 @@ DATASETS = (
 # It has no business key column (auto item Id), so rows are keyed by file order: A0001..
 PLAN_ONLY = (
     ("ActivityLogs", "activity_logs.csv", None),
+    ("Payments", "payments.csv", "PaymentId"),
 )
 ALL_DATASETS = DATASETS + PLAN_ONLY
 _LOADED_LISTS = {d[0] for d in ALL_DATASETS}
 FICTION_MARKER = "架空"
 ID_RE = re.compile(r"[CBW][0-9]{4,}")
+KEY_RE = {"Payments": re.compile(r"PAY-[0-9]{4,}")}  # lists whose business key is not C/B/W + digits
 PII_RE = re.compile(r"@|(?<![0-9])0[0-9]{1,4}-[0-9]{1,4}-[0-9]{3,4}(?![0-9])|〒|[0-9]{3}-[0-9]{4}")
 
 
@@ -153,8 +155,9 @@ def validate(schema_path=DEFAULT_SCHEMA, sample_dir=DEFAULT_SAMPLE, use_dq=None)
                 seen_idents[name].add(ident)
             else:
                 key = row.get(key_col) or ""
-                label = key if ID_RE.fullmatch(key) else "<row#%d>" % (i + 2)
-                if not ID_RE.fullmatch(key):
+                key_re = KEY_RE.get(name, ID_RE)
+                label = key if key_re.fullmatch(key) else "<row#%d>" % (i + 2)
+                if not key_re.fullmatch(key):
                     findings.append(("ID_INVALID", name, label))
                     continue
                 if key in keys[name]:
@@ -190,16 +193,17 @@ def validate(schema_path=DEFAULT_SCHEMA, sample_dir=DEFAULT_SAMPLE, use_dq=None)
     # referential integrity (parents first, in load order)
     prop_customer = {r["key"]: r["lookups"].get("Customer", (None, None))[1] for r in out["Properties"]}
     work_customer = {r["key"]: r["lookups"].get("Customer", (None, None))[1] for r in out["WorkHistory"]}
-    for name in ("Properties", "WorkHistory", "ActivityLogs"):
+    for name in ("Properties", "WorkHistory", "ActivityLogs", "Payments"):
         for r in out[name]:
             row = r["_row"]
             for fname, (plist, pkey) in r["lookups"].items():
                 if pkey not in keys.get(plist, ()):
                     findings.append(("ORPHAN_REFERENCE", name, r["key"]))
-            for fname, code in (("Customer", "CustomerCode"), ("Property", "PropertyCode")):
+            mirrors = (("CustomerId", "CustomerCode"), ("WorkId", "WorkCode")) if name == "Payments" else (("Customer", "CustomerCode"), ("Property", "PropertyCode"))
+            for fname, code in mirrors:
                 if fname in r["lookups"] and (row.get(code) or "") != r["lookups"][fname][1]:
                     findings.append(("CODE_MIRROR_MISMATCH", name, r["key"]))
-            if name == "ActivityLogs" and "WorkId" in r["lookups"]:
+            if name in ("ActivityLogs", "Payments") and "WorkId" in r["lookups"]:
                 wk = r["lookups"]["WorkId"][1]
                 if wk in work_customer and work_customer[wk] != r["lookups"].get("CustomerId", (None, None))[1]:
                     findings.append(("WORK_CUSTOMER_MISMATCH", name, r["key"]))
