@@ -162,7 +162,8 @@
 **条件**: (a) AfterService から有償発展の `WorkHistory` が作成済みで逆リンク済み、(b) その `WorkHistory` に紐づく Payments が**全件未入金**（状態が請求前／未入金／請求中のいずれかで、入金額合計が 0）。Payments が 0 件の場合も未入金として扱うが、「#221 の対象外だったために 0 件」の可能性を除くため、PO が確認する。
 
 **判定手順（読み取りのみ・書込前に必須）**
-1. 親 AfterService の `RelatedWorkCode` で派生工事を 1 行に特定する。0 行または 2 行以上は**曖昧として停止**（B8 の孤児工事・複数一致と同じ扱い）
+0. **整合性前提確認（Lookup と Code の一致）**: ①親 AfterService の `RelatedWork`（Lookup の Id）から `WorkHistory` を取得する。②取得した `WorkHistory.WorkId` が親の `RelatedWorkCode` と**文字列として一致**することを確認する。③不一致（または片方のみ空）なら `LOOKUP_CODE_MISMATCH` を記録し、**取消を中断して手動解決キュー（PO 確認）へ回す**。以降の手順はこの確認を通過した場合のみ進める
+1. 親 AfterService の `RelatedWorkCode` で派生工事を 1 行に特定する（手順 0 で `RelatedWork` の指す行と同一であること）。0 行または 2 行以上は**曖昧として停止**（B8 の孤児工事・複数一致と同じ扱い）
 2. 当該工事の Payments を全件取得する。**取得に失敗した場合は未入金とみなさず停止**
 3. 入金額合計が 0 かつ全件が未入金系の状態であることを確認する。1 件でも入金済み・一部入金・不明な状態値があれば**取消不可**
 4. 被参照確認（下記）を通過すること
@@ -170,8 +171,8 @@
 **取消手順（取消可の場合・この順序、各段で再検索して冪等にする）**
 1. Payments 全件を取消状態へ更新する（物理削除しない）。ログ: `CANCEL_PAYMENT`
 2. 派生工事を取消扱いにする（物理削除しない。識別マークを付与）。ログ: `CANCEL_WORK_FROM_AFTERSERVICE`。使用する列（`ContractStatus` の取消値、`RunId` へのマーク `-CANCELLED-FROM-AFTERSERVICE` 等）は**列・選択肢の追加が要るかを H2 で確認**する（現行スキーマの選択肢に未確認）
-3. 親 AfterService の `RelatedWork` / `RelatedWorkCode` を空にし、状態を再評価中へ戻す（逆リンク解除）。ログ: `UNLINK_WORK_FROM_AFTERSERVICE`
-4. 親 AfterService 自体を「要再判定」とするか「取消」とするかは **PO 判断**（自動では決めない）
+3. **（自動）** 親 AfterService の逆リンクを解除する。`RelatedWork`（Lookup Id）と `RelatedWorkCode` を**両方とも空**に更新する（**片方だけ空で残さない**＝整合性後処理）。あわせて `Status` を現行 `lists.json` に実在する選択肢のうち未確定扱いに近い **`調査中`** に設定する（`再評価中` という選択肢は存在せず、使用しない）。ログ: `UNLINK_WORK_FROM_AFTERSERVICE`
+4. **（PO 判断）** 親 AfterService の最終的な `Status` は、PO が手動解決キューを見て実在選択肢（`未対応` / `調査中` / `手配中` / `対応中` / `完了` / `クローズ`）から継続対応・取消（`クローズ`）・再発防止対応などを**手動で**設定する。自動では決めない。なお `IsBillable` を `有償発展` から `無償` へ戻すかも同じく PO 判断とする
 
 順序の理由: 先に親の逆リンクを外すと、工事が親キーを持たないため孤児化して機械的に特定できなくなる。工事と入金を取消済みにしてから最後に外す。途中失敗時は、取消済みの段を再検索で「書込済み」と判定して続きから再開する。
 
@@ -179,7 +180,7 @@
 
 **共通の被参照確認条件（§3.1 の判定基準 ② の具体化）**: 取消前に、派生工事を参照する他レコード（`ActivityLogs`、他の AfterService の `RelatedWork`、契約・Payments 以外の参照）を列挙する。参照が**親 1 件のみ**で、解除しても循環参照・孤児を生まない場合に限り取消可。他の AfterService など想定外の参照が見つかれば `AFTERSERVICE_CANCEL_BLOCKED` で停止し手動解決へ回す。
 
-**ログ・エラーコード（提案）**: `CANCEL_PAYMENT` / `CANCEL_WORK_FROM_AFTERSERVICE` / `UNLINK_WORK_FROM_AFTERSERVICE` / `AFTERSERVICE_CANCEL_BLOCKED`。いずれも ID・コードのみ記録（PII なし）。現行 `ActivityLogs` はこれらのキーを構造化して持てない（D4、§4 H3）ため、記録先は H3 が前提。
+**ログ・エラーコード（提案）**: `CANCEL_PAYMENT` / `CANCEL_WORK_FROM_AFTERSERVICE` / `UNLINK_WORK_FROM_AFTERSERVICE` / `AFTERSERVICE_CANCEL_BLOCKED` / `LOOKUP_CODE_MISMATCH`。いずれも ID・コードのみ記録（PII なし）。現行 `ActivityLogs` はこれらのキーを構造化して持てない（D4、§4 H3）ため、記録先は H3 が前提。
 
 ---
 
