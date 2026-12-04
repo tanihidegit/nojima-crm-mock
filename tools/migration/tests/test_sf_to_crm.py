@@ -331,5 +331,107 @@ class TestCli(unittest.TestCase):
             self.assertNotIn("example.com", err)
 
 
+PAY_MAP = json.loads((HERE / "samples" / "sample_payments_map.json").read_text(encoding="utf-8"))
+
+
+def pay_row(opp="OPP-1", **kw):
+    base = row(**{"Opportunity.Id": opp, "Opportunity.StageName": "Negotiation", "Opportunity.Amount": "1,500,000",
+                  "Opportunity.CloseDate": "2026-01-31"})
+    base.update(kw)
+    return base
+
+
+def pay(rows, pmap=PAY_MAP):
+    _, rep = run(rows)
+    return m.convert_payments(rows, SCHEMA, rep["id_crosswalk"], pmap)
+
+
+def ucodes(unresolved):
+    return [u["code"] for u in unresolved]
+
+
+class TestPayments(unittest.TestCase):
+    def test_column_mapping(self):
+        out, un = pay([pay_row(**{"Payment_Method__c": "Bank Transfer", "Opportunity.Type": "New Business"})])
+        p = out[0]
+        self.assertEqual(list(p.keys()), SCHEMA["Payments"]["columns"])
+        self.assertEqual((p["PaymentId"], p["WorkId"], p["CustomerId"]), ("PAY-0001", "W00001", "C001"))
+        self.assertEqual((p["Amount"], p["DueDate"], p["PaymentStatus"]), (1500000, "2026-01-31", "請求中"))
+        self.assertEqual((p["PaymentType"], p["PaymentMethod"], p["Memo"]), ("契約金", "銀行振込", "SF:OPP-1"))
+        self.assertEqual(un, [])
+
+    def test_unknown_type_falls_back_and_queues(self):
+        out, un = pay([pay_row()])
+        self.assertEqual(out[0]["PaymentType"], "その他")
+        self.assertEqual(ucodes(un), ["PAYMENT_TYPE_UNRESOLVED"])
+
+    def test_status_unmapped_excluded(self):
+        out, un = pay([pay_row()], pmap=None)
+        self.assertEqual(out, [])
+        self.assertIn("STATUS_UNMAPPED", ucodes(un))
+
+    def test_amount_invalid_excluded(self):
+        for bad in ("", "abc", "0", "-5"):
+            out, un = pay([pay_row(**{"Opportunity.Amount": bad})])
+            self.assertEqual(out, [])
+            self.assertEqual(ucodes(un), ["AMOUNT_INVALID"])
+
+    def test_lookup_unresolved(self):
+        rows = [pay_row()]
+        _, rep = run(rows)
+        out, un = m.convert_payments([pay_row("OPP-X")], SCHEMA, rep["id_crosswalk"], PAY_MAP)
+        self.assertEqual(out, [])
+        self.assertEqual(ucodes(un), ["LOOKUP_UNRESOLVED"])
+
+    def test_received_consistency(self):
+        out, un = pay([pay_row(**{"Payment_Received_Date__c": "2026-02-01"})])  # 請求中なのに入金日
+        self.assertEqual(out[0]["ReceivedDate"], "")
+        self.assertIn("RECEIVED_DATE_STATUS_MISMATCH", ucodes(un))
+        out, un = pay([pay_row(**{"Opportunity.StageName": "Closed Won"})])  # 入金済なのに入金日なし
+        self.assertEqual(out[0]["ReceivedAmount"], 1500000)
+        self.assertIn("RECEIVED_DATE_MISSING", ucodes(un))
+
+    def test_invalid_date_queued(self):
+        out, un = pay([pay_row(**{"Opportunity.CloseDate": "2026-13-40"})])
+        self.assertEqual(out[0]["DueDate"], "")
+        self.assertIn("INVALID_DATE", ucodes(un))
+
+    def test_payment_map_target_must_be_in_choices(self):
+        with self.assertRaises(m.MigrationError):
+            pay([pay_row()], pmap={"status": {"Negotiation": "延滞"}})
+
+    def test_idempotent_and_order_independent(self):
+        rows = [pay_row("OPP-2", **{"Account.Id": "A2"}), pay_row("OPP-1")]
+        a, _ = pay(rows)
+        b, _ = pay(rows)
+        self.assertEqual(a, b)
+        self.assertEqual([x["Memo"] for x in a], ["SF:OPP-1", "SF:OPP-2"])
+        self.assertEqual([x["PaymentId"] for x in a], ["PAY-0001", "PAY-0002"])
+
+    def test_duplicate_opportunity_warned(self):
+        out, un = pay([pay_row(), pay_row(**{"Opportunity.Amount": "9"})])
+        self.assertEqual(len(out), 1)
+        self.assertIn("DUPLICATE_OPPORTUNITY_ID", ucodes(un))
+
+    def test_cli_off_by_default_and_opt_in(self):
+        pm = str(HERE / "samples" / "sample_payments_map.json")
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(cli("--input", str(SAMPLE), "--out-dir", d)[0], 0)
+            self.assertFalse((Path(d) / m.OUT_PAYMENTS).exists())
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(cli("--input", str(SAMPLE), "--out-dir", d, "--payments", "--payments-map", pm)[0], 0)
+            self.assertTrue((Path(d) / m.OUT_PAYMENTS_UNRESOLVED).exists())
+            # ダミー CSV には Opportunity.Amount が無いため、全件 AMOUNT_INVALID で手動確認へ回る（推測で補わない）
+            with open(Path(d) / m.OUT_PAYMENTS, encoding="utf-8", newline="") as fh:
+                self.assertEqual(next(csv.reader(fh)), SCHEMA["Payments"]["columns"])
+            self.assertEqual(read_rows(Path(d) / m.OUT_PAYMENTS), [])
+            self.assertTrue(all(u["code"] == "AMOUNT_INVALID" for u in read_rows(Path(d) / m.OUT_PAYMENTS_UNRESOLVED)))
+        with tempfile.TemporaryDirectory() as d1, tempfile.TemporaryDirectory() as d2:
+            for d in (d1, d2):
+                cli("--input", str(SAMPLE), "--out-dir", d, "--payments", "--payments-map", pm)
+            for n in (m.OUT_PAYMENTS, m.OUT_PAYMENTS_UNRESOLVED):
+                self.assertEqual((Path(d1) / n).read_bytes(), (Path(d2) / n).read_bytes())
+
+
 if __name__ == "__main__":
     unittest.main()

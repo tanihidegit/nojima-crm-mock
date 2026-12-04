@@ -24,6 +24,9 @@ OUT_CUSTOMERS = "new_customers_v1.csv"
 OUT_PROPERTIES = "new_properties.csv"
 OUT_WORK = "new_work_history.csv"
 OUT_REPORT = "migration_report.json"
+OUT_PAYMENTS = "new_payments.csv"
+OUT_PAYMENTS_UNRESOLVED = "手動確認_PAYMENTS_UNRESOLVED.csv"
+UNRESOLVED_COLUMNS = ("row", "code", "field", "sf_opportunity_id", "detail")
 
 REQUIRED_COLUMNS = ("Account.Id", "Account.Name")
 # 値の読替え表（PO承認制）の対象: 入力列 → 新列
@@ -322,6 +325,113 @@ def convert(rows, schema, value_map=None, run_id="SF-DRYRUN-001"):
     return outputs, report
 
 
+# --- Payments（入金管理）列写像の試作（設計: docs/migration/sf_payments_mapping_design.md）---
+# SF 側の入金実体は未確認のため、入力列は SF 商談の仮置き（Opportunity.Amount 等）。--payments 指定時のみ動く。
+PAYMENT_STATUS_RECEIVED = ("入金済", "一部入金")
+
+
+def _payment_amount(value):
+    """金額文字列→整数円。空・非数・0以下は None（推測で補わない）。"""
+    v = unicodedata.normalize("NFKC", value or "").replace(",", "").replace("¥", "").replace("円", "").strip()
+    if not re.fullmatch(r"\d+(\.0+)?", v):
+        return None
+    n = int(float(v))
+    return n if n > 0 else None
+
+
+def convert_payments(rows, schema, id_crosswalk, payment_map=None, run_id="SF-DRYRUN-001"):
+    """行リスト→(Payments 行, 手動確認キュー行)。副作用なし・冪等。
+
+    id_crosswalk は convert() の report["id_crosswalk"]。payment_map は PO 承認済みの
+    {"status": {SF値: PaymentStatus}, "type": {SF値: PaymentType}, "method": {SF値: PaymentMethod}}。
+    状態が読み替えられない行は出力せず手動確認へ回す。PaymentId は SF 商談ID 昇順で採番（入力順に依存しない）。
+    """
+    if not RUN_ID_RE.match(run_id):
+        raise MigrationError("RUN_ID_INVALID")
+    payment_map = payment_map or {}
+    for key, dest in (("status", "PaymentStatus"), ("type", "PaymentType"), ("method", "PaymentMethod")):
+        for tv in (payment_map.get(key) or {}).values():
+            if tv not in schema["Payments"]["choices"][dest]:
+                raise MigrationError("PAYMENT_MAP_TARGET_NOT_IN_CHOICES", dest)
+    works, customers = id_crosswalk["works"], id_crosswalk["customers"]
+
+    unresolved = []
+
+    def queue(i, code, field, opp, detail=""):
+        unresolved.append(OrderedDict(row=i, code=code, field=field, sf_opportunity_id=opp, detail=detail))
+
+    picked = {}
+    for i, r in enumerate(rows, start=2):
+        opp = r.get("Opportunity.Id", "")
+        if not opp:
+            continue  # 商談を持たない行は入金候補外
+        if opp in picked:
+            if picked[opp][1] != r:
+                queue(i, "DUPLICATE_OPPORTUNITY_ID", "Opportunity.Id", opp)
+            continue
+        picked[opp] = (i, r)
+
+    out = []
+    for n, opp in enumerate(sorted(picked), start=1):
+        i, r = picked[opp]
+        wid, cid = works.get(opp), customers.get(r.get("Account.Id", ""))
+        if not wid or not cid:
+            queue(i, "LOOKUP_UNRESOLVED", "WorkId" if not wid else "CustomerId", opp)
+            continue
+        amount = _payment_amount(r.get("Opportunity.Amount"))
+        if amount is None:
+            queue(i, "AMOUNT_INVALID", "Amount", opp)
+            continue
+        status = (payment_map.get("status") or {}).get(r.get("Opportunity.StageName", ""))
+        if not status:
+            queue(i, "STATUS_UNMAPPED", "PaymentStatus", opp, "読替え表未承認または未登録")
+            continue
+        due, due_err = parse_date(r.get("Opportunity.CloseDate", ""))
+        recv, recv_err = parse_date(r.get("Payment_Received_Date__c", ""))
+        for fld, err in (("DueDate", due_err), ("ReceivedDate", recv_err)):
+            if err:
+                queue(i, err, fld, opp)
+        if recv and status not in PAYMENT_STATUS_RECEIVED:
+            queue(i, "RECEIVED_DATE_STATUS_MISMATCH", "ReceivedDate", opp, status)
+            recv = ""
+        if status in PAYMENT_STATUS_RECEIVED and not recv:
+            queue(i, "RECEIVED_DATE_MISSING", "ReceivedDate", opp, status)
+        # 全額入金のみ ReceivedAmount を確定。一部入金の実額は SF から特定できないため空欄で手動確認。
+        if status == "一部入金":
+            queue(i, "RECEIVED_AMOUNT_UNKNOWN", "ReceivedAmount", opp)
+        received_amount = amount if status == "入金済" else ""
+        ptype = (payment_map.get("type") or {}).get(r.get("Opportunity.Type", ""))
+        if not ptype:
+            queue(i, "PAYMENT_TYPE_UNRESOLVED", "PaymentType", opp, "その他で仮置き")
+            ptype = "その他"
+        method = (payment_map.get("method") or {}).get(r.get("Payment_Method__c", ""), "")
+        if r.get("Payment_Method__c") and not method:
+            queue(i, "METHOD_UNMAPPED", "PaymentMethod", opp)
+        out.append(OrderedDict([
+            ("Title", f"PAY-{n:04d}"), ("PaymentId", f"PAY-{n:04d}"), ("WorkId", wid), ("CustomerId", cid),
+            ("WorkCode", wid), ("CustomerCode", cid), ("PaymentType", ptype), ("PaymentStatus", status),
+            ("InvoiceDate", ""), ("DueDate", due), ("ReceivedDate", recv), ("Amount", amount),
+            ("ReceivedAmount", received_amount), ("PaymentMethod", method), ("BankAccount", ""),
+            ("Memo", f"SF:{opp}"),  # SF 商談ID の追跡用。Description は個人情報混入の恐れがあり転記しない
+            ("RunId", run_id),
+        ]))
+    for row in out:
+        if list(row.keys()) != schema["Payments"]["columns"]:
+            raise MigrationError("OUTPUT_COLUMNS_MISMATCH", "Payments")
+    return out, unresolved
+
+
+def write_payments(out_dir, payments, unresolved, schema, overwrite=False):
+    out_dir = Path(out_dir)
+    names = (OUT_PAYMENTS, OUT_PAYMENTS_UNRESOLVED)
+    exists = [n for n in names if (out_dir / n).exists()]
+    if exists and not overwrite:
+        raise MigrationError("OUTPUT_EXISTS", ",".join(exists))
+    out_dir.mkdir(parents=True, exist_ok=True)
+    write_csv(out_dir / OUT_PAYMENTS, schema["Payments"]["columns"], payments)
+    write_csv(out_dir / OUT_PAYMENTS_UNRESOLVED, UNRESOLVED_COLUMNS, unresolved)
+
+
 def write_csv(path, columns, rows):
     with open(path, "w", encoding="utf-8", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=columns, lineterminator="\n")
@@ -356,6 +466,8 @@ def main(argv=None):
     p.add_argument("--input", required=True, help="SF由来CSV（架空データのみ）")
     p.add_argument("--out-dir", required=True, help="出力ディレクトリ（ローカル）")
     p.add_argument("--value-map", help="PO承認済みの読替え表JSON（省略時は値を空欄にし手動突合へ）")
+    p.add_argument("--payments", action="store_true", help="Payments(入金管理)の試作出力も行う（既定は無効）")
+    p.add_argument("--payments-map", help="PO承認済みの入金読替え表JSON（status/type/method。省略時は状態未解決で全件手動確認）")
     p.add_argument("--run-id", default="SF-DRYRUN-001")
     p.add_argument("--schema", default=str(DEFAULT_SCHEMA))
     p.add_argument("--overwrite", action="store_true", help="既存の出力を上書き")
@@ -374,6 +486,11 @@ def main(argv=None):
         value_map = json.loads(Path(args.value_map).read_text(encoding="utf-8")) if args.value_map else None
         outputs, report = convert(rows, schema, value_map, args.run_id)
         write_outputs(args.out_dir, outputs, report, schema, args.overwrite)
+        if args.payments:
+            pmap = json.loads(Path(args.payments_map).read_text(encoding="utf-8")) if args.payments_map else None
+            payments, unresolved = convert_payments(rows, schema, report["id_crosswalk"], pmap, args.run_id)
+            write_payments(args.out_dir, payments, unresolved, schema, args.overwrite)
+            print(f"payments dry-run: payments={len(payments)} unresolved={len(unresolved)}")
     except MigrationError as e:
         print(f"ERROR {e}", file=sys.stderr)
         return 3 if e.code == "POSSIBLE_PERSONAL_DATA" else 2
