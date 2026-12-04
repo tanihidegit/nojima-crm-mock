@@ -15,7 +15,8 @@
 | 3 | 対象リストが sandbox に**実在**し、データがある | CustomersV1/Properties/WorkHistory、Payments（PR #221 の schema を適用済みであること） | Payments が無ければ Payments 接続（§5）は**スキップ**。リスト作成は本作業の範囲外 |
 | 4 | schema が `lists.json` と一致 | `tools/schema_diff` の結果が差分0 | 差分があれば Excel 接続前に解消（列が無いと M がエラー/空になる） |
 | 5 | 各リストの**件数を記録**（SharePoint 側） | テスト T1 の基準値 | — |
-| 6 | PO 確認事項（[差分計画 §7](excel_v3_differential_plan.md)）が決定済み | 決定済み | 未決のものは既定案で進めず PO に確認 |
+| 6 | PO 確認事項（[差分計画 §7](excel_v3_differential_plan.md) #1〜#10）が回答済み | 決定済み | 未決のものは既定案で進めず PO に確認 |
+| 7 | **M コード修正の別PRがマージ済み**（§4.3 実行開始前提条件） | マージ済み | **移行を開始しない**（金額・物件名が null 表示になる） |
 
 ## 2. 作業の流れ（概要）
 
@@ -59,6 +60,28 @@
 > 注意: 既存雛形の `Title = "CustomersV1"` 等は**内部名**で書かれている。SharePoint 実機の「リスト名」（Title）は `lists.json` の表示名（`顧客V1(検証用)`、`入金管理` 等）になっている場合があるため、**URL 内の `/Lists/<…>/` で実際のリスト名を確認**してから設定する（[TROUBLESHOOT §2](../dashboard/EXCEL_V3_TROUBLESHOOT.md)）。キー不一致は `Expression.Error: キー…に一致する行が見つかりません`。
 
 ### 4.3 取得列（`lists.json` の内部名）
+
+> [!CAUTION]
+> **実行開始前提条件（必須）**
+> 1. **別PRで v3 雛形の M コード修正が merged されていること**。修正内容:
+>    - `SalesAmountMillionYen` → `Amount` に変更
+>    - `PropertyName` → `BuildingName` に変更
+>    - `MissingField.UseNull` で黙殺していた不明列を、実 schema（`lists.json`）の列名に修正（あわせて `MissingField.Error` 化）
+> 2. **別PR未完了の状態で本 v3 移行を開始してはならない。** 現雛形のまま実行すると、Excel 上で金額・物件名が **null（空）表示**になり、エラーも出ないため気づけない。
+> 3. 別PRの期限は [差分計画 §7 #7](excel_v3_differential_plan.md) で PO が決定する（未決なら移行開始日も未確定）。
+
+**実行前チェックリスト（すべて ✔ で §5 以降へ進む）**
+
+| ✔ | 確認 | 方法 |
+|:-:|---|---|
+| ☐ | M コード修正の別PRが **main にマージ済み** | PR の状態を GitHub で確認。マージ SHA を記録 |
+| ☐ | 使用する v3 ファイルが**マージ後に再生成**したもの（旧雛形ではない） | 生成日時・コミットを記録。`SalesAmountMillionYen`／`PropertyName` が M コード内に残っていない |
+| ☐ | M コードの全取得列名が `lists.json` の内部名と一致 | 各クエリの `Table.SelectColumns` の列名を `lists.json` と1つずつ照合（または別PRのオフラインチェック結果）。不一致が 0 |
+| ☐ | `MissingField.Error` になっている（`UseNull` が残っていない） | M コードを目視（詳細エディター） |
+| ☐ | sandbox のリスト実体が `lists.json` と一致 | `tools/schema_diff` 差分 0（§1 #4） |
+
+1 つでも ☐ なら**中止**し、PO へ報告する。
+
 - 列は `Table.SelectColumns` で**必要な内部名だけ**選ぶ。`MissingField.Error` を使い、列欠落を黙って null にしない（差分計画 §2.4）。
 - 雛形の `SalesAmountMillionYen`→`Amount`、`PropertyName`→`BuildingName` の置換が必要（雛形の修正は別PR）。置換前の雛形のまま接続すると金額・物件名が空になる点に注意。
 - Lookup 列（`Customer`/`Property`/`WorkId` 等）と User 列（`*Person`）は**選ばない**。結合は `CustomerCode`／`PropertyCode`／`WorkCode`／`OpportunityCode`（Text）。
