@@ -38,6 +38,8 @@
 
 新規ビューは `provisioning/views/views.json` へ追記して適用するのが正規ルート（`tools/views_gen`。**本書・本PRでは変更しない**。実機反映と同じ別PR・承認）。以下は案（sandbox 未検証。`<In>` は未確認のため `<Or>` 入れ子を使う。base: [runbook v3 §4.1](role_dashboards_runbook_v3.md)）。
 
+> **CAML の制約**: クロスリスト結合（Payments×WorkHistory／Opportunities）は SharePoint CAML では不可。結合が要る条件は SPFx または Power Automate 補助フロー（または Power Query）で対応する（spec O-P1）。
+
 日付は固定日付または `<Today />` / `<Today OffsetDays="7" />`。当月は月初・月末の固定日付を適用時に埋める（`<Geq>`/`<Leq>`、`IncludeTimeValue="FALSE"`）。
 
 ### 3.1 営業・工事（Read 役割向け）
@@ -87,25 +89,29 @@
 
 月初・月末の日付は適用時に置換する（上記は例）。`Amount` / `ReceivedAmount` の合計は ビュー設定の「合計」（Currency 列の集計）を使う。
 
-**最終金未回収**（引渡判定は WorkHistory 結合のため Webパーツ側）:
+**最終金未入金（KPI-P6／最終金未回収リスト）**（`PaymentType=最終金` AND `PaymentStatus IN (未入金, 請求中)`。`請求前` は除外。引渡判定 `WorkStatus=引き渡し` は WorkHistory 結合のため Webパーツ側）:
 
 ```xml
 <Where><And>
   <Eq><FieldRef Name="PaymentType"/><Value Type="Choice">最終金</Value></Eq>
-  <And>
-    <Neq><FieldRef Name="PaymentStatus"/><Value Type="Choice">入金済</Value></Neq>
-    <Neq><FieldRef Name="PaymentStatus"/><Value Type="Choice">取消</Value></Neq>
-  </And>
+  <Or>
+    <Eq><FieldRef Name="PaymentStatus"/><Value Type="Choice">未入金</Value></Eq>
+    <Eq><FieldRef Name="PaymentStatus"/><Value Type="Choice">請求中</Value></Eq>
+  </Or>
 </And></Where>
 ```
+
+**未起票最終金（KPI-P6b）**: 上記の `PaymentStatus` 条件を `請求前` の `<Eq>` 1つに置き換える（引渡判定は同じく Webパーツ側）。KPI-P6 と行集合は重ならない。
 
 ### 3.2 工事・営業の「自分担当」絞込（Payments.WorkId Lookup 経由）
 
 CAML はリストをまたげないため、**元リストで担当分を取得し、`WorkCode` の集合で Payments を絞る**（spec §0.1）。
 
+> クロスリスト結合は CAML では不可。以下は元リストで取得した値を条件に埋め込む方式で、SPFx または Power Automate 補助フローでの結合が本来の解（O-P1）。
+
 1. 工事: WorkHistory に `<Eq><FieldRef Name="AssignedToPerson"/><Value Type="Integer"><UserID/></Value></Eq>` AND `WorkStatus != 引き渡し`（引渡後の最終金を見る場合は条件を外す）で `WorkId` を取得。営業: Opportunities に `SalesOwnerPerson = [Me]` で `WorkId`（商談→工事。成約前で `WorkId` 空の商談は Payments が無いため対象外）を取得。
 2. Payments に対し、取得した `WorkId` ごとの条件を `<Or>` で連結: `<Eq><FieldRef Name="WorkCode"/><Value Type="Text">W00001</Value></Eq>`。**Lookup 列（`WorkId`）ではなく Text の `WorkCode` を使う**（design §2・§8 の正本キー。Lookup 値の絞込は `LookupId="TRUE"` と ID 指定になり変わりやすい）。
-3. 1 ビューの `<Or>` の入れ子と `rowLimit` 100 に注意。担当工事が多い場合は Webパーツ側（SPFx）で結合する（O-P1）。
+3. 1 ビューの `<Or>` の入れ子と `rowLimit` 100 に注意（可変長 OR は工事数に比例して式が長くなり、100行を超えるとページングが要る）。担当工事が多い場合は Webパーツ側（SPFx）で結合する（O-P1）。規模検証は test_plan D6。
 
 ### 3.3 管理者向け
 
@@ -141,13 +147,13 @@ CAML はリストをまたげないため、**元リストで担当分を取得�
   "style": {
     "padding": "0 6px",
     "border-radius": "4px",
-    "background-color": "=if(@currentField=='' || [$PaymentStatus]=='入金済' || [$PaymentStatus]=='取消' || [$PaymentStatus]=='請求前','transparent',if(@currentField < @now,'#fde7e9',if(@currentField <= @now + 604800000,'#fff4ce','#dff6dd')))",
-    "color": "=if(@currentField=='' || [$PaymentStatus]=='入金済' || [$PaymentStatus]=='取消' || [$PaymentStatus]=='請求前','#323130',if(@currentField < @now,'#a4262c',if(@currentField <= @now + 604800000,'#5c4400','#0b6a0b')))"
+    "background-color": "=if(@currentField=='' || [$PaymentStatus]=='入金済' || [$PaymentStatus]=='取消' || [$PaymentStatus]=='請求前','transparent',if(@currentField + 86400000 < @now,'#fde7e9',if(@currentField <= @now + 604800000,'#fff4ce','#dff6dd')))",
+    "color": "=if(@currentField=='' || [$PaymentStatus]=='入金済' || [$PaymentStatus]=='取消' || [$PaymentStatus]=='請求前','#323130',if(@currentField + 86400000 < @now,'#a4262c',if(@currentField <= @now + 604800000,'#5c4400','#0b6a0b')))"
   }
 }
 ```
 
-注: `@now` は時刻付きのため、当日が「期日超過」に入る可能性がある（当日 0:00 < now）。当日を「期日間近」に寄せるなら `@currentField + 86400000 < @now` に変える。判定は sandbox で確認（spec A-5.3 の境界は「当日=間近」）。`PaymentStatus` を `[$PaymentStatus]` で参照するため、ビューに `PaymentStatus` 列を含めること。
+注: `DueDate` は日付のみ（当日 0:00）、`@now` は時刻付きのため、素の `@currentField < @now` では当日が赤になる。そこで超過を `@currentField + 86400000 < @now`（期日の翌日 0:00 を過ぎた＝`DueDate < 今日`）で判定し、**当日（`DueDate = 今日`）は黄**（spec A-5.3）。間近は `@currentField <= @now + 604800000`（今日+7日、当日含む）。JST での境界は sandbox で test_plan D5 により確認する。`PaymentStatus` を `[$PaymentStatus]` で参照するため、ビューに `PaymentStatus` 列を含めること。
 
 **Amount / ReceivedAmount（円・3桁区切り）**:
 

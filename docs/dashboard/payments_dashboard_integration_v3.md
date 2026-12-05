@@ -34,7 +34,7 @@
 | P-D2 | KPI-P5 `AssignedTo=現在ユーザー` | Text の `AssignedTo` は [Me] 不可 | `AssignedToPerson`（spec §0）に読み替え、§0.1 で結合 |
 | P-D3 | KPI-P3「未入金 OR 請求中 で DueDate < 今日」 | 延滞の導出集合は `請求中・未入金・一部入金`（design §4.3） | **3状態**（一部入金を含める）で定義。一部入金は残額督促（design P4）の対象のため。依頼文どおり2状態に絞る場合は条件を1つ減らすだけ（レビュー判断、O-P2） |
 | P-D4 | KPI-P2 入金予定額 vs 入金済額 | 入金実績は本来 `ReceivedDate` の月で集計（design §8） | 本 KPI は**予定側 `DueDate` 当月の請求に対する入金済額**（`Σ Amount` vs `Σ ReceivedAmount`、同一行集合）。`ReceivedDate` 基準の入金実績は管理者の月次サマリ（A-4）で別掲し、両者を混ぜない |
-| P-D5 | KPI-P6 `WorkStatus=引き渡し AND Payments...` | WorkStatus は WorkHistory、他は Payments（リスト跨ぎ） | Payments 側で `PaymentType=最終金 AND PaymentStatus NOT IN (入金済, 取消)` を取得し、`WorkCode` で WorkHistory の `WorkStatus = 引き渡し` と結合（Webパーツ側）。結合できない間は「最終金未回収リスト」を Payments 単独で表示し、引渡済の判定は工事列で別掲 |
+| P-D5 | KPI-P6 `WorkStatus=引き渡し AND Payments.PaymentType=最終金 AND PaymentStatus != 入金済` | `!= 入金済` だと `請求前`（未起票）・`取消`・`一部入金` まで入り、design R5 と定義が混ざる | **`PaymentStatus IN (未入金, 請求中)` に厳密化**し、`請求前` は KPI-P6b として分離。Payments 側で取得し `WorkCode` で WorkHistory の `WorkStatus = 引き渡し` と結合（Webパーツ側）。結合できない間は Payments 単独で表示し、引渡済の判定は工事列で別掲。`一部入金` の最終金は P6 に含めない（O-P6） |
 | P-D6 | KPI-P7（設計）自分担当工事の契約金額 | 設計は **Payments 権限なし**（runbook §3.1: `-`）。Payments の `契約金` 行は読めない | **Payments を読まない**。金額は `WorkHistory.Amount`（工事の確定額）。設計は WorkHistory が Read+Edit のため参照可。`DesignerPerson` / `PlannerPerson = [Me]` の工事。未入力（確定前）は「未確定」表示。**契約金（PaymentType）や入金状況・件数は一切出さない** |
 | P-D7 | A-4 予算達成: `Opportunities.EstimatedAmount` 累計 vs `Payments.ReceivedAmount` 累計 | EstimatedAmount は**見込**、ReceivedAmount は入金の事実。照合鎖は商談→工事→入金（design §5。サンプルでは R1 不一致の実例あり） | 「商談見込に対する入金の進捗」として表示し、**達成率＝実績÷見込の参考値**と注記。売上正本や会計上の予算達成とは呼ばない。差異は検知のみ（design §5 R1〜R5）。期間は PO 決定（O-P3）。リスト跨ぎのため管理者向けの Power Query／Excel v3 側集計を推奨 |
 | P-D8 | 「PaymentStatus 取消」 | 選択肢は `請求前/請求中/入金済/一部入金/未入金/取消` | 依頼のアイコン3種（✅/⚠/✕）に加え、残り3状態（請求前・請求中・一部入金）のアイコンを §A-5 で追加定義 |
@@ -46,7 +46,7 @@
 | KPI | 定義 | 元リスト・条件 |
 |---|---|---|
 | KPI-P1 今月の請求予定額 | `Σ Amount` | Payments: `DueDate` が当月 AND `PaymentStatus != 取消`。種別別（契約金/中間金/最終金/他）の内訳を併記 |
-| KPI-P2 今月の入金予定額 vs 入金済額 | `Σ Amount`（予定）と `Σ ReceivedAmount`（入金済）、差＝未回収、入金率 | Payments: KPI-P1 と同一行集合（P-D4）。`ReceivedAmount` 空は 0 とみなす |
+| KPI-P2 今月の入金進捗（請求予定額 vs 入金済額） | 請求予定＝今月 `DueDate` の `Σ Amount`、入金済＝同じ行集合の `Σ ReceivedAmount`。**差額＝請求予定 − 入金済（未達金額）**、入金率＝入金済 ÷ 請求予定。この差額は「未達金額」であり**「未回収」とは呼ばない**（未回収は KPI-P3 で別途カウント） | Payments: KPI-P1 と同一行集合（`DueDate` 当月 AND `PaymentStatus != 取消`、P-D4）。`ReceivedAmount` 空は 0 とみなす |
 | KPI-P3 未入金件数 | 件数 | Payments: `PaymentStatus IN (請求中, 未入金, 一部入金)` AND `DueDate < [Today]`（P-D3）。`DueDate` 空の行は対象外（別掲「期日未設定」） |
 | KPI-P4 自分担当商談の請求スケジュール | 件数と `Σ Amount`（未回収分）、直近の `DueDate` | Payments を §0.1 の2段階で絞る（営業: `SalesOwnerPerson = [Me]` の商談→工事→`WorkCode`）。結合不可の間は「要設定」表示 |
 
@@ -65,14 +65,15 @@ Webパーツ:
 | KPI | 定義 | 元リスト・条件 |
 |---|---|---|
 | KPI-P5 自分担当工事の入金進捗 | 入金率（`Σ ReceivedAmount ÷ Σ Amount`、取消除く）と未回収額 | WorkHistory: `AssignedToPerson = [Me]`（P-D2）→ `WorkCode` で Payments を結合。`WorkStatus != 引き渡し` と引渡済を分けて表示 |
-| KPI-P6 引渡後・最終金未回収件数 | 件数と `Σ (Amount − ReceivedAmount)` | Payments: `PaymentType = 最終金` AND `PaymentStatus NOT IN (入金済, 取消)` に、WorkHistory `WorkStatus = 引き渡し` を `WorkCode` 結合（P-D5）。依頼文の「工期完了」は WorkStatus の最終段階「引き渡し」と同義と解釈 |
+| KPI-P6 工期完了・最終金未入金件数（厳密版） | 件数と `Σ (Amount − ReceivedAmount)` | WorkHistory `WorkStatus = 引き渡し` AND 関連 Payments（`PaymentType = 最終金`）の `PaymentStatus IN (未入金, 請求中)`（P-D5）。**`請求前` は除外**（未起票・未請求の最終金は KPI-P6b）。`WorkCode` 結合。依頼文の「工期完了」は WorkStatus の最終段階「引き渡し」と同義と解釈。最終金未回収リストも同じ定義 |
+| KPI-P6b 未起票最終金件数 | 件数 | WorkHistory `WorkStatus = 引き渡し` AND 関連 Payments（`PaymentType = 最終金`）の `PaymentStatus = 請求前`（請求書未発行。design R5 の入口）。KPI-P6 と行集合は重ならない |
 
 Webパーツ:
 
 | パーツ | 内容 | 備考 |
 |---|---|---|
 | 自分担当工事の入金状況 | 工事ごとに 契約金／中間金／最終金 の入金状態を横並び（状態アイコン＋金額）。追加工事費・小口・その他は「他」にまとめる | 中間金は複数回ありうるため、件数・入金済件数（例 2/3）で表示。工事はWorkHistory側で `AssignedToPerson = [Me]` |
-| 最終金未回収リスト | KPI-P6 の行一覧。引渡日（`CompletedOn`）からの経過日数、残額、`DueDate` | 経過日数は Webパーツ側算出。design R5（最終金が請求前のまま）も別掲 |
+| 最終金未回収リスト | KPI-P6 と**同じ定義**の行一覧（最終金・`未入金`/`請求中`・引渡済）。引渡日（`CompletedOn`）からの経過日数、残額、`DueDate` | 経過日数は Webパーツ側算出。請求前の最終金（design R5）はこのリストに含めず、KPI-P6b の件数と別リストで確認 |
 
 ## A-3. 設計ダッシュボードへの統合（軽量）
 
@@ -106,7 +107,7 @@ Webパーツ:
   ※既存 A-1 セクションの下に「入金（Payments）」見出しで追加
 
 工事ダッシュボード（Payments=Read）
-  [KPI行]  P5 自分担当の入金進捗 | P6 最終金未回収件数
+  [KPI行]  P5 自分担当の入金進捗 | P6 最終金未入金件数 | P6b 未起票最終金件数
   [一覧]   自分担当工事の入金状況（契約金/中間金/最終金）
   [一覧]   最終金未回収リスト
   ※既存 A-2 セクションの下に追加
@@ -141,7 +142,8 @@ Webパーツ:
 | 区分 | 条件 | 色 |
 |---|---|---|
 | 期日超過 | 未回収 AND `DueDate < 今日` | 赤 |
-| 期日間近 | 未回収 AND `今日 <= DueDate <= 今日+7日` | 黄 |
+| **当日** | 未回収 AND `DueDate = 今日`（境界値。超過ではない） | 黄 |
+| 期日間近 | 未回収 AND `今日 <= DueDate <= 今日+7日`（当日を含む） | 黄 |
 | 通常 | 未回収 AND `DueDate > 今日+7日` | 緑 |
 | 色なし | `入金済` / `取消` / `請求前`、または `DueDate` 空 | 既定色（色を付けない） |
 
@@ -166,4 +168,5 @@ Webパーツ:
 | O-P2 | KPI-P3 の対象状態を2状態（依頼文）にするか3状態（design §4.3）にするか | 3状態（本書の採用） |
 | O-P3 | 予算達成状況の対象期間・基準（成約月か `ContractSignedOn` か。spec O2 と連動） | PO 決定 |
 | O-P4 | 税込／税抜（design §9-1）が決まるまで金額 KPI の注記を残す | 注記を残す |
-| O-P5 | 設計 KPI-P7 を `WorkHistory.Amount`（確定額）にした点の承認 | 権限マトリクスどおり。承認を依頼 |
+| O-P6 | 一部入金の最終金を KPI-P6 に含めるか（P6 は 未入金/請求中 のみ。残額督促は未入金アラートで拾う） | 現定義のまま。必要なら別KPI |
+| O-P5 設計 KPI-P7 を `WorkHistory.Amount`（確定額）にした点の承認 | 権限マトリクスどおり。承認を依頼 |
