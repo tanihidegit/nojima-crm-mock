@@ -39,8 +39,8 @@
 |---|---|---|
 | D1 | A1 の商談を再保存/フロー再実行 | Payments 件数**不変**、`PAYMENTS_GENERATION_SKIP`（EXISTS） |
 | D2 | 手動救済起動 | 件数不変 |
-| D3 | 1行のみ存在（途中失敗模擬） | 追加作成もしない。`PAYMENTS_GENERATION_SKIP`（PARTIAL）＋PO確認キュー |
-| D4 | 全行 `取消` の商談で自動トリガー | 再作成されない（SKIP）。手動起動でのみ再作成 |
+| D3 | 有効行が1〜2件のみ存在（途中失敗・手動作成の模擬） | 追加作成もしない。`PAYMENTS_GENERATION_SKIP`（PARTIAL）＋PO確認キュー |
+| D4 | 担当者が全行を `取消`（廃棄マーク無し）した商談で自動トリガー/日次救済 | 再作成されない（`PAYMENTS_GENERATION_SKIP`、`CANCELLED_BY_OWNER`）。再作成は §S-CR のみ |
 | D5 | **PaymentId 衝突なしの再試行**: 同一商談で OPP2PAY を再試行（PaymentId 採番は別値になる） | `PaymentId` 一意だけでは重複を防げないが、Opportunity Lookup 判定で**増えない** |
 | D6 | 補完（Amount 入力）後に再実行 | 件数・値とも変化なし（上書きしない） |
 | D7 | EstimatedAmount を成約後に変更 | 予定行の Memo/Amount は更新されない |
@@ -69,7 +69,7 @@
 ## G. 失敗時
 | # | 操作 | 期待 |
 |---|---|---|
-| G1 | 2行目の Create で失敗を注入 | 1行目は `取消`＋`Memo=ROLLBACK:…`（削除されない）、`PAYMENTS_CREATE_FAILED`。再実行は §4-3 で停止 |
+| G1 | 2行目の Create で失敗を注入 | 1行目は `取消`＋`Memo=ROLLBACK:…`（削除されない）、`PAYMENTS_CREATE_FAILED`。再実行は §4.1-2 で停止。1行目は RunId 末尾 `-ABANDONED-FAILED` で冪等判定から除外される |
 | G2 | L4 で3行未満を注入 | 同 RunId の行を取消 |
 | G3 | ログ | 氏名・連絡先・金額を含まない |
 
@@ -77,6 +77,28 @@
 | # | 期待 |
 |---|---|
 | H1 | 時系列が WorkHistory 作成 < `WorkId` 書戻し < Payments 作成。Payments が WorkHistory より先に存在しない |
+
+## S-CR. 取消後の手動再作成（取消ガードと冪等ガード）
+| # | 操作 | 期待 |
+|---|---|---|
+| S-CR1 | A1 の3行を担当者が `取消` → 担当者が予定行を手動作成（`PaymentStatus=請求前`、Opportunity/WorkId/WorkCode/CustomerId 設定、Memo=`手動再作成・取消ID=PAY-xxxx`） | 取消済み3行は冪等判定から除外。手動行は有効行として数えられる。P5 が `PAYMENTS_MANUAL_RECREATE_AFTER_CANCEL` を記録。**自動フローは再トリガーせず**（手動行の存在＝冪等スキップ。作成件数が3未満でも追加作成しない） |
+| S-CR2 | S-CR1 の前（手動行作成前）に自動トリガー/日次救済 | 取消後ガードで作らない（`CANCELLED_BY_OWNER`） |
+| S-CR3 | 手動行を `Opportunity` Lookup 無し（WorkCode のみ）で作成 | `WorkCode` 補助判定で有効行として検知（`EXISTS_BY_WORKCODE`）。二重作成されない。P5 が Opportunity Lookup 設定を差戻す |
+| S-CR4 | Memo の取消ID が存在しない PaymentId | P5 が差戻し（自動補完しない） |
+| S-CR5 | 手動再作成の行を別の担当者が取消して再度手動作成 | 同様に冪等スキップ、記録が追加される |
+| S-CR6 | 3行すべてが `-ABANDONED-FENCED`/`-ABANDONED-FAILED`（フロー廃棄）の商談で自動トリガー | 担当者取消ガードの対象外。再作成される（新 RunId `-T{n+1}`） |
+| S-CR7 | 取消済み行と廃棄行の混在 | 担当者取消があるため `CANCELLED_BY_OWNER` で作らない |
+
+## S-FC. fencing（期限切れ奪取後の旧保持者）
+| # | 操作 | 期待 |
+|---|---|---|
+| S-FC1 | 保持者Aを L3（2行目作成後）で停止 → 期限（10分）超過 → Bが奪取（`PaymentsLockToken`+1、ETag 条件付き）→ Bが3行を作成して L5 完了 → Aを再開 | A は次の Create 直前の token 確認、または L4 で `LOCK_FENCED` を検知し作成中止。A が作成済みの行（A の RunId のみ）は削除されず、RunId 末尾 `-ABANDONED-FENCED`＋`取消`＋`Memo=ROLLBACK:LOCK_FENCED`。ActivityLogs に `LOCK_FENCED`。**最終的に有効な Payments は B の1セット（3行）**。B の行は取消されない |
+| S-FC2 | A が L3 の冪等判定を通過した後に B が奪取・完了し、A が再開して Create を試みる | A は Create 直前の token 再確認で fenced。B の行と合わせて有効行が3件を超えない |
+| S-FC3 | A の廃棄更新が 412（行 ETag 不一致） | 行を再読取し、既に取消/B の行なら何もしない。B の行は取消さない |
+| S-FC4 | 412（通常の商談編集による競合）で `LOCK_FENCED` を誤判定しない | 再取得して token==T かつ保持者が自分ならバックオフ再試行（最大3回）。廃棄しない |
+| S-FC5 | 期限切れ奪取で `PaymentsLockToken` を+1せず上書きしていないか（実装レビュー項目） | +1 必須 |
+| S-FC6 | 2段階後片付け: 孤児行（`-ABANDONED` 無し・有効セットに入らない）を日次バッチが `-ABANDONED-SWEEP` | 行 ETag 条件付き。24時間以上後のバッチで B の有効セット存在・廃棄行に入金/補完なしを確認。**既定は削除せず `取消` 保持**。補完済み行は削除対象外 |
+| S-FC7 | `LOCK_FENCED` の ErrorCode | 別 schema PR で choices 追加済みであること（`LOOKUP_CODE_MISMATCH`/`BILLABLE_MISSING_RELATED_WORK` と同じ枠） |
 
 ## 実行方法
 - 設計レビュー段階: 本表を Codex レビューの観点とする。実機ケース（E・F）は別 schema PR 適用後のみ。

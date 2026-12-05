@@ -20,7 +20,7 @@
 
 ## 3. 取消手順（行単位・ETag 条件付き）
 1. 対象行を再読取し PaymentStatus と ReceivedAmount を再確認（古い一覧で操作しない）。
-2. `If-Match`=行 ETag で `PaymentStatus=取消`、`Memo=ROLLBACK:{理由コード} {担当/日付}`（個人情報・金額を書かない）。ReceivedAmount は変更しない。
+2. `If-Match`=行 ETag で `PaymentStatus=取消`、`Memo=ROLLBACK:{理由コード} {担当/日付}`。フローが取消す行は RunId 末尾に `-ABANDONED-{FENCED|FAILED|SWEEP}` も付与（担当者取消と区別する。マーク無しの取消は担当者取消として扱う）（個人情報・金額を書かない）。ReceivedAmount は変更しない。
 3. 412 は再取得して手順1から。入金済みに変わっていれば §2 の入金行扱い。
 4. ActivityLogs に取消件数のみ記録。
 
@@ -30,9 +30,9 @@
 - `WorkCreationLock`/`LockToken`/`WorkId` は触らない（工事側は [遷移フロー rollback](opportunity_to_work_rollback.md)）。
 
 ## 5. 再作成
-- 全行取消後は自動で再作成されない（冪等ガードが取消行も「存在」と数える）。原因を直し、**手動起動のみ**で再作成する（新 RunId `-T{n+1}`）。
-- ただし冪等キーが取消行を含むため、手動起動時は担当者/PO が「取消済み行が残る商談の再作成」を明示承認し、フローの手動モードで冪等ガードを意図的に迂回する運用を取る（実装時に承認記録の持ち方を決める。未決）。
-- 部分作成（`PAYMENTS_GENERATION_SKIP`/PARTIAL）: 既存行を §3 で取消 → 原因解消 → 手動再作成。
+- 担当者が `取消` した商談は、自動では再作成されない（生成設計 §4.2 取消後ガード `CANCELLED_BY_OWNER`）。再作成は担当者の手動作成（生成設計 §4.2 の手順: `請求前`・Opportunity/WorkId 設定・Memo=`手動再作成・取消ID=…`・`PAYMENTS_MANUAL_RECREATE_AFTER_CANCEL` 記録）による。手動行が有効行として存在する間、自動フローは動かない。
+- フロー自身の廃棄（`-ABANDONED-FENCED`/`-ABANDONED-FAILED`/`-ABANDONED-SWEEP`）だけが残る場合は、冪等判定から除外されるため自動リトライで再作成される（新 RunId `-T{n+1}`）。
+- 部分作成（有効行が1〜2件）: 既存行を §3 で取消 → 原因解消 → 手動再作成。取消は担当者取消に該当するため自動再作成されない点に注意。
 
 ## 6. 工事が先にロールバックされる場合
 遷移フロー rollback で WorkHistory が廃棄された場合、その `WorkCode` の Payments は孤児参照になる。順序: **Payments 取消判定 → 工事ロールバック**。廃棄済み工事を指す予定行は `PAYMENT_WORK_LINK_MISMATCH` の是正対象として §3 で取消す。

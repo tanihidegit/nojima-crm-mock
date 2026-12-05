@@ -16,7 +16,7 @@
 | 2 | `Payments.Source`（Choice、`Opportunity自動` 等） | **無い** | 列と選択肢の追加 |
 | 3 | **`Payments.Amount` が必須（required）** | 必須 | **任意化**が必要。空の予定行は現行 schema では保存できない（これが無いと本設計は動かない） |
 | 4 | `Opportunities.PaymentsCreationLock` / `PaymentsLockToken` | 無い | 列追加 |
-| 5 | ActivityLogs `ErrorCode`: `PAYMENTS_GENERATION_SKIP` / `PAYMENT_WORK_LINK_MISMATCH` ほか（§7） | 無い | choices 追加 |
+| 5 | ActivityLogs `ErrorCode`: `PAYMENTS_GENERATION_SKIP` / `PAYMENT_WORK_LINK_MISMATCH` / `PAYMENTS_MANUAL_RECREATE_AFTER_CANCEL` / `LOCK_FENCED`（既存だが Payments 側の用途追加）ほか（§7）。`LOOKUP_CODE_MISMATCH` / `BILLABLE_MISSING_RELATED_WORK`（[gap matrix §3.1.1](../architecture/lifecycle_idempotency_recovery_gap_matrix.md)）と同じ枠で追加 | 無い（`LOCK_FENCED` は存在） | choices 追加（同一の別 HIGH schema PR 枠） |
 | 6 | ビュー `要補完Payments`、`Payments` 側の PaymentStatus 以外の状態管理 | 無い | ビュー追加（§5） |
 
 上記が配備されるまで**フローを有効化しない**（フォールバックなし）。本書は schema 変更を含まず、`schema.json` / `lists.json` は無変更。
@@ -70,15 +70,29 @@
 - 担当者が Amount を入れる際の目安は §9（参考）。自動計算・自動入力はしない。
 - 担当者が補完した後の状態遷移・不変条件は Payments 設計書 §4（請求前→請求中は `InvoiceDate`/`DueDate` 入力）。
 
-## 4. 冪等性
+## 4. 冪等性と取消後の再作成
 
-**冪等キーは Opportunity Lookup**（Payments 設計書 V1 の `PaymentId` 一意だけでは、再試行・多重起動で新しい採番の行が増えるため冪等を保証しない）。
+**冪等キーは Opportunity Lookup**（`PaymentId` 一意だけでは、再試行・多重起動で新しい採番の行が増えるため冪等を保証しない）。
 
-1. 判定: `Payments.Opportunity`（LookupId=当該商談）に紐づく行（`PaymentStatus` を問わず）が**1件以上** → 作成せずスキップ。取消済み行も「存在」とみなし自動再作成しない（§4-4）。
-2. スキップ時: ActivityLogs に `ErrorCode=PAYMENTS_GENERATION_SKIP`（非エラー記録。理由コード: `EXISTS`／`PARTIAL`）。`LOCK_HELD` は記録しない。
-3. **部分作成**（1〜2行のみ存在）: スキップも追加作成もせず `PAYMENTS_GENERATION_SKIP`（理由 `PARTIAL`）＋PO確認キューへ。残りは自動補完せず、担当者が行を追加するか、ロールバック手順で取消後に手動再起動。
-4. 再作成は**手動起動のみ**（取消後の自動再作成はしない）。
-5. 判定はロック保持後（§6 L3）に再実施する（取得前の判定だけに依存しない）。
+### 4.1 有効行の定義と冪等判定
+- **有効行** = `Payments.Opportunity`（LookupId=当該商談）に紐づき、**`PaymentStatus ≠ 取消`** かつ **`RunId` に廃棄マーク（`-ABANDONED` 系: `-ABANDONED-FENCED` / `-ABANDONED-FAILED` / `-ABANDONED-SWEEP`）が無い**行。
+- 冪等キー = 「Opportunity Lookup ＋ `PaymentStatus ≠ 取消` ＋ RunId 廃棄マーク無し」の組合せ。取消済み・廃棄マーク行は**冪等判定から除外**する（有効行として数えない）。
+- 補助判定: 同じ工事の `WorkCode` に紐づく有効行（上記と同条件）も数える（和集合）。担当者が Opportunity Lookup を入れずに手動作成した行を取りこぼして二重作成するのを防ぐ。補助判定でのスキップは理由 `EXISTS_BY_WORKCODE` として記録する。
+1. 有効行が **3件**（定型の3行）以上 → 作成せずスキップ。ActivityLogs `ErrorCode=PAYMENTS_GENERATION_SKIP`（理由 `EXISTS`）。`LOCK_HELD` は記録しない。
+2. 有効行が **1〜2件**（途中失敗・手動作成・一部のみ取消）→ 追加作成せずスキップ＋PO確認キュー（`PAYMENTS_GENERATION_SKIP`、理由 `PARTIAL`）。残りは自動補完せず、担当者が行を追加するか、ロールバックで取消後に §4.2 で再作成。
+3. 判定は L3（ロック保持後）で再実施する。取得前の判定だけに依存しない。
+
+### 4.2 取消後 Payments の扱い（取消後再作成）
+- **取消済み Payments（`PaymentStatus=取消`）または RunId に `-ABANDONED` 系マークのある行は、冪等判定から除外**（§4.1）。
+- **取消後の自動再作成ガード**: 有効行が0件でも、**担当者の取消**（`PaymentStatus=取消` かつ RunId に `-ABANDONED` 系マーク無し）が当該商談にある場合、自動フローは作成せず `PAYMENTS_GENERATION_SKIP`（理由 `CANCELLED_BY_OWNER`）で記録する。担当者が意図して取消した後に、日次救済等で勝手に再作成されるのを防ぐ。**フロー自身の廃棄マーク行（fenced・作成失敗の残骸）だけが残る場合はこのガードの対象外**で、自動リトライで再作成してよい。
+- **担当者が手動で予定行を再作成する手順**:
+  1. 手動作成行に `PaymentStatus=請求前` を設定する。
+  2. `Opportunity`（Lookup）と `WorkId`/`WorkCode`/`CustomerId`/`CustomerCode` を設定する（冪等判定に載せるため、`Opportunity` の設定は必須運用）。
+  3. `Memo` に `手動再作成・取消ID={取消した Payments の PaymentId}` を記録する（個人情報・金額を書かない）。
+  4. ActivityLogs に `ErrorCode=PAYMENTS_MANUAL_RECREATE_AFTER_CANCEL` を記録する。記録は Payments 作成時チェック（Payments 設計書 §6.2 P5）の補助判定（`Memo` が `手動再作成・取消ID=` で始まる行の作成）で行う。手動行が1件でも有効行として存在する間、**自動フロー側は再トリガーしない**（手動行の存在＝§4.1 の冪等スキップ条件。手動作成が定型3行未満でも §4.1-2 で追加作成しない）。
+- 取消ID は、取消対象の行が複数ある場合は代表1件でよい（全件は rollback の記録に残る）。取消ID の参照先が存在しない場合は P5 が差戻す（自動補完しない）。
+- 再作成は**手動起動の経路のみ**とし、フローの手動モードで冪等ガード（§4.2 取消後ガード）を迂回する場合は、実行者と理由を ActivityLogs に残す（承認の持ち方は実装時に決める。未決）。
+- 3行の作成はアトミックでない（SharePoint にトランザクションが無い）。有効行が3件揃うまでの窓が存在するため、判定は件数ではなく**有効行の有無**が主で、部分状態は §4.1-2 で停止する。
 
 ## 5. 補完待ち状態の管理
 
@@ -97,9 +111,9 @@
 |---|---|
 | L1 読取 | Phase/Outcome/WorkId/`PaymentsCreationLock`/`PaymentsLockToken`/ETag。`WorkId` null→無言スキップ。ロック期限内→`LOCK_HELD` スキップ |
 | L2 取得 | `PaymentsCreationLock`＋`PaymentsLockToken+1` を ETag 条件付きで同時書込（Work 側列は触れない） |
-| L3 作成 | 再取得→§1.1 再検証→§6.2 の工事リンク検証→§4 冪等判定→3行 Create（同一 RunId `-T{T}`） |
-| L4 検証 | 再取得し `PaymentsLockToken == T` かつ保持者一致、§1.1 再検証、RunId で再読取して**3行**を確認 |
-| L5 解放 | `If-Match` で `PaymentsCreationLock` をクリア（`PaymentsLockToken` は残す） |
+| L3 作成 | 再取得し **`PaymentsLockToken == T` を確認（§6.3）**→§1.1 再検証→§6.2 の工事リンク検証→§4 冪等判定（有効行・取消後ガード）→3行 Create（同一 RunId `-T{T}`）。**各行の Create の直前にも token を再確認**し、不一致なら以降を作らず §6.3 |
+| L4 検証（コミット直前） | 再取得（新 ETag）し `PaymentsLockToken == T` かつ保持者一致、§1.1 再検証、RunId で再読取して**3行**を確認。**不一致は `LOCK_FENCED`（§6.3）** |
+| L5 解放（fencing 付き） | L4 の ETag を `If-Match` にして `PaymentsCreationLock` をクリア（`PaymentsLockToken` は残す）。直前に token==T を再確認。412 は §6.3 の順で判定 |
 
 ### 6.2 工事リンク検証（`PAYMENT_WORK_LINK_MISMATCH`）
 次のいずれかなら Payments を作らず `PAYMENT_WORK_LINK_MISMATCH` を記録し、**WorkHistory 側の是正後の再トリガーを待つ**（`WorkId` 設定済みでも `WorkHistory` が未作成/廃棄/Lookup 不整合の場合を含む）:
@@ -110,14 +124,24 @@
 
 `WorkId` が null の場合は §1.2 の無言スキップ（ログなし）で、本コードは記録しない。自ロックは解放し、**自動リトライはせず**次の契機（WorkId 設定・商談更新・日次救済）まで待つ。
 
-### 6.3 fencing の強度と保証範囲
-Payments には商談側のコミット列が無く、行 Create は商談 ETag で条件付けできないため、遷移フロー（`WorkId` 書込がコミット点）より**fencing は弱い**。旧保持者が fenced 後も作った行は残り得る。本PRは次で緩和する（Payments 側のコミット列追加は**別PRで検討**）。
+### 6.3 fencing（遷移フロー §7.1 と同方式）
 
-- 緩和1: **Opportunity 側 ETag＋ロック**で作成開始を排他（L2）。
-- 緩和2: **冪等ガード（§4）**を L3 で再実施し、既存あり（他保持者の行）なら作らない。
-- 緩和3: 補完待ち設計により、予定行は金額空で請求前のまま人が確認する。重複が起きても**金額確定前に検知・取消できる**（誤請求リスクが低い）。
-- fenced 時: 自分が作った行（`RunId` 一致のみ）を削除せず `取消`＋`Memo=ROLLBACK:LOCK_FENCED`（行 ETag 条件付き）。他の `RunId` の行には触れない。
-- 作成後の件数検証（L4）で 3行でなければ §8 の取消ロールバック。
+期限切れロックを奪取された旧保持者が、L3 の判定を通過した後に再開して予定行を作成・コミットすると、重複作成になり得る。期限は活性（異常終了からの復旧）のためだけで、**安全性の根拠は fencing token**とする。遷移フロー [§7.1 / §7.1.1 / §7.1.2 / §7.1.3](opportunity_to_work_transition.md) と同方式を `PaymentsLockToken` に適用する（指摘引用の「PR #220 §3.1.1」は取消手順の記述で、fencing の正本は遷移フロー §7.1）。
+
+- Opportunities に `PaymentsCreationLock` / **`PaymentsLockToken`**（遷移フローの `LockToken` に相当する別列。別 HIGH schema PR で追加。`LockToken` は遷移フロー専用で共有しない）。
+- ロックの**取得・奪取のたびに +1**。期限切れ奪取も同じ手順（+1 なしの上書きは禁止）。保持者は取得時の値を T として保持し、以後すべての書込で提示する。
+- **L3 作成の直前**（Create の前）と **L4/L5 のコミット直前**に、商談を再取得して `PaymentsLockToken == T` かつ保持者が自分であることを確認する。**L3 の冪等判定（§4.1）も同じ再取得の後に行う**。
+- 不一致なら **`LOCK_FENCED`** と判定（遷移フロー §7.1.1 と同じ順序で判定する。412 だけで fenced としない。通常の商談編集でも ETag は変わる。412 は再取得し、`PaymentsLockToken` が T と一致かつ保持者が自分ならバックオフ再試行（最大3回））。
+- fenced 時の動作:
+  - ActivityLogs に `ErrorCode=LOCK_FENCED` を記録（`WorkId` を含める。金額・氏名なし）。
+  - 自分が作成した予定行（**今回の `RunId`（`-T{T}`）の行のみ**）を**削除せず廃棄マーク**する: 行 ETag 条件付き（`If-Match`）で、RunId の末尾に **`-ABANDONED-FENCED`** を付け、`PaymentStatus=取消`、`Memo=ROLLBACK:LOCK_FENCED`。（Payments には廃棄を表す `Source` 値が無いため、廃棄の判定は RunId マークと `取消` の併用とする。）
+  - 後続保持者 B の行（別 RunId）・商談の `PaymentsCreationLock`/`PaymentsLockToken` には**触れない**。
+  - 採用と廃棄の競合: 遷移フロー §7.1.2 の `-ADOPTED-T{T}` 方式は、予定行を**採用しない**（B は既存の有効行を見つければ**作らずスキップ**する）ため不要。A の廃棄更新が 412 で失敗した場合は行を再読取し、既に取消／別の保持者の行なら何もしない。
+- **2段階の後片付け**（遷移フロー §7.1.3 と同方式）:
+  1. **廃棄マーク**（上記。採用・冪等判定の対象から外す）。`-ABANDONED-SWEEP` は、`Source=Opportunity自動` で有効行にも廃棄行にもならない孤児（ロック保持者の異常終了。例: 3行のうち一部だけ作成され `-ABANDONED` が付かなかった行）を、日次バッチが行 ETag 条件付きで同様に廃棄マークする。
+  2. **有効行ゼロ確認→削除**: 次回以降のバッチ（24時間以上後）で、当該商談に有効行が B のコミット分として存在することを再確認し、廃棄行に**入金・補完（Amount/DueDate 入力）が無い**ことを確認した行のみを削除候補とする。**既定は削除せず `取消` のまま保持**（Payments 設計書 §3.3-4 の履歴保全原則）。物理削除は PO が承認した場合だけ、同一ステップで再確認してごみ箱へ。古い一覧だけで削除しない。補完済み（Amount 入力あり）の行は削除対象にしない。
+- 保証の範囲: Payments 側にはコミット列が無く、行 Create は商談 ETag で条件付けできない。fencing が保証するのは「**fenced になった保持者の行は L4/L5 の検証で必ず廃棄マークされ、有効な予定行は1セットに収束する**」ことであり、廃棄マーク前の短い窓で有効でない行が見える可能性は残る。窓は**冪等判定（§4.1）で後続保持者が重複作成しない**ことと、予定行が金額空・`請求前`で**請求・入金に使われる前に人が確認する**ことで緩和する。Payments 側のコミット列は別PRで検討する。
+- 緩和の併用: ①Opportunity 側 ETag＋ロック（L2）、②L3 の冪等再判定、③L4 で RunId 一致行が3件であることの検証、④fenced 時の廃棄マーク。
 
 ### 6.4 WorkCreationLock との両立
 列・token・期限は独立。ただし同じ Opportunities 行の ETag を共有するため、他方の更新で 412 になる。**412 は `LOCK_HELD`/`LOCK_FENCED` と解釈せず再取得→バックオフ再試行（最大3回）**。実機で頻発する場合は再試行回数を見直す。
@@ -128,17 +152,18 @@ Payments には商談側のコミット列が無く、行 Create は商談 ETag 
 |---|---|---|
 | （なし／Memo=`原金額未確定`） | `EstimatedAmount` 0/null/負/小数 | **作成続行**（§3）。エラー扱いにしない |
 | `PAYMENT_WORK_LINK_MISMATCH` | §6.2 | 作らない。WorkHistory 是正後の再トリガー待ち。PO確認キュー |
-| `PAYMENTS_GENERATION_SKIP` | §4 | 記録のみ（非エラー） |
+| `PAYMENTS_GENERATION_SKIP` | §4（理由 `EXISTS`/`EXISTS_BY_WORKCODE`/`PARTIAL`/`CANCELLED_BY_OWNER`） | 記録のみ（非エラー） |
 | `CUSTOMER_MISSING` | 商談の顧客欠損 | 作らない（既存コード再利用） |
 | `PAYMENTS_CREATE_FAILED` | Create 途中失敗 | §8 |
-| `LOCK_FENCED` | §6.3 | 自分の行を取消 |
+| `LOCK_FENCED` | §6.3 | 自分の行に `-ABANDONED-FENCED`＋`取消`、ActivityLogs 記録（削除しない） |
+| `PAYMENTS_MANUAL_RECREATE_AFTER_CANCEL` | §4.2 担当者の手動再作成を P5 が検知 | 記録のみ（非エラー）。自動フローは再トリガーしない |
 | `LOCK_HELD` | 期限内ロック | 記録しない |
 
-- 新規 ErrorCode（`PAYMENTS_GENERATION_SKIP`/`PAYMENT_WORK_LINK_MISMATCH`/`PAYMENTS_CREATE_FAILED`）は**現行 choices に無く別 schema PR**。追加前は有効化しない。
+- 新規 ErrorCode（`PAYMENTS_GENERATION_SKIP`/`PAYMENT_WORK_LINK_MISMATCH`/`PAYMENTS_CREATE_FAILED`/`PAYMENTS_MANUAL_RECREATE_AFTER_CANCEL`）は**現行 choices に無く別 schema PR**（`LOCK_FENCED` は既存）。追加前は有効化しない。
 - ActivityLogs: Title `商談→Payments {OpportunityId}`、ActivityType=`その他`、CustomerId、WorkId、Outcome（成功=`成果あり`、他=`その他`）、ErrorCode、Summary=`[OPP2PAY] {OpportunityId} RunId=...`。**氏名・連絡先・金額を載せない**。成功は ErrorCode 空。
 
 ## 8. 作成失敗時のロールバック
-一部のみ作成された状態で失敗: 今回 `RunId` の行を**削除せず** `PaymentStatus=取消`＋`Memo=ROLLBACK:{コード}`（行 ETag 条件付き。取消には理由必須＝Payments 設計書 §4.1）。取消に失敗した行が残れば §4-3 の部分作成状態となり自動再実行は止まる（二重作成防止）。詳細・手動復旧は [rollback](opportunity_to_payments_rollback.md)。予定行は金額空・未請求のため、**入金済み行を含むケースは通常発生しない**（担当者が補完・請求した後は rollback §2 で行単位判断）。
+一部のみ作成された状態で失敗: 今回 `RunId` の行を**削除せず** RunId 末尾に `-ABANDONED-FAILED`、`PaymentStatus=取消`、`Memo=ROLLBACK:{コード}`（行 ETag 条件付き。取消には理由必須＝Payments 設計書 §4.1）。取消に失敗した行が残れば §4.1-2 の部分作成状態となり自動再実行は止まる（二重作成防止）。廃棄マーク行は冪等判定から除外されるため、全行が廃棄された場合は自動リトライで再作成できる（担当者取消ガードの対象外、§4.2）。詳細・手動復旧は [rollback](opportunity_to_payments_rollback.md)。予定行は金額空・未請求のため、**入金済み行を含むケースは通常発生しない**（担当者が補完・請求した後は rollback §2 で行単位判断）。
 
 ## 9. 参考: 担当者が Amount を入力する際の目安（自動計算・自動入力はしない）
 
