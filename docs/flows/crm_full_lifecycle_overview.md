@@ -47,7 +47,7 @@
          │
          └─(2) OPP2PAY  Payments 予定行 3 件自動作成        [設計済み・schema 反映済(PR #231)・フロー未配備]
                  OPP2WORK 成功（WorkId 確定）後の直列実行。PaymentsCreationLock + PaymentsLockToken
-                 契約金 / 中間金 / 最終金。Amount・DueDate 等は空 → 担当者が補完 [人手]
+                 契約金 / 中間金 / 最終金。Amount・DueDate 等は空 → 管理者(経理担当)が補完 [人手]
                  PaymentStatus: 請求前 → 請求中 → 入金済 / 一部入金 / 未入金 / 取消
 
  引き渡し後 (WorkStatus=引き渡し)
@@ -116,14 +116,16 @@
 
 ## 5. 役割ごとの操作パス
 
-役割別権限の正本は [role_dashboards_runbook_v3.md §3.1](../dashboard/role_dashboards_runbook_v3.md)（PR #224 の Payments 権限：営業=Read・工事=Read・設計=未付与・管理者=Full）。ここでは業務上の操作パスのみ示す。
+役割別権限の正本は [role_dashboards_runbook_v3.md §3.1](../dashboard/role_dashboards_runbook_v3.md)（PR #224 の Payments 権限：営業=Read・工事=Read・設計=未付与・管理者=Full）。ここでは業務上の操作パスのみ示し、**権限マトリクスで編集権限のない役割には Payments の編集操作を割り当てない**（[payments_dashboard_integration_v3](../dashboard/payments_dashboard_integration_v3.md)の各役割 KPI 表示範囲とも整合）。
+
+**Payments 補完の担当**: 現行設計では管理者（経理担当）が行う。経理ロールの専用グループ化（Payments の編集権限を持つ別グループ）は将来拡張として別 PR で検討する。
 
 | 役割 | 操作パス（誰が何をするか） | Payments の可視性 |
 |---|---|---|
-| 営業 | 顧客 → 物件 → 商談の作成・編集、Phase 1→7 の 1 段ずつの更新、成約（`Outcome=成約`）の入力。成約後は予定行（自動作成）の `Amount`/`DueDate`/`PaymentMethod` を補完し請求中へ進める | Read（自分担当の絞込は未確定：O-P1） |
-| 工事 | `WorkHistory` の `WorkStatus` 進捗・`StartDate`/`CompletedOn` 更新、引き渡し後のアフター起票、関連 Payments の入金状況確認 | Read |
+| 営業 | 顧客 → 物件 → 商談の作成・編集、Phase 1→7 の 1 段ずつの更新、成約（`Outcome=成約`）の入力。Payments は**参照のみ**（ダッシュボード KPI・未入金アラートの確認）で、補完・状態更新はしない | Read のみ（自分担当の絞込は未確定：O-P1） |
+| 工事 | `WorkHistory` の `WorkStatus` 進捗・`StartDate`/`CompletedOn` 更新、引き渡し後のアフター起票。Payments は**参照のみ**（自分担当工事の入金状況の確認）で、入金操作はしない | Read のみ |
 | 設計 | `WorkHistory` の設計関連項目（`DesignerPerson` / `PlannerPerson` 等）と `図面確定` 〜 `デザイナー打合せ完了` の更新 | **非表示**（権限マトリクスどおり。設計向けは `WorkHistory.Amount` ベースの軽量 KPI のみ） |
-| 管理者 | 全操作、権限管理、取消・返金判断（返金フローは範囲外）、PO 確認キューの解消、`LOCK_FENCED` / `PAYMENTS_PROTECT_FILLED_ROW` の確認 | 全件 Full（運用では参照中心） |
+| 管理者（現行は経理担当を兼ねる） | 全操作、権限管理。**Payments の補完**（予定行の `Amount` / `DueDate` / `InvoiceDate` / `PaymentMethod` 入力）、**`PaymentStatus` 遷移操作**（請求前→請求中→入金済 等）、**取消判断**（返金フローは範囲外）、PO 確認キューの解消、`LOCK_FENCED` / `PAYMENTS_PROTECT_FILLED_ROW` の確認 | 全件 Full（Payments の編集は管理者のみ） |
 
 ## 6. ダッシュボード統合マップ
 

@@ -8,7 +8,7 @@
 1. **フローはすべて未配備**。OPP2WORK / OPP2PAY の Power Automate 実体は 0 件（`tools/opp_to_work/transition.py` は offline ハーネス）。「自動作成」と書かれた箇所は設計上の挙動であり、実機では人手またはハーネスで代替する（E2E S1-05 の Partial PASS 扱い）。
 2. **OPP2PAY は前提が揃うまで有効化しない**（フォールバックなし）。前提: `Payments.Amount` 任意化・`Opportunity`/`OpportunityCode`/`Source`（#230）、`PaymentsCreationLock`/`PaymentsLockToken`・`GenerationId`・ErrorCode 6 コード・`要補完Payments` ビュー（#231）の**実機適用**、および OPP2WORK の稼働。
 3. **直列順序は不変**: OPP2WORK のコミット（`WorkId` 書き戻し）→ OPP2PAY。待機ループ・Delay を入れない。先行起動は無言スキップし、`WorkId` セットの再トリガーまたは日次救済で収束する。ロック列は互いに別で、相手の列を書かない。
-4. **金額は自動分割しない**。予定行の `Amount`・期日等は担当者が補完する。`EstimatedAmount` は `Memo` の参考表示のみで、ダッシュボードの「今月の成約金額」も**見込値**（実績ではない）。税込/税抜は未決。
+4. **金額は自動分割しない**。予定行の `Amount`・期日等は管理者（経理担当）が補完する（営業・工事は Payments Read のみ）。`EstimatedAmount` は `Memo` の参考表示のみで、ダッシュボードの「今月の成約金額」も**見込値**（実績ではない）。税込/税抜は未決。
 5. **Payments は売上の正本ではない**（旧 Lists＋Excel v2 が正本）。入金 KPI を売上報告に流用しない。
 6. **物理削除をしない**。廃棄は `Opportunity転記(廃棄)` / `-ABANDONED*` ＋ `取消` のマーク。補完済み行（F1〜F5）には廃棄マークを付けない。契約解除でも工事・Payments は自動で消さず人が判断する。
 7. **「契約」は独立リストではない**。`Contracts` が存在しない間は、`Phase=7.契約` AND `Outcome=成約` を契約ゲートとして扱う。1 商談 : N 契約の可否・集約規則は PO 未決（G2）。
