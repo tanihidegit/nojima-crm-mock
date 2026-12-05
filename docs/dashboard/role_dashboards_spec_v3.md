@@ -2,7 +2,7 @@
 
 - **性格**: 設計仕様（docs のみ・LOW・要 Codex 独立レビュー）。SharePoint 実機・`provisioning/`・`schema` は変更しない。実機反映は [role_dashboards_migration_plan.md](role_dashboards_migration_plan.md) §5 の別タスク。
 - **根拠**: Issue #60 / #110。11/30 MVP CONDITIONAL-GO 残課題 #1（役割別ダッシュボード更新公開）。
-- **前提スキーマ**: `provisioning/schema/lists.json`（schemaVersion 1）。CustomersV1 / Properties / WorkHistory（WorkStatus 8段階）/ Opportunities（Phase SF7段階＋Outcome＋LostReason）/ ActivityLogs / AfterService / Vendors＋SubcontractAssignments。**Payments は本書の範囲外**（別PRで進行中）。
+- **前提スキーマ**: `provisioning/schema/lists.json`（schemaVersion 1）。CustomersV1 / Properties / WorkHistory（WorkStatus 8段階）/ Opportunities（Phase SF7段階＋Outcome＋LostReason）/ ActivityLogs / AfterService / Vendors＋SubcontractAssignments。**Payments は本書の範囲外**（統合は [payments_dashboard_integration_v3.md](payments_dashboard_integration_v3.md) を参照）。
 - **v2 との関係**: [live-v2](live-v2/README.md) は旧スキーマ想定の合成データ・ローカルモック（商談/契約/アフターはダミー値）。本書は列名・選択肢を実スキーマに合わせて再定義したもので、live-v2 の集計定義（例: 成約率＝成約÷(成約+失注)）は本書 A-1 KPI3 で置き換える。
 - **対象ユーザー**: 現状は管理者（オーナー）1名が3画面すべてを見る。将来は営業/工事/設計で絞り込む（権限は migration_plan §3）。
 
@@ -106,7 +106,7 @@ Webパーツ:
 
 ## 2. 範囲外・未確認事項
 
-- **Payments**: 範囲外（別PR）。粗利・入金系 KPI は含めない。
+- **Payments**: 本書の範囲外。入金系 KPI・Webパーツ・権限別の見せ方は [payments_dashboard_integration_v3.md](payments_dashboard_integration_v3.md)（手順 [runbook](payments_dashboard_runbook_v3.md)・[テスト計画](payments_dashboard_test_plan.md)）を参照。粗利系 KPI は含めない。
 - **Vendors / SubcontractAssignments**: 本書の KPI には使わない。`SubcontractAssignments.Work` から工事ごとの割当有無が取れるため、工事ダッシュボードへの協力業者割当状況は将来拡張（O5）。
 - **売上の正本**: 売上は旧 Lists＋Excel v2 が正本（[ROLE_DASHBOARDS_PROPOSAL](ROLE_DASHBOARDS_PROPOSAL.md) §2）。営業 KPI2 は商談の見込金額で、**売上報告には使わない**。
 - **実機未検証**: 本書の CAML・書式は sandbox 未検証（runbook §6 の検証手順で確認する）。

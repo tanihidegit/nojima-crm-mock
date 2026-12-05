@@ -13,7 +13,7 @@
 | 役割 | 営業/工事/設計は画面（タブ）の切替 | ページ分離＋将来はページ権限で絞込 |
 
 - live-v2 は**削除せず参照用に残す**（見た目・レイアウト合意のモック、集計関数の移植元として）。冒頭注記を追加済み。
-- 旧 11 画面のうち v3 で直接対応するのは 営業・工事・設計・商談・アフター・活動の要素。会社全体/月次/地域/契約/物件は v3 の対象外（必要なら別途判断。Payments 系はダッシュボードへの埋め込みなし・リスト権限のみ runbook §3.1 で確定）。
+- 旧 11 画面のうち v3 で直接対応するのは 営業・工事・設計・商談・アフター・活動の要素。会社全体/月次/地域/契約/物件は v3 の対象外（必要なら別途判断。Payments は別途 [payments_dashboard_integration_v3](payments_dashboard_integration_v3.md) で統合。リスト権限は runbook §3.1 で確定）。
 
 ## 2. 既存 JSON column formatting の再利用可否
 
@@ -64,6 +64,9 @@
 | T9 | 検証（runbook §6 の 1〜6）と結果の証跡化 | T7 | 未確認は「未確認」と記載 |
 | T10 | 旧ページ（もしあれば）の案内追記 → 並行運用 → アーカイブ | T9 | 削除は明示承認後のみ |
 | T11 | 設計変更履歴の専用 ActivityType 追加の要否判断（HIGH・別PR） | O1 | 要なら schema 変更 PR を別途 |
+| T12 | Payments 用ビュー・列書式（状態アイコン・期日色分け・金額書式）の反映 PR → sandbox 適用 | T5・T6、runbook §3.1 の T8〜T11（Payments 権限）完了、Payments リスト実在 | [payments_dashboard_runbook_v3](payments_dashboard_runbook_v3.md) §3・§4。1ビュー／1列ずつ・適用前バックアップ。views.json 追記は別PR（HIGH 側の実機反映と同じ承認） |
+| T13 | 営業・工事・設計・管理者ページへ Payments セクションを追加（設計は KPI-P7 のみ、Payments Webパーツなし）。自分担当の結合方式（spec O-P1）を決定 | T7・T12 | [payments_dashboard_integration_v3](payments_dashboard_integration_v3.md) A-1〜A-5。管理者ページは新設・管理者のみ |
+| T14 | Payments ダッシュボードの検証（役割別表示・色分け・金額集計）と証跡化 | T13 | [payments_dashboard_test_plan](payments_dashboard_test_plan.md)。未確認は「未確認」と記載 |
 
 ## 6. リスク
 
@@ -73,4 +76,4 @@
 | ExpectedCloseOn が成約日として更新されない | 今月の成約金額がずれる | O2・T2。ContractSignedOn への切替を用意 |
 | Modified ベースの設計完了件数の過大 | 設計 KPI2 が実態より多い | 画面注記（spec D3）。厳密化は状態遷移日の列追加（HIGH・別PR） |
 | ボードのドラッグによる誤更新 | Phase / WorkStatus の意図しない変更 | Read 権限＋注意書き。止められなければ通常ビューに置換 |
-| Payments 別PRとの重複 | 同じページに入金系が入り競合 | 本書は範囲外。Payments 側 PR のページ構成と調整してから公開 |
+| Payments 統合との競合 | 同じページの構成・列書式が競合 | Payments セクションは各ページ下部に追加し既存 KPI を動かさない（[統合仕様](payments_dashboard_integration_v3.md) A-5.1）。T12〜T14 は T8〜T11 の権限付与後に実施 |
