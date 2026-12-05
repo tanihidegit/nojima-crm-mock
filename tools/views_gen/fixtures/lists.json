@@ -1192,6 +1192,28 @@
           "lookupField": null
         },
         {
+          "internalName": "Opportunity",
+          "displayName": "商談",
+          "type": "Lookup",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "Opportunities",
+          "lookupField": "OpportunityId"
+        },
+        {
+          "internalName": "OpportunityCode",
+          "displayName": "商談ID(文字列)",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
           "internalName": "PaymentType",
           "displayName": "入金種別",
           "type": "Choice",
@@ -1265,10 +1287,25 @@
           "internalName": "Amount",
           "displayName": "請求額",
           "type": "Currency",
-          "required": true,
+          "required": false,
           "indexed": false,
           "unique": false,
           "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Source",
+          "displayName": "登録元",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "Opportunity自動",
+            "手動",
+            "過去取込"
+          ],
           "lookupList": null,
           "lookupField": null
         },

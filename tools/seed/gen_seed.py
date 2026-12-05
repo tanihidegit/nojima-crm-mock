@@ -65,8 +65,9 @@ HEADERS = {
                       "Customer", "Property", "Status", "Category", "Priority", "AssignedTo",
                       "ReceivedOn", "ScheduledOn", "CompletedOn", "WarrantyType", "IsBillable",
                       "Summary", "ResolutionNote", "RelatedWork", "AssignedToPerson"],
-    "payments": ["Title", "PaymentId", "WorkId", "CustomerId", "WorkCode", "CustomerCode", "PaymentType", "PaymentStatus",
-                 "InvoiceDate", "DueDate", "ReceivedDate", "Amount", "ReceivedAmount", "PaymentMethod", "BankAccount", "Memo", "RunId"],
+    "payments": ["Title", "PaymentId", "WorkId", "CustomerId", "WorkCode", "CustomerCode", "Opportunity", "OpportunityCode",
+                 "PaymentType", "PaymentStatus", "InvoiceDate", "DueDate", "ReceivedDate", "Amount", "Source", "ReceivedAmount",
+                 "PaymentMethod", "BankAccount", "Memo", "RunId"],
 }
 
 # ActivityLogs (Issue #95 Sprint 1).  Fictional activities; every Title/Summary/Note carries the (架空) marker.

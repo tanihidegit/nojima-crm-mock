@@ -215,6 +215,19 @@ class Approval(unittest.TestCase):
 
 
 class Planner(unittest.TestCase):
+    def test_payments_schema_scope_resolves_opportunity_lookup_as_dependency_only(self):
+        full = load_pr30_schema(REPO_ROOT)
+        plan = p.build_plan(full, ["Payments"])
+        self.assertEqual(["Payments"], plan["scope"]["lists"])
+        self.assertIn("Opportunities", plan["scope"]["dependencyOnlyLists"])
+        self.assertEqual({"Payments"}, {step["list"] for step in plan["steps"]})
+        lookup_steps = [step for step in plan["steps"] if step["action"] == "add_field"
+                        and step["field"]["internalName"] == "Opportunity"]
+        self.assertEqual(1, len(lookup_steps))
+        self.assertEqual(("Opportunities", "OpportunityId"),
+                         (lookup_steps[0]["field"]["lookupList"], lookup_steps[0]["field"]["lookupField"]))
+        self.assertFalse(plan["destructive"])
+
     def test_explicit_list_scope_never_emits_out_of_scope_mutations(self):
         full = load_pr30_schema(REPO_ROOT)
         selected = [x["internalName"] for x in full["lists"] if x["internalName"] != "CustomersV1"]

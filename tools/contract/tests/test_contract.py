@@ -406,7 +406,7 @@ class ActivityLogsTests(unittest.TestCase):
         self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService", "Vendors", "SubcontractAssignments", "Payments"], [l["internalName"] for l in doc["lists"]])
         by = {l["internalName"]: l for l in doc["lists"]}
         self.assertEqual({"CustomersV1": 12, "Properties": 12, "WorkHistory": 29, "ActivityLogs": 11,
-                          "Opportunities": 22, "AfterService": 19, "Vendors": 5, "SubcontractAssignments": 10, "Payments": 16},
+                          "Opportunities": 22, "AfterService": 19, "Vendors": 5, "SubcontractAssignments": 10, "Payments": 19},
                          {name: len(lst["fields"]) for name, lst in by.items()})
         for name, (_digest, n) in EXISTING_COLUMNS.items():
             self.assertEqual(n + sum(1 for c in ADDED_COLUMNS + LINKAGE_COLUMNS if c[0] == name) +
@@ -976,14 +976,15 @@ class VendorAssignmentContractTests(unittest.TestCase):
 
 
 class PaymentsContractTests(unittest.TestCase):
-    """Payments (入金管理): 16 fields, 9 indexed (<=20), 2 nav Lookups (<=12), PAY-NNNN key."""
+    """Payments (入金管理): 19 fields, 11 indexed (<=20), 3 nav Lookups (<=12), PAY-NNNN key."""
 
     def _item(self, **over):
         d = {"Id": 1, "Title": "契約金 W00001 新築工事(架空)", "PaymentId": "PAY-0001",
              "WorkId": {"Id": 3, "WorkId": "W00001"}, "CustomerId": {"Id": 7, "CustomerId": "C1001"},
              "WorkCode": "W00001", "CustomerCode": "C1001", "PaymentType": "契約金", "PaymentStatus": "入金済",
              "InvoiceDate": "2026-05-15T00:00:00Z", "DueDate": "2026-05-31T00:00:00Z", "ReceivedDate": "2026-05-29T00:00:00Z",
-             "Amount": 8418000, "ReceivedAmount": 8418000, "PaymentMethod": "銀行振込", "BankAccount": None, "Memo": None, "RunId": None}
+             "Amount": 8418000, "ReceivedAmount": 8418000, "PaymentMethod": "銀行振込", "BankAccount": None, "Memo": None, "RunId": None,
+             "Opportunity": {"Id": 9, "OpportunityId": "OPP-0001"}, "OpportunityCode": "OPP-0001", "Source": "Opportunity自動"}
         d.update(over)
         return d
 
@@ -992,13 +993,17 @@ class PaymentsContractTests(unittest.TestCase):
         self.assertEqual(("Lists/Payments", "PaymentId", "^PAY-[0-9]{4,}$"), (a["urlName"], a["keyField"], a["keyPattern"]))
         self.assertIn("WorkId/Id,WorkId/WorkId", a["select"])
         self.assertIn("CustomerId/Id,CustomerId/CustomerId", a["select"])
-        self.assertEqual("WorkId,CustomerId", a["expand"])
+        self.assertIn("Opportunity/Id,Opportunity/OpportunityId", a["select"])
+        self.assertEqual("WorkId,CustomerId,Opportunity", a["expand"])
         by = {f["name"]: f for f in a["fields"]}
-        self.assertEqual(16, len(by))
-        self.assertEqual(9, sum(1 for f in by.values() if f["indexed"]))
+        self.assertEqual(19, len(by))
+        self.assertEqual(11, sum(1 for f in by.values() if f["indexed"]))
         self.assertTrue(by["PaymentId"]["required"] and by["PaymentId"]["indexed"] and by["PaymentId"]["unique"])
         self.assertEqual(("WorkHistory", "WorkId"), (by["WorkId"]["lookupList"], by["WorkId"]["lookupField"]))
         self.assertEqual(("CustomersV1", "CustomerId"), (by["CustomerId"]["lookupList"], by["CustomerId"]["lookupField"]))
+        self.assertEqual(("Opportunities", "OpportunityId"), (by["Opportunity"]["lookupList"], by["Opportunity"]["lookupField"]))
+        self.assertFalse(by["Amount"]["required"])
+        self.assertEqual(["Opportunity自動", "手動", "過去取込"], by["Source"]["choices"])
         self.assertEqual(["契約金", "中間金", "最終金", "追加工事費", "小口", "その他"], by["PaymentType"]["choices"])
         self.assertEqual(["請求前", "請求中", "入金済", "一部入金", "未入金", "取消"], by["PaymentStatus"]["choices"])
         self.assertEqual(["銀行振込", "現金", "手形", "その他"], by["PaymentMethod"]["choices"])
@@ -1011,11 +1016,15 @@ class PaymentsContractTests(unittest.TestCase):
         self.assertEqual(("PAY-0001", {"id": 3, "key": "W00001"}, {"id": 7, "key": "C1001"}),
                          (dto["PaymentId"], dto["WorkId"], dto["CustomerId"]))
         for bad, code in (({"PaymentId": None}, "REQUIRED_MISSING"), ({"PaymentId": "W00001"}, "KEY_FORMAT"),
-                          ({"Amount": None}, "REQUIRED_MISSING"), ({"PaymentStatus": "支払済"}, "CHOICE_UNKNOWN"),
+                          ({"PaymentStatus": "支払済"}, "CHOICE_UNKNOWN"),
                           ({"PaymentType": "頭金"}, "CHOICE_UNKNOWN"), ({"PaymentMethod": "小切手"}, "CHOICE_UNKNOWN")):
             with self.assertRaises(C.ContractError) as ctx:
                 C.validate_item("Payments", self._item(**bad))
             self.assertEqual(code, str(ctx.exception), bad)
+
+    def test_empty_amount_is_valid_for_a_scheduled_row(self):
+        dto = C.validate_item("Payments", self._item(Amount=None, ReceivedAmount=None, PaymentStatus="請求前"))
+        self.assertIsNone(dto["Amount"])
 
 
 if __name__ == "__main__":

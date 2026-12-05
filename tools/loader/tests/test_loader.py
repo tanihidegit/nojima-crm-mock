@@ -72,7 +72,7 @@ class DryRunTests(Workspace):
         self.assertEqual("dry-run", plan["mode"])
         self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Payments"], [l["list"] for l in plan["lists"]])
         self.assertEqual([1, 2, 3, 4, 5], [l["order"] for l in plan["lists"]])
-        self.assertEqual([30, 30, 30, 30, 30], [l["rows"] for l in plan["lists"]])
+        self.assertEqual([30, 30, 30, 30, 33], [l["rows"] for l in plan["lists"]])
         self.assertEqual([30, 30, 30, 0, 0], [l["wouldCreate"] for l in plan["lists"]])   # ActivityLogs/Payments: plan-only, never written
         self.assertEqual(30, len(plan["lists"][0]["ids"]))
         self.assertEqual(["C1001", "C1002", "C1003"], plan["lists"][0]["ids"][:3])
@@ -1055,6 +1055,8 @@ class PaymentsLoaderTests(Workspace):
         self.fails_with("WORK_CUSTOMER_MISMATCH", CustomerId="C1002", CustomerCode="C1002")
 
     def test_required_and_choices(self):
-        self.fails_with("REQUIRED_MISSING", Amount="")
+        self.edit(0, Amount="")
+        rows, _ = self.loaded()
+        self.assertIsNone(rows["Payments"][0]["fields"]["Amount"])
         self.fails_with("VALUE_INVALID", PaymentStatus="支払済")
         self.fails_with("VALUE_INVALID", PaymentType="頭金")

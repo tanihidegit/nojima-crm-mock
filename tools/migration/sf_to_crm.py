@@ -439,8 +439,10 @@ def convert_payments(rows, schema, id_crosswalk, payment_map=None, run_id="SF-DR
             queue(i, "METHOD_UNMAPPED", "PaymentMethod", opp)
         out.append(OrderedDict([
             ("Title", f"PAY-{n:04d}"), ("PaymentId", f"PAY-{n:04d}"), ("WorkId", wid), ("CustomerId", cid),
-            ("WorkCode", wid), ("CustomerCode", cid), ("PaymentType", ptype), ("PaymentStatus", status),
+            ("WorkCode", wid), ("CustomerCode", cid), ("Opportunity", ""), ("OpportunityCode", ""),
+            ("PaymentType", ptype), ("PaymentStatus", status),
             ("InvoiceDate", ""), ("DueDate", due), ("ReceivedDate", recv), ("Amount", amount),
+            ("Source", "過去取込"),
             ("ReceivedAmount", received_amount), ("PaymentMethod", method), ("BankAccount", ""),
             ("Memo", f"SF:{opp}"),  # SF 商談ID の追跡用。Description は個人情報混入の恐れがあり転記しない
             ("RunId", run_id),
