@@ -38,7 +38,7 @@ live は `tools/sandbox_client/run_sandbox.py`（段階 B）のみ。PO/管理�
 - pin ファイルの**重複キー**は拒否（`object_pairs_hook`）。SHA が一致していても拒否。
 - 応答の要素が**オブジェクトでない**場合は `RESPONSE_INVALID`（素の `AttributeError` を出さない）。
 - `TimeoutError` は `TRANSPORT_ERROR`（`CONFIG_INVALID` と区別）。
-- 応答の**総時間の上限**（既定 120 秒）。本文は `read1()`（1 回の recv ごとに戻る）で読み、**反復のたびに期限を確認**する。接続/ヘッダ段階のソケットタイムアウトは `min(timeout, 期限)`。実際の上限は「期限 + ソケット操作1回分」（ヘッダが1バイトずつ届く場合は open() が戻った直後に判定。Python では途中で割り込めない）。サイズ上限（5 MB）と併用。
+- 既定 120 秒の総期限 watchdog は、TLS 接続後に登録された socket を期限到達時に shutdown するため、header trickle を含む header/body read を中断する。本文は `read1()` ごとにも期限を確認する。これは hard wall-clock 上限ではない。DNS 解決は期限の対象外であり、TLS handshake 中は watchdog socket の登録前だが、接続処理には `min(timeout, 期限)` の per-operation socket timeout が渡される。サイズ上限（5 MB）と併用。
 - **実行ロック**（同時に2つの live 実行をしない。ロックは**ディレクトリ**で、中に nonce 名のファイル1つ（中身は PID と UTC 時刻）。私有ディレクトリを作り込んでから **1回の rename で公開**する。パスに既に何か（ダングリングなシンボリックリンクを含む）があれば `RUN_LOCKED`。解放は自分の nonce ファイルを unlink してから `rmdir`（他人のロックは消さない）。通常の終了/失敗で解放。`RUN_LOCKED` 時は復旧手順（PID の確認方法）を標準エラーに表示。空ディレクトリ残存時の手順は ACCESS_CHECKLIST.md）。
 - **`Prefer: HonorNonIndexed...` ヘッダを削除**（決定: 送らない。インデックスの無い列での絞り込みは、黙って部分結果を返して重複作成につながるより、エラーで止まるほうが安全）。キー列のインデックスは段階 A で作成され、段階 B の前に確認する。
 - 生存していた 6 変異（総スロットル回数・総待機時間の上限、create 時の `DUPLICATE_KEY`、URL の password 検査、リスト URL の `%`/`?`/`..` 検査、タイムアウト後の再 POST 回数の上限）を殺すテストを追加（回数は**厳密に**固定: 常時 503 の POST は 6 回、常時タイムアウトは 2 回）。
