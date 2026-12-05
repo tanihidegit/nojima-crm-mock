@@ -39,7 +39,7 @@
 |---|---|---|
 | D1 | A1 の商談を再保存/フロー再実行 | Payments 件数**不変**、`PAYMENTS_GENERATION_SKIP`（EXISTS） |
 | D2 | 手動救済起動 | 件数不変 |
-| D3 | 有効行が1〜2件のみ存在（途中失敗・手動作成の模擬） | 追加作成もしない。`PAYMENTS_GENERATION_SKIP`（PARTIAL）＋PO確認キュー |
+| D3 | 手動作成行（GenerationId 空）が1〜2件のみ存在 | 追加作成もしない。`PAYMENTS_GENERATION_SKIP`（PARTIAL）＋PO確認キュー |
 | D4 | 担当者が全行を `取消`（廃棄マーク無し）した商談で自動トリガー/日次救済 | 再作成されない（`PAYMENTS_GENERATION_SKIP`、`CANCELLED_BY_OWNER`）。再作成は §S-CR のみ |
 | D5 | **PaymentId 衝突なしの再試行**: 同一商談で OPP2PAY を再試行（PaymentId 採番は別値になる） | `PaymentId` 一意だけでは重複を防げないが、Opportunity Lookup 判定で**増えない** |
 | D6 | 補完（Amount 入力）後に再実行 | 件数・値とも変化なし（上書きしない） |
@@ -92,13 +92,21 @@
 ## S-FC. fencing（期限切れ奪取後の旧保持者）
 | # | 操作 | 期待 |
 |---|---|---|
-| S-FC1 | 保持者Aを L3（2行目作成後）で停止 → 期限（10分）超過 → Bが奪取（`PaymentsLockToken`+1、ETag 条件付き）→ Bが3行を作成して L5 完了 → Aを再開 | A は次の Create 直前の token 確認、または L4 で `LOCK_FENCED` を検知し作成中止。A が作成済みの行（A の RunId のみ）は削除されず、RunId 末尾 `-ABANDONED-FENCED`＋`取消`＋`Memo=ROLLBACK:LOCK_FENCED`。ActivityLogs に `LOCK_FENCED`。**最終的に有効な Payments は B の1セット（3行）**。B の行は取消されない |
-| S-FC2 | A が L3 の冪等判定を通過した後に B が奪取・完了し、A が再開して Create を試みる | A は Create 直前の token 再確認で fenced。B の行と合わせて有効行が3件を超えない |
-| S-FC3 | A の廃棄更新が 412（行 ETag 不一致） | 行を再読取し、既に取消/B の行なら何もしない。B の行は取消さない |
-| S-FC4 | 412（通常の商談編集による競合）で `LOCK_FENCED` を誤判定しない | 再取得して token==T かつ保持者が自分ならバックオフ再試行（最大3回）。廃棄しない |
-| S-FC5 | 期限切れ奪取で `PaymentsLockToken` を+1せず上書きしていないか（実装レビュー項目） | +1 必須 |
-| S-FC6 | 2段階後片付け: 孤児行（`-ABANDONED` 無し・有効セットに入らない）を日次バッチが `-ABANDONED-SWEEP` | 行 ETag 条件付き。24時間以上後のバッチで B の有効セット存在・廃棄行に入金/補完なしを確認。**既定は削除せず `取消` 保持**。補完済み行は削除対象外 |
-| S-FC7 | `LOCK_FENCED` の ErrorCode | 別 schema PR で choices 追加済みであること（`LOOKUP_CODE_MISMATCH`/`BILLABLE_MISSING_RELATED_WORK` と同じ枠） |
+| S-FC1 | ①A が奪取（`PaymentsLockToken`=1、T_A=1）し、契約金・中間金の2行を作成（`GenerationId`=1）して停止 → ②期限（10分）超過後に B が奪取（token=2、T_B=2）→ ③B の L3: 先行世代 P=1 の行を `-ABANDONED-FENCED` に無効化し、`GenerationId=1 < 2` の2行は fenced 世代の**部分作成行として無視**（`PARTIAL` で停止しない）→ ④B が3行（契約金/中間金/最終金、`GenerationId`=2）を作成 → ⑤A が再開し L4/L5 で fenced 検出、**`GenerationId==1` の自分の行のみ**廃棄マーク（B の `GenerationId=2` の行には触れない）→ ⑥OPP2PAY は `WorkId` を書かない（`WorkId` は OPP2WORK が先に確定済み。B の L5 はロック解放のみ） | **有効 Payments = B の3行（`GenerationId`=2）**、無効 = A の2行（`GenerationId`=1、`-ABANDONED-FENCED`＋`取消`）。有効な完全セットは1つ。ActivityLogs に `LOCK_FENCED`（A） |
+| S-FC1b | S-FC1 の後の日次救済 | A の廃棄2行を後片付け: 段階1（廃棄マーク確認。最大世代より小さい `GenerationId`）→ 段階2（24時間以上後、最大世代の完全セット存在と、廃棄行に入金/補完が無いことを確認）。**既定は物理削除せず `取消` 保持**。削除は PO 承認時のみ（補完済み行は対象外） |
+| S-FC2 | 複数保持者が順次奪取（A→B→C）: A が1行作成して停止、期限切れで B が奪取し1〜2行作成して停止、期限切れで C が奪取し3行作成して L5 完了。その後 A・B が再開 | 最後の C（最大 `GenerationId`）の3行のみが有効。A・B の行は `-ABANDONED-FENCED`＋`取消`。C の行は A・B から触られない。有効な完全セットは1つ |
+| S-FC2b | **完全に見える fenced 世代**: A が3行すべて作成後、L4 の前に停止 → 期限切れで B が奪取 | B は先行世代 A を無効化（A の3行を `-ABANDONED-FENCED`）してから自世代で3行作成。A の3行を「既存の完全セット」として採用してスキップしない。A が再開しても有効行が0件のままにならない |
+| S-FC2c | **有効0件→救済収束**: A が3行作成後に停止し、期限切れ後に（B が動く前に）A が再開して fenced になり自行を廃棄 | 有効行が一時的に0件。次の起動契機または日次救済で再作成され1セットに収束（担当者取消ガード `CANCELLED_BY_OWNER` は発動しない＝取消ではなく廃棄のため） |
+| S-FC2d | 手動行（`GenerationId` 空）を含む商談で fencing | 手動行は廃棄・取消されず、世代判定で無視もされない（有効行として数える）。手動1〜2行のみなら `PARTIAL` で停止 |
+| S-FC2e | `GenerationId==T` の自世代2行が存在する状態で412後に再開 | 欠けている `PaymentType` のみ追加作成（重複なし）。`PARTIAL` で停止しない |
+| S-FC2f | `GenerationId > T` の行を観測（自分が fenced） | 作成せず `LOCK_FENCED` を記録、自行のみ廃棄 |
+| S-FC2g | 複数世代の完全セットが同時に見える窓（A の Create 応答遅延） | B の L4 が `GENERATION_OVERLAP` を記録。最大 `GenerationId` のみ有効とし、下位世代で入金/補完が無い行は日次で `-ABANDONED-SWEEP`、補完済みは PO確認キュー |
+| S-FC3 | A が L3 の冪等判定を通過した後に B が奪取・完了し、A が再開して Create を試みる | A は Create 直前の token 再確認で fenced。B の行と合わせて有効行が3件を超えない |
+| S-FC4 | A の廃棄更新が 412（行 ETag 不一致） | 行を再読取し、既に取消/B の行なら何もしない。B の行は取消さない |
+| S-FC5 | 412（通常の商談編集による競合）で `LOCK_FENCED` を誤判定しない | 再取得して token==T かつ保持者が自分ならバックオフ再試行（最大3回）。廃棄しない |
+| S-FC6 | 期限切れ奪取で `PaymentsLockToken` を+1せず上書きしていないか（実装レビュー項目） | +1 必須 |
+| S-FC7 | 2段階後片付け: 孤児行（`-ABANDONED` 無し・有効セットに入らない）を日次バッチが `-ABANDONED-SWEEP` | 行 ETag 条件付き。24時間以上後のバッチで B の有効セット存在・廃棄行に入金/補完なしを確認。**既定は削除せず `取消` 保持**。補完済み行は削除対象外 |
+| S-FC8 | `LOCK_FENCED` の ErrorCode | 別 schema PR で choices 追加済みであること（`LOOKUP_CODE_MISMATCH`/`BILLABLE_MISSING_RELATED_WORK` と同じ枠） |
 
 ## 実行方法
 - 設計レビュー段階: 本表を Codex レビューの観点とする。実機ケース（E・F）は別 schema PR 適用後のみ。
