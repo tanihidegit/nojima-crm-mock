@@ -1,76 +1,83 @@
-# 商談成約→Payments 自動作成フロー 検証/テスト仕様
+# 商談成約→Payments 予定行 自動作成フロー 検証/テスト仕様
 
-仕様: [opportunity_to_payments_generation.md](opportunity_to_payments_generation.md)。テストデータは架空のみ。実行は検証用サイトのみ。
-**前提**: `PaymentsCreationLock`/`PaymentsLockToken`、追加 ErrorCode、設定（固定 or `PaymentSplitConfig`）が配備済みであること（別 schema PR）。未配備の間は本計画は実行不可（設計レビュー用）。
+仕様: [opportunity_to_payments_generation.md](opportunity_to_payments_generation.md)（PO決定: 予定行3件を自動作成、金額・期日は担当者が補完）。テストデータは架空のみ。実行は検証用サイトのみ。
+**前提**: 別 schema PR で `Payments.Opportunity/OpportunityCode/Source`、`Amount` 任意化、`PaymentsCreationLock/PaymentsLockToken`、追加 ErrorCode、ビュー `要補完Payments` が配備済みであること。未配備の間は設計レビュー専用。
 
 ## 前提データ
-- 顧客 C1001（物件あり）。商談は新規作成。`EstimatedAmount` は円整数（例 30,000,000 / 10,000,001 / 0 / 空）。
-- 各ケース前に Payments の件数、対象 `WorkCode` の行を記録。
+- 顧客 C1001（物件あり）。商談は新規作成。`EstimatedAmount` は 30,000,000 / 0 / 空 / 1000.5 を用意。
+- 各ケース前に Payments 件数と、対象 `WorkCode` の行を記録。
 
-## A. 正常系
+## A. 正常系（予定行3件）
 | # | 操作 | 期待 |
 |---|---|---|
-| A1 | 新築工事・E=30,000,000 を Phase=`7.契約`/Outcome=`成約` に更新 | 遷移フロー完了後、Payments が**3件**: 契約金 3,000,000(+7日)、中間金 12,000,000(+60日)、最終金 15,000,000(+180日)。PaymentStatus=`請求前`、WorkId/WorkCode/CustomerId/CustomerCode が工事・商談と一致、同一 RunId(`OPP2PAY-…-T{n}`) |
-| A2 | `WorkId` 設定前に Phase/Outcome を更新（OPP2PAY が先に起動） | 無言スキップ。`WorkId` 書き戻し後のトリガーで生成される（永久未生成にならない） |
-| A3 | `WorkHistory.CompletedOn` ありの工事 | 最終金 DueDate=CompletedOn（中間金 DueDate より前なら中間金と同日に補正） |
-| A4 | Phase のみ `7.契約`、Outcome=進行中 / 失注 / 契約解除 | 作成されない |
+| A1 | 新築工事・E=30,000,000 を Phase=`7.契約`/Outcome=`成約` に更新 | OPP2WORK 完了後、Payments が**3件**（契約金/中間金/最終金）。WorkId/WorkCode は工事、CustomerId/CustomerCode は商談、Opportunity/OpportunityCode は元商談と一致。PaymentStatus=`請求前`、Source=`Opportunity自動`、同一 RunId |
+| A2 | A1 の各行の補完項目 | **Amount・DueDate・InvoiceDate・ReceivedDate・ReceivedAmount・PaymentMethod・BankAccount がすべて空** |
+| A3 | A1 の Memo | `EstimatedAmount from Opportunity: ¥30,000,000`（3行同一）。Amount には転記されない |
+| A4 | Outcome が 進行中/失注/契約解除 | 作成されない |
 | A5 | PaymentId | `^PAY-[0-9]{4,}$`、一意、3行が連番 |
+| A6 | 3行の PaymentType | 各1件ずつ（重複・欠落なし） |
 
-## B. 金額整合
+## B. 要補完の管理
 | # | 操作 | 期待 |
 |---|---|---|
-| B1 | E=10,000,001（割り切れない） | 契約金=1,000,000、中間金=4,000,000、最終金=5,000,001。**Σ=E** |
-| B2 | E=7（極小） | 契約金0円にならない仕様どおり停止、または各 Amount≥1 の検証で停止（`PAYMENTS_TOTAL_MISMATCH`/`AMOUNT`系）。0円行が作られない |
-| B3 | E=29,999,999 | Σ=E、最終金が残額 |
-| B4 | E に小数（例 1000.5） | 作成せず `PAYMENTS_AMOUNT_UNDEFINED`（NON_INTEGER）。丸め請求しない |
-| B5 | 作成後再読取 | 件数=分割数、Σ Amount=EstimatedAmount |
+| B1 | A1 直後にビュー `要補完Payments` | 3行が表示（Amount IS NULL）。取消行は出ない |
+| B2 | 担当者が Amount と DueDate を入力 | その行はビューから消える（両方入力済み）。Amount のみ/DueDate のみでは残る |
+| B3 | Amount 空のまま `請求中` へ更新 | 作成時チェック（Payments 設計書 P5）で差戻し。フローは自動補完しない |
+| B4 | 自動作成フローによる同額同日の重複警告 | **出さない**（金額空で比較不要） |
+| B5 | 担当者通知 | 本PR範囲外（実行しない） |
 
-## C. 分割比率（契約タイプ別）
-| # | WorkCategory | 期待 |
-|---|---|---|
-| C1 | 新築工事 | 10/40/50（3件） |
-| C2 | リフォーム工事(100万円以上) | 30/70（**2件**、中間金行なし）※PO承認済み比率に更新 |
-| C3 | 増改築工事 / 大規模リノベーション | リフォームと同じ比率 |
-| C4 | 小口工事(100万円未満) | 作成されない。`PAYMENTS_GENERATION_SKIP`（`OUT_OF_SCOPE_KOGUCHI`）を記録 |
-| C5 | 設定の比率合計≠100%（設定リスト採用時） | 作成されず `PAYMENTS_CONFIG_INVALID` |
-| C6 | 設定を実行後に変更 | 過去 RunId の Payments は再計算されない |
-
-## D. 冪等性
+## C. 原金額未確定（エラーにしない）
 | # | 操作 | 期待 |
 |---|---|---|
-| D1 | A1 の商談を再保存 / フロー再実行 | Payments 件数**不変**、`PAYMENTS_GENERATION_SKIP` |
-| D2 | 手動救済起動を押す | 件数不変 |
-| D3 | 契約金のみ1件存在（途中失敗を模擬） | 追加作成もスキップもせず `PAYMENTS_PARTIAL_EXISTS`、PO確認キューへ |
-| D4 | 全行 `取消` の商談で自動トリガー | 再生成されない（`CANCELLED_EXISTS`）。手動起動でのみ再生成 |
-| D5 | EstimatedAmount を成約後に変更して再保存 | 再計算されない |
-| D6 | 契約金・最終金が取消以外で各1件まで（Payments 設計書 §3.3） | 重複なし |
+| C1 | E=0 | **作成続行**: 予定行3件、Amount 空、Memo=`原金額未確定` |
+| C2 | E=空（null） | 同上 |
+| C3 | E=1000.5（小数）/ 負 | 同上（参考金額は Memo に書かない） |
+| C4 | C1〜C3 で ActivityLogs | エラー記録は出ない（成功記録のみ、金額なし） |
 
-## E. エラー
+## D. 冪等性（Opportunity Lookup が冪等キー）
 | # | 操作 | 期待 |
 |---|---|---|
-| E1 | E=0 / 空 / 負 | Payments 作成なし、`PAYMENTS_AMOUNT_UNDEFINED`、PO確認キュー、自ロック解放 |
-| E2 | 工事の顧客≠商談の顧客 | 作成なし、`WORK_CUSTOMER_MISMATCH` |
-| E3 | 2行目の Create で失敗を注入 | 1行目が `取消`＋`Memo=ROLLBACK:…`（削除されない）、`PAYMENTS_CREATE_FAILED`。再実行は `PAYMENTS_PARTIAL_EXISTS` で停止 |
-| E4 | 作成後に件数/合計不一致を注入 | 同 RunId の行を取消、`PAYMENTS_TOTAL_MISMATCH` |
-| E5 | ログ内容 | 氏名・連絡先・金額を含まない |
+| D1 | A1 の商談を再保存/フロー再実行 | Payments 件数**不変**、`PAYMENTS_GENERATION_SKIP`（EXISTS） |
+| D2 | 手動救済起動 | 件数不変 |
+| D3 | 1行のみ存在（途中失敗模擬） | 追加作成もしない。`PAYMENTS_GENERATION_SKIP`（PARTIAL）＋PO確認キュー |
+| D4 | 全行 `取消` の商談で自動トリガー | 再作成されない（SKIP）。手動起動でのみ再作成 |
+| D5 | **PaymentId 衝突なしの再試行**: 同一商談で OPP2PAY を再試行（PaymentId 採番は別値になる） | `PaymentId` 一意だけでは重複を防げないが、Opportunity Lookup 判定で**増えない** |
+| D6 | 補完（Amount 入力）後に再実行 | 件数・値とも変化なし（上書きしない） |
+| D7 | EstimatedAmount を成約後に変更 | 予定行の Memo/Amount は更新されない |
+
+## E. 工事リンク（OPP2WORK 直列・PAYMENT_WORK_LINK_MISMATCH）
+| # | 操作 | 期待 |
+|---|---|---|
+| E1 | `WorkId` 未設定の間に OPP2PAY が起動 | 無言スキップ（ログなし）。`WorkId` 書き戻し後の再トリガーで作成 |
+| E2 | `WorkId` あり・参照先 WorkHistory が廃棄マーク/不存在 | 作成なし、`PAYMENT_WORK_LINK_MISMATCH`、自動リトライなし。是正後の再トリガーで作成 |
+| E3 | `WorkHistory.OpportunityCode` ≠ 商談の OpportunityId | 同上 |
+| E4 | 工事の顧客 ≠ 商談の顧客 | 同上 |
+| E5 | WorkId Lookup と WorkCode が不一致 | 同上 |
+| E6 | OPP2WORK が `WRITEBACK_FAILED` | OPP2PAY は動かず、復旧後の `WorkId` 設定で再開 |
+| E7 | 作成された全3行の WorkId/WorkCode | 空でない（必須）。工事に紐づかない Payments が作られない |
 
 ## F. ロック競合
 | # | 操作 | 期待 |
 |---|---|---|
-| F1 | 工事作成（OPP2WORK）と Payments 作成（OPP2PAY）を同一商談で同時起動 | 最終的に**両方成功**: WorkHistory 1件、Payments 3件、いずれも重複なし。OPP2PAY が先に起動した場合は無言スキップ後に再トリガーで生成 |
-| F2 | F1 で ETag 競合(412)が発生 | 412 を `LOCK_HELD`/`LOCK_FENCED` と誤判定せず再取得→バックオフ再試行（最大3回） |
-| F3 | OPP2PAY を同一商談で2多重起動 | `PaymentsCreationLock` の ETag 条件付き更新で一方のみ成功、他方は `LOCK_HELD`。Payments 3件のみ |
-| F4 | fencing: 保持者Aを L3 直後で停止→期限超過→Bが奪取（`PaymentsLockToken`+1）→B完了→A再開 | A は L4 で `LOCK_FENCED`、A の行は削除されず `取消`（`Memo=LOCK_FENCED`）。**B の行は取消されない**。有効 Payments は3件 |
-| F5 | 期限切れ奪取で `PaymentsLockToken` を+1せず上書きしていないか（実装レビュー項目） | +1 必須 |
-| F6 | `OPP2WORK` が `WorkCreationLock` 保持中に OPP2PAY が `PaymentsCreationLock` を取得 | 条件2により `WorkId` 設定前は取得せず無言スキップ。`WorkCreationLock`/`LockToken` は変化しない |
-| F7 | OPP2PAY が `WorkCreationLock`/`LockToken`/`WorkId` を書いていないこと | 変更履歴で確認 |
-| F8 | 遷移フローが `WRITEBACK_FAILED` | OPP2PAY は動かず、C4 復旧後の `WorkId` 設定で自動再開 |
+| F1 | OPP2WORK と OPP2PAY を同一商談で同時起動 | 最終的に WorkHistory 1件・Payments 3件。OPP2PAY が先なら無言スキップ後に再トリガー |
+| F2 | 412 発生 | `LOCK_HELD`/`LOCK_FENCED` と誤判定せず再取得→バックオフ再試行（最大3回） |
+| F3 | OPP2PAY 2多重起動 | `PaymentsCreationLock` ETag で一方のみ成功、他方 `LOCK_HELD`。Payments 3件のみ |
+| F4 | fencing: 保持者A停止→期限超過→B奪取（`PaymentsLockToken`+1）→B完了→A再開 | A は L3 の冪等再判定または L4 で停止。A が作った行（RunId 一致のみ）は取消、**B の行は取消されない**。有効行は3件 |
+| F5 | 期限切れ奪取で `PaymentsLockToken` を+1せず上書きしていないか | +1 必須（実装レビュー項目） |
+| F6 | OPP2PAY が `WorkCreationLock`/`LockToken`/`WorkId` を書かない | 変更履歴で確認 |
 
-## G. 順序（成約時イベント）
+## G. 失敗時
+| # | 操作 | 期待 |
+|---|---|---|
+| G1 | 2行目の Create で失敗を注入 | 1行目は `取消`＋`Memo=ROLLBACK:…`（削除されない）、`PAYMENTS_CREATE_FAILED`。再実行は §4-3 で停止 |
+| G2 | L4 で3行未満を注入 | 同 RunId の行を取消 |
+| G3 | ログ | 氏名・連絡先・金額を含まない |
+
+## H. 順序
 | # | 期待 |
 |---|---|
-| G1 | ActivityLogs/変更履歴の時系列が 設計書 §7.2 の 3→4→7 の順（WorkHistory 作成 < `WorkId` 書戻し < Payments 作成）。Payments が WorkHistory より先に存在しない |
+| H1 | 時系列が WorkHistory 作成 < `WorkId` 書戻し < Payments 作成。Payments が WorkHistory より先に存在しない |
 
 ## 実行方法
-- 設計レビュー段階: 本表を Codex レビューの観点とする。
-- 実装後: サンドボックスで全ケース実施。**実機ケース（F1〜F4,F8）は schema PR 適用後のみ**。オフライン単体（比率計算・丸め・設定検証）は `tools/` 配下の別PRで pytest を追加する（本PR範囲外）。
+- 設計レビュー段階: 本表を Codex レビューの観点とする。実機ケース（E・F）は別 schema PR 適用後のみ。
+- 旧案の金額分割・丸め・比率別・金額整合テストは**削除**（自動分割をしないため）。
