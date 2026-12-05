@@ -28,10 +28,10 @@
 
 | シナリオ | 必須合格項目（FAIL 条件を含む） | 推奨項目 | 実施不可になりうる要因 |
 |---|---|---|---|
-| **S1** | S1-01〜09、S1-11、S1-N1（可能な場合）が PASS（S1-05 は Full PASS か Partial PASS かを明記。§3.1）。**FAIL 条件**: Lookup と `*Code` の不一致、成約前の途中 Phase で工事が作られる、再保存で工事が 2 件になる、成約で Payments が自動作成される（現行仕様違反＝要設計確認）、物件未設定で成約したのに工事が作られる（フェイルクローズ違反）、入金済→請求前など状態不変条件の違反 | S1-10（列あり＝必須で通常 PASS、列なし＝Not Applicable スキップ）、ActivityLogs の PII 確認 | P-FLOW 未配備（S1-05 は Partial PASS 経路＝手動/ハーネス作成＋ `OpportunityCode` 等の手動設定。「自動作成」の PASS にしない）、P-AS-COL（列なしなら S1-09 の `RelatedWorkCode` 検証と S1-10 はスキップ＝Not Applicable。列が追加されたら再評価）、ActivityLogs 未適用（S1-N1 のログ確認） |
+| **S1** | S1-01〜09、S1-11、S1-N1（可能な場合）が PASS（S1-05 は Full PASS か Partial PASS かを明記。§3.1）。S1-11 は列ありなら `AfterService.RelatedWork` を含む全 Lookup/Code 一致、列なし（S1-09/10 が N/A）なら同項目は N/A で、顧客→物件→商談→工事→Payments の鎖のみ突合して Partial PASS。**FAIL 条件**: Lookup と `*Code` の不一致、成約前の途中 Phase で工事が作られる、再保存で工事が 2 件になる、成約で Payments が自動作成される（現行仕様違反＝要設計確認）、物件未設定で成約したのに工事が作られる（フェイルクローズ違反）、入金済→請求前など状態不変条件の違反 | S1-10（列あり＝必須で通常 PASS、列なし＝Not Applicable スキップ）、ActivityLogs の PII 確認 | P-FLOW 未配備（S1-05 は Partial PASS 経路＝手動/ハーネス作成＋ `OpportunityCode` 等の手動設定。「自動作成」の PASS にしない）、P-AS-COL（列なしなら S1-09 の `RelatedWorkCode` 検証と S1-10 はスキップ＝Not Applicable。列が追加されたら再評価）、ActivityLogs 未適用（S1-N1 のログ確認） |
 | **S2** | S2-01〜03 が PASS。**FAIL 条件**: 失注の商談に `WorkHistory`/`Payments`/`AfterService` が作られる、再保存・Phase 変更で作られる | S2-04（ActivityLogs）、S2-05（失注率）、S2-06（再商談の運用記録） | ActivityLogs 未適用（S2-04） |
 | **S3** | S3-01〜04、S3-07 が PASS。**FAIL 条件**: 契約解除で工事が自動削除・自動変更される、廃棄マーク（`Opportunity転記(廃棄)`/`-ABANDONED*`）が契約解除で付く、入金済・一部入金の Payments が取消される、取消が行削除になる | S3-05（KPI 反映） | 入金済パターンの用意不可 |
-| **S4** | S4-01〜04 が PASS。S4-02 は**記録の PASS/FAIL**: PASS＝記録が正しく残り（`ActivityLogs`＝`SCENARIO_S4_RECORD_OK`）PO 確認キューに追加済み／FAIL＝記録なし、またはキュー追加漏れ。順序の是非は G5 決定前は保留（Pending）。**FAIL 条件**: `RelatedWork` と `RelatedWorkCode` の不一致、`有償発展` でリンクなしの状態を残す、同一費用の二重計上 | S4-05（不整合判定）、S4-06（取消可否の読取判定） | P-AS-COL（`RelatedWork` 列未適用）→ **S4 全体が実施不可**。G5 決定前は S4-02 の順序判定を保留（Pending）とし、PO 回答後に PASS/FAIL を付ける |
+| **S4** | S4-01〜04 が PASS。S4-02 は**記録の PASS/FAIL**: PASS＝記録が正しく残り（`ActivityLogs.Summary`〔自由記述〕に `SCENARIO_S4_RECORD_OK:` を含む。`ActivityType`/`ErrorCode` の choice 追加は別 HIGH schema PR で、将来 `ActivityType=SCENARIO_RECORD`・`ErrorCode=S4_RECORD_OK` に正規化予定）PO 確認キューに追加済み／FAIL＝記録なし、またはキュー追加漏れ。順序の是非は G5 決定前は保留（Pending）。**FAIL 条件**: `RelatedWork` と `RelatedWorkCode` の不一致、`有償発展` でリンクなしの状態を残す、同一費用の二重計上 | S4-05（不整合判定）、S4-06（取消可否の読取判定） | P-AS-COL（`RelatedWork` 列未適用）→ **S4 全体が実施不可**。G5 決定前は S4-02 の順序判定を保留（Pending）とし、PO 回答後に PASS/FAIL を付ける |
 | **S5** | S5-01〜03、S5-07、S5-08（ダッシュボードに Payments KPI が**無いこと**の確認）、S5-10 が PASS。S5-04 は手動更新でも PASS（フロー未配備の記録つき）。**FAIL 条件**: 延滞が状態として保存される、`一部入金` が期日超過で別状態に自動変化、種別上限（契約金・最終金・小口が非取消 2 件）の違反が通る | S5-05（禁止遷移の拒否有無の記録）、S5-06（過入金の検知） | フロー P1〜P5 未配備（S5-04 の自動・S5-09）、日付パターンの用意不可 |
 | **S6** | S6-01〜07 が PASS。**FAIL 条件**: 設計アカウントで Payments が開ける・件数/金額が見える、営業/工事が Payments を編集・保存できる、営業・工事・設計のダッシュボードでアクセス拒否が出る、工事/設計が商談を編集できる（カルテ設計 §8） | S6-08（ドラッグ編集が出ない）、S6-09 | 権限未付与（P-ROLE / P-PAY-PERM）→ **実施不可**。付与は本テストで行わない |
 | **S7** | S7-01〜04 が PASS。**FAIL 条件**: 他顧客の商談が表示される、顧客切替で和集合になる、0 件顧客で前顧客の行が残る、ID リンクが別行に飛ぶ | S7-05（段 A の成否は不合格要因ではない）、S7-06、S7-07（別 PR 後） | Web パーツ未適用 |
@@ -42,7 +42,7 @@
 | 区分 | 条件 | S1-05 | S1-09 / S1-10 |
 |---|---|---|---|
 | **Full PASS** | 商談→工事の自動フロー（PR #187）が sandbox に配備済みで自動作成成功、`RelatedWork`/`RelatedWorkCode` 列が適用済み | 自動作成成功（1 件・書戻し・ロック解放・再保存で 2 件目なし） | 必須。`RelatedWorkCode` 必須で通常 PASS |
-| **Partial PASS** | フロー未配備、または `RelatedWork` 列未適用。実施可能な必須ステップが PASS で FAIL 0 | 手動/ハーネスで WorkHistory 作成＋ `OpportunityCode` 等 Lookup/Code を手動設定。整合性チェック PASS。`OpportunityCode` が空のままなら FAIL | 列なしなら Not Applicable（スキップ）。列が追加されたら再評価 |
+| **Partial PASS** | フロー未配備、または `RelatedWork` 列未適用。実施可能な必須ステップが PASS で FAIL 0 | 手動/ハーネスで WorkHistory 作成＋ `OpportunityCode` 等 Lookup/Code を手動設定。整合性チェック PASS。`OpportunityCode` が空のままなら FAIL | 列なしなら Not Applicable（スキップ）。列が追加されたら再評価。S1-11 は `AfterService.RelatedWork` 突合を N/A とし、他の鎖のみ突合 |
 
 Partial PASS を全体統合合格に含めるかは PO が決める（scenarios §0.1 Q4）。それまで Partial PASS は §4 の「部分 PASS」として扱い、統合 PASS（実機）に含めない。
 

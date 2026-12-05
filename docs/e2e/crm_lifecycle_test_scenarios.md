@@ -21,17 +21,30 @@
 | X8 | 顧客の「見込み」「個人」 | `CustomerStatus` は `OB` / `商談中` / `見込み` / `小口のみ`、`CustomerType` は `個人` / `法人`（どちらも存在）。 | 変更なし |
 | X9 | 「AfterService 登録時の有償小口」 | `WorkClass` は `通常` / `小口`、`AfterService.IsBillable` は `無償` / `有償発展` の 2 値。`AfterService.RelatedWork`/`RelatedWorkCode` は実機 sandbox で**未適用**（#220 H4・Item #75）。 | S4 は `RelatedWork` 列が実機に無い場合の分岐（P-AS-COL）を持つ。無い場合は S4 を**実施不可（未確認）**とし PASS にしない |
 
+### 0.0 `SCENARIO_*` 記録の保存列（本 PR の範囲）
+
+- 現行スキーマの `ActivityLogs.ActivityType` / `ErrorCode` の choices に `SCENARIO_*` の値は**存在しない**。choice の追加は**別 HIGH schema PR** の対象で、本 PR（docs-only）では行わない。
+- 本 PR の範囲では、`SCENARIO_S4_RECORD_OK` を含む `SCENARIO_*` 文字列は**すべて `ActivityLogs.Summary`（Note・自由記述）に `SCENARIO_S4_RECORD_OK: ...` の形で埋め込んで記録**する（`ActivityType` は既存の choice から選ぶか未設定。新しい値を作らない）。判定は `Summary` の前方一致で行う。
+- 将来の正規化案: `ActivityType=SCENARIO_RECORD` かつ `ErrorCode=S4_RECORD_OK` の choice 追加（別 HIGH schema PR に依存。本 PR はその実施を前提とせず、前提として注記するのみ）。
+
 ### 0.1 PO 確認キュー
 
 本書の実行前後に PO へ確認する論点。結論は PO が決め、本書は決めない。S4-02 の記録は本キューへ追加する。
 
 | # | 論点 | 関連 |
 |---|---|---|
-| Q1 | 残課題 5 件の正本一覧。本 PR では最新の設計 PR 群（#220〜#229）を正本とする前提でよいか | X6、§11 |
-| Q2 | sandbox でのフロー・`AfterService` 列・`Payments`・権限・Excel 前提が SharePoint 実機に実在し、各設計が反映されているか | P-LIST / P-FLOW / P-AS-COL / P-PAY-PERM / P-EXCEL |
+| Q1 | 残課題 5 件（11/30 CONDITIONAL-GO、`docs/go-nogo/FINAL_DECISION_1127.md` §残課題）の各項目について、本 PR マージ時点の正本 PR（例: 役割別ダッシュボード→#222＋#228、商談→工事→#187、カルテ商談連携→#223、Excel v3→#226、Payments→#221、他 3 リストは schema 既存）を列挙し、各々の実機反映状態を回答してください。**回答形式**: 残課題 5 件 × 各 3 列（正本 PR 番号／実機反映状態／実機反映担当者・予定） | X6、§11 |
+| Q2a | 商談→工事フロー（PR #187）は SharePoint 検証環境に配備済みか（YES / NO / 部分配備） | P-FLOW、S1-05 |
+| Q2b | `AfterService.RelatedWork` 列は検証環境に追加済みか（YES / NO） | P-AS-COL、S1-09/10/11、S4 |
+| Q2c | `Payments` リストは検証環境に作成済みか（YES / NO） | P-LIST、S1-06〜、S5、S8 |
+| Q2d | 役割別権限（PR #224）は検証環境で付与済みか（YES / NO / 部分付与） | P-ROLE / P-PAY-PERM、S6 |
+| Q2e | Excel v3（PR #226 の前提となる M コード修正の別 PR）はマージ済みか（YES / NO） | P-EXCEL、S8 |
+|  | **Q2a〜Q2e の各項目について、「read-only 事前確認済みか」と「PO 承認済みか」を別々に回答してください**（事前確認は承認の代わりにならない） |  |
 | Q3 | G5: 有償発展の作成順（AfterService→WorkHistory を自動にするか手動か、そのタイミング） | S4-02 |
 | Q4 | 手動再現（Partial PASS）を全体統合合格に含めるか＝Partial PASS を正式合格とするか | §2.1、acceptance §4 |
-| Q5 | 契約解除の返金・再商談等の運用判断 | S2-06、S3-07、X5 |
+| Q5a | 契約解除時の返金フロー（入金済 `Payments` の返金処理）は、どの別フローに委ねるか（別フロー名、または新規設計） | S3-07、X5 |
+| Q5b | 契約解除後の再商談（同一顧客・同一物件で再度商談化）は、どの `Opportunities` ステータス（`Phase`/`Outcome`）から再開するか | S2-06、S3 |
+| Q5c | 契約解除された `WorkHistory` は Abandoned マークを保持するか、物理削除してよいか（PO の承認基準） | S3-02/03、X3 |
 
 ## 1. 共通前提・テストデータ方針
 
@@ -98,7 +111,7 @@
 | S1-08 | 入金進捗 | 各回で `請求前→請求中`（`InvoiceDate`・`DueDate` 入力）→`入金済`（`ReceivedAmount=Amount`、`ReceivedDate`、`PaymentMethod`）。**請求前→入金済の直行はしない** | §4.2 の状態別不変条件を満たす。入金済は終端で他状態へ戻せない運用。工事確定額（`WorkHistory.Amount`）と `Σ Payments.Amount` が R1 で一致（不一致は検知のみで自動修正しない） | 必須 |
 | S1-09 | アフター発生 | 引き渡し後 `AfterService` に `AfterServiceId=AS-9001`、`Customer`/`CustomerCode`、`Property`/`PropertyCode`、`RelatedWorkCode`＝S1-05 の工事、`Category=定期点検`、`Status=未対応`、`IsBillable=無償` を登録 | `AS-9001` 一意（形式 `^AS-[0-9]{4,}$`）。顧客・物件・工事コードが S1-02/05 と一致。ダッシュボードの「未完了アフター」に出る（`Status` が 完了/クローズ 以外） | 必須。`RelatedWorkCode` 列の有無で §2.1 の判定が分かれる |
 | S1-10 | 有償小口 | アフター経由の補修で、`IsBillable=有償発展` に更新し、**別の** `WorkHistory`（`WorkClass=小口`、`WorkType=補修・点検`）を作成。`AfterService.RelatedWork`＋`RelatedWorkCode` に紐付け。`Payments`（`PaymentType=小口`）を 1 件作成 | 小口 `WorkHistory` は商談由来でないため `OpportunityCode` 空（`Source=システム入力`）。`RelatedWork`/`RelatedWorkCode` が実在工事 1 件を指し一致。`有償発展` でリンクなしの状態が残らない（B8 の整合）。同一の費用を元工事の Payments と**二重計上しない**。詳細は S4 | **列あり（Full PASS）**: `RelatedWork`/`RelatedWorkCode` 必須で検証し通常 PASS。**列なし（Partial PASS）**: `AfterService.RelatedWork` 列未適用なら **スキップ（Not Applicable）**。列が追加されたら再評価（§2.1） |
-| S1-11 | 鎖の突合 | 管理者で顧客→物件→商談→工事→入金→アフターを 1 本につなげて確認（カルテ or ビュー） | 全ての `*Code` と Lookup が一致。孤児（親なし行）・片側のみの参照が無い。`ActivityLogs`（実機適用済みの場合）に PII が無い | 必須 |
+| S1-11 | 鎖の突合 | 管理者で顧客→物件→商談→工事→入金（→アフター）を 1 本につなげて確認（カルテ or ビュー） | **列ありケース（S1-09/S1-10 実施済）**: アフター含む全ての `*Code` と Lookup（`AfterService.RelatedWork` を含む）が一致すれば PASS。**列なしケース（S1-09/S1-10 が N/A）**: `AfterService.RelatedWork` の突合は **N/A**、関連工事リンク以外の鎖（顧客→物件→商談→工事→Payments）のみ突合し、一致すれば **Partial PASS**（§2.1）。共通: 孤児（親なし行）・片側のみの参照が無い。`ActivityLogs`（実機適用済みの場合）に PII が無い | 必須（範囲は列の有無で上記のとおり分岐。N/A 部分を PASS と書かない） |
 
 ### 2.1 S1 の PASS 区分（Full PASS / Partial PASS）と S1-05・S1-09・S1-10 の実施境界
 
@@ -111,6 +124,7 @@
 
 - 手動作成の WorkHistory は `OpportunityCode` が**空になり得る**。空のまま S1-06 以降へ進めず、商談 `OPP-9001` と一致する値を手動設定して整合性を確認する。空のままなら S1-05 は FAIL（Partial PASS にもならない）。
 - S1-09 は `RelatedWorkCode` 列がある場合のみ当該列の検証を含める（列がなければ当該列の検証のみスキップし、`AS-9001` の一意性・顧客/物件コード一致は検証する）。
+- S1-11 の判定範囲も列の有無で分岐する。列あり＝`AfterService.RelatedWork` を含む全 Lookup/Code 一致で PASS、列なし＝`AfterService.RelatedWork` 突合は N/A とし、顧客→物件→商談→工事→Payments の鎖のみ突合して Partial PASS。
 - 結果表には「S1-05: Full PASS / Partial PASS」「S1-09/10: PASS / N/A（列未適用）」を必ず明記する。実施不可を PASS と書かない。
 
 **S1 の観点**: 冪等性（S1-05 の再保存）、フェイルクローズ（物件未設定で成約にした場合は工事が作られず `PROPERTY_REQUIRED` で止まる＝S1 の**負の対照 S1-N1**: 別商談で `PropertyCode` を空にして成約し、工事が作られず `ActivityLogs` に `ActivityType=PropertyIssue`・`ErrorCode=PROPERTY_REQUIRED` が残る。ActivityLogs 未適用なら「ログ確認は実施不可」と記録）。
@@ -148,7 +162,7 @@
 | # | 操作 | 期待結果 | 区分 |
 |---|---|---|---|
 | S4-01 | `AfterService`（`AS-9004`、`Category=不具合・修繕`、`IsBillable=無償`）を登録 | 無償は工事リンク不要。`RelatedWork`/`RelatedWorkCode` は空でよい | 必須 |
-| S4-02 | **順序の記録（G5 は未決）**: 有償発展にするとき、(a) 親を先に `有償発展` へ更新、または (b) 工事を先に作成、のどちらで運用するか PO 決定済みかを確認し、実施した順序と中間状態（(a) は参照先なしの `有償発展`、(b) は親未リンクの孤児工事）を `ActivityLogs` に `SCENARIO_S4_RECORD_OK`（PII なし）で残し、PO 確認キュー（§0.1）に追加する | **PASS**: 記録が正しく残り（`ActivityLogs`＝`SCENARIO_S4_RECORD_OK`）、PO 確認キューに追加されている。**FAIL**: 記録なし、またはキュー追加漏れ。**保留（Pending）**: G5 の決定前は順序の是非に PASS/FAIL を付けず、PO 回答後に判定する | 必須（PASS 基準＝記録とキュー追加。順序の判定は G5 回答後） |
+| S4-02 | **順序の記録（G5 は未決）**: 有償発展にするとき、(a) 親を先に `有償発展` へ更新、または (b) 工事を先に作成、のどちらで運用するか PO 決定済みかを確認し、実施した順序と中間状態（(a) は参照先なしの `有償発展`、(b) は親未リンクの孤児工事）を `ActivityLogs.Summary`（自由記述）に `SCENARIO_S4_RECORD_OK: <順序と中間状態の要約>`（PII なし）を含めて記録し、PO 確認キュー（§0.1）に追加する | **PASS**: 記録が正しく残り（`ActivityLogs.Summary` に `SCENARIO_S4_RECORD_OK:` を含む行が 1 件）、PO 確認キューに追加されている。**FAIL**: 記録なし、またはキュー追加漏れ。**保留（Pending）**: G5 の決定前は順序の是非に PASS/FAIL を付けず、PO 回答後に判定する | 必須（PASS 基準＝記録とキュー追加。順序の判定は G5 回答後） |
 | S4-03 | 有償発展の `WorkHistory`（`WorkClass=小口` または `通常`、`Source=システム入力`、`OpportunityCode` 空）を作成し、親 `AfterService` の `RelatedWork`＋`RelatedWorkCode` に紐付け、`IsBillable=有償発展` | 親の `RelatedWork`（Lookup）が指す工事の `WorkId` が `RelatedWorkCode` と**文字列一致**。工事は 1 件のみ。商談由来でないため `OpportunityCode` 再検索の対象外 | 必須 |
 | S4-04 | `Payments`（`PaymentType=追加工事費` または `小口`）を有償分として作成。`WorkCode`＝S4-03 の工事 | V1〜V3 を満たす。元工事の Payments と**同一の費用を二重計上していない**（#220 設計書の金額二重計上禁止）。`追加工事費` は 1 工事に複数可、`小口` は非取消 1 件まで | 必須 |
 | S4-05 | **不整合の再現（read-only 判定）**: 工事を作ったが親が未リンク／親が `有償発展` でリンクなしの行を**テスト用に 1 件ずつ**作り、判定手順を読み取りで確認 | 孤児工事は親キー列が無いため**機械的に特定できない（曖昧）**ことを確認。`BILLABLE_MISSING_RELATED_WORK` は検出対象だが H3 未実装でログに残せない | 参考 |

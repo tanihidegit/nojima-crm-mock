@@ -59,7 +59,9 @@ SharePoint UI の操作語は標準画面を想定している。画面表記は
 6. **S1-09〜10（アフター）**: `AfterService.RelatedWork`/`RelatedWorkCode` 列の有無（P-AS-COL）で分かれる（acceptance と同一）。
    - **列あり（Full PASS）**: S1-09 は `RelatedWorkCode` 必須で検証、S1-10 も `RelatedWork`＋`RelatedWorkCode` を検証して通常 PASS。有償小口は S4 と同じ手順。
    - **列なし（Partial PASS）**: S1-10 は **スキップ（Not Applicable）**、S1-09 は `RelatedWorkCode` の検証のみスキップ。**停止はしない**（S1-11 へ進む）。列が追加されたら S1-09/10 を再評価する。
-7. **S1-11（鎖の突合）**: 管理者で `C9001` から全リストを検索し、孤児が無いことを確認。
+7. **S1-11（鎖の突合）**: 管理者で `C9001` から全リストを検索し、孤児が無いことを確認。判定範囲は列の有無で分岐（scenarios・acceptance と同一）。
+   - **列あり（S1-09/S1-10 実施済）**: `AfterService.RelatedWork` を含む全 Lookup/Code 一致で PASS。
+   - **列なし（S1-09/S1-10 が N/A）**: `AfterService.RelatedWork` の突合は N/A とし、顧客→物件→商談→工事→Payments の鎖のみ突合して Partial PASS。
 8. **S1-N1（負の対照）**: 別商談で `PropertyCode` を空にして成約にする（工事は作られないはず）。フロー配備済みで ActivityLogs が適用済みなら `PropertyIssue`/`PROPERTY_REQUIRED` を確認。**停止した商談は後で `Outcome` を `失注` にして終える**（`PropertyCode` を埋めて再成約する復旧手順の確認は別途 PO 指示）。
 
 ### 4.2 S2（書込み・約 30 分）
@@ -76,7 +78,7 @@ SharePoint UI の操作語は標準画面を想定している。画面表記は
 
 ### 4.4 S4（書込み・約 60 分）
 
-P-AS-COL が満たされる場合のみ。S4-02 は実施した順序と中間状態を `ActivityLogs` に `SCENARIO_S4_RECORD_OK`（PII なし）で記録し、PO 確認キュー（scenarios §0.1）へ追加する。記録とキュー追加が揃えば PASS、欠ければ FAIL。**G5 の決定前は順序の是非を判定せず保留（Pending）**とし、PASS/FAIL 判定は PO 回答後に付ける。S4-05 の不整合行は**テスト帯のみ**で作り、自動修復しない。S4-06 は読み取りのみ。S4-07 は H3 実装後。
+P-AS-COL が満たされる場合のみ。S4-02 は実施した順序と中間状態を `ActivityLogs.Summary`（自由記述）に `SCENARIO_S4_RECORD_OK: <要約>`（PII なし）の形で記録し（`ActivityType`/`ErrorCode` の choice に無いため。choice 追加は別 HIGH schema PR）、PO 確認キュー（scenarios §0.1）へ追加する。記録とキュー追加が揃えば PASS、欠ければ FAIL。**G5 の決定前は順序の是非を判定せず保留（Pending）**とし、PASS/FAIL 判定は PO 回答後に付ける。S4-05 の不整合行は**テスト帯のみ**で作り、自動修復しない。S4-06 は読み取りのみ。S4-07 は H3 実装後。
 
 ### 4.5 S5（書込み・約 60 分）
 
