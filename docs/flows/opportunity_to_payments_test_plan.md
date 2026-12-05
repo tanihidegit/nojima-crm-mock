@@ -101,12 +101,19 @@
 | S-FC2e | `GenerationId==T` の自世代2行が存在する状態で412後に再開 | 欠けている `PaymentType` のみ追加作成（重複なし）。`PARTIAL` で停止しない |
 | S-FC2f | `GenerationId > T` の行を観測（自分が fenced） | 作成せず `LOCK_FENCED` を記録、自行のみ廃棄 |
 | S-FC2g | 複数世代の完全セットが同時に見える窓（A の Create 応答遅延） | B の L4 が `GENERATION_OVERLAP` を記録。最大 `GenerationId` のみ有効とし、下位世代で入金/補完が無い行は日次で `-ABANDONED-SWEEP`、補完済みは PO確認キュー |
-| S-FC3 | A が L3 の冪等判定を通過した後に B が奪取・完了し、A が再開して Create を試みる | A は Create 直前の token 再確認で fenced。B の行と合わせて有効行が3件を超えない |
-| S-FC4 | A の廃棄更新が 412（行 ETag 不一致） | 行を再読取し、既に取消/B の行なら何もしない。B の行は取消さない |
-| S-FC5 | 412（通常の商談編集による競合）で `LOCK_FENCED` を誤判定しない | 再取得して token==T かつ保持者が自分ならバックオフ再試行（最大3回）。廃棄しない |
-| S-FC6 | 期限切れ奪取で `PaymentsLockToken` を+1せず上書きしていないか（実装レビュー項目） | +1 必須 |
-| S-FC7 | 2段階後片付け: 孤児行（`-ABANDONED` 無し・有効セットに入らない）を日次バッチが `-ABANDONED-SWEEP` | 行 ETag 条件付き。24時間以上後のバッチで B の有効セット存在・廃棄行に入金/補完なしを確認。**既定は削除せず `取消` 保持**。補完済み行は削除対象外 |
-| S-FC8 | `LOCK_FENCED` の ErrorCode | 別 schema PR で choices 追加済みであること（`LOOKUP_CODE_MISMATCH`/`BILLABLE_MISSING_RELATED_WORK` と同じ枠） |
+| S-FC3 | **先行世代の補完済み行保護**: ①A が奪取（T_A）し3行作成（契約金/中間金/最終金、全て未補完）→ ②担当者が A の契約金に `Amount`=1,000,000・`DueDate` を入力 → ③A の期限切れ、B が奪取（T_B）→ ④B の L3: 契約金は補完済み（F1/F2）、中間金/最終金は未補完かつ fenced 世代 → ⑤B は契約金を**維持**し PO確認キューへ（`PAYMENTS_PROTECT_FILLED_ROW`）、A の未補完の中間金/最終金を `-ABANDONED-FENCED` にし、**中間金・最終金の2行だけ**自世代（`GenerationId`=T_B）で作成 → ⑥A が再開し L5 で fenced 検出: 自世代の未補完行は既に廃棄済みで no-op（412→既マーク）、**補完済みの契約金には触れない** | **有効 = A の契約金（補完済み、`GenerationId`=T_A）＋B の中間金・最終金（`GenerationId`=T_B）＝3種を各1件**。担当者の入力が失われない。契約金は取消・廃棄マークされない |
+| S-FC3b | **判定直後の補完競合**: S-FC3 の ④で B が A の中間金を未補完と判定した直後、担当者が `Amount` を入力してから B が廃棄マークを書く | 廃棄マークは読取時 ETag の `If-Match` 条件付きのため **412**。B は再読取・再判定し、補完済みとして**廃棄せず維持**（PO確認キュー）。B は中間金を作成しない（維持対象が型を覆う） |
+| S-FC3c | **F3〜F5 の判定**: 先行世代の行が (a) `InvoiceDate` のみ入力、(b) `PaymentStatus=請求中` に変更、(c) `Editor` がサービスアカウント以外（監査ログ有効環境では人の編集記録あり）、(d) 全項目空だが `Memo` の参考金額のみ | (a)(b)(c) は補完済みとして維持。(d) は未補完（Memo はフロー自身が書くため判定に使わない）で廃棄対象 |
+| S-FC3d | **共通ガード**: fenced 自世代の廃棄、日次 `-ABANDONED-SWEEP`、GENERATION_OVERLAP 整理、作成失敗ロールバック（§8）の各経路で補完済み行が混在 | いずれの経路でも補完済み行は廃棄・取消されず、`PAYMENTS_PROTECT_FILLED_ROW` が記録される。未補完行のみ廃棄 |
+| S-FC3e | **維持対象の不整合で保留**: 維持対象に同一 `PaymentType` が2件、または維持対象の `Amount` 合計が `EstimatedAmount`（正）を超える | B は追加作成せず保留、PO確認キュー（`INCONSISTENT`）、ロック解放。自動修正しない。次の契機で再評価（同一理由は1日1件に集約） |
+| S-FC4 | **先行世代の全行補完済み**: ①A が奪取し3行作成、担当者が全行を補完済み化 → ②A 期限切れ、B 奪取 → ③B の L3: 維持対象だけで3種が覆われる → 追加作成なし、PO確認キューに「先行世代全行補完済み、処理対象なし」（`PAYMENTS_PROTECT_FILLED_ROW`、`ALL_FILLED`）→ ④A の L5: fenced 検出、全行補完済みのため**廃棄せず** `PAYMENTS_FENCED_ALL_FILLED` を記録 | **有効 = A の3行（補完済み）**。B の作成なし。取消・廃棄マークなし。有効セットは1つ |
+| S-FC4b | S-FC4 で A がまだ再開せず、日次救済・再トリガーが走る | 被覆が3種そろうため `PAYMENTS_GENERATION_SKIP`（`EXISTS`）。二重作成されない |
+| S-FC5 | A が L3 の冪等判定を通過した後に B が奪取・完了し、A が再開して Create を試みる | A は Create 直前の token 再確認で fenced。B の行と合わせて有効行が3件を超えない |
+| S-FC6 | A の廃棄更新が 412（行 ETag 不一致） | 行を再読取し、既に取消/B の行なら何もしない。B の行は取消さない |
+| S-FC7 | 412（通常の商談編集による競合）で `LOCK_FENCED` を誤判定しない | 再取得して token==T かつ保持者が自分ならバックオフ再試行（最大3回）。廃棄しない |
+| S-FC8 | 期限切れ奪取で `PaymentsLockToken` を+1せず上書きしていないか（実装レビュー項目） | +1 必須 |
+| S-FC9 | 2段階後片付け: 孤児行（`-ABANDONED` 無し・有効セットに入らない）を日次バッチが `-ABANDONED-SWEEP` | 行 ETag 条件付き。24時間以上後のバッチで B の有効セット存在・廃棄行に入金/補完なしを確認。**既定は削除せず `取消` 保持**。補完済み行は削除対象外 |
+| S-FC10 | `LOCK_FENCED` の ErrorCode | 別 schema PR で choices 追加済みであること（`LOOKUP_CODE_MISMATCH`/`BILLABLE_MISSING_RELATED_WORK` と同じ枠） |
 
 ## 実行方法
 - 設計レビュー段階: 本表を Codex レビューの観点とする。実機ケース（E・F）は別 schema PR 適用後のみ。
