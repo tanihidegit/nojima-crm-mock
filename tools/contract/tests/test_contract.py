@@ -651,6 +651,8 @@ class OpportunitiesContractTests(unittest.TestCase):
         self.assertIn("WorkId/Id,WorkId/WorkId", o["select"])
         self.assertIn("WorkCreationLock", o["select"].split(","))
         self.assertIn("LockToken", o["select"].split(","))
+        self.assertIn("PaymentsCreationLock", o["select"].split(","))
+        self.assertIn("PaymentsLockToken", o["select"].split(","))
         self.assertEqual("CustomerId,WorkId,Property,SalesOwnerPerson", o["expand"])
         self.assertTrue(C.is_key("Opportunities", "OPP-0001"))
         self.assertFalse(C.is_key("Opportunities", "C1001"))
@@ -661,6 +663,13 @@ class OpportunitiesContractTests(unittest.TestCase):
         self.assertEqual(("Number", False, False, False, 0),
                          (by_name["LockToken"]["type"], by_name["LockToken"]["required"],
                           by_name["LockToken"]["indexed"], by_name["LockToken"]["unique"], by_name["LockToken"]["min"]))
+        self.assertEqual(("Text", False, False, False),
+                         (by_name["PaymentsCreationLock"]["type"], by_name["PaymentsCreationLock"]["required"],
+                          by_name["PaymentsCreationLock"]["indexed"], by_name["PaymentsCreationLock"]["unique"]))
+        self.assertEqual(("Number", False, False, False, 0),
+                         (by_name["PaymentsLockToken"]["type"], by_name["PaymentsLockToken"]["required"],
+                          by_name["PaymentsLockToken"]["indexed"], by_name["PaymentsLockToken"]["unique"],
+                          by_name["PaymentsLockToken"]["min"]))
         self.assertEqual("Text", by_name["DecisionMaker"]["type"])
         self.assertEqual(255, by_name["DecisionMaker"]["maxLength"])
         self.assertEqual([], by_name["DecisionMaker"]["choices"])
