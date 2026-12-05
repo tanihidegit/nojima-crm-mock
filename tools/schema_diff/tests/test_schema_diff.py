@@ -186,7 +186,17 @@ class CleanMatchTests(Base):
     def test_the_committed_schema_has_the_expected_shape(self):
         m = model()
         self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService", "Vendors", "SubcontractAssignments", "Payments"], [l["name"] for l in m])
-        self.assertEqual(136, sum(len(l["columns"]) for l in m))  # base 95 + 10 additive fields + 15 new-list fields + 16 Payments fields
+        self.assertEqual(139, sum(len(l["columns"]) for l in m))  # base 95 + prior additive/new-list fields + 19 Payments fields
+        payments = listof(m, "Payments")
+        self.assertEqual(("Lookup", False, True, "Opportunities", "OpportunityId"),
+                         (find(m, "Payments", "Opportunity")["type"], find(m, "Payments", "Opportunity")["required"],
+                          find(m, "Payments", "Opportunity")["indexed"], find(m, "Payments", "Opportunity")["lookup_list"],
+                          find(m, "Payments", "Opportunity")["lookup_field"]))
+        self.assertEqual(("Text", False, True), (find(m, "Payments", "OpportunityCode")["type"],
+                                                   find(m, "Payments", "OpportunityCode")["required"],
+                                                   find(m, "Payments", "OpportunityCode")["indexed"]))
+        self.assertFalse(find(m, "Payments", "Amount")["required"])
+        self.assertEqual(["Opportunity自動", "手動", "過去取込"], find(m, "Payments", "Source")["choices"])
 
     def test_pre_built_age_band_snapshot_gets_additive_only_fix_plan(self):
         m = model()
@@ -322,7 +332,7 @@ class CleanMatchTests(Base):
 
     def test_pre_payments_snapshot_differs_only_by_the_missing_payments_list(self):
         cols = {c["internal"] for c in listof(model(), "Payments")["columns"]}
-        self.assertEqual(16, len(cols))
+        self.assertEqual(19, len(cols))
         for fmt in RENDERERS:
             with self.subTest(fmt=fmt):
                 m = model()
@@ -336,7 +346,7 @@ class CleanMatchTests(Base):
                 self.assertEqual(1, sum(a["action"] == "create_list" for a in plan["actions"]))
                 self.assertEqual(cols, {a["column"] for a in plan["actions"] if a["action"] == "add_column"})
                 self.assertEqual({"Payments"}, {a["list"] for a in plan["actions"]})
-                self.assertEqual(17, len(plan["actions"]))
+                self.assertEqual(20, len(plan["actions"]))
                 self.assertFalse(plan["destructive"] or any(a["destructive"] for a in plan["actions"]))
                 self.assertEqual([], plan["manual"])
                 spec = {a["column"]: a["detail"]["spec"] for a in plan["actions"] if a["action"] == "add_column"}

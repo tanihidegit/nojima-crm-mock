@@ -34,7 +34,7 @@
 ```
 
 - 行を作成するのは経理・営業担当（人手入力）。商談→工事の遷移フローは Payments を**自動作成しない**（分割率が個別契約で異なるため）。
-  - 追記（PO決定 2026-12-05）: 成約後の Payments 予定行（契約金/中間金/最終金・金額/期日は空・`請求前`）は、遷移フローとは**別フロー** [商談成約→Payments 予定行 自動作成フロー設計](../flows/opportunity_to_payments_generation.md) が自動作成し、金額・期日は担当者が補完する（設計のみ。`Amount` 必須の任意化等は別 schema PR）。遷移フロー本体は Payments を作成しない。
+  - 追記（PO決定 2026-12-05）: 成約後の Payments 予定行（契約金/中間金/最終金・金額/期日は空・`請求前`）は、遷移フローとは**別フロー** [商談成約→Payments 予定行 自動作成フロー設計](../flows/opportunity_to_payments_generation.md) が自動作成し、金額・期日は担当者が補完する（設計のみ。schema 補足で `Amount` 任意化・Opportunity/OpportunityCode/Source を追加。自動フローの残りの schema 前提が整うまで有効化しない）。遷移フロー本体は Payments を作成しない。
 - 1 行 = 1 回の請求。分割は行を増やして表す（1 行に複数回分を詰めない）。
 - 取消は行削除ではなく `PaymentStatus=取消`（履歴を残す）。
 
@@ -52,14 +52,17 @@
 | `InvoiceDate` | 請求日 | DateTime | — | — | |
 | `DueDate` | 支払期日 | DateTime | — | ○ | 延滞判定・期日順ビューの軸 |
 | `ReceivedDate` | 入金日 | DateTime | — | — | 一部入金のときは**直近の入金日** |
-| `Amount` | 請求額 | Currency | ○ | — | 円整数。税込／税抜は未決（§8） |
+| `Opportunity` | 商談 | Lookup→`Opportunities.OpportunityId` | — | ○ | 自動生成の冪等キー。旧行・手動行では空を許容 |
+| `OpportunityCode` | 商談ID(文字列) | Text | — | ○ | Lookup のテキストミラー。旧行・手動行では空を許容 |
+| `Amount` | 請求額 | Currency | — | — | 予定行では空を許容。円整数。税込／税抜は未決（§8） |
+| `Source` | 登録元 | Choice | — | — | `Opportunity自動`／`手動`／`過去取込` |
 | `ReceivedAmount` | 入金済額 | Currency | — | — | 累計入金額 |
 | `PaymentMethod` | 支払方法 | Choice | — | — | 銀行振込／現金／手形／その他 |
 | `BankAccount` | 入金口座 | Text | — | — | **口座の呼称のみ**（例「○○銀行 本店 普通」）。口座番号・名義は入れない（個人情報・機微情報、§7） |
 | `Memo` | メモ | Note | — | — | 個人情報を書かない |
 | `RunId` | 実行ID | Text | — | ○ | ロード／移行バッチの識別（ロールバック・再実行用） |
 
-索引 9／20、Lookup 2／12（ビュー内 Lookup・Person 列は 12 以下）。既存 List の列・選択肢は**無変更**（追加のみ）。
+索引 11／20、Lookup 3／12（ビュー内 Lookup・Person 列は 12 以下）。Opportunity 関連列と Source は追加、`Amount` の必須制約は解除する。既存行の値は移行・バックフィルしない。
 
 結合は Lookup ではなく `WorkCode`／`CustomerCode`（不変テキスト）を正本とする（AfterService・Opportunities と同方針）。Lookup と冗長コードが食い違う行は不整合として扱う（§3.2）。
 
@@ -211,9 +214,9 @@
 5. Salesforce 入金管理の実項目名・選択肢値の突合（SF 項目が確定するまで `tools/migration/sf_to_crm.py` に入金の列写像は**追加しない**。現行の移行ツールは顧客・物件・工事のみ）。
 6. 工事に紐づかない入金（SF 1,056 件のうち）の扱い。
 
-## 10. 受入条件（この schema PR）
+## 10. 受入条件（schema 補足）
 
-- 既存 List の列・選択肢は無変更（`schema_diff`: 既存スナップショット比較で差分は `Payments` の追加のみ）。
+- `Payments.Amount` のみ必須から任意へ変更し、任意の Lookup `Opportunity`・Text `OpportunityCode`・Choice `Source` を追加する。他の List・既存 Payments 列/選択肢・サンプル行は変更しない。
 - サンプルは全件架空で、`work_history.csv` と `WorkCode`／`CustomerCode` が双方向に整合する。
 - Contract（`docs/contract/crm_contract.json`）、sanity の contract hash、ローダー、views 生成物を再生成し、オフラインテストが通る。
 - HIGH 領域のため Codex 等による独立レビューの指摘解消後にマージ。実機適用は PO 承認後に別途。

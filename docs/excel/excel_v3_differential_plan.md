@@ -58,7 +58,7 @@
 ## 2. v2 → v3 の差分
 
 ### 2.1 追加リスト
-- **Payments（入金管理・16 列）**: 新規接続。v1/v2 に相当物なし。詳細列は [Payments 設計 §2](../payments/payment_management_design.md)。
+- **Payments（入金管理・19 列）**: 新規接続。v1/v2 に相当物なし。商談連携列と空の予定金額を含む詳細列は [Payments 設計 §2](../payments/payment_management_design.md)。
 - 併せて Opportunities（22 列）、段階3 で AfterService（19 列）。
 
 ### 2.2 選択肢の変更（v2 が前提とした旧語彙 → 現 schema）
@@ -148,7 +148,7 @@ Excel の COUNTIFS は文字列完全一致で数える。選択肢の綴りが�
 | ツール | 現状 | 指摘 |
 |---|---|---|
 | `tools/excel_schema_sync` | **存在しない** | 新規が必要か PO 判断（下記 N1） |
-| `tools/schema_diff/schema_diff.py` | SharePoint 実体 vs `lists.json`。Payments 含む 9 リスト・136 列に対応済み（`tools/schema_diff/tests`） | **変更不要**。ただし Excel の M は見ない |
+| `tools/schema_diff/schema_diff.py` | SharePoint 実体 vs `lists.json`。Payments 含む 9 リスト・139 列に対応済み（`tools/schema_diff/tests`） | **変更不要**。ただし Excel の M は見ない |
 | `docs/dashboard/excel_build/build_role_xlsx_v3.py`／`check_role_xlsx_v3.py` | 3 リスト・§2.4 の列名不一致あり | **別PR**: Payments 追加、`SalesAmountMillionYen`→`Amount`、`MissingField.Error` 化、旧語彙の整理 |
 | N1（提案） | — | M コード内の列名が `lists.json` に実在するかを検査する**オフラインチェック**（`check_role_xlsx_v3.py` への追加で足りる見込み）。`MissingField.UseNull` の黙殺を CI で防ぐ。別PR・コード変更のため独立レビュー要否は別途判断 |
 

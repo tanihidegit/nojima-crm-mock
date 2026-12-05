@@ -1,6 +1,6 @@
 # 商談成約 → Payments（入金管理）予定行 自動作成フロー設計
 
-> 状態: **設計のみ（HIGH・Codex独立レビュー必須）**。Power Automate フロー実体・テナント適用・`provisioning/schema/lists.json` の変更は**含まない**。Refs #60 #115 / PR #227
+> 状態: **設計のみ（HIGH・Codex独立レビュー必須）**。Payments schema補足で `Amount` 任意化と `Opportunity` / `OpportunityCode` / `Source` を追加するが、フロー実体・テナント適用は含まない。`GenerationId`、Opportunities 側の Payments ロック列、ActivityLogs の ErrorCode choice、`要補完Payments` ビューは別 schema 作業が残るため、全前提の独立レビュー・適用が完了するまでフローを有効化しない。Refs #60 #115 / PR #227
 > 関連: [商談→工事 遷移フロー](opportunity_to_work_transition.md)（WorkCreationLock / LockToken の正本）、[Payments 設計書](../payments/payment_management_design.md)、[テスト計画](opportunity_to_payments_test_plan.md)、[ロールバック](opportunity_to_payments_rollback.md)
 > 前提PR: #221（Payments schema）、#187（商談→工事 遷移・fencing）、#225（sf_to_crm Payments 写像）
 
@@ -12,11 +12,11 @@
 
 | # | 事項 | 現行 schema | 必要な別PR |
 |---|---|---|---|
-| 1 | `Payments.Opportunity`（Lookup）/ `OpportunityCode`（Text） | **無い**（Payments は WorkId/CustomerId のみ） | 列追加（冪等キーに使用） |
-| 2 | `Payments.Source`（Choice、`Opportunity自動` 等） | **無い** | 列と選択肢の追加 |
-| 3 | **`Payments.Amount` が必須（required）** | 必須 | **任意化**が必要。空の予定行は現行 schema では保存できない（これが無いと本設計は動かない） |
+| 1 | `Payments.Opportunity`（Lookup）/ `OpportunityCode`（Text） | schema補足で追加済み | 冪等キーとテキストミラー |
+| 2 | `Payments.Source`（Choice、`Opportunity自動` 等） | schema補足で追加済み | `Opportunity自動` / `手動` / `過去取込` |
+| 3 | **`Payments.Amount` が必須（required）** | schema補足で任意化済み | 空の予定行を保存可能 |
 | 4 | `Opportunities.PaymentsCreationLock` / `PaymentsLockToken` | 無い | 列追加 |
-| 4b | **`Payments.GenerationId`（Text、索引）**: 作成した保持者の `PaymentsLockToken` 値（§6.3）。fenced 世代の部分作成行を識別する | **無い** | 列追加（Amount 任意化・Opportunity/OpportunityCode/Source と**同じ別 HIGH schema PR**〔Item #118〕に含める） |
+| 4b | **`Payments.GenerationId`（Text、索引）**: 作成した保持者の `PaymentsLockToken` 値（§6.3）。fenced 世代の部分作成行を識別する | 無い | 独立した別 HIGH schema 作業で追加（本補足の範囲外） |
 | 5 | ActivityLogs `ErrorCode`: `PAYMENTS_GENERATION_SKIP` / `PAYMENT_WORK_LINK_MISMATCH` / `PAYMENTS_MANUAL_RECREATE_AFTER_CANCEL` / **`PAYMENTS_PROTECT_FILLED_ROW` / `PAYMENTS_FENCED_ALL_FILLED`** / `LOCK_FENCED`（既存だが Payments 側の用途追加）ほか（§7）。`LOOKUP_CODE_MISMATCH` / `BILLABLE_MISSING_RELATED_WORK`（[gap matrix §3.1.1](../architecture/lifecycle_idempotency_recovery_gap_matrix.md)）と同じ枠で追加 | 無い（`LOCK_FENCED` は存在） | choices 追加（同一の別 HIGH schema PR 枠） |
 | 6 | ビュー `要補完Payments`、`Payments` 側の PaymentStatus 以外の状態管理 | 無い | ビュー追加（§5） |
 

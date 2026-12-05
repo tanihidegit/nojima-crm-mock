@@ -725,9 +725,9 @@ class PaymentsSampleTests(unittest.TestCase):
         lst = LISTS["Payments"]
         self.assertEqual(("入金管理", "genericList"), (lst["name"], lst["template"]))
         by = {f["internalName"]: f for f in lst["fields"]}
-        self.assertEqual(["PaymentId", "WorkId", "CustomerId", "WorkCode", "CustomerCode", "PaymentType", "PaymentStatus",
-                          "InvoiceDate", "DueDate", "ReceivedDate", "Amount", "ReceivedAmount", "PaymentMethod", "BankAccount",
-                          "Memo", "RunId"], list(by))
+        self.assertEqual(["PaymentId", "WorkId", "CustomerId", "WorkCode", "CustomerCode", "Opportunity", "OpportunityCode",
+                          "PaymentType", "PaymentStatus", "InvoiceDate", "DueDate", "ReceivedDate", "Amount", "Source",
+                          "ReceivedAmount", "PaymentMethod", "BankAccount", "Memo", "RunId"], list(by))
         self.assertTrue(by["PaymentId"]["required"] and by["PaymentId"]["indexed"] and by["PaymentId"]["unique"])
         self.assertEqual(("WorkHistory", "WorkId", True), (by["WorkId"]["lookupList"], by["WorkId"]["lookupField"], by["WorkId"]["required"]))
         self.assertEqual(("CustomersV1", "CustomerId", True), (by["CustomerId"]["lookupList"], by["CustomerId"]["lookupField"], by["CustomerId"]["required"]))
@@ -738,7 +738,11 @@ class PaymentsSampleTests(unittest.TestCase):
         self.assertEqual({"Amount": "Currency", "ReceivedAmount": "Currency", "Memo": "Note", "InvoiceDate": "DateTime",
                           "DueDate": "DateTime", "ReceivedDate": "DateTime"},
                          {k: by[k]["type"] for k in ("Amount", "ReceivedAmount", "Memo", "InvoiceDate", "DueDate", "ReceivedDate")})
-        self.assertEqual({"PaymentId", "WorkId", "CustomerId", "PaymentType", "PaymentStatus", "Amount"}, {k for k, f in by.items() if f["required"]})
+        self.assertEqual({"PaymentId", "WorkId", "CustomerId", "PaymentType", "PaymentStatus"}, {k for k, f in by.items() if f["required"]})
+        self.assertEqual(("Opportunities", "OpportunityId", False),
+                         (by["Opportunity"]["lookupList"], by["Opportunity"]["lookupField"], by["Opportunity"]["required"]))
+        self.assertFalse(by["Amount"]["required"])
+        self.assertEqual(["Opportunity自動", "手動", "過去取込"], by["Source"]["choices"])
         self.assertLessEqual(sum(1 for f in by.values() if f["indexed"]), 20)
         self.assertLessEqual(sum(1 for f in by.values() if f["type"] in ("Lookup", "User")), 12)
 

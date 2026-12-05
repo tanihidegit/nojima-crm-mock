@@ -1495,8 +1495,8 @@
       "urlName": "Lists/Payments",
       "keyField": "PaymentId",
       "keyPattern": "^PAY-[0-9]{4,}$",
-      "select": "Id,Title,PaymentId,WorkId/Id,WorkId/WorkId,CustomerId/Id,CustomerId/CustomerId,WorkCode,CustomerCode,PaymentType,PaymentStatus,InvoiceDate,DueDate,ReceivedDate,Amount,ReceivedAmount,PaymentMethod,BankAccount,Memo,RunId",
-      "expand": "WorkId,CustomerId",
+      "select": "Id,Title,PaymentId,WorkId/Id,WorkId/WorkId,CustomerId/Id,CustomerId/CustomerId,WorkCode,CustomerCode,Opportunity/Id,Opportunity/OpportunityId,OpportunityCode,PaymentType,PaymentStatus,InvoiceDate,DueDate,ReceivedDate,Amount,Source,ReceivedAmount,PaymentMethod,BankAccount,Memo,RunId",
+      "expand": "WorkId,CustomerId,Opportunity",
       "fields": [
         {
           "name": "PaymentId",
@@ -1540,6 +1540,26 @@
         },
         {
           "name": "CustomerCode",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "Opportunity",
+          "type": "Lookup",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "Opportunities",
+          "lookupField": "OpportunityId"
+        },
+        {
+          "name": "OpportunityCode",
           "type": "Text",
           "required": false,
           "indexed": true,
@@ -1615,10 +1635,24 @@
         {
           "name": "Amount",
           "type": "Currency",
-          "required": true,
+          "required": false,
           "indexed": false,
           "unique": false,
           "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "Source",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "Opportunity自動",
+            "手動",
+            "過去取込"
+          ],
           "lookupList": null,
           "lookupField": null
         },
