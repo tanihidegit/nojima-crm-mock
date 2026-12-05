@@ -1,7 +1,7 @@
 # 商談成約→Payments 予定行 自動作成フロー 検証/テスト仕様
 
 仕様: [opportunity_to_payments_generation.md](opportunity_to_payments_generation.md)（PO決定: 予定行3件を自動作成、金額・期日は担当者が補完）。テストデータは架空のみ。実行は検証用サイトのみ。
-**前提**: 別 schema PR で `Payments.Opportunity/OpportunityCode/Source`、`Amount` 任意化、`PaymentsCreationLock/PaymentsLockToken`、追加 ErrorCode、ビュー `要補完Payments` が配備済みであること。未配備の間は設計レビュー専用。
+**前提**: PR #230 で `Payments.Opportunity/OpportunityCode/Source` と `Amount` 任意化が main に入り、独立 HIGH schema follow-up で `Payments.GenerationId`、`PaymentsCreationLock/PaymentsLockToken`、追加 ErrorCode、ビュー `要補完Payments` が配備済みであること。#230 が未マージ、またはどちらかの変更が未配備の間は設計レビュー専用。
 
 ## 前提データ
 - 顧客 C1001（物件あり）。商談は新規作成。`EstimatedAmount` は 30,000,000 / 0 / 空 / 1000.5 を用意。

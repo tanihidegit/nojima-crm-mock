@@ -136,7 +136,7 @@ L3 で、ロック保持者の token を T とし、当該商談の有効行を 
 ## 5. 補完待ち状態の管理
 
 - **要補完**: Payments 予定行で `PaymentStatus=請求前` かつ `Amount` 空（または `DueDate` 空）。専用の状態値は**追加しない**（`PaymentStatus` を増やさない）。
-- ビュー `要補完Payments`: 条件 `Amount IS NULL OR DueDate IS NULL` を `PaymentStatus != 取消` と AND し、`DueDate` 昇順。取消済み行は除外する（CAML は schema/view spec を参照）。Amount と DueDate は独立した補完項目なので、どちらか一方が空の行も抽出する。
+- ビュー `要補完Payments`: `PaymentStatus` が `請求前`・`請求中`・`入金済`・`一部入金`・`未入金` のいずれか（取消を含まない5状態）で、かつ `Amount IS NULL OR DueDate IS NULL` の行を `DueDate` 昇順で表示する（CAML は schema/view spec を参照）。Amount と DueDate は独立した補完項目なので、どちらか一方が空の行も抽出する。ビューの対象は5状態すべてであり、「要補完」の業務上の説明である `請求前` に限定されない。
 - **担当者通知は本PR範囲外**（別PR・Power Automate 補助フローで検討）。当面はビューの目視運用。
 - 請求書発行（`請求前`→`請求中`）には Amount・InvoiceDate・DueDate が必要（Payments 設計書 §4.1・§4.2）。空のまま `請求中` にできない運用を P5（作成時チェック）の対象とする。
 - 同額・同期日の重複警告（Payments 設計書 §3.3-2）は、予定行が金額空で作られるため**自動作成フローでは比較しない**（本フローの警告仕様は設けない）。補完後の手入力時チェックは Payments 設計書 §6 P5 のまま。

@@ -1,4 +1,4 @@
-Title,OpportunityId,CustomerId,CustomerCode,Phase,Outcome,LostReason,WorkCategory,SalesOwner,YomiRank,Probability,ExpectedCloseOn,DesiredTiming,DecisionMaker,LeadSource,EstimatedAmount,NextActionNote,WorkId,Property,PropertyCode,PaymentsCreationLock,PaymentsLockToken,WorkCreationLock,LockToken,SalesOwnerPerson
+﻿Title,OpportunityId,CustomerId,CustomerCode,Phase,Outcome,LostReason,WorkCategory,SalesOwner,YomiRank,Probability,ExpectedCloseOn,DesiredTiming,DecisionMaker,LeadSource,EstimatedAmount,NextActionNote,WorkId,Property,PropertyCode,PaymentsCreationLock,PaymentsLockToken,WorkCreationLock,LockToken,SalesOwnerPerson
 【新築工事】株式会社ＡＢＣ住建(架空) / 1.資料請求/問い合わせ,OPP-0001,C1001,C1001,1.資料請求/問い合わせ,進行中,,新築工事,小川美咲,C,10,2027-03-31,1年以内,法人代表,WEB検索,32000000,資料送付済み・初回来場案内を送る(架空),,B0001,B0001,,,,,
 【リフォーム工事(100万円以上)】株式会社ｱｵﾊﾞ住建(架空) / 2.初回接客,OPP-0002,C1002,C1002,2.初回接客,進行中,,リフォーム工事(100万円以上),谷口和夫,C,20,2027-02-28,半年以内,総務担当・代表,LINE,4500000,現地調査の日程を調整する(架空),,B0002,B0002,,,,,
 【増改築工事】株式会社あおば住建(架空) / 3.資金計画,OPP-0003,C1003,C1003,3.資金計画,進行中,,増改築工事,小川美咲,B,40,2027-04-15,"2,3年以内",役員会決議,Instagram,18000000,金融機関の事前審査資料を確認する(架空),,B0003,B0003,,,,,
