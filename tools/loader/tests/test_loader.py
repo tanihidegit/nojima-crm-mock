@@ -1037,7 +1037,7 @@ class PaymentsLoaderTests(Workspace):
         self.assertEqual(("Currency", True), ("Currency", isinstance(first["fields"]["Amount"], int)))
         plan = loader.build_plan(rows, manifest, SITE)
         last = plan["lists"][-1]
-        self.assertEqual(("Payments", 5, 30, 0, False), (last["list"], last["order"], last["rows"], last["wouldCreate"], last["executeSupported"]))
+        self.assertEqual(("Payments", 5, 33, 0, False), (last["list"], last["order"], last["rows"], last["wouldCreate"], last["executeSupported"]))
         c = FakeClient()
         loader.execute(c, SITE, APPROVAL)
         self.assertEqual(0, [x[1] for x in c.calls].count("Payments"))
@@ -1057,6 +1057,6 @@ class PaymentsLoaderTests(Workspace):
     def test_required_and_choices(self):
         self.edit(0, Amount="")
         rows, _ = self.loaded()
-        self.assertIsNone(rows["Payments"][0]["fields"]["Amount"])
+        self.assertNotIn("Amount", rows["Payments"][0]["fields"])   # Amount is optional since #231: blank is omitted
         self.fails_with("VALUE_INVALID", PaymentStatus="支払済")
         self.fails_with("VALUE_INVALID", PaymentType="頭金")
