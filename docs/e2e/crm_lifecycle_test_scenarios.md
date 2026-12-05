@@ -1,7 +1,7 @@
 # CRM 全体ライフサイクル 統合テストシナリオ（顧客→物件→商談→工事→Payments→アフター）
 
 - **状態**: **docs-only・LOW・テスト計画のみ**。スキーマ・コード・実データ・権限・SharePoint 実機・Power Automate は変更も接続もしない。本書は実機未実施で、**未実施を PASS にしない**。Refs #60 #117
-- **基準**: `origin/main` `61897ae`（PR #220〜#226 反映後）。正本スキーマは `provisioning/schema/lists.json`（9 リスト: 顧客V1 / 物件 / 工事履歴 / 活動履歴 / 商談 / アフター管理 / 業者マスタ / 協力業者割当 / 入金管理）。
+- **基準**: `origin/main` `61897ae`（PR #220〜#226 反映後。以降に merged の #228 `8bc5960`〔Payments ダッシュボード統合〕も本書の整合対象。§10）。正本スキーマは `provisioning/schema/lists.json`（9 リスト: 顧客V1 / 物件 / 工事履歴 / 活動履歴 / 商談 / アフター管理 / 業者マスタ / 協力業者割当 / 入金管理）。
 - **実行時期**: Antigravity 復帰（12/9 以降）。実行手順は [runbook](crm_lifecycle_test_runbook.md)、判定基準は [acceptance criteria](crm_lifecycle_acceptance_criteria.md)。
 - **既存 E2E との関係**: [`REAL_E2E_PLAN.md`](REAL_E2E_PLAN.md) は旧 V1〜V24 の実機確認計画。本書はその後に設計が揃った商談→工事→Payments→アフターの**業務横断**を対象にし、置き換えない。
 
@@ -23,9 +23,9 @@
 
 ### 0.0 `SCENARIO_*` 記録の保存列（本 PR の範囲）
 
-- 現行スキーマの `ActivityLogs.ActivityType` / `ErrorCode` の choices に `SCENARIO_*` の値は**存在しない**。choice の追加は**別 HIGH schema PR** の対象で、本 PR（docs-only）では行わない。
-- 本 PR の範囲では、`SCENARIO_S4_RECORD_OK` を含む `SCENARIO_*` 文字列は**すべて `ActivityLogs.Summary`（Note・自由記述）に `SCENARIO_S4_RECORD_OK: ...` の形で埋め込んで記録**する（`ActivityType` は既存の choice から選ぶか未設定。新しい値を作らない）。判定は `Summary` の前方一致で行う。
-- 将来の正規化案: `ActivityType=SCENARIO_RECORD` かつ `ErrorCode=S4_RECORD_OK` の choice 追加（別 HIGH schema PR に依存。本 PR はその実施を前提とせず、前提として注記するのみ）。
+- 現行スキーマの `ActivityLogs.ActivityType` は**必須 Choice**で、実在する choices は `訪問` / `電話` / `メール` / `商談` / `契約` / `その他` / `PropertyIssue`（`provisioning/schema/lists.json` で確認）。`ErrorCode` は任意 Choice。どちらにも `SCENARIO_*` の値は**存在しない**。choice の追加は**別 HIGH schema PR**（Item #118 と同様の扱い）の対象で、本 PR（docs-only）では行わない。
+- 本 PR の範囲では、`SCENARIO_S4_RECORD_OK` を含む `SCENARIO_*` 文字列は**すべて `ActivityLogs.Summary`（Note・自由記述）に `SCENARIO_S4_RECORD_OK: ...` の形で埋め込んで記録**する。**`ActivityType` は必須のため、既存 choices の `その他` を指定**する（例: `ActivityType=その他`、`Summary=SCENARIO_S4_RECORD_OK: ...`。`ErrorCode` は設定しない。`SCENARIO_RECORD` 等の新しい値は作らない）。判定は `ActivityType=その他` かつ `Summary` の前方一致で行う。
+- 将来の正規化案: `ActivityType=SCENARIO_RECORD` かつ `ErrorCode=S4_RECORD_OK` の choice 追加（**別 HIGH schema PR** に依存。本 PR はその実施を前提とせず、`schema.json`/`lists.json` も変更せず、前提として注記するのみ。実施後は `ActivityType=その他` の記録を正規化値へ移行する）。
 
 ### 0.1 PO 確認キュー
 
@@ -35,7 +35,9 @@
 |---|---|---|
 | Q1 | 残課題 5 件（11/30 CONDITIONAL-GO、`docs/go-nogo/FINAL_DECISION_1127.md` §残課題）の各項目について、本 PR マージ時点の正本 PR（例: 役割別ダッシュボード→#222＋#228、商談→工事→#187、カルテ商談連携→#223、Excel v3→#226、Payments→#221、他 3 リストは schema 既存）を列挙し、各々の実機反映状態を回答してください。**回答形式**: 残課題 5 件 × 各 3 列（正本 PR 番号／実機反映状態／実機反映担当者・予定） | X6、§11 |
 | Q2a | 商談→工事フロー（PR #187）は SharePoint 検証環境に配備済みか（YES / NO / 部分配備） | P-FLOW、S1-05 |
-| Q2b | `AfterService.RelatedWork` 列は検証環境に追加済みか（YES / NO） | P-AS-COL、S1-09/10/11、S4 |
+| Q2b1 | `AfterService.RelatedWork`（Lookup 列）は検証環境に追加済みか（YES / NO） | P-AS-COL、S1-10/11、S4 |
+| Q2b2 | `AfterService.RelatedWorkCode`（文字列列）は検証環境に追加済みか（YES / NO） | P-AS-COL、S1-09/10/11、S4 |
+|  | **Q2b1・Q2b2 の両列が揃って初めて S1-09/S1-10（および S1-11 のアフター突合）の Full PASS 判定が可能**。片方のみなら列なしケース（Partial PASS）として扱い、揃った時点で再評価する |  |
 | Q2c | `Payments` リストは検証環境に作成済みか（YES / NO） | P-LIST、S1-06〜、S5、S8 |
 | Q2d | 役割別権限（PR #224）は検証環境で付与済みか（YES / NO / 部分付与） | P-ROLE / P-PAY-PERM、S6 |
 | Q2e | Excel v3（PR #226 の前提となる M コード修正の別 PR）はマージ済みか（YES / NO） | P-EXCEL、S8 |
@@ -162,7 +164,7 @@
 | # | 操作 | 期待結果 | 区分 |
 |---|---|---|---|
 | S4-01 | `AfterService`（`AS-9004`、`Category=不具合・修繕`、`IsBillable=無償`）を登録 | 無償は工事リンク不要。`RelatedWork`/`RelatedWorkCode` は空でよい | 必須 |
-| S4-02 | **順序の記録（G5 は未決）**: 有償発展にするとき、(a) 親を先に `有償発展` へ更新、または (b) 工事を先に作成、のどちらで運用するか PO 決定済みかを確認し、実施した順序と中間状態（(a) は参照先なしの `有償発展`、(b) は親未リンクの孤児工事）を `ActivityLogs.Summary`（自由記述）に `SCENARIO_S4_RECORD_OK: <順序と中間状態の要約>`（PII なし）を含めて記録し、PO 確認キュー（§0.1）に追加する | **PASS**: 記録が正しく残り（`ActivityLogs.Summary` に `SCENARIO_S4_RECORD_OK:` を含む行が 1 件）、PO 確認キューに追加されている。**FAIL**: 記録なし、またはキュー追加漏れ。**保留（Pending）**: G5 の決定前は順序の是非に PASS/FAIL を付けず、PO 回答後に判定する | 必須（PASS 基準＝記録とキュー追加。順序の判定は G5 回答後） |
+| S4-02 | **順序の記録（G5 は未決）**: 有償発展にするとき、(a) 親を先に `有償発展` へ更新、または (b) 工事を先に作成、のどちらで運用するか PO 決定済みかを確認し、実施した順序と中間状態（(a) は参照先なしの `有償発展`、(b) は親未リンクの孤児工事）を `ActivityLogs` に（`ActivityType=その他`〔必須 Choice の既存値〕、`Summary`〔自由記述〕に `SCENARIO_S4_RECORD_OK: <順序と中間状態の要約>`。PII なし）を含めて記録し、PO 確認キュー（§0.1）に追加する | **PASS**: 記録が正しく残り（`ActivityLogs` に `ActivityType=その他` かつ `Summary` が `SCENARIO_S4_RECORD_OK:` で始まる行が 1 件）、PO 確認キューに追加されている。**FAIL**: 記録なし、またはキュー追加漏れ。**保留（Pending）**: G5 の決定前は順序の是非に PASS/FAIL を付けず、PO 回答後に判定する | 必須（PASS 基準＝記録とキュー追加。順序の判定は G5 回答後） |
 | S4-03 | 有償発展の `WorkHistory`（`WorkClass=小口` または `通常`、`Source=システム入力`、`OpportunityCode` 空）を作成し、親 `AfterService` の `RelatedWork`＋`RelatedWorkCode` に紐付け、`IsBillable=有償発展` | 親の `RelatedWork`（Lookup）が指す工事の `WorkId` が `RelatedWorkCode` と**文字列一致**。工事は 1 件のみ。商談由来でないため `OpportunityCode` 再検索の対象外 | 必須 |
 | S4-04 | `Payments`（`PaymentType=追加工事費` または `小口`）を有償分として作成。`WorkCode`＝S4-03 の工事 | V1〜V3 を満たす。元工事の Payments と**同一の費用を二重計上していない**（#220 設計書の金額二重計上禁止）。`追加工事費` は 1 工事に複数可、`小口` は非取消 1 件まで | 必須 |
 | S4-05 | **不整合の再現（read-only 判定）**: 工事を作ったが親が未リンク／親が `有償発展` でリンクなしの行を**テスト用に 1 件ずつ**作り、判定手順を読み取りで確認 | 孤児工事は親キー列が無いため**機械的に特定できない（曖昧）**ことを確認。`BILLABLE_MISSING_RELATED_WORK` は検出対象だが H3 未実装でログに残せない | 参考 |
@@ -180,7 +182,7 @@
 | S5-05 | 禁止遷移の確認: `入金済→他状態`、`取消→他状態`、`請求前→入金済` | 運用で行わない。フロー P5 未配備の間は**システムが拒否しない**可能性が高い（SharePoint 標準列は遷移制御を持たない）。その場合は「手動規律で担保（システム拒否なし）」と記録。**FAIL にせず、制御の有無を事実として記録** | 推奨 |
 | S5-06 | 検証ルール V4: `ReceivedAmount>Amount` の行（テスト用） | 過入金は検知対象（R4）。**自動修正されない**。要確認リストに出ること（要確認リストの実装の有無を記録） | 推奨 |
 | S5-07 | 期日超過の見え方: 期日順ビュー（`DueDate` 昇順、未回収＝請求中＋未入金＋一部入金）。`入金済`・`取消`・`請求前` は出ない | 設計 §8 のとおり。期日超過行が上位に出る | 必須 |
-| S5-08 | ダッシュボード反映: **v3 ダッシュボードは Payments を範囲外とする**（spec §2「Payments は範囲外」、移行計画「ダッシュボードへの埋め込みなし」）。Payments の期日超過アラートは**ダッシュボードではなく**、期日順ビュー・Excel v3 の未入金一覧（S8-05）・フロー P2〜P4（未配備）で確認する | ダッシュボード上に Payments の期日超過 KPI が**無い**ことを確認（ある場合は仕様外として記録）。「ダッシュボード反映」を PASS 要件にしない | 必須（無いことの確認） |
+| S5-08 | ダッシュボード反映: **PR #228（`8bc5960`）で Payments ダッシュボード統合が merged**（[integration_v3](../dashboard/payments_dashboard_integration_v3.md)・[runbook](../dashboard/payments_dashboard_runbook_v3.md)・[test plan](../dashboard/payments_dashboard_test_plan.md)）。検証環境でダッシュボードが反映済みの場合のみ、S5 で作った Payments の状態を各ロールのダッシュボードで確認する。「Payments は範囲外」という旧記述（spec §2・移行計画）は #228 で更新済みのため根拠にしない | **Payments KPI 統合済み（PR #228 merged）の反映済み環境**: 営業＝KPI-P1〜P4、工事＝KPI-P5・P6・P6b、管理者＝A-4 セクション（新設ページ）が**表示**され、S5 の件数・金額（取消除外、延滞は導出）と一致すれば PASS。設計は Payments 権限なしのため KPI-P7（`WorkHistory.Amount` のみ）で、Payments Web パーツ・リンクが**無い**こと。**未反映の環境**は実施不可（理由を記録。PASS にしない）。金額 KPI は参照用で売上報告に使わない（integration_v3 §性格）。「無いこと」を必須とする旧基準は撤回 | 必須（反映済み環境。未反映は実施不可＝部分実施） |
 | S5-09 | リマインダー（P1〜P4）: フロー未配備のため**実施不可**。配備後に別途 | 通知本文に `PaymentId`・`WorkCode`・種別・金額・期日のみ（顧客名・口座なし） | 保留（フロー待ち） |
 | S5-10 | 回収完了の突合: 全行 `入金済` で `Σ ReceivedAmount = Σ Amount = WorkHistory.Amount` | R1/R4 が一致。未回収残 0 | 必須 |
 
@@ -241,6 +243,8 @@
 | PR #220 ライフサイクル冪等性・復旧ギャップ | `lifecycle_idempotency_recovery_gap_matrix.md` | S1-05/10/11、S3-06/07、S4（B8・C5） |
 | PR #223 カルテ商談 Web パーツ | `opportunity_webpart_design.md` | S7 |
 | PR #226 Excel v3 差分計画 | `docs/excel/` | S8 |
+| PR #187 商談→工事 遷移フロー（入力リンク設計。フロー実体は未配備） | `opportunity_to_work_transition.md`・`opportunity_to_work_rollback.md` | S1-04/05/N1、S2、S3-01/02 |
+| **PR #228 Payments ダッシュボード統合**（`8bc5960`、merged） | `docs/dashboard/payments_dashboard_integration_v3.md`・`payments_dashboard_runbook_v3.md`・`payments_dashboard_test_plan.md` | S5-05、S5-06、S5-08、S6（役割別権限確認：Payments の見え方）。実機は未検証の設計（要反映） |
 | PR #225 `sf_to_crm` Payments 写像 | `tools/migration/sf_to_crm.py` | **対象外**（移行ツールの offline 検証。実機の業務フローではない。S1 の入金は人手作成） |
 
 > **PR #115 について**: 依頼文は「商談→Payments」としているが、`095e3de` は `docs(presentations)` のコミットであり、該当設計ではない（X1）。**商談→Payments の自動作成設計 PR はリポジトリに存在しない**。

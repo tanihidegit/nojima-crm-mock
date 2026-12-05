@@ -28,7 +28,7 @@
 | ☐ | P-AS-COL: `AfterService.RelatedWork` / `RelatedWorkCode` / `AssignedToPerson` の有無 | リスト列一覧 | S1-10、S4 | 無ければ S1-09 の `RelatedWorkCode` 検証と S1-10 は **スキップ（Not Applicable）**、S4 は実施不可（#220 H4）。列が追加されたら再評価 |
 | ☐ | P-ROLE / P-PAY-PERM: 4 ロールのテストアカウントと権限付与 | [runbook v3 §3.1](../dashboard/role_dashboards_runbook_v3.md) の付与状況と `docs/ops/PERMISSION_CHANGE_LOG.md` | S6 | 付与されていなければ S6 を実施不可。**付与操作は本テストでは行わない** |
 | ☐ | P-EXCEL: Excel v3 の M コード修正の別 PR が main にマージ済み | GitHub で PR の状態とマージ SHA を確認・記録 | S8 | **S8 を開始しない** |
-| ☐ | P-DASH: ダッシュボード 3 ページの公開状態、ActivityLogs の適用状況 | ページ・リスト一覧 | S1-N1、S2-04、S5-08、S6 | 該当の確認を実施不可 |
+| ☐ | P-DASH: ダッシュボード 3 ページ＋管理者ページの公開状態と PR #228 の Payments KPI 反映状況、ActivityLogs の適用状況 | ページ・リスト一覧 | S1-N1、S2-04、S5-08、S6 | 該当の確認を実施不可 |
 | ☐ | P-OWNER: `*Person`（User 型）入力 | テスト行に自分/テストアカウントを設定 | S6 | 「自分担当」が空に見える旨を記録 |
 | ☐ | テスト帯 ID が既存データと衝突しない | 対象リストで `C9xxx`/`P9xxx`/`OPP-9xxx`/`PAY-9xxx`/`AS-9xxx` を検索 | 全て | PO が帯を決め直す |
 | ☐ | テスト前の件数・状態スナップショット（9 リスト） | 全アイテムの件数、更新日時の最大値を記録 | 全て | 記録なしでは開始しない |
@@ -78,7 +78,7 @@ SharePoint UI の操作語は標準画面を想定している。画面表記は
 
 ### 4.4 S4（書込み・約 60 分）
 
-P-AS-COL が満たされる場合のみ。S4-02 は実施した順序と中間状態を `ActivityLogs.Summary`（自由記述）に `SCENARIO_S4_RECORD_OK: <要約>`（PII なし）の形で記録し（`ActivityType`/`ErrorCode` の choice に無いため。choice 追加は別 HIGH schema PR）、PO 確認キュー（scenarios §0.1）へ追加する。記録とキュー追加が揃えば PASS、欠ければ FAIL。**G5 の決定前は順序の是非を判定せず保留（Pending）**とし、PASS/FAIL 判定は PO 回答後に付ける。S4-05 の不整合行は**テスト帯のみ**で作り、自動修復しない。S4-06 は読み取りのみ。S4-07 は H3 実装後。
+P-AS-COL が満たされる場合のみ。S4-02 は実施した順序と中間状態を `ActivityLogs` に記録し（`ActivityType=その他`〔必須 Choice の既存値〕、`Summary`〔自由記述〕に `SCENARIO_S4_RECORD_OK: <要約>`、PII なし。`SCENARIO_RECORD` 等は choices に無く、choice 追加は別 HIGH schema PR）、PO 確認キュー（scenarios §0.1）へ追加する。記録とキュー追加が揃えば PASS、欠ければ FAIL。**G5 の決定前は順序の是非を判定せず保留（Pending）**とし、PASS/FAIL 判定は PO 回答後に付ける。S4-05 の不整合行は**テスト帯のみ**で作り、自動修復しない。S4-06 は読み取りのみ。S4-07 は H3 実装後。
 
 ### 4.5 S5（書込み・約 60 分）
 
