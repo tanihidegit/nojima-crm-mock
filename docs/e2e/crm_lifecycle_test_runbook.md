@@ -24,8 +24,8 @@
 | ☐ | 環境が **sandbox** である（本番・旧デモでない） | サイト URL の確認（実 URL・資格情報はドキュメントに書かない） | 全て | 中止 |
 | ☐ | P-LIST: 9 リストの存在と列一致 | `tools/schema_diff` の read-only 比較、またはリスト設定の目視 | 全て | 差分の列名を記録し、該当シナリオを実施不可 |
 | ☐ | `Payments` が存在（作成は別 PR/別承認） | リスト一覧で確認 | S1-06〜、S3〜S6、S8 | 該当を実施不可。リスト作成はしない |
-| ☐ | P-FLOW: 商談→工事フローの配備有無 | Power Automate のフロー一覧（read-only） | S1-05 | 未配備と記録し代替分岐へ |
-| ☐ | P-AS-COL: `AfterService.RelatedWork` / `RelatedWorkCode` / `AssignedToPerson` の有無 | リスト列一覧 | S1-10、S4 | 無ければ実施不可（#220 H4） |
+| ☐ | P-FLOW: 商談→工事フローの配備有無 | Power Automate のフロー一覧（read-only） | S1-05 | 未配備と記録し **Partial PASS 経路**（手動/ハーネス作成＋ Lookup/Code 手動設定）へ。配備済みなら Full PASS 経路 |
+| ☐ | P-AS-COL: `AfterService.RelatedWork` / `RelatedWorkCode` / `AssignedToPerson` の有無 | リスト列一覧 | S1-10、S4 | 無ければ S1-09 の `RelatedWorkCode` 検証と S1-10 は **スキップ（Not Applicable）**、S4 は実施不可（#220 H4）。列が追加されたら再評価 |
 | ☐ | P-ROLE / P-PAY-PERM: 4 ロールのテストアカウントと権限付与 | [runbook v3 §3.1](../dashboard/role_dashboards_runbook_v3.md) の付与状況と `docs/ops/PERMISSION_CHANGE_LOG.md` | S6 | 付与されていなければ S6 を実施不可。**付与操作は本テストでは行わない** |
 | ☐ | P-EXCEL: Excel v3 の M コード修正の別 PR が main にマージ済み | GitHub で PR の状態とマージ SHA を確認・記録 | S8 | **S8 を開始しない** |
 | ☐ | P-DASH: ダッシュボード 3 ページの公開状態、ActivityLogs の適用状況 | ページ・リスト一覧 | S1-N1、S2-04、S5-08、S6 | 該当の確認を実施不可 |
@@ -51,10 +51,14 @@ SharePoint UI の操作語は標準画面を想定している。画面表記は
 
 1. **S1-01〜03（登録）**: 各リストで「新規」→ 値を入力して保存。保存後に項目の詳細（DispForm）を開き、`CustomerId`/`PropertyId`/`OpportunityId` が一意で、`*Code` と Lookup が同じ行を指すことを確認する。
 2. **S1-04（Phase 遷移）**: 商談を開き `Phase` を 1 段ずつ変更して保存。**各保存後に `WorkHistory` を `OpportunityCode` で検索し 0 件であること**を確認してから次へ進む。`7.契約` と `Outcome=成約` の同時更新で工事が作られる。
-3. **S1-05（工事）**: フロー配備済みなら保存後に `WorkHistory` を `OpportunityCode=OPP-9001` で検索（数分待つ。待機時間を記録）。1 件であること、商談の `WorkId` に書き戻されていること、`WorkCreationLock` が空であることを確認。続いて商談を**再保存**して件数が 1 のままであることを確認。未配備なら「フロー未配備」と記録し、仕様どおりの値を持つ 1 件を手動で登録（手動登録行は `OpportunityCode` が空になり得るため、**これを自動作成の PASS と記録しない**）。
+3. **S1-05（工事）**: **S1-05 は Full PASS か Partial PASS かを必ず結果に明記する**（scenarios §2.1）。
+   - **Full PASS 経路（フロー配備済み）**: 保存後に `WorkHistory` を `OpportunityCode=OPP-9001` で検索（数分待つ。待機時間を記録）。1 件であること、商談の `WorkId` に書き戻されていること、`WorkCreationLock` が空であることを確認。続いて商談を**再保存**して件数が 1 のままであることを確認。
+   - **Partial PASS 経路（フロー未配備）**: 「フロー未配備」と記録し、仕様どおりの値を持つ 1 件を手動/ハーネスで登録する。**手動登録行は `OpportunityCode` が空になり得るため、`Opportunity`（Lookup）と `OpportunityCode`（Text）を `OPP-9001` に手動設定**し、Lookup と `*Code` の一致・1 件のみ・商談の `WorkId` 書戻し（手動）を確認する。`OpportunityCode` が空のままなら FAIL とし、S1-06 以降へ進まない。これを**自動作成の PASS（Full PASS）と記録しない**。
 4. **S1-06（入金行）**: `Payments` に 3 行を新規作成。作成後に `WorkCode==WorkId`、`CustomerCode==CustomerId`、種別件数、`Amount` 合計を目視確認。**成約のタイミングで Payments が自動作成されていない**ことを S1-05 の直後に先に確認しておく（作成前の件数 0 を記録）。
 5. **S1-07〜08（進捗）**: `WorkStatus` を 8 段階順に更新（1 段ごとに保存）。入金は `請求前→請求中`（日付を入力）→`入金済`。各保存後に設計 §4.2 の不変条件を確認。
-6. **S1-09〜10（アフター）**: P-AS-COL が満たされる場合のみ。有償小口は S4 と同じ手順。
+6. **S1-09〜10（アフター）**: `AfterService.RelatedWork`/`RelatedWorkCode` 列の有無（P-AS-COL）で分かれる（acceptance と同一）。
+   - **列あり（Full PASS）**: S1-09 は `RelatedWorkCode` 必須で検証、S1-10 も `RelatedWork`＋`RelatedWorkCode` を検証して通常 PASS。有償小口は S4 と同じ手順。
+   - **列なし（Partial PASS）**: S1-10 は **スキップ（Not Applicable）**、S1-09 は `RelatedWorkCode` の検証のみスキップ。**停止はしない**（S1-11 へ進む）。列が追加されたら S1-09/10 を再評価する。
 7. **S1-11（鎖の突合）**: 管理者で `C9001` から全リストを検索し、孤児が無いことを確認。
 8. **S1-N1（負の対照）**: 別商談で `PropertyCode` を空にして成約にする（工事は作られないはず）。フロー配備済みで ActivityLogs が適用済みなら `PropertyIssue`/`PROPERTY_REQUIRED` を確認。**停止した商談は後で `Outcome` を `失注` にして終える**（`PropertyCode` を埋めて再成約する復旧手順の確認は別途 PO 指示）。
 
@@ -72,7 +76,7 @@ SharePoint UI の操作語は標準画面を想定している。画面表記は
 
 ### 4.4 S4（書込み・約 60 分）
 
-P-AS-COL が満たされる場合のみ。S4-02 は**順序を PO に確認**してから実施（G5 未決）。確認が無ければ実施せず「PO 確認待ち」と記録。S4-05 の不整合行は**テスト帯のみ**で作り、自動修復しない。S4-06 は読み取りのみ。S4-07 は H3 実装後。
+P-AS-COL が満たされる場合のみ。S4-02 は実施した順序と中間状態を `ActivityLogs` に `SCENARIO_S4_RECORD_OK`（PII なし）で記録し、PO 確認キュー（scenarios §0.1）へ追加する。記録とキュー追加が揃えば PASS、欠ければ FAIL。**G5 の決定前は順序の是非を判定せず保留（Pending）**とし、PASS/FAIL 判定は PO 回答後に付ける。S4-05 の不整合行は**テスト帯のみ**で作り、自動修復しない。S4-06 は読み取りのみ。S4-07 は H3 実装後。
 
 ### 4.5 S5（書込み・約 60 分）
 
@@ -125,8 +129,8 @@ P-EXCEL を再確認。デスクトップ版 Excel（M365 Apps）で `dist/dashb
 ## 8. 実行順序の推奨
 
 1. read-only の S6 → S7 → S8（権限・カルテ・Excel）は書込み承認前でも前提が満たされれば実施できる。ただし S7・S8 は S1〜S5 のテストデータがあると確認範囲が広がる。
-2. 書込み承認後: S1 → S2 → S3 → S5 → S4 → S8 の再確認。S4 は PO の順序決定（G5）と列の適用が前提。
-3. 失敗時は後続を止める依存: S1-05 FAIL なら S1-06 以降（工事が無い）と S3・S5・S8 を止める。
+2. 書込み承認後: S1 → S2 → S3 → S5 → S4 → S8 の再確認。S4 は列の適用が前提で、S4-02 の順序判定は PO の G5 回答後（それまで保留）。
+3. 失敗時は後続を止める依存: S1-05 FAIL（Partial PASS 経路で `OpportunityCode` 空のままの場合を含む）なら S1-06 以降（工事が無い）と S3・S5・S8 を止める。
 
 ## 9. 本書が参照した設計
 
