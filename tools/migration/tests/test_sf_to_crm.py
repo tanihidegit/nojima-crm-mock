@@ -360,6 +360,7 @@ class TestPayments(unittest.TestCase):
         self.assertEqual((p["PaymentId"], p["WorkId"], p["CustomerId"]), ("PAY-0001", "W00001", "C001"))
         self.assertEqual((p["Amount"], p["DueDate"], p["PaymentStatus"]), (Decimal("1500000"), "2026-01-31", "請求中"))
         self.assertEqual((p["PaymentType"], p["PaymentMethod"], p["Memo"]), ("契約金", "銀行振込", "SF:OPP-1"))
+        self.assertEqual("", p["GenerationId"])
         self.assertEqual(un, [])
 
     def test_unknown_type_falls_back_and_queues(self):

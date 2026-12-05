@@ -445,7 +445,7 @@ def convert_payments(rows, schema, id_crosswalk, payment_map=None, run_id="SF-DR
             ("Source", "過去取込"),
             ("ReceivedAmount", received_amount), ("PaymentMethod", method), ("BankAccount", ""),
             ("Memo", f"SF:{opp}"),  # SF 商談ID の追跡用。Description は個人情報混入の恐れがあり転記しない
-            ("RunId", run_id),
+            ("RunId", run_id), ("GenerationId", ""),  # Imported rows are not owned by an OPP2PAY generation
         ]))
     return out, unresolved
 
