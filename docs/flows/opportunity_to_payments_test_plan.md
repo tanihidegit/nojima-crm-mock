@@ -1,7 +1,7 @@
 # 商談成約→Payments 予定行 自動作成フロー 検証/テスト仕様
 
 仕様: [opportunity_to_payments_generation.md](opportunity_to_payments_generation.md)（PO決定: 予定行3件を自動作成、金額・期日は担当者が補完）。テストデータは架空のみ。実行は検証用サイトのみ。
-**前提**: 別 schema PR で `Payments.Opportunity/OpportunityCode/Source`、`Amount` 任意化、`PaymentsCreationLock/PaymentsLockToken`、追加 ErrorCode、ビュー `要補完Payments` が配備済みであること。未配備の間は設計レビュー専用。
+**前提**: PR #230 で `Payments.Opportunity/OpportunityCode/Source` と `Amount` 任意化が main に入り、PR #231のマージ・schema適用後に `Payments.GenerationId`、`PaymentsCreationLock/PaymentsLockToken`、追加 ErrorCode、ビュー `要補完Payments` が配備済みであること。PR #230 の各変更またはPR #231のschema変更が未配備の間は設計レビュー専用。
 
 ## 前提データ
 - 顧客 C1001（物件あり）。商談は新規作成。`EstimatedAmount` は 30,000,000 / 0 / 空 / 1000.5 を用意。
@@ -113,8 +113,8 @@
 | S-FC7 | 412（通常の商談編集による競合）で `LOCK_FENCED` を誤判定しない | 再取得して token==T かつ保持者が自分ならバックオフ再試行（最大3回）。廃棄しない |
 | S-FC8 | 期限切れ奪取で `PaymentsLockToken` を+1せず上書きしていないか（実装レビュー項目） | +1 必須 |
 | S-FC9 | 2段階後片付け: 孤児行（`-ABANDONED` 無し・有効セットに入らない）を日次バッチが `-ABANDONED-SWEEP` | 行 ETag 条件付き。24時間以上後のバッチで B の有効セット存在・廃棄行に入金/補完なしを確認。**既定は削除せず `取消` 保持**。補完済み行は削除対象外 |
-| S-FC10 | `LOCK_FENCED` の ErrorCode | 別 schema PR で choices 追加済みであること（`LOOKUP_CODE_MISMATCH`/`BILLABLE_MISSING_RELATED_WORK` と同じ枠） |
+| S-FC10 | `LOCK_FENCED` の ErrorCode | PR #231でchoices追加済みであること（`LOOKUP_CODE_MISMATCH`/`BILLABLE_MISSING_RELATED_WORK` と同じ枠） |
 
 ## 実行方法
-- 設計レビュー段階: 本表を Codex レビューの観点とする。実機ケース（E・F）は別 schema PR 適用後のみ。
+- 設計レビュー段階: 本表を Codex レビューの観点とする。実機ケース（E・F）はPR #231のマージ・schema適用後のみ。
 - 旧案の金額分割・丸め・比率別・金額整合テストは**削除**（自動分割をしないため）。

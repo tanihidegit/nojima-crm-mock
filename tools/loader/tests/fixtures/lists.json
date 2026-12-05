@@ -900,7 +900,13 @@
             "PROPERTY_NOT_FOUND",
             "LOCK_FENCED",
             "WRITE_OBSOLETE",
-            "SWEEP_REF_NONZERO"
+            "SWEEP_REF_NONZERO",
+            "PAYMENTS_GENERATION_SKIP",
+            "PAYMENT_WORK_LINK_MISMATCH",
+            "PAYMENTS_CREATE_FAILED",
+            "PAYMENTS_MANUAL_RECREATE_AFTER_CANCEL",
+            "PAYMENTS_PROTECT_FILLED_ROW",
+            "PAYMENTS_FENCED_ALL_FILLED"
           ],
           "lookupList": null,
           "lookupField": null
@@ -1175,6 +1181,29 @@
           "choices": [],
           "lookupList": null,
           "lookupField": null
+        },
+        {
+          "internalName": "PaymentsCreationLock",
+          "displayName": "Payments作成ロック",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "PaymentsLockToken",
+          "displayName": "Paymentsロック世代トークン",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 0
         },
         {
           "internalName": "WorkCreationLock",
@@ -2031,6 +2060,17 @@
           "choices": [],
           "lookupList": null,
           "lookupField": null
+        },
+        {
+          "internalName": "GenerationId",
+          "displayName": "Payments作成世代",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
         }
       ],
       "views": [
@@ -2077,6 +2117,22 @@
             "Amount",
             "DueDate",
             "ReceivedAmount"
+          ],
+          "rowLimit": 100
+        },
+        {
+          "name": "要補完Payments",
+          "query": "<Where><And><Or><Or><Or><Or><Eq><FieldRef Name=\"PaymentStatus\"/><Value Type=\"Choice\">請求前</Value></Eq><Eq><FieldRef Name=\"PaymentStatus\"/><Value Type=\"Choice\">請求中</Value></Eq></Or><Eq><FieldRef Name=\"PaymentStatus\"/><Value Type=\"Choice\">入金済</Value></Eq></Or><Eq><FieldRef Name=\"PaymentStatus\"/><Value Type=\"Choice\">一部入金</Value></Eq></Or><Eq><FieldRef Name=\"PaymentStatus\"/><Value Type=\"Choice\">未入金</Value></Eq></Or><Or><IsNull><FieldRef Name=\"Amount\"/></IsNull><IsNull><FieldRef Name=\"DueDate\"/></IsNull></Or></And></Where><OrderBy><FieldRef Name=\"DueDate\" Ascending=\"TRUE\"/></OrderBy>",
+          "fields": [
+            "PaymentId",
+            "Title",
+            "WorkCode",
+            "CustomerCode",
+            "PaymentType",
+            "PaymentStatus",
+            "Amount",
+            "DueDate",
+            "GenerationId"
           ],
           "rowLimit": 100
         }

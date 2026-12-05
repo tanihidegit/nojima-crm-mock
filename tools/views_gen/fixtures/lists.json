@@ -128,6 +128,28 @@
           "choices": [],
           "lookupList": null,
           "lookupField": null
+        },
+        {
+          "internalName": "RunId",
+          "displayName": "実行ID",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "LastContactNote",
+          "displayName": "最新連絡メモ",
+          "type": "Note",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
         }
       ],
       "views": [
@@ -238,6 +260,17 @@
           "lookupField": null
         },
         {
+          "internalName": "RunId",
+          "displayName": "実行ID",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
           "internalName": "BuiltAgeBand",
           "displayName": "築年帯",
           "type": "Choice",
@@ -250,6 +283,50 @@
             "10〜20年",
             "20年以上"
           ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "PostalCode",
+          "displayName": "郵便番号",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "StreetAddress",
+          "displayName": "住所",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "AddressNormalized",
+          "displayName": "正規化住所",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "BuildingName",
+          "displayName": "建物識別名",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
           "lookupList": null,
           "lookupField": null
         }
@@ -363,6 +440,7 @@
           "indexed": true,
           "unique": false,
           "choices": [
+            "新築",
             "外壁・屋根",
             "内装リフォーム",
             "水回り",
@@ -447,8 +525,194 @@
           "unique": false,
           "choices": [
             "システム入力",
-            "過去取込"
+            "過去取込",
+            "Opportunity転記",
+            "Opportunity転記(廃棄)"
           ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "SalesRecordedOn",
+          "displayName": "売上計上日",
+          "type": "DateTime",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "RunId",
+          "displayName": "実行ID",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "OpportunityPhase",
+          "displayName": "商談フェーズ",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "1.資料請求/問い合わせ",
+            "2.初回接客",
+            "3.資金計画",
+            "4.土地提案/決定",
+            "5.プラン申込/概算見積り",
+            "6.プラン修正/本見積り",
+            "7.契約"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "OpportunityExpectedCloseOn",
+          "displayName": "商談見込日",
+          "type": "DateTime",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "ContractStatus",
+          "displayName": "契約状況",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "未契約",
+            "仮契約",
+            "本契約",
+            "完了",
+            "解約"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "ContractSignedOn",
+          "displayName": "契約日",
+          "type": "DateTime",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "PlannerName",
+          "displayName": "プランナー",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "DesignerName",
+          "displayName": "デザイナー",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "AfterServiceStatus",
+          "displayName": "アフター対応状況",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "対応不要",
+            "対応中",
+            "完了",
+            "再訪予定"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "AfterCompletedOn",
+          "displayName": "アフター完了日",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Opportunity",
+          "displayName": "元商談",
+          "type": "Lookup",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "Opportunities",
+          "lookupField": "OpportunityId"
+        },
+        {
+          "internalName": "OpportunityCode",
+          "displayName": "商談ID(文字列)",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "AssignedToPerson",
+          "displayName": "実績担当者(M365)",
+          "type": "User",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "PlannerPerson",
+          "displayName": "設計担当者(M365)",
+          "type": "User",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "DesignerPerson",
+          "displayName": "デザイナー(M365)",
+          "type": "User",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
           "lookupList": null,
           "lookupField": null
         }
@@ -484,6 +748,171 @@
           "rowLimit": 100
         }
       ]
+    },
+    {
+      "name": "活動履歴",
+      "internalName": "ActivityLogs",
+      "template": "genericList",
+      "fields": [
+        {
+          "internalName": "ActivityType",
+          "displayName": "活動種別",
+          "type": "Choice",
+          "required": true,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "訪問",
+            "電話",
+            "メール",
+            "商談",
+            "契約",
+            "その他",
+            "PropertyIssue"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "ActivityDateTime",
+          "displayName": "発生日時",
+          "type": "DateTime",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "AssignedTo",
+          "displayName": "担当者",
+          "type": "User",
+          "required": true,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "CustomerId",
+          "displayName": "顧客ID",
+          "type": "Lookup",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "CustomersV1",
+          "lookupField": "CustomerId"
+        },
+        {
+          "internalName": "WorkId",
+          "displayName": "関連工事ID",
+          "type": "Lookup",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "WorkHistory",
+          "lookupField": "WorkId"
+        },
+        {
+          "internalName": "DurationMinutes",
+          "displayName": "所要時間(分)",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 0,
+          "max": 720
+        },
+        {
+          "internalName": "Summary",
+          "displayName": "内容",
+          "type": "Note",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "maxLength": 10000
+        },
+        {
+          "internalName": "NextActionDate",
+          "displayName": "次のアクション予定日",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "NextActionNote",
+          "displayName": "次のアクションメモ",
+          "type": "Note",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "maxLength": 2000
+        },
+        {
+          "internalName": "Outcome",
+          "displayName": "成果",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "成果あり",
+            "情報収集",
+            "不在",
+            "継続",
+            "その他"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "ErrorCode",
+          "displayName": "エラーコード",
+          "type": "Choice",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "CUSTOMER_MISSING",
+            "PROPERTY_CUSTOMER_MISMATCH",
+            "CREATE_FAILED",
+            "WRITEBACK_FAILED",
+            "DUPLICATE_WORKID",
+            "PROPERTY_REQUIRED",
+            "PROPERTY_EMPTY",
+            "PROPERTY_NOT_FOUND",
+            "LOCK_FENCED",
+            "WRITE_OBSOLETE",
+            "SWEEP_REF_NONZERO",
+            "PAYMENTS_GENERATION_SKIP",
+            "PAYMENT_WORK_LINK_MISMATCH",
+            "PAYMENTS_CREATE_FAILED",
+            "PAYMENTS_MANUAL_RECREATE_AFTER_CANCEL",
+            "PAYMENTS_PROTECT_FILLED_ROW",
+            "PAYMENTS_FENCED_ALL_FILLED"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        }
+      ],
+      "views": []
     },
     {
       "name": "商談",
@@ -746,6 +1175,63 @@
           "internalName": "PropertyCode",
           "displayName": "物件ID(文字列)",
           "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "PaymentsCreationLock",
+          "displayName": "Payments作成ロック",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "PaymentsLockToken",
+          "displayName": "Paymentsロック世代トークン",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 0
+        },
+        {
+          "internalName": "WorkCreationLock",
+          "displayName": "工事作成ロック",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "LockToken",
+          "displayName": "ロック世代トークン",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 0
+        },
+        {
+          "internalName": "SalesOwnerPerson",
+          "displayName": "商談所有者(M365)",
+          "type": "User",
           "required": false,
           "indexed": true,
           "unique": false,
@@ -1132,6 +1618,212 @@
       ]
     },
     {
+      "name": "業者マスタ",
+      "internalName": "Vendors",
+      "template": "genericList",
+      "fields": [
+        {
+          "internalName": "VendorId",
+          "displayName": "業者ID",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": true,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "VendorName",
+          "displayName": "業者名",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "VendorNameNormalized",
+          "displayName": "正規化業者名",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "VendorType",
+          "displayName": "業者区分",
+          "type": "Choice",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "法人",
+            "個人事業主"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Status",
+          "displayName": "利用状況",
+          "type": "Choice",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "有効",
+            "休止",
+            "終了"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        }
+      ],
+      "views": []
+    },
+    {
+      "name": "協力業者割当",
+      "internalName": "SubcontractAssignments",
+      "template": "genericList",
+      "fields": [
+        {
+          "internalName": "AssignmentId",
+          "displayName": "業者割当ID",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": true,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Property",
+          "displayName": "物件",
+          "type": "Lookup",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "Properties",
+          "lookupField": "PropertyId"
+        },
+        {
+          "internalName": "PropertyCode",
+          "displayName": "物件ID(文字列)",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Work",
+          "displayName": "工事",
+          "type": "Lookup",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "WorkHistory",
+          "lookupField": "WorkId"
+        },
+        {
+          "internalName": "WorkCode",
+          "displayName": "工事ID(文字列)",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "TradeCategory",
+          "displayName": "工種",
+          "type": "Choice",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "解体",
+            "地質調査",
+            "仮設",
+            "基礎",
+            "電気",
+            "配管",
+            "大工",
+            "屋根",
+            "サッシ",
+            "住設",
+            "外壁",
+            "塗装",
+            "内装",
+            "外構",
+            "造園",
+            "太陽光",
+            "その他"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Vendor",
+          "displayName": "業者",
+          "type": "Lookup",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "Vendors",
+          "lookupField": "VendorId"
+        },
+        {
+          "internalName": "VendorCode",
+          "displayName": "業者ID(文字列)",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "AssignedOn",
+          "displayName": "割当日",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "SpecSummary",
+          "displayName": "仕様要約",
+          "type": "Note",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        }
+      ],
+      "views": []
+    },
+    {
       "name": "入金管理",
       "internalName": "Payments",
       "template": "genericList",
@@ -1368,6 +2060,17 @@
           "choices": [],
           "lookupList": null,
           "lookupField": null
+        },
+        {
+          "internalName": "GenerationId",
+          "displayName": "Payments作成世代",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
         }
       ],
       "views": [
@@ -1414,6 +2117,22 @@
             "Amount",
             "DueDate",
             "ReceivedAmount"
+          ],
+          "rowLimit": 100
+        },
+        {
+          "name": "要補完Payments",
+          "query": "<Where><And><Or><Or><Or><Or><Eq><FieldRef Name=\"PaymentStatus\"/><Value Type=\"Choice\">請求前</Value></Eq><Eq><FieldRef Name=\"PaymentStatus\"/><Value Type=\"Choice\">請求中</Value></Eq></Or><Eq><FieldRef Name=\"PaymentStatus\"/><Value Type=\"Choice\">入金済</Value></Eq></Or><Eq><FieldRef Name=\"PaymentStatus\"/><Value Type=\"Choice\">一部入金</Value></Eq></Or><Eq><FieldRef Name=\"PaymentStatus\"/><Value Type=\"Choice\">未入金</Value></Eq></Or><Or><IsNull><FieldRef Name=\"Amount\"/></IsNull><IsNull><FieldRef Name=\"DueDate\"/></IsNull></Or></And></Where><OrderBy><FieldRef Name=\"DueDate\" Ascending=\"TRUE\"/></OrderBy>",
+          "fields": [
+            "PaymentId",
+            "Title",
+            "WorkCode",
+            "CustomerCode",
+            "PaymentType",
+            "PaymentStatus",
+            "Amount",
+            "DueDate",
+            "GenerationId"
           ],
           "rowLimit": 100
         }

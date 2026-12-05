@@ -67,7 +67,7 @@ HEADERS = {
                       "Summary", "ResolutionNote", "RelatedWork", "AssignedToPerson"],
     "payments": ["Title", "PaymentId", "WorkId", "CustomerId", "WorkCode", "CustomerCode", "Opportunity", "OpportunityCode",
                  "PaymentType", "PaymentStatus", "InvoiceDate", "DueDate", "ReceivedDate", "Amount", "Source", "ReceivedAmount",
-                 "PaymentMethod", "BankAccount", "Memo", "RunId"],
+                 "PaymentMethod", "BankAccount", "Memo", "RunId", "GenerationId"],
 }
 
 # ActivityLogs (Issue #95 Sprint 1).  Fictional activities; every Title/Summary/Note carries the (架空) marker.

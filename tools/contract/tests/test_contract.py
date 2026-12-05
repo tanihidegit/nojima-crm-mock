@@ -377,6 +377,8 @@ ACTIVITY_COLUMNS = [   # (internalName, type, required, indexed)
 ACTIVITY_ERROR_CODES = [
     "CUSTOMER_MISSING", "PROPERTY_CUSTOMER_MISMATCH", "CREATE_FAILED", "WRITEBACK_FAILED", "DUPLICATE_WORKID",
     "PROPERTY_REQUIRED", "PROPERTY_EMPTY", "PROPERTY_NOT_FOUND", "LOCK_FENCED", "WRITE_OBSOLETE", "SWEEP_REF_NONZERO",
+    "PAYMENTS_GENERATION_SKIP", "PAYMENT_WORK_LINK_MISMATCH", "PAYMENTS_CREATE_FAILED", "PAYMENTS_MANUAL_RECREATE_AFTER_CANCEL",
+    "PAYMENTS_PROTECT_FILLED_ROW", "PAYMENTS_FENCED_ALL_FILLED",
 ]
 
 
@@ -406,7 +408,7 @@ class ActivityLogsTests(unittest.TestCase):
         self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService", "Vendors", "SubcontractAssignments", "Payments"], [l["internalName"] for l in doc["lists"]])
         by = {l["internalName"]: l for l in doc["lists"]}
         self.assertEqual({"CustomersV1": 12, "Properties": 12, "WorkHistory": 29, "ActivityLogs": 11,
-                          "Opportunities": 22, "AfterService": 19, "Vendors": 5, "SubcontractAssignments": 10, "Payments": 19},
+                          "Opportunities": 24, "AfterService": 19, "Vendors": 5, "SubcontractAssignments": 10, "Payments": 20},
                          {name: len(lst["fields"]) for name, lst in by.items()})
         for name, (_digest, n) in EXISTING_COLUMNS.items():
             self.assertEqual(n + sum(1 for c in ADDED_COLUMNS + LINKAGE_COLUMNS if c[0] == name) +
@@ -649,6 +651,8 @@ class OpportunitiesContractTests(unittest.TestCase):
         self.assertIn("WorkId/Id,WorkId/WorkId", o["select"])
         self.assertIn("WorkCreationLock", o["select"].split(","))
         self.assertIn("LockToken", o["select"].split(","))
+        self.assertIn("PaymentsCreationLock", o["select"].split(","))
+        self.assertIn("PaymentsLockToken", o["select"].split(","))
         self.assertEqual("CustomerId,WorkId,Property,SalesOwnerPerson", o["expand"])
         self.assertTrue(C.is_key("Opportunities", "OPP-0001"))
         self.assertFalse(C.is_key("Opportunities", "C1001"))
@@ -659,6 +663,13 @@ class OpportunitiesContractTests(unittest.TestCase):
         self.assertEqual(("Number", False, False, False, 0),
                          (by_name["LockToken"]["type"], by_name["LockToken"]["required"],
                           by_name["LockToken"]["indexed"], by_name["LockToken"]["unique"], by_name["LockToken"]["min"]))
+        self.assertEqual(("Text", False, False, False),
+                         (by_name["PaymentsCreationLock"]["type"], by_name["PaymentsCreationLock"]["required"],
+                          by_name["PaymentsCreationLock"]["indexed"], by_name["PaymentsCreationLock"]["unique"]))
+        self.assertEqual(("Number", False, False, False, 0),
+                         (by_name["PaymentsLockToken"]["type"], by_name["PaymentsLockToken"]["required"],
+                          by_name["PaymentsLockToken"]["indexed"], by_name["PaymentsLockToken"]["unique"],
+                          by_name["PaymentsLockToken"]["min"]))
         self.assertEqual("Text", by_name["DecisionMaker"]["type"])
         self.assertEqual(255, by_name["DecisionMaker"]["maxLength"])
         self.assertEqual([], by_name["DecisionMaker"]["choices"])
@@ -976,7 +987,7 @@ class VendorAssignmentContractTests(unittest.TestCase):
 
 
 class PaymentsContractTests(unittest.TestCase):
-    """Payments (入金管理): 19 fields, 11 indexed (<=20), 3 nav Lookups (<=12), PAY-NNNN key."""
+    """Payments (入金管理): 20 fields, 12 indexed (<=20), 3 nav Lookups (<=12), PAY-NNNN key."""
 
     def _item(self, **over):
         d = {"Id": 1, "Title": "契約金 W00001 新築工事(架空)", "PaymentId": "PAY-0001",
@@ -984,7 +995,7 @@ class PaymentsContractTests(unittest.TestCase):
              "WorkCode": "W00001", "CustomerCode": "C1001", "PaymentType": "契約金", "PaymentStatus": "入金済",
              "InvoiceDate": "2026-05-15T00:00:00Z", "DueDate": "2026-05-31T00:00:00Z", "ReceivedDate": "2026-05-29T00:00:00Z",
              "Amount": 8418000, "ReceivedAmount": 8418000, "PaymentMethod": "銀行振込", "BankAccount": None, "Memo": None, "RunId": None,
-             "Opportunity": {"Id": 9, "OpportunityId": "OPP-0001"}, "OpportunityCode": "OPP-0001", "Source": "Opportunity自動"}
+             "Opportunity": {"Id": 9, "OpportunityId": "OPP-0001"}, "OpportunityCode": "OPP-0001", "Source": "Opportunity自動", "GenerationId": None}
         d.update(over)
         return d
 
@@ -996,8 +1007,9 @@ class PaymentsContractTests(unittest.TestCase):
         self.assertIn("Opportunity/Id,Opportunity/OpportunityId", a["select"])
         self.assertEqual("WorkId,CustomerId,Opportunity", a["expand"])
         by = {f["name"]: f for f in a["fields"]}
-        self.assertEqual(19, len(by))
-        self.assertEqual(11, sum(1 for f in by.values() if f["indexed"]))
+        self.assertEqual(20, len(by))
+        self.assertEqual(12, sum(1 for f in by.values() if f["indexed"]))
+        self.assertEqual(("Text", False, True), (by["GenerationId"]["type"], by["GenerationId"]["required"], by["GenerationId"]["indexed"]))
         self.assertTrue(by["PaymentId"]["required"] and by["PaymentId"]["indexed"] and by["PaymentId"]["unique"])
         self.assertEqual(("WorkHistory", "WorkId"), (by["WorkId"]["lookupList"], by["WorkId"]["lookupField"]))
         self.assertEqual(("CustomersV1", "CustomerId"), (by["CustomerId"]["lookupList"], by["CustomerId"]["lookupField"]))

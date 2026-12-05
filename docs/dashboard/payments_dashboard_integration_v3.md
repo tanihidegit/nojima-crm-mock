@@ -48,7 +48,7 @@
 | KPI-P1 今月の請求予定額 | `Σ Amount` | Payments: `DueDate` が当月 AND `PaymentStatus != 取消`。種別別（契約金/中間金/最終金/他）の内訳を併記 |
 | KPI-P2 今月の入金進捗（請求予定額 vs 入金済額） | 請求予定＝今月 `DueDate` の `Σ Amount`、入金済＝同じ行集合の `Σ ReceivedAmount`。**差額＝請求予定 − 入金済（未達金額）**、入金率＝入金済 ÷ 請求予定。この差額は「未達金額」であり**「未回収」とは呼ばない**（未回収は KPI-P3 で別途カウント） | Payments: KPI-P1 と同一行集合（`DueDate` 当月 AND `PaymentStatus != 取消`、P-D4）。`ReceivedAmount` 空は 0 とみなす |
 | KPI-P3 未入金件数 | 件数 | Payments: `PaymentStatus IN (請求中, 未入金, 一部入金)` AND `DueDate < [Today]`（P-D3）。`DueDate` 空の行は対象外（別掲「期日未設定」） |
-| KPI-P4 自分担当商談の請求スケジュール | 件数と `Σ Amount`（未回収分）、直近の `DueDate` | Payments を §0.1 の2段階で絞る（営業: `SalesOwnerPerson = [Me]` の商談→工事→`WorkCode`）。結合不可の間は「要設定」表示 |
+| KPI-P4 自分担当商談の請求スケジュール | 件数と `Σ Amount`（未回収分）、直近の `DueDate` | Payments を §0.1 の2段階で絞る（営業: `SalesOwnerPerson = [Me]` の商談→工事→`WorkCode`）。結合不可の間は「要設定」表示。`Amount` または `DueDate` が空の非取消行も予定行として件数に含め、Amount 空は合計に加算しない。未補完は `要補完Payments` ビューで確認し、空金額を推定しない。 |
 
 Webパーツ:
 
