@@ -1,6 +1,6 @@
 # 商談成約 → Payments（入金管理）予定行 自動作成フロー設計
 
-> 状態: **設計のみ（HIGH・Codex独立レビュー必須）**。Power Automate フロー実体・テナント適用は**含まない**。スキーマ前提は PR #230 と独立フォローアップ HIGH schema PR（Item #118 の一部ではない）で整備し、両PRのマージ・適用と独立レビューが完了するまでフローを有効化しない。Refs #60 #115 / PR #227
+> 状態: **設計のみ（HIGH・Codex独立レビュー必須）**。PR #230 はマージ済みで、`Amount` 任意化と `Opportunity` / `OpportunityCode` / `Source` が揃った。Opportunities の Payments ロック列、`GenerationId`、ActivityLogs の ErrorCode choices、`要補完Payments` ビューは本PR #231で追加するが、Power Automate フロー実体・テナント適用は**含まない**。全前提の独立レビュー・適用が完了するまでフローを有効化しない。Refs #60 #115 / PR #227
 > 関連: [商談→工事 遷移フロー](opportunity_to_work_transition.md)（WorkCreationLock / LockToken の正本）、[Payments 設計書](../payments/payment_management_design.md)、[テスト計画](opportunity_to_payments_test_plan.md)、[ロールバック](opportunity_to_payments_rollback.md)
 > 前提PR: #221（Payments schema）、#187（商談→工事 遷移・fencing）、#225（sf_to_crm Payments 写像）
 
@@ -12,15 +12,15 @@
 
 | # | 事項 | 現行 schema | 必要な別PR |
 |---|---|---|---|
-| 1 | `Payments.Opportunity`（Lookup）/ `OpportunityCode`（Text） | **無い**（Payments は WorkId/CustomerId のみ） | PR #230 の依存（同PRで追加） |
-| 2 | `Payments.Source`（Choice、`Opportunity自動` 等） | **無い** | PR #230 の依存（同PRで追加） |
-| 3 | **`Payments.Amount` が必須（required）** | 必須 | **任意化**が必要。PR #230 の依存。空の予定行は現行 main schema では保存できない |
+| 1 | `Payments.Opportunity`（Lookup）/ `OpportunityCode`（Text） | PR #230 で追加済み | 冪等キーとテキストミラー |
+| 2 | `Payments.Source`（Choice、`Opportunity自動` 等） | PR #230 で追加済み | `Opportunity自動` / `手動` / `過去取込` |
+| 3 | **`Payments.Amount` が必須（required）** | PR #230 で任意化済み | 空の予定行を保存可能 |
 | 4 | `Opportunities.PaymentsCreationLock` / `PaymentsLockToken` | 無い | 列追加 |
-| 4b | **`Payments.GenerationId`（Text、索引）**: 作成した保持者の `PaymentsLockToken` 値（§6.3）。fenced 世代の部分作成行を識別する | **無い** | 本フォローアップ HIGH schema PR（Item #118 の一部ではない）で追加 |
-| 5 | ActivityLogs `ErrorCode`: `PAYMENTS_GENERATION_SKIP` / `PAYMENT_WORK_LINK_MISMATCH` / `PAYMENTS_CREATE_FAILED` / `PAYMENTS_MANUAL_RECREATE_AFTER_CANCEL` / `PAYMENTS_PROTECT_FILLED_ROW` / `PAYMENTS_FENCED_ALL_FILLED`。`LOCK_FENCED` は既存で Payments 側にも使用 | 新規6 choices は無い | 本フォローアップ HIGH schema PR（Item #118 の一部ではない）で追加。gap matrix の他用途コードは別契約 |
-| 6 | ビュー `要補完Payments`、`Payments` 側の PaymentStatus 以外の状態管理 | 無い | 本フォローアップ HIGH schema PR（Item #118 の一部ではない）で追加 |
+| 4b | **`Payments.GenerationId`（Text、索引）**: 作成した保持者の `PaymentsLockToken` 値（§6.3）。fenced 世代の部分作成行を識別する | 無い | 本PR #231 で追加 |
+| 5 | ActivityLogs `ErrorCode`: `PAYMENTS_GENERATION_SKIP` / `PAYMENT_WORK_LINK_MISMATCH` / `PAYMENTS_CREATE_FAILED` / `PAYMENTS_MANUAL_RECREATE_AFTER_CANCEL` / `PAYMENTS_PROTECT_FILLED_ROW` / `PAYMENTS_FENCED_ALL_FILLED`。`LOCK_FENCED` は既存で Payments 側にも使用 | 新規6 choices は無い | 本PR #231 で追加。gap matrix の他用途コードは別契約 |
+| 6 | ビュー `要補完Payments`、`Payments` 側の PaymentStatus 以外の状態管理 | 無い | 本PR #231 で追加 |
 
-上記が配備されるまで**フローを有効化しない**（フォールバックなし）。本書自体にスキーマ変更は含まない。PR #230 が未マージの間は Opportunity/OpportunityCode/Source/Amount 任意化が不足しており、両PRが揃うまで複合スキーマは不完全。
+上記が配備されるまで**フローを有効化しない**（フォールバックなし）。本書自体にスキーマ変更は含まない。PR #230 のマージで Opportunity/OpportunityCode/Source/Amount 任意化は揃ったが、残る前提がPR #231に含まれる。
 
 ## 1. トリガー
 
@@ -204,7 +204,7 @@ L3 で、ロック保持者の token を T とし、当該商談の有効行を 
 | `PAYMENTS_MANUAL_RECREATE_AFTER_CANCEL` | §4.2 担当者の手動再作成を P5 が検知 | 記録のみ（非エラー）。自動フローは再トリガーしない |
 | `LOCK_HELD` | 期限内ロック | 記録しない |
 
-- 新規 ErrorCode（`PAYMENTS_GENERATION_SKIP`/`PAYMENT_WORK_LINK_MISMATCH`/`PAYMENTS_CREATE_FAILED`/`PAYMENTS_MANUAL_RECREATE_AFTER_CANCEL`/`PAYMENTS_PROTECT_FILLED_ROW`/`PAYMENTS_FENCED_ALL_FILLED`）は本フォローアップ HIGH schema PRで choices に追加する（`LOCK_FENCED` は既存）。PR #230 のマージだけではこれらの前提は満たされず、独立レビュー済みのフォローアップも必要。
+- 新規 ErrorCode（`PAYMENTS_GENERATION_SKIP`/`PAYMENT_WORK_LINK_MISMATCH`/`PAYMENTS_CREATE_FAILED`/`PAYMENTS_MANUAL_RECREATE_AFTER_CANCEL`/`PAYMENTS_PROTECT_FILLED_ROW`/`PAYMENTS_FENCED_ALL_FILLED`）は本PR #231で choices に追加する（`LOCK_FENCED` は既存）。PR #230 のマージだけではこれらの前提は満たされず、独立レビュー済みのフォローアップも必要。
 - ActivityLogs: Title `商談→Payments {OpportunityId}`、ActivityType=`その他`、CustomerId、WorkId、Outcome（成功=`成果あり`、他=`その他`）、ErrorCode、Summary=`[OPP2PAY] {OpportunityId} RunId=...`。**氏名・連絡先・金額を載せない**。成功は ErrorCode 空。
 
 ## 8. 作成失敗時のロールバック
