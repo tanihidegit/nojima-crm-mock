@@ -1,8 +1,8 @@
 {
   "generator": "tools/views_gen/generate.py",
   "status": "unverified: not applied to or checked against any SharePoint tenant",
-  "schemaSha256": "c3d0e026809cb9b6f01b2f397fc4afbec18d236a666dfd43f63356fdf8b605c7",
-  "specSha256": "0f59851cb5c953e80d61d8ba0d66d7aed1f27854248bbd23eb498ea4f43b8529",
+  "schemaSha256": "9413930717ef552b04010be8f3cfd2471f9adae0e7db1615dabbc99a29da136a",
+  "specSha256": "c2941d04b0512ba5d089217260a04c97d469176a91b6443537e11d4bad52bb31",
   "lists": [
     {
       "list": "CustomersV1",
@@ -1344,6 +1344,78 @@
           "rowLimit": 100,
           "caml": "<Where><Or><Or><Eq><FieldRef Name=\"PaymentStatus\"/><Value Type=\"Choice\">請求中</Value></Eq><Eq><FieldRef Name=\"PaymentStatus\"/><Value Type=\"Choice\">未入金</Value></Eq></Or><Eq><FieldRef Name=\"PaymentStatus\"/><Value Type=\"Choice\">一部入金</Value></Eq></Or></Where><OrderBy><FieldRef Name=\"DueDate\" Ascending=\"TRUE\"/></OrderBy>",
           "specStatus": "EXISTS_IN_SCHEMA",
+          "safety": {
+            "firstFilterField": "PaymentStatus",
+            "firstFilterIndexed": true,
+            "firstFilterOpIndexable": true,
+            "orderByIndexed": {
+              "DueDate": true
+            },
+            "groupByIndexed": null,
+            "lookupColumnsInView": 0,
+            "lookupColumnLimit": 12,
+            "notes": [
+              "Or filter: index use for Or queries is unverified"
+            ],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant"
+        },
+        {
+          "name": "要補完Payments",
+          "isDefaultCandidate": false,
+          "fields": [
+            "PaymentId",
+            "Title",
+            "WorkCode",
+            "CustomerCode",
+            "PaymentType",
+            "PaymentStatus",
+            "Amount",
+            "DueDate",
+            "GenerationId"
+          ],
+          "filters": [
+            {
+              "field": "PaymentStatus",
+              "op": "Eq",
+              "value": "請求前"
+            },
+            {
+              "field": "PaymentStatus",
+              "op": "Eq",
+              "value": "請求中",
+              "join": "Or"
+            },
+            {
+              "field": "PaymentStatus",
+              "op": "Eq",
+              "value": "入金済",
+              "join": "Or"
+            },
+            {
+              "field": "PaymentStatus",
+              "op": "Eq",
+              "value": "一部入金",
+              "join": "Or"
+            },
+            {
+              "field": "PaymentStatus",
+              "op": "Eq",
+              "value": "未入金",
+              "join": "Or"
+            }
+          ],
+          "groupBy": null,
+          "orderBy": [
+            {
+              "field": "DueDate",
+              "ascending": true
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<Where><And><Or><Or><Or><Or><Eq><FieldRef Name=\"PaymentStatus\"/><Value Type=\"Choice\">請求前</Value></Eq><Eq><FieldRef Name=\"PaymentStatus\"/><Value Type=\"Choice\">請求中</Value></Eq></Or><Eq><FieldRef Name=\"PaymentStatus\"/><Value Type=\"Choice\">入金済</Value></Eq></Or><Eq><FieldRef Name=\"PaymentStatus\"/><Value Type=\"Choice\">一部入金</Value></Eq></Or><Eq><FieldRef Name=\"PaymentStatus\"/><Value Type=\"Choice\">未入金</Value></Eq></Or><Or><IsNull><FieldRef Name=\"Amount\"/></IsNull><IsNull><FieldRef Name=\"DueDate\"/></IsNull></Or></And></Where><OrderBy><FieldRef Name=\"DueDate\" Ascending=\"TRUE\"/></OrderBy>",
+          "specStatus": "PROPOSED",
           "safety": {
             "firstFilterField": "PaymentStatus",
             "firstFilterIndexed": true,

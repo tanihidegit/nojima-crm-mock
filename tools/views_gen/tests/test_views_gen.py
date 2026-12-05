@@ -216,7 +216,7 @@ class GeneratorTests(Base):
 
     def test_payments_default_view_and_outstanding_filter(self):
         by = {e["list"]: e["views"] for e in self.views["lists"]}["Payments"]
-        self.assertEqual(["入金一覧", "入金状態別ボード", "期日順"], [v["name"] for v in by])
+        self.assertEqual(["入金一覧", "入金状態別ボード", "期日順", "要補完Payments"], [v["name"] for v in by])
         default = by[0]
         self.assertTrue(default["isDefaultCandidate"])
         self.assertEqual(["PaymentId", "WorkCode", "CustomerCode", "PaymentType", "PaymentStatus", "Amount", "DueDate"],
@@ -230,6 +230,10 @@ class GeneratorTests(Base):
             self.assertIn(status, due["caml"])
         self.assertNotIn("入金済", due["caml"])
         self.assertNotIn("<Neq", due["caml"])
+        incomplete = by[3]
+        self.assertIn("<IsNull><FieldRef Name=\"Amount\"/></IsNull>", incomplete["caml"])
+        self.assertIn("<IsNull><FieldRef Name=\"DueDate\"/></IsNull>", incomplete["caml"])
+        self.assertNotIn(">取消<", incomplete["caml"])
 
     def test_views_cover_six_lists_with_default_sort_filter_group(self):
         by = {e["list"]: e["views"] for e in self.views["lists"]}

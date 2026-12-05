@@ -727,7 +727,7 @@ class PaymentsSampleTests(unittest.TestCase):
         by = {f["internalName"]: f for f in lst["fields"]}
         self.assertEqual(["PaymentId", "WorkId", "CustomerId", "WorkCode", "CustomerCode", "Opportunity", "OpportunityCode",
                           "PaymentType", "PaymentStatus", "InvoiceDate", "DueDate", "ReceivedDate", "Amount", "Source",
-                          "ReceivedAmount", "PaymentMethod", "BankAccount", "Memo", "RunId"], list(by))
+                          "ReceivedAmount", "PaymentMethod", "BankAccount", "Memo", "RunId", "GenerationId"], list(by))
         self.assertTrue(by["PaymentId"]["required"] and by["PaymentId"]["indexed"] and by["PaymentId"]["unique"])
         self.assertEqual(("WorkHistory", "WorkId", True), (by["WorkId"]["lookupList"], by["WorkId"]["lookupField"], by["WorkId"]["required"]))
         self.assertEqual(("CustomersV1", "CustomerId", True), (by["CustomerId"]["lookupList"], by["CustomerId"]["lookupField"], by["CustomerId"]["required"]))
@@ -749,7 +749,7 @@ class PaymentsSampleTests(unittest.TestCase):
     def test_views_are_threshold_safe(self):
         views = LISTS["Payments"]["views"]
         fields = {f["internalName"]: f for f in LISTS["Payments"]["fields"]}
-        self.assertEqual(["入金一覧", "入金状態別ボード", "期日順"], [v["name"] for v in views])
+        self.assertEqual(["入金一覧", "入金状態別ボード", "期日順", "要補完Payments"], [v["name"] for v in views])
         self.assertEqual(["PaymentId", "Title", "WorkCode", "CustomerCode", "PaymentType", "PaymentStatus", "Amount", "DueDate"], views[0]["fields"])
         for v in views:
             self.assertNotIn("<Neq", v["query"], v["name"])
@@ -765,6 +765,10 @@ class PaymentsSampleTests(unittest.TestCase):
         for s in ("請求中", "未入金", "一部入金"):
             self.assertIn(">%s<" % s, due)
         self.assertNotIn(">入金済<", due)
+        incomplete = views[3]["query"]
+        self.assertIn("Amount", incomplete)
+        self.assertIn("DueDate", incomplete)
+        self.assertIn("GenerationId", fields)
         self.assertIn('<OrderBy><FieldRef Name="DueDate" Ascending="TRUE"/></OrderBy>', due)
 
     def test_sample_follows_schema_and_work_history(self):

@@ -1,6 +1,6 @@
 # 商談成約 → Payments（入金管理）予定行 自動作成フロー設計
 
-> 状態: **設計のみ（HIGH・Codex独立レビュー必須）**。Payments schema補足で `Amount` 任意化と `Opportunity` / `OpportunityCode` / `Source` を追加するが、フロー実体・テナント適用は含まない。`GenerationId`、Opportunities 側の Payments ロック列、ActivityLogs の ErrorCode choice、`要補完Payments` ビューは別 schema 作業が残るため、全前提の独立レビュー・適用が完了するまでフローを有効化しない。Refs #60 #115 / PR #227
+> 状態: **設計のみ（HIGH・Codex独立レビュー必須）**。Power Automate フロー実体・テナント適用は**含まない**。スキーマ前提は PR #230 と独立フォローアップ HIGH schema PR（Item #118 の一部ではない）で整備し、両PRのマージ・適用と独立レビューが完了するまでフローを有効化しない。Refs #60 #115 / PR #227
 > 関連: [商談→工事 遷移フロー](opportunity_to_work_transition.md)（WorkCreationLock / LockToken の正本）、[Payments 設計書](../payments/payment_management_design.md)、[テスト計画](opportunity_to_payments_test_plan.md)、[ロールバック](opportunity_to_payments_rollback.md)
 > 前提PR: #221（Payments schema）、#187（商談→工事 遷移・fencing）、#225（sf_to_crm Payments 写像）
 
@@ -12,15 +12,15 @@
 
 | # | 事項 | 現行 schema | 必要な別PR |
 |---|---|---|---|
-| 1 | `Payments.Opportunity`（Lookup）/ `OpportunityCode`（Text） | schema補足で追加済み | 冪等キーとテキストミラー |
-| 2 | `Payments.Source`（Choice、`Opportunity自動` 等） | schema補足で追加済み | `Opportunity自動` / `手動` / `過去取込` |
-| 3 | **`Payments.Amount` が必須（required）** | schema補足で任意化済み | 空の予定行を保存可能 |
+| 1 | `Payments.Opportunity`（Lookup）/ `OpportunityCode`（Text） | **無い**（Payments は WorkId/CustomerId のみ） | PR #230 の依存（同PRで追加） |
+| 2 | `Payments.Source`（Choice、`Opportunity自動` 等） | **無い** | PR #230 の依存（同PRで追加） |
+| 3 | **`Payments.Amount` が必須（required）** | 必須 | **任意化**が必要。PR #230 の依存。空の予定行は現行 main schema では保存できない |
 | 4 | `Opportunities.PaymentsCreationLock` / `PaymentsLockToken` | 無い | 列追加 |
-| 4b | **`Payments.GenerationId`（Text、索引）**: 作成した保持者の `PaymentsLockToken` 値（§6.3）。fenced 世代の部分作成行を識別する | 無い | 独立した別 HIGH schema 作業で追加（本補足の範囲外） |
-| 5 | ActivityLogs `ErrorCode`: `PAYMENTS_GENERATION_SKIP` / `PAYMENT_WORK_LINK_MISMATCH` / `PAYMENTS_MANUAL_RECREATE_AFTER_CANCEL` / **`PAYMENTS_PROTECT_FILLED_ROW` / `PAYMENTS_FENCED_ALL_FILLED`** / `LOCK_FENCED`（既存だが Payments 側の用途追加）ほか（§7）。`LOOKUP_CODE_MISMATCH` / `BILLABLE_MISSING_RELATED_WORK`（[gap matrix §3.1.1](../architecture/lifecycle_idempotency_recovery_gap_matrix.md)）と同じ枠で追加 | 無い（`LOCK_FENCED` は存在） | choices 追加（同一の別 HIGH schema PR 枠） |
-| 6 | ビュー `要補完Payments`、`Payments` 側の PaymentStatus 以外の状態管理 | 無い | ビュー追加（§5） |
+| 4b | **`Payments.GenerationId`（Text、索引）**: 作成した保持者の `PaymentsLockToken` 値（§6.3）。fenced 世代の部分作成行を識別する | **無い** | 本フォローアップ HIGH schema PR（Item #118 の一部ではない）で追加 |
+| 5 | ActivityLogs `ErrorCode`: `PAYMENTS_GENERATION_SKIP` / `PAYMENT_WORK_LINK_MISMATCH` / `PAYMENTS_CREATE_FAILED` / `PAYMENTS_MANUAL_RECREATE_AFTER_CANCEL` / `PAYMENTS_PROTECT_FILLED_ROW` / `PAYMENTS_FENCED_ALL_FILLED`。`LOCK_FENCED` は既存で Payments 側にも使用 | 新規6 choices は無い | 本フォローアップ HIGH schema PR（Item #118 の一部ではない）で追加。gap matrix の他用途コードは別契約 |
+| 6 | ビュー `要補完Payments`、`Payments` 側の PaymentStatus 以外の状態管理 | 無い | 本フォローアップ HIGH schema PR（Item #118 の一部ではない）で追加 |
 
-上記が配備されるまで**フローを有効化しない**（フォールバックなし）。本書は schema 変更を含まず、`schema.json` / `lists.json` は無変更。
+上記が配備されるまで**フローを有効化しない**（フォールバックなし）。本書自体にスキーマ変更は含まない。PR #230 が未マージの間は Opportunity/OpportunityCode/Source/Amount 任意化が不足しており、両PRが揃うまで複合スキーマは不完全。
 
 ## 1. トリガー
 
@@ -136,7 +136,7 @@ L3 で、ロック保持者の token を T とし、当該商談の有効行を 
 ## 5. 補完待ち状態の管理
 
 - **要補完**: Payments 予定行で `PaymentStatus=請求前` かつ `Amount` 空（または `DueDate` 空）。専用の状態値は**追加しない**（`PaymentStatus` を増やさない）。
-- 提案ビュー `要補完Payments`: 条件 `Amount IS NULL OR DueDate IS NULL`（CAML 例: `<Where><Or><IsNull><FieldRef Name="Amount"/></IsNull><IsNull><FieldRef Name="DueDate"/></IsNull></Or></Where>`、`PaymentStatus ne 取消` を AND、`DueDate` 昇順）。ビュー登録は別 schema PR（§0-6）。
+- ビュー `要補完Payments`: 条件 `Amount IS NULL OR DueDate IS NULL` を `PaymentStatus != 取消` と AND し、`DueDate` 昇順。取消済み行は除外する（CAML は schema/view spec を参照）。Amount と DueDate は独立した補完項目なので、どちらか一方が空の行も抽出する。
 - **担当者通知は本PR範囲外**（別PR・Power Automate 補助フローで検討）。当面はビューの目視運用。
 - 請求書発行（`請求前`→`請求中`）には Amount・InvoiceDate・DueDate が必要（Payments 設計書 §4.1・§4.2）。空のまま `請求中` にできない運用を P5（作成時チェック）の対象とする。
 - 同額・同期日の重複警告（Payments 設計書 §3.3-2）は、予定行が金額空で作られるため**自動作成フローでは比較しない**（本フローの警告仕様は設けない）。補完後の手入力時チェックは Payments 設計書 §6 P5 のまま。
@@ -204,7 +204,7 @@ L3 で、ロック保持者の token を T とし、当該商談の有効行を 
 | `PAYMENTS_MANUAL_RECREATE_AFTER_CANCEL` | §4.2 担当者の手動再作成を P5 が検知 | 記録のみ（非エラー）。自動フローは再トリガーしない |
 | `LOCK_HELD` | 期限内ロック | 記録しない |
 
-- 新規 ErrorCode（`PAYMENTS_GENERATION_SKIP`/`PAYMENT_WORK_LINK_MISMATCH`/`PAYMENTS_CREATE_FAILED`/`PAYMENTS_MANUAL_RECREATE_AFTER_CANCEL`）は**現行 choices に無く別 schema PR**（`LOCK_FENCED` は既存）。`PAYMENTS_PROTECT_FILLED_ROW` / `PAYMENTS_FENCED_ALL_FILLED` も Item #118 の別 HIGH schema PR の対象に含める。追加前は有効化しない。
+- 新規 ErrorCode（`PAYMENTS_GENERATION_SKIP`/`PAYMENT_WORK_LINK_MISMATCH`/`PAYMENTS_CREATE_FAILED`/`PAYMENTS_MANUAL_RECREATE_AFTER_CANCEL`/`PAYMENTS_PROTECT_FILLED_ROW`/`PAYMENTS_FENCED_ALL_FILLED`）は本フォローアップ HIGH schema PRで choices に追加する（`LOCK_FENCED` は既存）。PR #230 のマージだけではこれらの前提は満たされず、独立レビュー済みのフォローアップも必要。
 - ActivityLogs: Title `商談→Payments {OpportunityId}`、ActivityType=`その他`、CustomerId、WorkId、Outcome（成功=`成果あり`、他=`その他`）、ErrorCode、Summary=`[OPP2PAY] {OpportunityId} RunId=...`。**氏名・連絡先・金額を載せない**。成功は ErrorCode 空。
 
 ## 8. 作成失敗時のロールバック

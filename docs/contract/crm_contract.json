@@ -783,7 +783,13 @@
             "PROPERTY_NOT_FOUND",
             "LOCK_FENCED",
             "WRITE_OBSOLETE",
-            "SWEEP_REF_NONZERO"
+            "SWEEP_REF_NONZERO",
+            "PAYMENTS_GENERATION_SKIP",
+            "PAYMENT_WORK_LINK_MISMATCH",
+            "PAYMENTS_CREATE_FAILED",
+            "PAYMENTS_MANUAL_RECREATE_AFTER_CANCEL",
+            "PAYMENTS_PROTECT_FILLED_ROW",
+            "PAYMENTS_FENCED_ALL_FILLED"
           ],
           "lookupList": null,
           "lookupField": null
@@ -794,7 +800,7 @@
       "urlName": "Lists/Opportunities",
       "keyField": "OpportunityId",
       "keyPattern": "^OPP-[0-9]{4,}$",
-      "select": "Id,Title,OpportunityId,CustomerId/Id,CustomerId/CustomerId,CustomerCode,Phase,Outcome,LostReason,WorkCategory,SalesOwner,YomiRank,Probability,ExpectedCloseOn,DesiredTiming,DecisionMaker,LeadSource,EstimatedAmount,NextActionNote,WorkId/Id,WorkId/WorkId,Property/Id,Property/PropertyId,PropertyCode,WorkCreationLock,LockToken,SalesOwnerPerson/Id,SalesOwnerPerson/Title",
+      "select": "Id,Title,OpportunityId,CustomerId/Id,CustomerId/CustomerId,CustomerCode,Phase,Outcome,LostReason,WorkCategory,SalesOwner,YomiRank,Probability,ExpectedCloseOn,DesiredTiming,DecisionMaker,LeadSource,EstimatedAmount,NextActionNote,WorkId/Id,WorkId/WorkId,Property/Id,Property/PropertyId,PropertyCode,PaymentsCreationLock,PaymentsLockToken,WorkCreationLock,LockToken,SalesOwnerPerson/Id,SalesOwnerPerson/Title",
       "expand": "CustomerId,WorkId,Property,SalesOwnerPerson",
       "fields": [
         {
@@ -1038,6 +1044,27 @@
           "choices": [],
           "lookupList": null,
           "lookupField": null
+        },
+        {
+          "name": "PaymentsCreationLock",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "PaymentsLockToken",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 0
         },
         {
           "name": "WorkCreationLock",
@@ -1495,7 +1522,7 @@
       "urlName": "Lists/Payments",
       "keyField": "PaymentId",
       "keyPattern": "^PAY-[0-9]{4,}$",
-      "select": "Id,Title,PaymentId,WorkId/Id,WorkId/WorkId,CustomerId/Id,CustomerId/CustomerId,WorkCode,CustomerCode,Opportunity/Id,Opportunity/OpportunityId,OpportunityCode,PaymentType,PaymentStatus,InvoiceDate,DueDate,ReceivedDate,Amount,Source,ReceivedAmount,PaymentMethod,BankAccount,Memo,RunId",
+      "select": "Id,Title,PaymentId,WorkId/Id,WorkId/WorkId,CustomerId/Id,CustomerId/CustomerId,WorkCode,CustomerCode,Opportunity/Id,Opportunity/OpportunityId,OpportunityCode,PaymentType,PaymentStatus,InvoiceDate,DueDate,ReceivedDate,Amount,Source,ReceivedAmount,PaymentMethod,BankAccount,Memo,RunId,GenerationId",
       "expand": "WorkId,CustomerId,Opportunity",
       "fields": [
         {
@@ -1703,6 +1730,16 @@
         },
         {
           "name": "RunId",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "GenerationId",
           "type": "Text",
           "required": false,
           "indexed": true,
