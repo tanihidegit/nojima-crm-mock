@@ -11,20 +11,20 @@ least-privilege account; never pass it on the command line, never commit or log 
 
 Anything that contacts the service (`discover`, `load --execute`) is refused unless ALL of these hold:
   * the env gate CRM_SANDBOX_LIVE=I_UNDERSTAND_THIS_CONTACTS_THE_SANDBOX and NOT a CI environment;
+  * CRM_SANDBOX_LOCK_PATH names an external operator-only lock file on fixed local NTFS (validated by retained Win32 handles);
   * for `load --execute`: --pin-sha256 equal to the SHA-256 of the pin file (recorded in the approval),
     a pin file with exactly the keys url/site_guid/web_guid, and an approval reference;
   * the site is on the committed allowlist and the client's own self-check (URL + GUID pin) passes.
 `load` without --execute is a dry-run: no transport object is created, nothing is sent.
 Usage:  python -I tools/sandbox_client/run_sandbox.py discover
         python -I tools/sandbox_client/run_sandbox.py load --pin pin.json --approval PO-APPROVED:#22-issuecomment-<id> [--execute --pin-sha256 <sha256>]
+Live commands also require CRM_SANDBOX_LOCK_PATH to point outside the checkout at the configured NTFS lock file.
 """
 import argparse
 import hashlib
 import json
 import os
-import stat
 import sys
-import time
 import urllib.parse
 from pathlib import Path
 
@@ -33,6 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import graph_client as g  # noqa: E402
 import loader  # noqa: E402
 import site_guard  # noqa: E402
+import operator_lock  # noqa: E402
 from client import ClientError  # noqa: E402
 
 
@@ -44,7 +45,7 @@ def _token():
 
 
 PIN_KEYS = frozenset({"url", "site_guid", "web_guid"})
-LOCK_PATH = Path(__file__).resolve().parent / ".sandbox_run.lock"
+LOCK_ENV = "CRM_SANDBOX_LOCK_PATH"
 
 
 def _no_duplicate_keys(pairs):
@@ -54,71 +55,12 @@ def _no_duplicate_keys(pairs):
     return dict(pairs)
 
 
-def _link_like(path):
-    """True for a symlink or a Windows reparse point (junction/symlink) at `path`, without following it."""
-    st = os.lstat(str(path))
-    return stat.S_ISLNK(st.st_mode) or bool(getattr(st, "st_file_attributes", 0) & 0x400)
+RunLock = operator_lock.RunLock
 
 
-class RunLock:
-    """One live run at a time. The lock is a DIRECTORY next to this script (operator-owned, git-ignored) that holds
-    one file named by a random nonce (PID and UTC start time inside). It is published by ONE atomic rename of a
-    fully built private directory onto the lock path, so the path never exists half-made, and a lock directory is
-    never empty. Fails CLOSED (RUN_LOCKED) when ANY entry already exists at the path (file, directory, dangling or
-    live link), when the rename fails, or when anything goes wrong. Release never vacates the path for someone
-    else's lock: we unlink OUR nonce file (it exists only inside our own directory; through a replaced entry the
-    name does not resolve) and only then rmdir, which fails on a non-empty (foreign) directory and is skipped for a
-    link. After a hard kill the operator deletes the lock directory only after the checks printed by RUN_LOCKED_HINT."""
-
-    def __init__(self, path):
-        self.path = path
-        self._nonce = None
-
-    def __enter__(self):
-        path = str(self.path)
-        nonce = os.urandom(16).hex()
-        tmp = "%s.new.%s" % (path, nonce)
-        made = False
-        try:
-            if os.path.lexists(path):                           # existing file, directory, or (dangling) link
-                raise OSError("exists")
-            os.mkdir(tmp, 0o700)
-            made = True
-            fd = os.open(os.path.join(tmp, nonce), os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_BINARY", 0), 0o600)
-            try:
-                os.write(fd, ("%d\n%s\n" % (os.getpid(), time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))).encode("ascii"))
-            finally:
-                os.close(fd)
-            os.rename(tmp, path)                                # atomic publish; fails if anything is there (Windows) or
-            made = False                                        # the dest is a non-empty directory / a non-directory (POSIX)
-        except OSError:
-            if made:
-                try:
-                    os.unlink(os.path.join(tmp, nonce))
-                    os.rmdir(tmp)
-                except OSError:
-                    pass
-            raise ClientError("RUN_LOCKED")
-        self._nonce = nonce
-        return self
-
-    def __exit__(self, *exc):
-        mine = os.path.join(str(self.path), self._nonce)
-        try:
-            os.unlink(mine)                                     # resolves only inside OUR directory; a foreign entry has no such name
-        except OSError:
-            return False                                        # replaced or already gone: touch nothing
-        try:
-            if not _link_like(self.path):
-                os.rmdir(str(self.path))                        # fails if not empty: never removes a foreign lock
-        except OSError:
-            pass
-        return False
-
-
-RUN_LOCKED_HINT = (".sandbox_run.lock exists: another live run holds it, or it is left over from a crash. "
-                   "The lock is a directory holding a file with the PID and the UTC start time. Delete it ONLY if no process with that PID is running "
-                   "(Windows: tasklist /FI \"PID eq <pid>\"; POSIX: ps -p <pid>) and no other operator is running a seed. "
+RUN_LOCKED_HINT = ("The configured operator lock is present, invalid, or could not be safely acquired. "
+                   "After a crash, inspect its nonce/PID/UTC record and confirm the PID is no longer running "
+                   "(Windows: tasklist /FI \"PID eq <pid>\") before removing the stale file. "
                    "See docs/realclient/ACCESS_CHECKLIST.md.")
 
 
@@ -151,7 +93,7 @@ def _only_site():
     return site_guard.check_site(pats[0], pats)
 
 
-def discover(armed):
+def _discover_unlocked(armed):
     url = _only_site()
     p = urllib.parse.urlsplit(url)
     tok = _token()
@@ -177,6 +119,39 @@ def discover(armed):
           "in the admin center, and the reviewed pin file's SHA-256 goes into the approval record.", file=sys.stderr)
 
 
+def _external_lock_path(value):
+    if not value:
+        return None
+    try:
+        configured = os.fspath(value)
+        if not os.path.isabs(configured):
+            return None
+        if any(part in (".", "..") for part in configured.replace("/", "\\").split("\\")):
+            return None
+        candidate = os.path.abspath(configured)
+        checkout = os.path.abspath(str(Path(__file__).resolve().parents[2]))
+        try:
+            common = os.path.commonpath((candidate, checkout))
+        except ValueError:  # distinct local volumes are outside the checkout
+            return configured
+        if common.casefold() == checkout.casefold():
+            return None
+        return configured
+    except (OSError, TypeError, ValueError):
+        return None
+
+
+def discover(armed, lock_path=None):
+    configured_lock = _external_lock_path(lock_path)
+    if not configured_lock:
+        raise ClientError("CONFIG_INVALID")
+    try:
+        with RunLock(configured_lock):
+            _discover_unlocked(armed)
+    except operator_lock.LockError:
+        raise ClientError("RUN_LOCKED")
+
+
 def load(pin_path, approval, execute, pin_sha256=None, armed=None, lock_path=None):
     pin = read_pin(pin_path, pin_sha256 if execute else None)
     exp = g.SiteExpectation(pin["url"], pin["site_guid"], pin["web_guid"])
@@ -185,9 +160,15 @@ def load(pin_path, approval, execute, pin_sha256=None, armed=None, lock_path=Non
         print("DRY-RUN OK:", json.dumps(manifest.get("rowCounts", {})))
         return
     schema = loader.load_schema(loader.DEFAULT_SCHEMA)[0]
-    with RunLock(lock_path or LOCK_PATH):            # no two live runs at once (fails closed)
-        client = g.GraphClient(exp, _token, schema, transport=g.UrllibTransport(armed=armed))
-        print(json.dumps(loader.execute(client, exp.url, approval), indent=2))
+    configured_lock = _external_lock_path(lock_path)
+    if not configured_lock:
+        raise ClientError("CONFIG_INVALID")
+    try:
+        with RunLock(configured_lock):                # configured external Windows NTFS lock (fails closed)
+            client = g.GraphClient(exp, _token, schema, transport=g.UrllibTransport(armed=armed))
+            print(json.dumps(loader.execute(client, exp.url, approval), indent=2))
+    except operator_lock.LockError:
+        raise ClientError("RUN_LOCKED")
 
 
 def main(argv=None, environ=None, lock_path=None):
@@ -209,11 +190,11 @@ def main(argv=None, environ=None, lock_path=None):
     code, findings = None, []
     try:
         if a.cmd == "discover":
-            discover(g.arm(environ))
+            discover(g.arm(environ), lock_path or environ.get(LOCK_ENV))
         elif a.execute:
             if not a.pin_sha256:
                 raise ClientError("CONFIG_INVALID")
-            load(a.pin, a.approval, True, a.pin_sha256, g.arm(environ), lock_path)
+            load(a.pin, a.approval, True, a.pin_sha256, g.arm(environ), lock_path or environ.get(LOCK_ENV))
         else:
             load(a.pin, a.approval, False)
     except (ClientError, loader.LoaderError) as e:

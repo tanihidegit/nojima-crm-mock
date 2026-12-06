@@ -319,11 +319,21 @@ class EntryPointTests(unittest.TestCase):
         e = mock.patch.dict(os.environ, {"CRM_GRAPH_TOKEN": TOKEN})
         e.start()
         self.addCleanup(e.stop)
+        class StubLock:
+            def __init__(self, path):
+                self.path = path
+            def __enter__(self):
+                return self
+            def __exit__(self, *exc):
+                return False
+        self.lock_patch = mock.patch.object(rs, "RunLock", StubLock)
+        self.lock_patch.start()
+        self.addCleanup(self.lock_patch.stop)
 
     def run_main(self, argv, env):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            rc = rs.main(argv, dict(env))
+            rc = rs.main(argv, dict(env), lock_path=self.tmp / "operator.lock")
         return rc, out.getvalue()
 
     def live(self, **over):
@@ -511,13 +521,20 @@ class MutantTests(unittest.TestCase):
             rs.read_pin(str(pin), "0" * 64)
 
     def test_without_the_env_gate_discover_contacts_the_service(self):
-        mod = self.mutant("run_sandbox.py", "            discover(g.arm(environ))", "            discover(g._ARMED)")
+        mod = self.mutant("run_sandbox.py",
+                          "            discover(g.arm(environ), lock_path or environ.get(LOCK_ENV))",
+                          "            discover(g._ARMED, lock_path or environ.get(LOCK_ENV))")
         graph = FakeGraph()
         with mock.patch.object(g, "UrllibTransport", lambda *a, **k: graph), mock.patch.dict(os.environ, {"CRM_GRAPH_TOKEN": TOKEN}):
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
-                rc_mut = mod.main(["discover"], {})
-                rc_real = rs.main(["discover"], {})
+                class StubLock:
+                    def __init__(self, path): self.path = path
+                    def __enter__(self): return self
+                    def __exit__(self, *exc): return False
+                with mock.patch.object(mod, "RunLock", StubLock):
+                    rc_mut = mod.main(["discover"], {}, lock_path=self.tmp / "operator.lock")
+                rc_real = rs.main(["discover"], {}, lock_path=self.tmp / "operator.lock")
         self.assertEqual(0, rc_mut, "the mutant skipped the gate")
         self.assertEqual(1, rc_real)
 

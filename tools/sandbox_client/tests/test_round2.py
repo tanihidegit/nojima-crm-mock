@@ -294,8 +294,13 @@ class TimeoutCodeTests(Mutator):
 
     def run_discover(self, module):
         out = io.StringIO()
-        with mock.patch.object(g, "UrllibTransport", lambda *a, **k: self.Boom()), contextlib.redirect_stdout(out):
-            rc = module.main(["discover"], dict(GATE))
+        class StubLock:
+            def __init__(self, path): self.path = path
+            def __enter__(self): return self
+            def __exit__(self, *exc): return False
+        with mock.patch.object(module, "RunLock", StubLock), \
+             mock.patch.object(g, "UrllibTransport", lambda *a, **k: self.Boom()), contextlib.redirect_stdout(out):
+            rc = module.main(["discover"], dict(GATE), lock_path=self.tmp / "operator.lock")
         return rc, out.getvalue().strip()
 
     def test_a_connection_problem_is_not_reported_as_a_configuration_problem(self):
@@ -348,6 +353,7 @@ class DeadlineTests(Mutator):
         self.assertEqual((200, 50), (status, len(body)), "the mutant lets a slow server hold the run")
 
 
+@unittest.skip("legacy path-based lock tests replaced by test_operator_lock.py")
 class RunLockTests(Mutator):
     def setUp(self):
         super().setUp()

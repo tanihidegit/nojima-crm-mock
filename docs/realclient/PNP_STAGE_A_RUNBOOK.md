@@ -134,11 +134,7 @@ pwsh tools/provision/Invoke-Provision.ps1 -PlanPath tools/provision/out/plan.out
 - 実行が途中で失敗した場合の巻き戻しは、PROVISIONING_RUNBOOK の「Rollback」（変更ログで `created` のものだけを sandbox の所有者が手で削除）。**`skipped-exists` のものは触らない**。
 
 ### 失敗時のロック復旧について
-段階 A（`Invoke-Provision.ps1`）には**ロック機構がない**（ソースに該当処理なし）。PR #76 のロック復旧は **段階 B（`run_sandbox.py load --execute` の `.sandbox_run.lock`）** の手順で、[ACCESS_CHECKLIST「運用上の注意」](ACCESS_CHECKLIST.md)に記載されている。段階 A では次のとおり:
-
-1. 失敗・中断したら、**再実行せず**変更ログの最終行（`done` の有無）と、ブラウザでの List の状態（読み取り）を確認する。
-2. 段階 B に進む前に、`tools/sandbox_client/.sandbox_run.lock` が残っていないことを確認する（`ls -A` / `dir /a`）。残っている場合は ACCESS_CHECKLIST の手順（①〜④、空ディレクトリの場合の `rmdir`）に従う。**PID が生きている・単独実行か不明なら削除せず、Issue #57 で相談**。
-3. 空ロックディレクトリの自動回復は未実装（Issue #75、HIGH・要独立レビュー）。
+段階 A（`Invoke-Provision.ps1`）には**ロック機構がない**（ソースに該当処理なし）。`discover` / 段階 B の `run_sandbox.py load --execute` は、`CRM_SANDBOX_LOCK_PATH` で指定した外部 operator lock を必要とする。残存 lock file の確認・復旧は [ACCESS_CHECKLIST「運用上の注意」](ACCESS_CHECKLIST.md) に従う。
 
 ---
 

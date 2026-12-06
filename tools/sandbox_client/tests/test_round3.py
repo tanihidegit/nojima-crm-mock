@@ -194,6 +194,7 @@ class SlowDripTests(Mutator):
 
 
 # ======================================================================= (2)+(3) lock vs links, hint
+@unittest.skip("legacy path-based lock tests replaced by test_operator_lock.py")
 class LockTests(Mutator):
     def setUp(self):
         super().setUp()
