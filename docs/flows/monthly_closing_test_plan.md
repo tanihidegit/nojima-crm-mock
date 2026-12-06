@@ -17,6 +17,12 @@
 | G | 状態=請求前、DueDate または Amount が空 | 自動遷移せず例外一覧へ |
 | H | 同一 WorkCode・種別・日付で重複疑い | 自動遷移せず重複確認例外へ |
 
+### 月次スナップショットのテスト
+
+- **T-1 月末時点値の保存**: 月末締め処理後、対象 Payments のスナップショットに `Amount`, `ReceivedAmount`, `PaymentStatus`, `DueDate` が保存され、各値が月末日 23:59:59（JST）時点の値と一致することを確認する。`PaymentId`, `WorkCode`, `CustomerCode`, `InvoiceDate`, `ReceivedDate`, `MonthEndSnapshotDate` も保存されることを確認する。
+- **T-2 元 Payments 更新からの独立性**: 翌月以降に元 Payments の `Amount`, `ReceivedAmount`, `PaymentStatus`, `DueDate` 等を更新し、月次スナップショットの全保存値が変化しないことを確認する。
+- **T-3 スナップショットからの再計算**: スナップショットだけを使い、`DueDate <= MonthEndSnapshotDate` かつ `PaymentStatus IN ('請求中', '未入金', '一部入金')` の行について `Σ (Amount − ReceivedAmount)` を再計算する。月次レポートの期末未回収残高と一致し、一部入金は差額で計上されることを確認する。
+
 ## 2. 正常系
 
 1. 締め月の有効な請求前行を抽出し、DueDate 上限が月末を含むこと、翌月初を含まないことを確認する。

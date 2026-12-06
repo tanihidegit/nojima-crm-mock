@@ -18,7 +18,7 @@
 - `請求前 → 請求中` は請求書を発行した場合の遷移であり、`InvoiceDate` と `DueDate` が必須。フローは請求対象を抽出・確認し、請求書発行の確定がない行を状態変更しない。
 - 対象候補は `DueDate <= 締め月末` かつ `PaymentStatus = 請求前`。ただし `DueDate` 空、`Amount` 空／0、`WorkCode` 不整合、重複疑い、取消済み、請求日未確定は例外リストへ送り自動更新しない。請求前の行でも InvoiceDate が既にある等の不変条件違反があれば要確認。
 - 遷移直前に行を再取得し状態・必須列を検査する。成功時に `InvoiceDate`、確定した `DueDate`、`PaymentStatus=請求中` を一体で更新する。ETag/If-Match を用い、412 は再読込して再判定する。
-- 未回収は `PaymentStatus IN (請求中, 未入金, 一部入金)`。残額は `max(Amount − ReceivedAmount, 0)`（空 ReceivedAmount は 0）。取消は集計除外。
+- 未回収は `PaymentStatus IN (請求中, 未入金, 一部入金)`。月次レポートの期末未回収残高は、締め月末日の 23:59:59（JST）時点における Payments の状態を基準にする。対象は `DueDate <= 月末 AND PaymentStatus IN (請求中, 未入金, 一部入金)` とし、残高は対象行ごとの `Amount − ReceivedAmount` の合計とする。一部入金も差額を残高計上する。空 ReceivedAmount は 0 として扱う。
 - 予定額は DueDate 月、入金実績は ReceivedDate 月で別々に集計する。売上計上月（WorkHistory.SalesRecordedOn）や会計上の売上と混同しない。税区分未決のため金額レポートには「税込／税抜未確定」を表示する。
 - 月次実行は冪等とする。対象月・Payment item ID を実行台帳に記録し、完了済み行は再処理しない。手動修正は理由と実行者を記録し、行の削除で履歴を消さない。
 
@@ -49,6 +49,14 @@
 | 経理／管理者 | DueDate 月別請求予定額、ReceivedDate 月別入金実績、期末未回収残高、状態・種別別件数、例外件数 | Amount と ReceivedAmount を別指標として提示。経理の管理者権限で全件確認 |
 
 `請求予定額` は取消除外の Amount 合計、`入金実績` は ReceivedDate 月の ReceivedAmount 合計、`期末未回収残高` は未回収状態の残額合計。分母0は「—」。Power Query の結合は不変テキスト WorkCode を正本キーとする。値が欠落・不整合の場合に推定補完しない。
+
+### 5.1 期末未回収残高の時点とスナップショット
+
+- **時点定義**: `MonthEndSnapshotDate` の月末日 23:59:59（JST）時点の Payments 状態を固定する。締め処理はこの時点の値で月次スナップショットを作成する。
+- **固定項目**: `PaymentId`, `WorkCode`, `CustomerCode`, `Amount`, `ReceivedAmount`, `PaymentStatus`, `DueDate`, `InvoiceDate`, `ReceivedDate`（いずれもスナップショット作成時の値）および `MonthEndSnapshotDate`（YYYY-MM-末）。月末締め処理と同時に保存し、翌営業日以降に元 Payments が更新されてもスナップショットの値を変更しない。したがって、元 Payments の後日の状態に依存せず、固定スナップショットから締め時点の対象行と残高を再現できること。
+- **保存先候補**: 別 SharePoint リスト `MonthlyPaymentsSnapshot`（schema 追加は別 HIGH schema PR）または Excel v3 の月次シート（PR #226 の拡張として別 LOW PR）。保存先の選定と実装は本PRの範囲外とし、別PRで行う。本書では保存先を2案併記し、どちらを採用しても上記項目と不変性を満たす。
+- **営業日実行との整合**: 月末が休日で処理を次営業日に行う場合も、スナップショットは月末 23:59:59（JST）の値でなければならない。次営業日までに Payments が更新されうるため、月末時点で候補を保存するか、月末時点の値を取得できる履歴機構を別途用意する。後日の現行値だけから月末値を推測しない。
+- **計算式**: 対象 Payments は `DueDate <= MonthEndSnapshotDate AND PaymentStatus IN ('請求中', '未入金', '一部入金')`。期末未回収残高は対象行の `Σ (Amount − ReceivedAmount)` とする。一部入金は差額を残高計上する。
 
 ## 6. 実装境界・未決事項
 
