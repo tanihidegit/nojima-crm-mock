@@ -248,6 +248,31 @@ class NormalAndWritebackTests(unittest.TestCase):
 class IdempotencyAndLockingTests(unittest.TestCase):
     """Test plan C1-C4 (idempotency, fallback G1-G5, atomic lock/fencing, 412 branching, 2-stage sweep)."""
 
+    def test_optional_lookup_boundaries_and_bidirectional_link_mismatch(self):
+        store, _ = make_store("current")
+        work = store.get_by_key("WorkHistory", "W00001")
+
+        # U-L5: optional Property and its Code are both empty without a finding.
+        store.update_item("WorkHistory", work["Id"], {"Property": None, "PropertyCode": None})
+        codes = {f.code for f in verify_store_integrity(store)}
+        self.assertNotIn("PROPERTY_CODE_WITHOUT_LOOKUP", codes)
+        self.assertNotIn("PROPERTY_CODE_MIRROR_MISMATCH", codes)
+
+        # U-L6 / X-7: the Code-only half is explicitly rejected.
+        store.update_item("WorkHistory", work["Id"], {"PropertyCode": "B0001"})
+        self.assertIn("PROPERTY_CODE_WITHOUT_LOOKUP", {f.code for f in verify_store_integrity(store)})
+        store.update_item(
+            "WorkHistory", work["Id"],
+            {"Property": store.get_by_key("Properties", "B0001")["Id"], "PropertyCode": None},
+        )
+        self.assertIn("PROPERTY_CODE_MIRROR_MISMATCH", {f.code for f in verify_store_integrity(store)})
+
+        # Restore the sample and point an opportunity at a work linked elsewhere.
+        store.update_item("WorkHistory", work["Id"], {"Property": store.get_by_key("Properties", "B0001")["Id"], "PropertyCode": "B0001"})
+        opp = store.get_by_key("Opportunities", "OPP-0001")
+        store.update_item("Opportunities", opp["Id"], {"WorkId": work["Id"]})
+        self.assertIn("BIDIRECTIONAL_LINK_MISMATCH", {f.code for f in verify_store_integrity(store)})
+
     def test_c1_c2_resave_and_manual_button_are_idempotent(self):
         store, _ = make_store("current")
         opp = store.get_by_key("Opportunities", "OPP-0001")

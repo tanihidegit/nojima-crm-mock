@@ -158,9 +158,14 @@ def validate(schema_path=DEFAULT_SCHEMA, sample_dir=DEFAULT_SAMPLE):
         property_row = properties.get(row.get("Property"))
         if row.get("Customer") not in customers or row.get("CustomerCode") != row.get("Customer"):
             add(findings, "CUSTOMER_LOOKUP_INVALID", "WorkHistory", row, "WorkId", index)
-        if (property_row is None or row.get("PropertyCode") != row.get("Property") or
-                property_row.get("Customer") != row.get("Customer")):
-            add(findings, "PROPERTY_LOOKUP_INVALID", "WorkHistory", row, "WorkId", index)
+        property_lookup = row.get("Property", "")
+        property_code = row.get("PropertyCode", "")
+        # Property is optional on WorkHistory.  Empty/empty is a valid
+        # unassigned state; either one-sided value still needs validation.
+        if property_lookup or property_code:
+            if (property_row is None or property_code != property_lookup or
+                    property_row.get("Customer") != row.get("Customer")):
+                add(findings, "PROPERTY_LOOKUP_INVALID", "WorkHistory", row, "WorkId", index)
     for index, row in enumerate(rows_by_list.get("AfterService", [])):
         cc = row.get("CustomerCode", "")
         cust_lookup = row.get("Customer", "")
@@ -172,9 +177,17 @@ def validate(schema_path=DEFAULT_SCHEMA, sample_dir=DEFAULT_SAMPLE):
         if property_row is None or (prop_lookup and prop_lookup != pc) or property_row.get("CustomerCode") != cc:
             add(findings, "PROPERTY_LOOKUP_INVALID", "AfterService", row, "AfterServiceId", index)
         rw = row.get("RelatedWorkCode", "")
+        rw_lookup = row.get("RelatedWork", "")
+        # AfterService is Code-first in the current seed contract; a populated
+        # code with an empty optional lookup is accepted as an uncompleted link.
+        # The stronger cancellation invariant needs lifecycle state not present
+        # in the CSV, so only the unambiguous billable-with-no-code case is checked.
+        if row.get("IsBillable") == "有償発展" and not rw:
+            add(findings, "BILLABLE_MISSING_RELATED_WORK", "AfterService", row, "AfterServiceId", index)
         if rw:
             work_row = works.get(rw)
-            if work_row is None or work_row.get("CustomerCode") != cc or work_row.get("PropertyCode") != pc:
+            if (work_row is None or (rw_lookup and rw_lookup != rw) or
+                    work_row.get("CustomerCode") != cc or work_row.get("PropertyCode") != pc):
                 add(findings, "WORK_LOOKUP_INVALID", "AfterService", row, "AfterServiceId", index)
     return findings, counts
 
