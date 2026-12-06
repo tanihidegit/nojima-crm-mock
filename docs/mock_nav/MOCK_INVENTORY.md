@@ -3,10 +3,10 @@
 > `python -I tools/mock_nav/validate_links.py --write-docs` で再生成。手編集しない。
 > 実通信なし・架空データのモック群の相互リンク一覧(HTML→HTML の相対リンクのみ)。
 
-- HTML ファイル数: 65
+- HTML ファイル数: 66
 - HTML→HTML リンク(重複除く): 140
 - 検証した相対リンク: 235 / 対象外(外部・絶対・動的): 34
-- エラー: 0 / 既知リンク切れ(baseline): 0 / 警告(未参照): 33
+- エラー: 0 / 既知リンク切れ(baseline): 0 / 警告(未参照): 34
 
 ## 一覧
 
@@ -46,6 +46,7 @@
 | `dashboard/mock/dashboard_sales.html` | 12 | 3 | `dashboard/mock/dashboard_design.html`<br>`dashboard/mock/dashboard_work.html`<br>`dashboard/mock/index.html` |
 | `dashboard/mock/dashboard_work.html` | 12 | 3 | `dashboard/mock/dashboard_design.html`<br>`dashboard/mock/dashboard_sales.html`<br>`dashboard/mock/index.html` |
 | `dashboard/mock/index.html` | 3 | 0 | — |
+| `dashboard/mock/pipeline_afterservice_poc.html` | 0 | 0 | — |
 | `dashboard/mocks/dash_area.html` | 9 | 5 | `dashboard/mock/dashboard_design.html`<br>`dashboard/mock/dashboard_sales.html`<br>`dashboard/mock/dashboard_work.html`<br>`dashboard/mocks/dash_company.html`<br>`dashboard/mocks/dash_monthly.html` |
 | `dashboard/mocks/dash_company.html` | 8 | 5 | `dashboard/mock/dashboard_design.html`<br>`dashboard/mock/dashboard_sales.html`<br>`dashboard/mock/dashboard_work.html`<br>`dashboard/mocks/dash_area.html`<br>`dashboard/mocks/dash_monthly.html` |
 | `dashboard/mocks/dash_monthly.html` | 9 | 5 | `dashboard/mock/dashboard_design.html`<br>`dashboard/mock/dashboard_sales.html`<br>`dashboard/mock/dashboard_work.html`<br>`dashboard/mocks/dash_area.html`<br>`dashboard/mocks/dash_company.html` |
@@ -101,6 +102,7 @@
 - `dashboard/live-v2/dash_live_v2_sales.html`
 - `dashboard/live-v2/dash_live_v2_work.html`
 - `dashboard/live-v2/src/shell.html`
+- `dashboard/mock/pipeline_afterservice_poc.html`
 - `home/mocks/home_v3.html`
 - `home/mocks/home_v3_mobile.html`
 - `home/post_change_CollabHome_canvas.html`

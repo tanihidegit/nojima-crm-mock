@@ -59,6 +59,7 @@
 - `dashboard/live-v2/dash_live_v2_sales.html`
 - `dashboard/live-v2/dash_live_v2_work.html`
 - `dashboard/live-v2/src/shell.html`
+- `dashboard/mock/pipeline_afterservice_poc.html`
 - `home/mocks/home_v2_mobile.html`
 - `home/mocks/home_v3.html`
 - `home/mocks/home_v3_mobile.html`
@@ -120,6 +121,7 @@ graph LR
   n_docs_dashboard_mock_dashboard_sales_html["dashboard/mock/dashboard_sales.html"]
   n_docs_dashboard_mock_dashboard_work_html["dashboard/mock/dashboard_work.html"]
   n_docs_dashboard_mock_index_html["dashboard/mock/index.html"]
+  n_docs_dashboard_mock_pipeline_afterservice_poc_html["dashboard/mock/pipeline_afterservice_poc.html"]
   n_docs_dashboard_mocks_dash_area_html["dashboard/mocks/dash_area.html"]
   n_docs_dashboard_mocks_dash_company_html["dashboard/mocks/dash_company.html"]
   n_docs_dashboard_mocks_dash_monthly_html["dashboard/mocks/dash_monthly.html"]
