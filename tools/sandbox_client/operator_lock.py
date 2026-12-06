@@ -11,6 +11,18 @@ class LockError(OSError):
     pass
 
 
+class LockPolicyError(LockError):
+    """Configured lock path or security policy failed validation."""
+
+
+class LockBusyError(LockError):
+    """A lock entry already exists, including a stale entry."""
+
+
+class LockCleanupError(LockError):
+    """The protected action completed, but the owned lock could not be removed."""
+
+
 if os.name == "nt":
     k32 = ctypes.WinDLL("kernel32", use_last_error=True)
     adv = ctypes.WinDLL("advapi32", use_last_error=True)
@@ -94,14 +106,14 @@ if os.name == "nt":
         i = BY_HANDLE_FILE_INFORMATION()
         _check(k32.GetFileInformationByHandle(handle, ctypes.byref(i)))
         if i.attrs & FILE_ATTRIBUTE_REPARSE_POINT:
-            raise LockError("reparse point")
+            raise LockPolicyError("reparse point")
         return i
 
     def _final_path(handle):
         buf = ctypes.create_unicode_buffer(1024)
         n = k32.GetFinalPathNameByHandleW(handle, buf, len(buf), VOLUME_NAME_GUID)
         if not n or n >= len(buf) or not buf.value.startswith("\\\\?\\Volume{"):
-            raise LockError("local volume identity unavailable")
+            raise LockPolicyError("local volume identity unavailable")
         return buf.value
 
     def _current_user_sid():
@@ -129,11 +141,11 @@ if os.name == "nt":
         try:
             user_buf, user = _current_user_sid()
             if not adv.EqualSid(owner, user):
-                raise LockError("current-user owner required")
+                raise LockPolicyError("current-user owner required")
             present, defaulted = wintypes.BOOL(), wintypes.BOOL()
             _check(adv.GetSecurityDescriptorDacl(sd, ctypes.byref(present), ctypes.byref(dacl), ctypes.byref(defaulted)))
             if not present.value or not dacl.value:
-                raise LockError("unrestricted DACL")
+                raise LockPolicyError("unrestricted DACL")
             # The operator directory and lock file must have a simple owner-only DACL.
             class ACL_SIZE(ctypes.Structure):
                 _fields_ = [("rev", ctypes.c_ubyte), ("sbz1", ctypes.c_ubyte), ("size", wintypes.WORD),
@@ -145,7 +157,7 @@ if os.name == "nt":
                 # ACCESS_ALLOWED_ACE: header(4), mask(4), SID follows.
                 raw = ctypes.cast(ace, ctypes.POINTER(ctypes.c_ubyte))
                 if raw[0] != 0 or not adv.EqualSid(ctypes.c_void_p(ctypes.addressof(raw.contents) + 8), user):
-                    raise LockError("non-owner DACL entry")
+                    raise LockPolicyError("non-owner DACL entry")
         finally:
             k32.LocalFree(sd)
 
@@ -153,20 +165,20 @@ if os.name == "nt":
         raw_path = os.fspath(lock_path)
         raw_parts = raw_path.replace("/", "\\").split("\\")
         if any(part in (".", "..") for part in raw_parts):
-            raise LockError("dot path component")
+            raise LockPolicyError("dot path component")
         if raw_path.endswith(("\\", ".", " ")):
-            raise LockError("unsafe final path component")
+            raise LockPolicyError("unsafe final path component")
         p = ntpath.abspath(raw_path)
         drive, tail = ntpath.splitdrive(p)
         if (len(drive) != 2 or drive[1] != ":" or not drive[0].isalpha()
                 or drive.startswith("\\\\") or not tail.startswith("\\")):
-            raise LockError("absolute local drive path required")
+            raise LockPolicyError("absolute local drive path required")
         root = drive + "\\"
         components = [x for x in tail.split("\\") if x]
         reserved = {"CON", "PRN", "AUX", "NUL"} | {f"{prefix}{i}" for prefix in ("COM", "LPT") for i in range(1, 10)}
         if (len(components) < 2 or any(":" in x or x.endswith((".", " ")) for x in components)
                 or any(x.split(".", 1)[0].upper() in reserved for x in components)):
-            raise LockError("lock directory and filename required")
+            raise LockPolicyError("lock directory and filename required")
         parent = root
         handles = []
         try:
@@ -174,13 +186,13 @@ if os.name == "nt":
             handles.append(h)
             root_info = _info(h)
             if not (root_info.attrs & FILE_ATTRIBUTE_DIRECTORY):
-                raise LockError("volume root is not a directory")
+                raise LockPolicyError("volume root is not a directory")
             volume_path = ctypes.create_unicode_buffer(1024)
             n = k32.GetFinalPathNameByHandleW(h, volume_path, len(volume_path), VOLUME_NAME_GUID)
             if not n or n >= len(volume_path) or not volume_path.value.startswith("\\\\?\\Volume{"):
-                raise LockError("local volume identity unavailable")
+                raise LockPolicyError("local volume identity unavailable")
             if k32.GetDriveTypeW(volume_path.value) != DRIVE_FIXED:
-                raise LockError("fixed local volume required")
+                raise LockPolicyError("fixed local volume required")
             for index, part in enumerate(components[:-1]):
                 parent = ntpath.join(parent, part)
                 # The configured lock directory is held with DELETE access but
@@ -192,21 +204,21 @@ if os.name == "nt":
                 h = _open(parent, access)
                 handles.append(h)
                 if not (_info(h).attrs & FILE_ATTRIBUTE_DIRECTORY):
-                    raise LockError("non-directory path component")
+                    raise LockPolicyError("non-directory path component")
             vol = ctypes.create_unicode_buffer(261)
             fs = ctypes.create_unicode_buffer(261)
             _check(k32.GetVolumeInformationByHandleW(handles[0], vol, len(vol), None, None, None, fs, len(fs)))
             if fs.value.upper() != "NTFS":
-                raise LockError("NTFS required")
+                raise LockPolicyError("NTFS required")
             checkout = os.path.realpath(os.path.join(os.path.dirname(__file__), "..", ".."))
             checkout_handle = _open(checkout)
             try:
                 if not (_info(checkout_handle).attrs & FILE_ATTRIBUTE_DIRECTORY):
-                    raise LockError("checkout is not a directory")
+                    raise LockPolicyError("checkout is not a directory")
                 checkout_final = _final_path(checkout_handle).rstrip("\\").casefold()
                 lock_final = ntpath.join(_final_path(handles[-1]), components[-1]).casefold()
                 if lock_final == checkout_final or lock_final.startswith(checkout_final + "\\"):
-                    raise LockError("lock path is inside checkout")
+                    raise LockPolicyError("lock path is inside checkout")
             finally:
                 k32.CloseHandle(checkout_handle)
             return p, components[-1], handles
@@ -228,8 +240,14 @@ if os.name == "nt":
             try:
                 p, name, self.handles = _validate_parent(self.path)
                 _security(self.handles[-1])
-                self.file = _open(ntpath.join(ntpath.dirname(p), name), GENERIC_READ | GENERIC_WRITE | DELETE | WRITE_OWNER,
-                                  CREATE_NEW, False, FILE_SHARE_READ)
+                try:
+                    self.file = _open(ntpath.join(ntpath.dirname(p), name),
+                                      GENERIC_READ | GENERIC_WRITE | DELETE | WRITE_OWNER,
+                                      CREATE_NEW, False, FILE_SHARE_READ)
+                except OSError as exc:
+                    if getattr(exc, "winerror", None) in (32, 33, 80, 183):
+                        raise LockBusyError("RUN_LOCKED") from exc
+                    raise LockPolicyError("lock path unavailable") from exc
                 created = True
                 # Elevated tokens can default new-object ownership to Administrators;
                 # bind the new file to TokenUser before applying the policy check.
@@ -245,7 +263,7 @@ if os.name == "nt":
                 written = wintypes.DWORD()
                 _check(k32.WriteFile(self.file, ctypes.c_char_p(payload), len(payload), ctypes.byref(written), None))
                 if written.value != len(payload):
-                    raise LockError("short lock write")
+                    raise LockPolicyError("lock initialization failed")
                 return self
             except BaseException as operation_error:
                 cleanup_error = None
@@ -260,7 +278,7 @@ if os.name == "nt":
                         cleanup_error = exc
                 self._close()
                 if cleanup_error:
-                    message = "RUN_LOCKED; partial lock cleanup failed, inspect the lock before retrying"
+                    message = "LOCK_POLICY_INVALID; partial lock cleanup failed"
                     if isinstance(operation_error, Exception):
                         raise LockError(message) from operation_error
                     if hasattr(operation_error, "add_note"):
@@ -268,7 +286,11 @@ if os.name == "nt":
                     raise
                 if not isinstance(operation_error, Exception):
                     raise
-                raise LockError("RUN_LOCKED") from operation_error
+                if isinstance(operation_error, LockError):
+                    raise
+                if getattr(operation_error, "winerror", None) in (32, 33, 80, 183):
+                    raise LockBusyError("RUN_LOCKED") from operation_error
+                raise LockPolicyError("lock initialization failed") from operation_error
 
         def _close(self):
             if self.file:
@@ -298,7 +320,7 @@ if os.name == "nt":
             finally:
                 self._close()
             if cleanup_error:
-                message = "RUN_LOCKED; owned lock cleanup failed, inspect the lock before retrying"
+                message = "RUN_COMPLETED_LOCK_CLEANUP_FAILED"
                 original = exc[1] if len(exc) > 1 else None
                 if original is not None:
                     try:
@@ -311,7 +333,7 @@ if os.name == "nt":
                     except BaseException:
                         pass
                     return False
-                raise LockError(message) from cleanup_error
+                raise LockCleanupError(message) from cleanup_error
             return False
 else:
     class RunLock:
@@ -319,7 +341,7 @@ else:
             self.path = path
 
         def __enter__(self):
-            raise LockError("Windows NTFS operator lock required")
+            raise LockPolicyError("Windows NTFS operator lock required")
 
         def __exit__(self, *exc):
             return False

@@ -63,6 +63,12 @@ RUN_LOCKED_HINT = ("The configured operator lock is present, invalid, or could n
                    "After a crash, inspect its nonce/PID/UTC record and confirm the PID is no longer running "
                    "(Windows: tasklist /FI \"PID eq <pid>\") before removing the stale file. "
                    "See docs/realclient/ACCESS_CHECKLIST.md.")
+LOCK_POLICY_HINT = ("The configured operator lock did not satisfy the local fixed NTFS path and owner-only ACL "
+                    "requirements. Review the lock setup in docs/realclient/ACCESS_CHECKLIST.md; details are "
+                    "intentionally omitted.")
+LOCK_CLEANUP_HINT = ("The requested operation completed successfully, but the owned lock could not be removed. "
+                     "Do not rerun the operation; inspect and safely clear the lock using "
+                     "docs/realclient/ACCESS_CHECKLIST.md.")
 
 
 def read_pin(pin_path, expected_sha256):
@@ -146,15 +152,26 @@ def _external_lock_path(value):
         return None
 
 
-def discover(armed, lock_path=None):
-    configured_lock = _external_lock_path(lock_path)
-    if not configured_lock:
+def _require_lock_path(value):
+    if not value:
         raise ClientError("CONFIG_INVALID")
+    configured = _external_lock_path(value)
+    if not configured:
+        raise ClientError("LOCK_POLICY_INVALID")
+    return configured
+
+
+def discover(armed, lock_path=None):
+    configured_lock = _require_lock_path(lock_path)
     try:
         with RunLock(configured_lock):
             _discover_unlocked(armed)
+    except operator_lock.LockCleanupError:
+        raise ClientError("RUN_COMPLETED_LOCK_CLEANUP_FAILED") from None
+    except operator_lock.LockBusyError:
+        raise ClientError("RUN_LOCKED") from None
     except operator_lock.LockError:
-        raise ClientError("RUN_LOCKED")
+        raise ClientError("LOCK_POLICY_INVALID") from None
 
 
 def load(pin_path, approval, execute, pin_sha256=None, armed=None, lock_path=None):
@@ -165,15 +182,17 @@ def load(pin_path, approval, execute, pin_sha256=None, armed=None, lock_path=Non
         print("DRY-RUN OK:", json.dumps(manifest.get("rowCounts", {})))
         return
     schema = loader.load_schema(loader.DEFAULT_SCHEMA)[0]
-    configured_lock = _external_lock_path(lock_path)
-    if not configured_lock:
-        raise ClientError("CONFIG_INVALID")
+    configured_lock = _require_lock_path(lock_path)
     try:
         with RunLock(configured_lock):                # configured external Windows NTFS lock (fails closed)
             client = g.GraphClient(exp, _token, schema, transport=g.UrllibTransport(armed=armed))
             print(json.dumps(loader.execute(client, exp.url, approval), indent=2))
+    except operator_lock.LockCleanupError:
+        raise ClientError("RUN_COMPLETED_LOCK_CLEANUP_FAILED") from None
+    except operator_lock.LockBusyError:
+        raise ClientError("RUN_LOCKED") from None
     except operator_lock.LockError:
-        raise ClientError("RUN_LOCKED")
+        raise ClientError("LOCK_POLICY_INVALID") from None
 
 
 def main(argv=None, environ=None, lock_path=None):
@@ -212,9 +231,15 @@ def main(argv=None, environ=None, lock_path=None):
     except Exception:  # noqa: BLE001 - never print a traceback
         code = "UNEXPECTED"
     if code is not None:
+        if code == "RUN_COMPLETED_LOCK_CLEANUP_FAILED":
+            print("COMPLETED: %s" % code)
+            print("WARNING: " + LOCK_CLEANUP_HINT, file=sys.stderr)
+            return 0
         print("FAIL: %s" % code)
         if code == "RUN_LOCKED":
             print("HINT: " + RUN_LOCKED_HINT, file=sys.stderr)
+        elif code == "LOCK_POLICY_INVALID":
+            print("HINT: " + LOCK_POLICY_HINT, file=sys.stderr)
         for f in findings:
             print("  %s %s %s" % f)
         return 1
