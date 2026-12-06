@@ -28,7 +28,7 @@
 
 | # | 項目 | 内容 | 11/30 の扱い | ステータス |
 |---|---|---|---|---|
-| H-1 | RunLock 空ロックディレクトリ（Issue #75） | unlink 後〜rmdir 前の異常終了で `RUN_LOCKED`。フェイルクローズ | PO が**許容**（2026-11-22）。修正は 11/30 後。運用手順は `ACCESS_CHECKLIST.md` | 許容（PO 決定） |
+| H-1 | RunLock stale lock file (Issue #75's directory-lock case is superseded by PR #242 draft) | A crash can leave the nonce/PID/UTC lock file and block later runs; this is fail-closed and requires operator review and manual cleanup per `ACCESS_CHECKLIST.md`. | PR #242 draft implements handle-bound file lifecycle. | Current behavior documented; fresh HIGH review pending. |
 | H-2 | Windows の宙に浮いたシンボリックリンク（#57 MINOR3） | 現行 RunLock は `lexists` で拒否する設計に変わり、解消済みかは**未確認** | 後回し | 未確認（要レビュー判断） |
 | H-3 | watchdog の DNS／TLS ハンドシェイク段階 | #74 本文 | 未起票。初回 live は単独・検証サイト限定 | 11/30 後 |
 | H-4 | `--snapshot`・webUrl 末尾検証・件数読取・UI 契約の読取クエリの実機検証 | #57 コメント／N4 | 手動スナップショット（P8）で代替 | 11/30 後 |

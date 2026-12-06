@@ -10,7 +10,7 @@
 |---|---|---|
 | `schema/lists.json` | **`provisioning/schema/lists.json`** | #101 本文の注記。ルート直下に `schema/` は無い |
 | `tools/loader` の Note 型検証(#101) | **`tools/contract/contract.py`** の `_check_value`(`MAX_NOTE=20000`)。`tools/loader/loader.py` の `_convert` に `Note` 分岐は無い(Text 同様に素通し) | #101 本文「`contract.py`: Note 型の検証を追加」、現行コード。loader への #101 の変更は fixtures のみ |
-| `tools/sandbox_client` RunLock(#73) | 現行コードは**ディレクトリ型ロック**(nonce ファイルを内包。rename で一括公開)。#73 本文は「PID・UTC・nonce を持つファイル」と記載 | `git show 4b47960`(#73 のマージ内容)の時点で既にディレクトリ型。#73 本文(ファイル型の記述)はマージ内容と一致しない(本文が古いまま。経緯は未確認) |
+| `tools/sandbox_client` RunLock (#242 draft) | Windows 固定ローカル NTFS 上の外部 lock file。`CREATE_NEW` で取得し、保持した Win32 handles と handle disposition で解放。checkout の外、明示 drive-letter path、非 reparse components、current-user owner と owner-only DACL が必要 | 現在のコードと PR #242 draft。Issue #75 の旧 empty-directory/unlink+rmdir failure mode は directory-lock implementation を前提としており、現行 file-lock lifecycle には該当しない。Crash-stale file fails closed; operator procedure is in `ACCESS_CHECKLIST.md`. |
 
 ## 1. 領域別の現状表
 「バージョン」はコード/データ中に実在する識別子のみ(別途のリリース番号は存在しない)。
@@ -19,14 +19,14 @@
 |---|---|---|---|---|
 | `tools/provision`(`provision.py`, `Invoke-Provision.ps1`) | `planVersion=1` / `schemaVersion=1` | スクリプト本体: **#85**。テスト: **#88**、**#101**(`test_provision.py` のみ) | #85 PS7 の Int64 許容(`planVersion`/`seq`) → #88 `decode_ps_output` を Windows ANSI CP 非依存化(テストのみ) | ①`-Execute`(PnP 接続)の実機挙動は未検証(`PROVISIONING_RUNBOOK` Known limits、`PNP_STAGE_A_RUNBOOK`)。②既存 List/Field は schema と突合しない(`skipped-exists` のみ)。③インデックスは同一 run で作った列のみ。④List 名≠内部名の再実行検知は best-effort・実機未検証 |
 | `tools/loader`(`loader.py`, `site_guard.py`, `client.py`) | なし(manifest に SHA/件数) | コード: PR 番号なしの個別コミット(`eaa8e89` ほか)。**#89/#101 は fixtures のみ** | `execute()` が毎回生入力から信頼を再導出、`site_guard` は provision ガードを import(読込不可なら全拒否) | ①`_convert` に Note の長さ検証なし(contract 側のみ)。②ネットワークコードなし(実クライアントは `sandbox_client`)。③`LOADER.md` の非目標: ロールバック実行・manifest 署名・接続 dry-run |
-| `tools/sandbox_client`(`graph_client.py`, `run_sandbox.py`) | なし(`CRM_SANDBOX_LIVE` ゲート) | `graph_client.py`: **#74**、`run_sandbox.py`: **#73** | `f978feb` 初版(arming gate・read-back 冪等・pin SHA・RunLock・期限)→ #73 RunLock 自身のロックだけ解放 → #74 watchdog | ①**Issue #75**: unlink 後〜rmdir 前の異常終了で空ロックディレクトリが残り `RUN_LOCKED`(フェイルクローズ。PO 決定で許容、運用手順は `ACCESS_CHECKLIST.md`)。②watchdog は DNS 解決・TLS ハンドシェイク中を対象外(#74 本文、`_send` docstring)。③実ソケット・実テナントでの検証は未実施(#74 本文「sandbox QA で」)。④Graph 応答形状・lookup 書込形式・インデックス列 filter・日付形式は未検証(`graph_client.py` docstring) |
+| `tools/sandbox_client`(`graph_client.py`, `run_sandbox.py`) | なし(`CRM_SANDBOX_LIVE` ゲート) | `graph_client.py`: **#74**、`run_sandbox.py`: **#242 draft** | `f978feb` 初版(arming gate・read-back 冪等・pin SHA・RunLock・期限)→ #73/#74; #242 drafts external Windows NTFS handle-bound RunLock | ① crash-stale lock file contains nonce/PID/UTC and stays fail-closed until inspected; see `ACCESS_CHECKLIST.md`. The old #75 empty-directory window was specific to unlink+rmdir directory locks. ②watchdog limits noted above. ③real sockets/tenant remain unverified. ④Graph response shape, lookup write format, indexed filters, and date formats remain unverified. |
 | `provisioning/schema/lists.json` | `schemaVersion=1`。3 List / **43 列**(CustomersV1 12・Properties 7・WorkHistory 24) | **#101**(前: #89) | #89 `SalesRecordedOn`・`RunId`×3 → #101 WorkHistory 8 列・`LastContactNote` を追加のみ | ①**実機未適用**(#11 承認待ち)。②列追加後に UI の contract(`crm_contract.json` の `select`)が先行すると未適用 List で存在しない列エラーになり得る(#89 レビュー観点)。③#101 の列名・選択肢は暫定(Salesforce 実項目の確認後に**追加**で調整)。④`indexed=true` の列が増えた(5000 件閾値への影響は #89 は「軽微」と評価、#101 の増分 4 本は未評価) |
 | `tools/provision/allowed_sites.txt` | なし | `4f51323`(2026-11-18 sandbox サイトを登録) | 完全一致のみ・ワイルドカード拒否・名前に `sandbox` 必須かつ `mock` 禁止・デモ/ルートはコードで hard-deny | ①現在 1 行のみ(`nojimak.sharepoint.com/sites/nojima-crm-sandbox`)。`run_sandbox._only_site()` は **ちょうど 1 行**を要求(2 行目を足すと `ALLOWLIST_INVALID`)。②`PNP_STAGE_A_RUNBOOK` 2-A: 綴り違い(`nojima`/`nojimak`)は不一致で拒否される → 文字まで同一の確認が運用手順 |
 
 ## 2. 未解決の改善候補(見つかっているが MVP 対象外)
 | ID | 内容 | 出典 | 11/30 の扱い |
 |---|---|---|---|
-| H-1 | RunLock 空ロックディレクトリの自動回復・解放順序の見直し | Issue #75 | 後回し(PO 決定で許容。`CRITICAL_PATH_1127` N5) |
+| H-1 | RunLock crash recovery: verify and manually remove an abandoned nonce/PID/UTC lock file after confirming the PID is gone and no operator is active | Issue #75 (old directory-lock description; implementation replaced in PR #242 draft) | Current code fails closed; see `ACCESS_CHECKLIST.md`. No automatic stale-lock takeover. |
 | H-2 | Windows の宙に浮いたシンボリックリンクの狭い窓(#57 MINOR3) | Issue #57 | 後回し(N1)。**注**: 現行 RunLock は `os.path.lexists` で既存エントリを拒否する設計に変わっており、MINOR3 が現行コードで解消済みかは**未確認**(要レビュー判断) |
 | H-3 | watchdog の DNS / TLS ハンドシェイク段階の期限 | #74 本文 | 未起票。初回 live は単独・検証サイト限定 |
 | H-4 | `run_sandbox.py --snapshot`、webUrl 末尾検証、件数読取、UI 契約の読取クエリの実機検証 | #57 コメント / N4 | 後回し(手動スナップショット P8 で代替) |
@@ -72,7 +72,7 @@
 
 ### 確認済み
 - GitHub `main` の確認時点 HEAD: `3d381ddfabc955a2977ffa7e9a5f2b523506dee1`（2026-11-26、PR #132）。この追補前の文書は `f9c721c`(#111) を基準としており、main との差分をこの追補で記録する。
-- Issue #60 は OPEN。#75 は OPEN（空ロックディレクトリのフェイルクローズ事象と手動運用手順を記載）。#80 は CLOSED。#80 のコメントでは、修正は #83/#87 で main 反映済み、旧データ8項目の突合せは未実施と記録。
+- Issue #60 は OPEN。#75 は OPEN（Issue 本文は旧 directory-lock failure mode を記載）。PR #242 draft はその lifecycle を単一の外部 nonce/PID/UTC file と handle-bound cleanup に置換する。#80 は CLOSED。#80 のコメントでは、修正は #83/#87 で main 反映済み、旧データ8項目の突合せは未実施と記録。
 - PR #101/#106/#117 はいずれも MERGED。各 PR の GitHub 記録に独立レビュー結果のコメントがあり、offline-tests の ubuntu-latest / windows-latest は全て SUCCESS。
   - #101: WorkHistory 8列と CustomersV1.LastContactNote の追加、Note 検証等。レビュー記録は BLOCKER/HIGH/MEDIUM/LOW 各0、対象5 suites PASS。
   - #106: Choice列書式3本と WCAG AA 検証。レビュー記録は BLOCKER/HIGH なし、MEDIUM/LOW の改善提案あり。CI両OS SUCCESS。

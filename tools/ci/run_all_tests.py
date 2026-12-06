@@ -59,7 +59,7 @@ SUITES = [
     Suite(name="karte_bundle", path="tools/karte_bundle/test_bundle.py"),
     Suite(name="sandbox_client_graph", path="tools/sandbox_client/tests/test_graph_client.py"),
     Suite(name="sandbox_client_hardening", path="tools/sandbox_client/tests/test_hardening.py"),
-    Suite(name="sandbox_client_operator_lock", path="tools/sandbox_client/tests/test_operator_lock.py", allow_skip=True),
+    Suite(name="sandbox_client_operator_lock", path="tools/sandbox_client/tests/test_operator_lock.py"),
     Suite(name="sandbox_client_idem", path="tools/sandbox_client/tests/test_idempotency.py"),
     Suite(name="sandbox_client_r2", path="tools/sandbox_client/tests/test_round2.py"),
     Suite(name="sandbox_client_r3", path="tools/sandbox_client/tests/test_round3.py", allow_skip=True),

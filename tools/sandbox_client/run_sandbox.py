@@ -23,6 +23,7 @@ Live commands also require CRM_SANDBOX_LOCK_PATH to point outside the checkout a
 import argparse
 import hashlib
 import json
+import ntpath
 import os
 import sys
 import urllib.parse
@@ -126,6 +127,10 @@ def _external_lock_path(value):
         configured = os.fspath(value)
         if not os.path.isabs(configured):
             return None
+        if os.name == "nt":
+            drive, tail = ntpath.splitdrive(configured)
+            if len(drive) != 2 or drive[1] != ":" or not drive[0].isalpha() or not tail.startswith("\\"):
+                return None
         if any(part in (".", "..") for part in configured.replace("/", "\\").split("\\")):
             return None
         candidate = os.path.abspath(configured)

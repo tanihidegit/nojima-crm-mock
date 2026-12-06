@@ -1,5 +1,7 @@
 # Issue #60 11/30 限定利用MVP 最終総括（11/27 GO/NO-GO 用 1ページ）
 
+> **現況追記（2026-12-06）**: 以下は 2026-11-27 時点の履歴記録。Issue #75 の directory-lock failure mode は PR #242 draft の handle-bound file lock で置換中で、crash-stale file は nonce/PID/UTC を保持して fail-closed する。PR #242 の最終 HEAD に対する独立 HIGH レビューと GitHub CI 完了が残っている。
+
 - **対象**: Issue #60 / Master Issue #22。11/27 PO 最終 GO/NO-GO と 11/30 ロールアウト前の総括
 - **基準**: `origin/main` = `f9c721c`（#111 merge 時点）、記録日 2026-11-25
 - **根拠の範囲**: 既存の PR・docs・Issue #60 のコメントのみ。推測はしない。証跡が無いものは PASS にせず「UNVERIFIED／未実施」と書く
@@ -60,7 +62,7 @@ live 系（GO_NOGO_1127 §2.1-B）は**必須ではない**。実施していな
 | #72 | オフライン CI ランナーと PR workflow を main のスイートに整合（LOW） |
 | #73 | RunLock が自分のロックだけを解放するよう修正 |
 | #74 | sandbox_client の応答期限上限をヘッダ段階にも適用（**HIGH**） |
-| #76 | RunLock のロック形式を実装に合わせ、空ロックディレクトリの復旧手順を追記 |
+| #76 | RunLock の当時のロック形式に合わせ、空ロックディレクトリの復旧手順を追記（PR #242 draft で directory-lock lifecycle を置換中） |
 | #77 | Issue #60 DoD / 11/27 証跡対応表（EVIDENCE_MATRIX の初版） |
 | #78 | PO決定差分パケット整理 |
 | #79 | カルテUI MVP を標準Webパーツ版へ変更、QA チェックリスト追加 |
@@ -111,7 +113,7 @@ PO決定（2026-11-22、Issue #60 コメント）により、**別AI（Codex）�
 | #101 | `1b12c51` | 指摘 0 件（既存列の変更・削除 0、追加のみ） |
 | #106 | `ca12ceb` | BLOCKER/HIGH なし |
 
-独立レビュー記録のない open HIGH Issue: **#75**（RunLock 空ロックdir。フェイルクローズ。PO が**許容**と決定、修正は 11/30後）、#57（残りは MINOR）。
+2026-11-27 時点で独立レビュー記録のない open HIGH Issue: **#75**（当時の RunLock 空ロックdir。PO が**許容**と決定）、#57（残りは MINOR）。現況は冒頭の 2026-12-06 追記を参照。
 
 ## 6. 未解決事項
 

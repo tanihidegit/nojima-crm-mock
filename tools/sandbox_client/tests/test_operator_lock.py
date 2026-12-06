@@ -65,6 +65,57 @@ class OperatorLockPolicyTests(unittest.TestCase):
                          rs._external_lock_path(Path(self.tmp.name) / ".sandbox_run.lock"))
         self.assertIsNone(rs._external_lock_path("relative-lock"))
         self.assertIsNone(rs._external_lock_path(os.path.join(self.tmp.name, "..", "dot-lock")))
+        if os.name == "nt":
+            self.assertIsNone(rs._external_lock_path("\\rooted-without-drive\\lock"))
+
+    def test_held_lock_blocks_discover_before_any_service_call(self):
+        class HeldLock:
+            def __init__(self, path): pass
+            def __enter__(self): raise operator_lock.LockError("RUN_LOCKED")
+            def __exit__(self, *exc): return False
+        with mock.patch.object(rs, "RunLock", HeldLock), \
+             mock.patch.object(rs, "_discover_unlocked") as discover:
+            with self.assertRaises(rs.ClientError) as ctx:
+                rs.discover(object(), str(Path(self.tmp.name) / "operator" / "run.lock"))
+        self.assertEqual("RUN_LOCKED", str(ctx.exception))
+        discover.assert_not_called()
+
+    def test_held_lock_blocks_load_before_any_service_call(self):
+        class HeldLock:
+            def __init__(self, path): pass
+            def __enter__(self): raise operator_lock.LockError("RUN_LOCKED")
+            def __exit__(self, *exc): return False
+        with mock.patch.object(rs, "read_pin", return_value={"url": "https://nojimak.sharepoint.com/sites/CRM",
+                                                               "site_guid": "11111111-1111-1111-1111-111111111111",
+                                                               "web_guid": "22222222-2222-2222-2222-222222222222"}), \
+             mock.patch.object(rs.g, "SiteExpectation", return_value=object()), \
+             mock.patch.object(rs.loader, "load_schema", return_value=({},)), \
+             mock.patch.object(rs, "RunLock", HeldLock), \
+             mock.patch.object(rs.g, "GraphClient") as client, \
+             mock.patch.object(rs.g, "UrllibTransport") as transport:
+            with self.assertRaises(rs.ClientError) as ctx:
+                rs.load(str(self.pin), "approval", True, self.sha, object(), str(Path(self.tmp.name) / "operator" / "run.lock"))
+        self.assertEqual("RUN_LOCKED", str(ctx.exception))
+        client.assert_not_called()
+        transport.assert_not_called()
+
+    def test_failed_load_releases_acquired_lock(self):
+        events = []
+        class TrackingLock:
+            def __init__(self, path): events.append("constructed")
+            def __enter__(self): events.append("acquired"); return self
+            def __exit__(self, *exc): events.append("released"); return False
+        with mock.patch.object(rs, "read_pin", return_value={"url": "https://nojimak.sharepoint.com/sites/CRM",
+                                                               "site_guid": "11111111-1111-1111-1111-111111111111",
+                                                               "web_guid": "22222222-2222-2222-2222-222222222222"}), \
+             mock.patch.object(rs.g, "SiteExpectation", return_value=object()), \
+             mock.patch.object(rs.loader, "load_schema", return_value=({},)), \
+             mock.patch.object(rs, "RunLock", TrackingLock), \
+             mock.patch.object(rs.g, "GraphClient", return_value=object()), \
+             mock.patch.object(rs.loader, "execute", side_effect=rs.loader.LoaderError("failed")):
+            with self.assertRaises(rs.loader.LoaderError):
+                rs.load(str(self.pin), "approval", True, self.sha, object(), str(Path(self.tmp.name) / "operator" / "run.lock"))
+        self.assertEqual(["constructed", "acquired", "released"], events)
 
     def test_dry_run_does_not_require_or_acquire_operator_lock(self):
         out = io.StringIO()
@@ -84,7 +135,6 @@ class OperatorLockPolicyTests(unittest.TestCase):
                 operator_lock.RunLock(self.tmp.name).__enter__()
 
 
-@unittest.skipUnless(os.name == "nt", "requires Windows Win32 file and security APIs")
 class WindowsRunLockTests(unittest.TestCase):
     """Exercise the real handle-based lock on a disposable, owner-protected directory."""
 
@@ -128,7 +178,7 @@ class WindowsRunLockTests(unittest.TestCase):
         finally:
             k32.CloseHandle(h)
 
-    def test_acquire_excludes_second_process_and_release_removes_nonce_owned_lock(self):
+    def test_second_acquire_fails_while_held_and_release_removes_owned_lock(self):
         with operator_lock.RunLock(self.lock_path):
             self.assertTrue(self.lock_path.exists())
             with self.assertRaises(operator_lock.LockError):
@@ -142,6 +192,14 @@ class WindowsRunLockTests(unittest.TestCase):
         self.addCleanup(lock.__exit__, None, None, None)
         with self.assertRaises(OSError):
             self.parent.rename(self.parent.with_name("operator-renamed"))
+
+    def test_ancestor_rename_is_denied_while_lock_is_held(self):
+        ancestor = self.parent.parent
+        lock = operator_lock.RunLock(self.lock_path)
+        lock.__enter__()
+        self.addCleanup(lock.__exit__, None, None, None)
+        with self.assertRaises(OSError):
+            ancestor.rename(ancestor.with_name(ancestor.name + "-renamed"))
 
     def test_parent_delete_is_denied_while_validated_handles_are_held(self):
         lock = operator_lock.RunLock(self.lock_path)
@@ -180,6 +238,103 @@ class WindowsRunLockTests(unittest.TestCase):
             # Acquisition validates the newly created lock file's inherited ACL.
             self.assertTrue(self.lock_path.exists())
 
+    def _set_acl(self, path, sid=None, null_dacl=False, deny=False):
+        adv = operator_lock.adv
+        h = operator_lock._open(str(path), operator_lock.FILE_READ_ATTRIBUTES | operator_lock.READ_CONTROL |
+                                0x00040000 | operator_lock.WRITE_OWNER, directory=True)
+        try:
+            if null_dacl:
+                status = adv.SetSecurityInfo(h, 1, operator_lock.DACL_SECURITY_INFORMATION | 0x80000000,
+                                             None, None, None, None)
+            else:
+                _, user = operator_lock._current_user_sid()
+                acl = ctypes.create_string_buffer(1024)
+                acl_ptr = ctypes.cast(acl, ctypes.c_void_p)
+                if not adv.InitializeAcl(acl_ptr, len(acl), 2): raise ctypes.WinError(ctypes.get_last_error())
+                if deny:
+                    if not adv.AddAccessDeniedAceEx(acl_ptr, 2, 0x1 | 0x2, 0x10000000, user):
+                        raise ctypes.WinError(ctypes.get_last_error())
+                    if not adv.AddAccessAllowedAceEx(acl_ptr, 2, 0x1 | 0x2, 0x10000000, user):
+                        raise ctypes.WinError(ctypes.get_last_error())
+                else:
+                    if not adv.AddAccessAllowedAceEx(acl_ptr, 2, 0x1 | 0x2, 0x10000000, sid):
+                        raise ctypes.WinError(ctypes.get_last_error())
+                status = adv.SetSecurityInfo(h, 1, operator_lock.DACL_SECURITY_INFORMATION | 0x80000000,
+                                             None, None, acl_ptr, None)
+            if status != 0: raise ctypes.WinError(status)
+        finally:
+            operator_lock.k32.CloseHandle(h)
+
+    def test_foreign_owner_is_rejected(self):
+        sid = ctypes.c_void_p()
+        adv = operator_lock.adv
+        adv.ConvertStringSidToSidW.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_void_p)]
+        adv.ConvertStringSidToSidW.restype = wintypes.BOOL
+        if not adv.ConvertStringSidToSidW("S-1-5-32-544", ctypes.byref(sid)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        changed_owner = False
+        try:
+            h = operator_lock._open(str(self.parent), operator_lock.FILE_READ_ATTRIBUTES | operator_lock.READ_CONTROL |
+                                    0x00040000 | operator_lock.WRITE_OWNER, directory=True)
+            try:
+                status = adv.SetSecurityInfo(h, 1, operator_lock.OWNER_SECURITY_INFORMATION, sid, None, None, None)
+                if status != 0:
+                    self.skipTest("runner token cannot set Administrators as owner")
+                changed_owner = True
+            finally:
+                operator_lock.k32.CloseHandle(h)
+            h = operator_lock._open(str(self.parent))
+            try:
+                with self.assertRaises(operator_lock.LockError): operator_lock._security(h)
+            finally: operator_lock.k32.CloseHandle(h)
+        finally:
+            operator_lock.k32.LocalFree(sid)
+            if changed_owner:
+                self._set_owner_only_acl(self.parent)
+
+    def test_foreign_ace_is_rejected(self):
+        sid = ctypes.c_void_p()
+        adv = operator_lock.adv
+        adv.ConvertStringSidToSidW.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_void_p)]
+        adv.ConvertStringSidToSidW.restype = wintypes.BOOL
+        if not adv.ConvertStringSidToSidW("S-1-5-32-544", ctypes.byref(sid)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            self._set_acl(self.parent, sid=sid)
+            h = operator_lock._open(str(self.parent))
+            try:
+                with self.assertRaises(operator_lock.LockError): operator_lock._security(h)
+            finally: operator_lock.k32.CloseHandle(h)
+        finally:
+            operator_lock.k32.LocalFree(sid)
+            self._set_owner_only_acl(self.parent)
+
+    def test_deny_ace_is_rejected(self):
+        self._set_acl(self.parent, deny=True)
+        h = operator_lock._open(str(self.parent))
+        try:
+            with self.assertRaises(operator_lock.LockError): operator_lock._security(h)
+        finally: operator_lock.k32.CloseHandle(h)
+        self._set_owner_only_acl(self.parent)
+
+    def test_null_dacl_is_rejected(self):
+        self._set_acl(self.parent, null_dacl=True)
+        h = operator_lock._open(str(self.parent))
+        try:
+            with self.assertRaises(operator_lock.LockError): operator_lock._security(h)
+        finally: operator_lock.k32.CloseHandle(h)
+        self._set_owner_only_acl(self.parent)
+
+    def test_partial_create_new_failure_removes_created_file(self):
+        with mock.patch.object(operator_lock.k32, "WriteFile", return_value=0):
+            with self.assertRaises(operator_lock.LockError): operator_lock.RunLock(self.lock_path).__enter__()
+        self.assertFalse(self.lock_path.exists())
+
+    def test_partial_create_new_base_exception_cleans_and_reraises(self):
+        with mock.patch.object(operator_lock.k32, "WriteFile", side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt): operator_lock.RunLock(self.lock_path).__enter__()
+        self.assertFalse(self.lock_path.exists())
+
     def test_junction_component_is_rejected(self):
         target = Path(self.tmp.name) / "target"
         target.mkdir()
@@ -213,6 +368,20 @@ class WindowsRunLockTests(unittest.TestCase):
     def test_unc_path_is_rejected(self):
         with self.assertRaises(operator_lock.LockError):
             operator_lock._validate_parent(r"\\server\share\run.lock")
+
+
+def load_tests(loader, standard_tests, pattern):
+    if os.name == "nt":
+        return standard_tests
+
+    def without_windows_tests(suite):
+        for test in suite:
+            if isinstance(test, unittest.TestSuite):
+                yield from without_windows_tests(test)
+            elif not isinstance(test, WindowsRunLockTests):
+                yield test
+
+    return unittest.TestSuite(without_windows_tests(standard_tests))
 
 
 if __name__ == "__main__":

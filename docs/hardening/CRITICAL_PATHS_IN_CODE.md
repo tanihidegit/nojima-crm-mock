@@ -55,11 +55,11 @@ contract.py: lists.json から UI 用データ契約(docs/contract/crm_contract.
 | `run_sandbox.read_pin` | pin ファイルは厳密なキー(`url`/`site_guid`/`web_guid`)・重複キー拒否。`--pin-sha256` が承認記録の SHA-256 と一致しなければ拒否(trust-on-first-use は不可) |
 | `run_sandbox.load` | `--execute` でなければ dry-run(transport を作らず何も送らない)。`--execute` は pin SHA・承認参照・arming・`RunLock` が全て必要 |
 
-### #73 / #57: operator RunLock
-- `CRM_SANDBOX_LOCK_PATH` は checkout/共有領域外の operator-owned lock file を指定する。live は Windows 固定ローカル NTFS でのみ動作し、設定なしは fail closed。dry-run はロックを使わない。
+### #242 / #57: operator RunLock
+- `CRM_SANDBOX_LOCK_PATH` は checkout/共有領域外の operator-owned lock file を指定する。Windows では明示 drive-letter path が必須。live は固定ローカル NTFS でのみ動作し、設定なしは fail closed。dry-run はロックを使わない。
 - `operator_lock.py` は経路全 component を `OPEN_REPARSE_POINT` で開いて検査し、各 directory handle を delete sharing なしで保持する。volume type は開いた volume handle から確認。operator directory と lock file は current-user owner / owner-only DACL が必要。
 - lock の取得は `CREATE_NEW` の原子的な作成。release は保持した同一 file handle から nonce/PID を照合して `SetFileInformationByHandle` disposition を行う。パス再解決後に他者のファイルを削除することはない。
-- 手動復旧は `docs/realclient/ACCESS_CHECKLIST.md`。異常終了は stale file を残すが、fail closed であり PID を確認して operator が削除する。
+- 手動復旧は `docs/realclient/ACCESS_CHECKLIST.md`。異常終了は nonce/PID/UTC を含む stale file を残すが、fail closed であり PID と他操作者の不在を確認して operator が削除する。これは単一実行と nonce 所有検証を提供するだけで、下流書込先で使う fencing token は提供しない。Issue #75 の empty-directory failure mode は旧 directory lock に限る。
 
 ### #74: watchdog(ヘッダ/本文 read の期限切断)
 - 修正済みの挙動: `_Watchdog` は期限到達時に追跡中の全 socket を `shutdown` し、`_WatchedHTTPSHandler` は HTTPS 接続・TLS handshake が終わった後に socket を watchdog へ登録する。従って headers を読む `open()` 中の trickle も期限到達で切断される。本文は `read1()` 後に期限を確認する。watchdog はリクエストを処理するスレッドごと(`threading.local`)で、`_send` の `finally` で停止する。

@@ -158,7 +158,8 @@ if os.name == "nt":
             raise LockError("unsafe final path component")
         p = ntpath.abspath(raw_path)
         drive, tail = ntpath.splitdrive(p)
-        if not drive or drive.startswith("\\\\") or not tail.startswith("\\"):
+        if (len(drive) != 2 or drive[1] != ":" or not drive[0].isalpha()
+                or drive.startswith("\\\\") or not tail.startswith("\\")):
             raise LockError("absolute local drive path required")
         root = drive + "\\"
         components = [x for x in tail.split("\\") if x]
@@ -246,7 +247,7 @@ if os.name == "nt":
                 if written.value != len(payload):
                     raise LockError("short lock write")
                 return self
-            except Exception:
+            except BaseException as operation_error:
                 cleanup_error = None
                 if created and self.file:
                     try:
@@ -255,13 +256,19 @@ if os.name == "nt":
                         d = Disposition(True)
                         _check(k32.SetFileInformationByHandle(self.file, FILE_DISPOSITION_INFO_CLASS,
                                                               ctypes.byref(d), ctypes.sizeof(d)))
-                    except Exception as exc:
+                    except BaseException as exc:
                         cleanup_error = exc
                 self._close()
-                message = "RUN_LOCKED"
                 if cleanup_error:
-                    message += "; failed to remove partial lock safely"
-                raise LockError(message)
+                    message = "RUN_LOCKED; partial lock cleanup failed, inspect the lock before retrying"
+                    if isinstance(operation_error, Exception):
+                        raise LockError(message) from operation_error
+                    if hasattr(operation_error, "add_note"):
+                        operation_error.add_note(message)
+                    raise
+                if not isinstance(operation_error, Exception):
+                    raise
+                raise LockError("RUN_LOCKED") from operation_error
 
         def _close(self):
             if self.file:
@@ -272,6 +279,7 @@ if os.name == "nt":
             self.handles = []
 
         def __exit__(self, *exc):
+            cleanup_error = None
             try:
                 try:
                     _check(k32.SetFilePointerEx(self.file, 0, None, 0))
@@ -285,10 +293,18 @@ if os.name == "nt":
                     d = Disposition(True)
                     _check(k32.SetFileInformationByHandle(self.file, FILE_DISPOSITION_INFO_CLASS,
                                                            ctypes.byref(d), ctypes.sizeof(d)))
-                except OSError:
-                    raise LockError("RUN_LOCKED") from None
+                except OSError as error:
+                    cleanup_error = error
             finally:
                 self._close()
+            if cleanup_error:
+                message = "RUN_LOCKED; owned lock cleanup failed, inspect the lock before retrying"
+                original = exc[0] if exc else None
+                if original is not None:
+                    if hasattr(original, "add_note"):
+                        original.add_note(message)
+                    return False
+                raise LockError(message) from cleanup_error
             return False
 else:
     class RunLock:
