@@ -1,5 +1,6 @@
 """Policy regressions for the configured Windows NTFS operator lock."""
 import contextlib
+import ctypes
 import hashlib
 import io
 import json
@@ -7,6 +8,7 @@ import os
 import sys
 import tempfile
 import unittest
+import subprocess
 from pathlib import Path
 from unittest import mock
 
@@ -72,10 +74,137 @@ class OperatorLockPolicyTests(unittest.TestCase):
         self.assertEqual(0, rc)
         self.assertIn("DRY-RUN OK", out.getvalue())
 
-    @unittest.skipIf(os.name == "nt", "non-Windows fail-closed behavior only")
-    def test_live_lock_implementation_fails_closed_off_windows(self):
+    if os.name != "nt":
+        def test_live_lock_implementation_fails_closed_off_windows(self):
+            with self.assertRaises(operator_lock.LockError):
+                operator_lock.RunLock(self.tmp.name).__enter__()
+
+
+@unittest.skipUnless(os.name == "nt", "requires Windows Win32 file and security APIs")
+class WindowsRunLockTests(unittest.TestCase):
+    """Exercise the real handle-based lock on a disposable, owner-protected directory."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.parent = Path(self.tmp.name) / "operator"
+        self.parent.mkdir()
+        self._set_owner_only_acl(self.parent)
+        self.lock_path = self.parent / "run.lock"
+
+    @staticmethod
+    def _set_owner_only_acl(path):
+        adv = operator_lock.adv
+        k32 = operator_lock.k32
+        _, user_sid = operator_lock._current_user_sid()
+        sid_text = ctypes.c_wchar_p()
+        if not adv.ConvertSidToStringSidW(user_sid, ctypes.byref(sid_text)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            # An explicit ACE for TokenUser works for elevated runners whose
+            # default directory owner may be Administrators.
+            result = subprocess.run(["icacls", str(path), "/inheritance:r", "/grant:r",
+                                     "*%s:(OI)(CI)F" % sid_text.value],
+                                    capture_output=True, text=True)
+            if result.returncode:
+                raise RuntimeError("icacls could not set disposable test ACL: " + result.stderr)
+            h = operator_lock._open(str(path), operator_lock.FILE_READ_ATTRIBUTES | operator_lock.READ_CONTROL |
+                                    0x00080000, directory=True)
+            try:
+                status = adv.SetSecurityInfo(h, 1, operator_lock.OWNER_SECURITY_INFORMATION,
+                                             user_sid, None, None, None)
+                if status != 0:
+                    raise ctypes.WinError(status)
+            finally:
+                k32.CloseHandle(h)
+        finally:
+            k32.LocalFree(sid_text)
+
+    def test_acquire_excludes_second_process_and_release_removes_nonce_owned_lock(self):
+        with operator_lock.RunLock(self.lock_path):
+            self.assertTrue(self.lock_path.exists())
+            with self.assertRaises(operator_lock.LockError):
+                with operator_lock.RunLock(self.lock_path):
+                    self.fail("second lock acquisition succeeded")
+        self.assertFalse(self.lock_path.exists())
+
+    def test_parent_rename_is_denied_while_validated_handles_are_held(self):
+        lock = operator_lock.RunLock(self.lock_path)
+        lock.__enter__()
+        self.addCleanup(lock.__exit__, None, None, None)
+        with self.assertRaises(OSError):
+            self.parent.rename(self.parent.with_name("operator-renamed"))
+
+    def test_parent_delete_is_denied_while_validated_handles_are_held(self):
+        lock = operator_lock.RunLock(self.lock_path)
+        lock.__enter__()
+        class Disposition(ctypes.Structure):
+            _fields_ = [("delete", ctypes.c_ubyte)]
+        disposition = Disposition(True)
+        operator_lock._check(operator_lock.k32.SetFileInformationByHandle(
+            lock.file, operator_lock.FILE_DISPOSITION_INFO_CLASS,
+            ctypes.byref(disposition), ctypes.sizeof(disposition)))
+        operator_lock.k32.CloseHandle(lock.file)
+        lock.file = None
+        self.assertFalse(self.lock_path.exists())
+        try:
+            with self.assertRaises(OSError):
+                os.rmdir(self.parent)
+        finally:
+            lock._close()
+
+    def test_nonce_mismatch_never_deletes_lock(self):
+        lock = operator_lock.RunLock(self.lock_path)
+        lock.__enter__()
+        lock.payload = b"not-the-owned-payload\n"
         with self.assertRaises(operator_lock.LockError):
-            operator_lock.RunLock(self.tmp.name).__enter__()
+            lock.__exit__(None, None, None)
+        self.assertTrue(self.lock_path.exists())
+        self.lock_path.unlink()
+
+    def test_owner_only_explicit_inheritable_acl_is_accepted(self):
+        h = operator_lock._open(str(self.parent))
+        try:
+            operator_lock._security(h)
+        finally:
+            operator_lock.k32.CloseHandle(h)
+        with operator_lock.RunLock(self.lock_path):
+            # Acquisition validates the newly created lock file's inherited ACL.
+            self.assertTrue(self.lock_path.exists())
+
+    def test_junction_component_is_rejected(self):
+        target = Path(self.tmp.name) / "target"
+        target.mkdir()
+        junction = Path(self.tmp.name) / "junction"
+        result = subprocess.run(["cmd", "/c", "mklink", "/J", str(junction), str(target)],
+                                capture_output=True, text=True)
+        self.assertEqual(0, result.returncode, "Windows runner must support disposable directory junctions: " + result.stderr)
+        self.addCleanup(lambda: subprocess.run(["cmd", "/c", "rmdir", str(junction)],
+                                               capture_output=True))
+        with self.assertRaises(operator_lock.LockError):
+            with operator_lock.RunLock(junction / "run.lock"):
+                self.fail("junction path was accepted")
+
+    def test_removable_volume_classification_is_rejected(self):
+        with mock.patch.object(operator_lock.k32, "GetDriveTypeW", return_value=2):
+            with self.assertRaises(operator_lock.LockError):
+                with operator_lock.RunLock(self.lock_path):
+                    self.fail("removable volume was accepted")
+
+    def test_non_ntfs_volume_is_rejected(self):
+        with mock.patch.object(operator_lock.k32, "GetVolumeInformationByHandleW", return_value=1):
+            with self.assertRaises(operator_lock.LockError):
+                with operator_lock.RunLock(self.lock_path):
+                    self.fail("non-NTFS volume was accepted")
+
+    def test_unsafe_final_names_are_rejected_before_open(self):
+        for name in ("bad.", "bad ", "CON", "lock:stream", ".."):
+            with self.subTest(name=name), self.assertRaises(operator_lock.LockError):
+                operator_lock._validate_parent(self.parent / name)
+
+    def test_unc_path_is_rejected(self):
+        with self.assertRaises(operator_lock.LockError):
+            operator_lock._validate_parent(r"\\server\share\run.lock")
 
 
 if __name__ == "__main__":

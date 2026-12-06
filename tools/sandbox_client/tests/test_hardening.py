@@ -525,6 +525,8 @@ class MutantTests(unittest.TestCase):
                           "            discover(g.arm(environ), lock_path or environ.get(LOCK_ENV))",
                           "            discover(g._ARMED, lock_path or environ.get(LOCK_ENV))")
         graph = FakeGraph()
+        lock_path = str(self.tmp / "operator.lock")
+        environ = {rs.LOCK_ENV: lock_path}  # satisfy the independent new lock prerequisite
         with mock.patch.object(g, "UrllibTransport", lambda *a, **k: graph), mock.patch.dict(os.environ, {"CRM_GRAPH_TOKEN": TOKEN}):
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
@@ -533,8 +535,9 @@ class MutantTests(unittest.TestCase):
                     def __enter__(self): return self
                     def __exit__(self, *exc): return False
                 with mock.patch.object(mod, "RunLock", StubLock):
-                    rc_mut = mod.main(["discover"], {}, lock_path=self.tmp / "operator.lock")
-                rc_real = rs.main(["discover"], {}, lock_path=self.tmp / "operator.lock")
+                    rc_mut = mod.main(["discover"], environ)
+                with mock.patch.object(rs, "RunLock", StubLock):
+                    rc_real = rs.main(["discover"], environ)
         self.assertEqual(0, rc_mut, "the mutant skipped the gate")
         self.assertEqual(1, rc_real)
 

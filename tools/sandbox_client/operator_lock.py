@@ -20,6 +20,7 @@ if os.name == "nt":
     DELETE = 0x00010000
     FILE_READ_ATTRIBUTES = 0x80
     READ_CONTROL = 0x00020000
+    WRITE_OWNER = 0x00080000
     FILE_SHARE_READ = 1
     FILE_SHARE_WRITE = 2
     OPEN_EXISTING = 3
@@ -64,6 +65,11 @@ if os.name == "nt":
                                                ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(wintypes.BOOL)]
     adv.GetAce.argtypes = [ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p)]
     adv.EqualSid.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    adv.GetSecurityInfo.restype = wintypes.DWORD
+    adv.EqualSid.restype = wintypes.BOOL
+    adv.SetSecurityInfo.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p,
+                                    ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p]
+    adv.SetSecurityInfo.restype = wintypes.DWORD
 
     class BY_HANDLE_FILE_INFORMATION(ctypes.Structure):
         _fields_ = [("attrs", wintypes.DWORD), ("ct", wintypes.FILETIME), ("ca", wintypes.FILETIME),
@@ -114,11 +120,14 @@ if os.name == "nt":
         owner = ctypes.c_void_p()
         dacl = ctypes.c_void_p()
         sd = ctypes.c_void_p()
-        _check(adv.GetSecurityInfo(handle, 1, OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
-                                   ctypes.byref(owner), None, ctypes.byref(dacl), None, ctypes.byref(sd)))
+        status = adv.GetSecurityInfo(handle, 1, OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+                                     ctypes.byref(owner), None, ctypes.byref(dacl), None, ctypes.byref(sd))
+        if status != 0:
+            raise ctypes.WinError(status)
         try:
             user_buf, user = _current_user_sid()
-            _check(adv.EqualSid(owner, user))
+            if not adv.EqualSid(owner, user):
+                raise LockError("current-user owner required")
             present, defaulted = wintypes.BOOL(), wintypes.BOOL()
             _check(adv.GetSecurityDescriptorDacl(sd, ctypes.byref(present), ctypes.byref(dacl), ctypes.byref(defaulted)))
             if not present.value or not dacl.value:
@@ -140,15 +149,20 @@ if os.name == "nt":
 
     def _validate_parent(lock_path):
         raw_path = os.fspath(lock_path)
-        if any(part in (".", "..") for part in raw_path.replace("/", "\\").split("\\")):
+        raw_parts = raw_path.replace("/", "\\").split("\\")
+        if any(part in (".", "..") for part in raw_parts):
             raise LockError("dot path component")
+        if raw_path.endswith(("\\", ".", " ")):
+            raise LockError("unsafe final path component")
         p = ntpath.abspath(raw_path)
         drive, tail = ntpath.splitdrive(p)
         if not drive or drive.startswith("\\\\") or not tail.startswith("\\"):
             raise LockError("absolute local drive path required")
         root = drive + "\\"
         components = [x for x in tail.split("\\") if x]
-        if not components or any(":" in x for x in components):
+        reserved = {"CON", "PRN", "AUX", "NUL"} | {f"{prefix}{i}" for prefix in ("COM", "LPT") for i in range(1, 10)}
+        if (not components or any(":" in x or x.endswith((".", " ")) for x in components)
+                or any(x.split(".", 1)[0].upper() in reserved for x in components)):
             raise LockError("lock filename required")
         parent = root
         handles = []
@@ -205,9 +219,16 @@ if os.name == "nt":
             try:
                 p, name, self.handles = _validate_parent(self.path)
                 _security(self.handles[-1])
-                self.file = _open(ntpath.join(ntpath.dirname(p), name), GENERIC_READ | GENERIC_WRITE | DELETE,
+                self.file = _open(ntpath.join(ntpath.dirname(p), name), GENERIC_READ | GENERIC_WRITE | DELETE | WRITE_OWNER,
                                   CREATE_NEW, False, FILE_SHARE_READ)
                 created = True
+                # Elevated tokens can default new-object ownership to Administrators;
+                # bind the new file to TokenUser before applying the policy check.
+                user_buf, user = _current_user_sid()
+                status = adv.SetSecurityInfo(self.file, 1, OWNER_SECURITY_INFORMATION, user,
+                                             None, None, None)
+                if status != 0:
+                    raise ctypes.WinError(status)
                 _security(self.file)
                 payload = ("%s\n%d\n%s\n" %
                            (self.nonce, os.getpid(), time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))).encode()
@@ -218,17 +239,21 @@ if os.name == "nt":
                     raise LockError("short lock write")
                 return self
             except Exception:
+                cleanup_error = None
                 if created and self.file:
                     try:
                         class Disposition(ctypes.Structure):
-                            _fields_ = [("delete", wintypes.BOOL)]
+                            _fields_ = [("delete", ctypes.c_ubyte)]
                         d = Disposition(True)
-                        k32.SetFileInformationByHandle(self.file, FILE_DISPOSITION_INFO_CLASS,
-                                                       ctypes.byref(d), ctypes.sizeof(d))
-                    except Exception:
-                        pass
+                        _check(k32.SetFileInformationByHandle(self.file, FILE_DISPOSITION_INFO_CLASS,
+                                                              ctypes.byref(d), ctypes.sizeof(d)))
+                    except Exception as exc:
+                        cleanup_error = exc
                 self._close()
-                raise LockError("RUN_LOCKED")
+                message = "RUN_LOCKED"
+                if cleanup_error:
+                    message += "; failed to remove partial lock safely"
+                raise LockError(message)
 
         def _close(self):
             if self.file:
@@ -246,9 +271,9 @@ if os.name == "nt":
                     read = wintypes.DWORD()
                     _check(k32.ReadFile(self.file, buf, len(buf), ctypes.byref(read), None))
                     if buf.raw[:read.value] != self.payload:
-                        return False
+                        raise LockError("RUN_LOCKED")
                     class Disposition(ctypes.Structure):
-                        _fields_ = [("delete", wintypes.BOOL)]
+                        _fields_ = [("delete", ctypes.c_ubyte)]
                     d = Disposition(True)
                     _check(k32.SetFileInformationByHandle(self.file, FILE_DISPOSITION_INFO_CLASS,
                                                            ctypes.byref(d), ctypes.sizeof(d)))
