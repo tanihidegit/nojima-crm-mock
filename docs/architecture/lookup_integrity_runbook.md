@@ -66,9 +66,9 @@
 | 先が**物理削除**され Code だけ残る | Code で先を検索。同じ Code の行が再作成されていれば再マップ。無ければ Code を残したまま「参照切れ」として手動解決（子は削除しない） |
 | 付け替え（別の親へ） | 親子の顧客一致を確認し、Lookup と Code を**同時に**新しい親へ。Payments は `WorkCode` の結合を維持 |
 
-## 4. 監査クエリ（読み取り専用・本番でも実行可）
+## 4. 監査クエリ（読み取り専用・SharePoint 検証環境で実機確認予定）
 
-**共通前提**: 書込・列変更を含まない読み取りのみ。以下の URL は `https://{tenant}.sharepoint.com/sites/{site}/_api/web/lists/getByTitle('{ListName}')/items` をベースとし、`{tenant}`・`{site}` は対象テナント／サイトに置換する。実際の GET は URL の `$select`・`$expand`・`$filter` を URL エンコードする（例は読みやすさのため未エンコード）。Lookup を展開して先の業務キーを取得し、フラット値（整数 Id）と展開値（`{Id, <業務キー>}`）を取り違えない。REST の `$filter` は列間比較に使えないため、Lookup/Code や親子リストの横断比較は各リストから取得後に loader・Power Automate（フロー実装は別 PR）・Excel Power Query（PR #226 と連携）で結合する。SharePoint 単体にリスト間 JOIN はない。本節は読み取り手順の提示であり、本番実行は各リストへの読み取り権限・しきい値・列名を実機で確認後に行う。REST/CAML の書式は実機未検証（【未確認】）。
+**共通前提**: 書込・列変更を含まない読み取りのみ。列名は最新 `origin/main` の `provisioning/schema/lists.json`（確認時 `25c1e36`）の内部名に合わせる。スキーマ上の全 Lookup/Code 対は Properties.`Customer`/`CustomerCode`、WorkHistory.`Customer`/`CustomerCode`・`Property`/`PropertyCode`・`Opportunity`/`OpportunityCode`、Opportunities.`CustomerId`/`CustomerCode`・`Property`/`PropertyCode`、AfterService.`Customer`/`CustomerCode`・`Property`/`PropertyCode`・`RelatedWork`/`RelatedWorkCode`、SubcontractAssignments.`Property`/`PropertyCode`・`Work`/`WorkCode`・`Vendor`/`VendorCode`、Payments.`WorkId`/`WorkCode`・`CustomerId`/`CustomerCode`・`Opportunity`/`OpportunityCode`（15 組）。Code なし Lookup は ActivityLogs.`CustomerId` / `WorkId` と Opportunities.`WorkId`。Payments の工事 Lookup は `WorkId`、Code は `WorkCode`（`Work` Lookup は存在しない）。Properties の業務キーは `PropertyId`（`PropertyCode` は存在しない）。WorkHistory のキーは `WorkId` で `PropertyCode` は存在する。Opportunities には `WorkId` Lookup、`PropertyCode`、`CustomerCode` があり、`WorkCode` は存在しない。Payments.Source の自動生成 choice は `Opportunity自動`。以下の URL は `https://{tenant}.sharepoint.com/sites/{site}/_api/web/lists/getByTitle('{ListName}')/items` をベースとし、`{tenant}`・`{site}` は対象テナント／サイトに置換する。実際の GET は URL の `$select`・`$expand`・`$filter` を URL エンコードする（例は読みやすさのため未エンコード）。Lookup を展開して先の業務キーを取得し、フラット値（整数 Id）と展開値（`{Id, <業務キー>}`）を取り違えない。REST の `$filter` は列間比較に使えないため、Lookup/Code や親子リストの横断比較は各リストから取得後に loader・Power Automate（フロー実装は別 PR）・Excel Power Query（PR #226 と連携）で結合する。SharePoint 単体にリスト間 JOIN はない。本節はスキーマ内部名との整合までを記述し、REST/CAML の実機での実行確認は SharePoint 検証環境で別途行う（Antigravity 復帰後）。実機未検証（【未確認】）。
 
 ### REST/CAML と結果判定
 
@@ -76,33 +76,33 @@
 
 #### Q1 — Lookup-Code 整合性
 
-- **REST GET**: `https://{tenant}.sharepoint.com/sites/{site}/_api/web/lists/getByTitle('Payments')/items?$select=Id,WorkCode,Work/Id,Work/WorkId&$expand=Work`。Code を持つ各 Lookup/Code 組（正本 §2）に同型の取得を行う。`Work` の先キーが `WorkId` ならこの例の通り。
-- **CAML**: `<View><Query></Query><ViewFields><FieldRef Name='ID'/><FieldRef Name='WorkCode'/><FieldRef Name='Work' LookupId='TRUE'/></ViewFields></View>`。各組について Code と Lookup の FieldRef を置換し、先リストを Lookup Id で取得して突合する。
-- **複数リスト集計**: WorkHistory の `ID,WorkId` を取得して Lookup の Id を `WorkHistory.ID` に結び、展開した `WorkId` と `Payments.WorkCode` を比較。残りの組も先リストの項目 Id と業務キーを loader または Power Query で結合。Power Automate 集計は別 PR。
+- **REST GET**: `https://{tenant}.sharepoint.com/sites/{site}/_api/web/lists/getByTitle('Payments')/items?$select=Id,WorkCode,WorkId/Id,WorkId/WorkId&$expand=WorkId`。Code を持つ各 Lookup/Code 組（正本 §2）に同型の取得を行う。Payments の Lookup 内部名は `WorkId`、展開した WorkHistory の業務キーも `WorkId`。
+- **CAML**: `<View><Query></Query><ViewFields><FieldRef Name='ID'/><FieldRef Name='WorkCode'/><FieldRef Name='WorkId' LookupId='TRUE'/></ViewFields></View>`。各組について実スキーマの Code と Lookup の FieldRef に置換し、先リストを Lookup Id で取得して突合する。
+- **複数リスト集計**: WorkHistory の `ID,WorkId` を取得して Payments.WorkId の Lookup Id と `WorkHistory.ID` を結び、Payments の `WorkCode` と結合先の `WorkHistory.WorkId` を比較。残りの組も先リストの項目 Id と業務キーを loader または Power Query で結合。Power Automate 集計は別 PR。
 - **期待／判定**: 全対象組の「Lookup 先業務キー = 同一行 Code」が成立し差分 0 件で PASS。1 件以上の差分は FAIL、`LOOKUP_CODE_MISMATCH` として ActivityLogs への記録案をチケット化（choices 追加状況は正本 §3.2 に従い、現状で未定義なら ActivityLogs への書込はしない）。
 - **権限**: 管理者（全監査組の読み取りロール）。
 
 #### Q2 — Lookup と Code の片方空
 
-- **REST GET**: `https://{tenant}.sharepoint.com/sites/{site}/_api/web/lists/getByTitle('Payments')/items?$select=Id,WorkCode,Work/Id,Work/WorkId&$expand=Work`。Lookup を持つ各対象リストで同様に取得し、Lookup が null と Code 非空、または Lookup 非 null と Code 空を抽出する。サーバー絞り込み例（Code 側）: `&$filter=WorkCode ne null and WorkCode ne ''`。Lookup 側 null 判定は取得後に行う。
-- **CAML**: `<View><Query><Where><Or><And><IsNull><FieldRef Name='Work'/></IsNull><And><IsNotNull><FieldRef Name='WorkCode'/></IsNotNull><Neq><FieldRef Name='WorkCode'/><Value Type='Text'></Value></Neq></And></And><And><IsNotNull><FieldRef Name='Work' LookupId='TRUE'/></IsNotNull><Or><IsNull><FieldRef Name='WorkCode'/></IsNull><Eq><FieldRef Name='WorkCode'/><Value Type='Text'></Value></Eq></Or></And></Or></Where></Query><ViewFields><FieldRef Name='ID'/><FieldRef Name='WorkCode'/><FieldRef Name='Work' LookupId='TRUE'/></ViewFields></View>`。Code の空文字／null は両方検査する。
+- **REST GET**: `https://{tenant}.sharepoint.com/sites/{site}/_api/web/lists/getByTitle('Payments')/items?$select=Id,WorkCode,WorkId/Id,WorkId/WorkId&$expand=WorkId`。Lookup を持つ各対象リストで同様に取得し、Lookup が null と Code 非空、または Lookup 非 null と Code 空を抽出する。サーバー絞り込み例（Code 側）: `&$filter=WorkCode ne null and WorkCode ne ''`。Lookup 側 null 判定は取得後に行う。
+- **CAML**: `<View><Query><Where><Or><And><IsNull><FieldRef Name='WorkId' LookupId='TRUE'/></IsNull><And><IsNotNull><FieldRef Name='WorkCode'/></IsNotNull><Neq><FieldRef Name='WorkCode'/><Value Type='Text'></Value></Neq></And></And><And><IsNotNull><FieldRef Name='WorkId' LookupId='TRUE'/></IsNotNull><Or><IsNull><FieldRef Name='WorkCode'/></IsNull><Eq><FieldRef Name='WorkCode'/><Value Type='Text'></Value></Eq></Or></And></Or></Where></Query><ViewFields><FieldRef Name='ID'/><FieldRef Name='WorkCode'/><FieldRef Name='WorkId' LookupId='TRUE'/></ViewFields></View>`。Code の空文字／null は両方検査する。
 - **複数リスト集計**: 片方空は同一リスト内で判定。AfterService は仕様上 Code 設定・Lookup 空を許容するため、別一覧として Power Query 等で集計し「Lookup 未補完」と分類する。Power Automate 集計は別 PR。
 - **期待／判定**: 不許可の片方空が 0 件で PASS。許可列以外で発生すれば FAIL。AfterService の Lookup 未補完は監査一覧に分け、単独では FAIL にしない。
 - **権限**: 管理者（監査ロールは対象リストの読み取り権限がある範囲のみ）。
 
 #### Q3 — Lookup 空・Code 残存の参照切れ候補
 
-- **REST GET**: `https://{tenant}.sharepoint.com/sites/{site}/_api/web/lists/getByTitle('Payments')/items?$select=Id,WorkCode,Work/Id,Work/WorkId&$expand=Work&$filter=WorkCode ne null and WorkCode ne ''`。結果から `Work` が null の行を候補化し、先リストで Code 検索する。
-- **CAML**: `<View><Query><Where><And><IsNull><FieldRef Name='Work' LookupId='TRUE'/></IsNull><And><IsNotNull><FieldRef Name='WorkCode'/></IsNotNull><Neq><FieldRef Name='WorkCode'/><Value Type='Text'></Value></Neq></And></And></Where></Query><ViewFields><FieldRef Name='ID'/><FieldRef Name='WorkCode'/><FieldRef Name='Work' LookupId='TRUE'/></ViewFields></View>`。
+- **REST GET**: `https://{tenant}.sharepoint.com/sites/{site}/_api/web/lists/getByTitle('Payments')/items?$select=Id,WorkCode,WorkId/Id,WorkId/WorkId&$expand=WorkId&$filter=WorkCode ne null and WorkCode ne ''`。結果から `WorkId` が null の行を候補化し、先リストで Code 検索する。
+- **CAML**: `<View><Query><Where><And><IsNull><FieldRef Name='WorkId' LookupId='TRUE'/></IsNull><And><IsNotNull><FieldRef Name='WorkCode'/></IsNotNull><Neq><FieldRef Name='WorkCode'/><Value Type='Text'></Value></Neq></And></And></Where></Query><ViewFields><FieldRef Name='ID'/><FieldRef Name='WorkCode'/><FieldRef Name='WorkId' LookupId='TRUE'/></ViewFields></View>`。
 - **複数リスト集計**: 候補 Code を WorkHistory の `WorkId` に照合し、0 件のみを dangling 確定、1 件は再マップ候補、複数は重複として分類する。loader／Excel Power Query で anti-join、Power Automate は別 PR。
 - **期待／判定**: dangling 確定 0 件で PASS。1 件以上は FAIL として手動解決キューへ（Lookup が空で Code が残るだけでは先の物理削除を断定しない）。
 - **権限**: 管理者。
 
 #### Q4 — 親子の顧客一致
 
-- **REST GET**: `https://{tenant}.sharepoint.com/sites/{site}/_api/web/lists/getByTitle('WorkHistory')/items?$select=Id,WorkCode,CustomerCode,PropertyCode,Property/Id,Property/PropertyId&$expand=Property`。同時に Payments は `?$select=Id,WorkCode,CustomerCode,Work/Id,Work/WorkCode&$expand=Work`、ActivityLogs は `?$select=Id,CustomerId/Id,WorkId/Id&$expand=CustomerId,WorkId` で取得。
-- **CAML**: `<View><Query></Query><ViewFields><FieldRef Name='ID'/><FieldRef Name='WorkCode'/><FieldRef Name='CustomerCode'/><FieldRef Name='PropertyCode'/><FieldRef Name='Property' LookupId='TRUE'/></ViewFields></View>`。Payments は `ID,WorkCode,CustomerCode,Work`、Properties は `ID,PropertyId,CustomerCode`、ActivityLogs は `ID,CustomerId,WorkId` の FieldRef で同様に取得。
-- **複数リスト集計**: Properties.PropertyCode = WorkHistory.PropertyCode の物件顧客と工事顧客を比較。Payments.WorkCode = WorkHistory.WorkCode で顧客コードを比較。ActivityLogs は Lookup Id と各リストの項目 ID を連結し、WorkHistory.CustomerCode と CustomersV1.CustomerId を照合する。loader／Power Query で結合、Power Automate は別 PR。
+- **REST GET**: `https://{tenant}.sharepoint.com/sites/{site}/_api/web/lists/getByTitle('WorkHistory')/items?$select=Id,WorkId,CustomerCode,PropertyCode,Property/Id,Property/PropertyId&$expand=Property`。同時に Payments は `?$select=Id,WorkCode,CustomerCode,WorkId/Id,WorkId/WorkId&$expand=WorkId`、ActivityLogs は `?$select=Id,CustomerId/Id,WorkId/Id&$expand=CustomerId,WorkId` で取得。
+- **CAML**: `<View><Query></Query><ViewFields><FieldRef Name='ID'/><FieldRef Name='WorkId'/><FieldRef Name='CustomerCode'/><FieldRef Name='PropertyCode'/><FieldRef Name='Property' LookupId='TRUE'/></ViewFields></View>`。Payments は `ID,WorkCode,CustomerCode,WorkId`、Properties は `ID,PropertyId,CustomerCode`、ActivityLogs は `ID,CustomerId,WorkId` の FieldRef で同様に取得。
+- **複数リスト集計**: Properties.PropertyId = WorkHistory.PropertyCode で物件顧客と工事顧客を比較（Properties に PropertyCode 列はない）。Payments.WorkCode = WorkHistory.WorkId で顧客コードを比較。ActivityLogs は CustomerId と WorkId の各 Lookup Id を CustomersV1／WorkHistory の項目 ID に結び、活動顧客と工事の Customer Lookup 先 ID を比較する。loader／Power Query で結合、Power Automate は別 PR。
 - **期待／判定**: 親子で顧客が一致し差分 0 件で PASS。不一致があれば FAIL、親子を変更せず手動確認。
 - **権限**: 管理者（顧客情報の読み取りを許可された監査ロール）。
 
@@ -124,9 +124,9 @@
 
 #### Q7 — 商談単位の工事・自動生成 Payments 重複
 
-- **REST GET**: `https://{tenant}.sharepoint.com/sites/{site}/_api/web/lists/getByTitle('WorkHistory')/items?$select=Id,WorkCode,OpportunityCode&$filter=OpportunityCode ne null and OpportunityCode ne ''`。Payments は `?$select=Id,OpportunityCode,PaymentType,GenerationId&$filter=OpportunityCode ne null and OpportunityCode ne ''`。
-- **CAML**: `<View><Query><Where><IsNotNull><FieldRef Name='OpportunityCode'/></IsNotNull></Where></Query><ViewFields><FieldRef Name='ID'/><FieldRef Name='OpportunityCode'/><FieldRef Name='PaymentType'/><FieldRef Name='GenerationId'/></ViewFields></View>`。工事側は `PaymentType` と `GenerationId` を省く。
-- **複数リスト集計**: WorkHistory は OpportunityCode ごと、Payments は自動生成行を OpportunityCode + PaymentType で group by し count > 1 を抽出。GenerationId の世代混在も併せて検知。Power Query／loader で集計し、フロー集計は別 PR。
+- **REST GET**: `https://{tenant}.sharepoint.com/sites/{site}/_api/web/lists/getByTitle('WorkHistory')/items?$select=Id,WorkId,OpportunityCode&$filter=OpportunityCode ne null and OpportunityCode ne ''`。Payments は `?$select=Id,OpportunityCode,PaymentType,GenerationId,Source,Opportunity/Id&$expand=Opportunity&$filter=Source eq 'Opportunity自動' and OpportunityCode ne null and OpportunityCode ne ''`。
+- **CAML**: 工事側は `<View><Query><Where><IsNotNull><FieldRef Name='OpportunityCode'/></IsNotNull></Where></Query><ViewFields><FieldRef Name='ID'/><FieldRef Name='WorkId'/><FieldRef Name='OpportunityCode'/></ViewFields></View>`。Payments は `<View><Query><Where><And><Eq><FieldRef Name='Source'/><Value Type='Choice'>Opportunity自動</Value></Eq><And><IsNotNull><FieldRef Name='OpportunityCode'/></IsNotNull><Neq><FieldRef Name='OpportunityCode'/><Value Type='Text'></Value></Neq></And></And></Where></Query><ViewFields><FieldRef Name='ID'/><FieldRef Name='OpportunityCode'/><FieldRef Name='PaymentType'/><FieldRef Name='GenerationId'/><FieldRef Name='Source'/><FieldRef Name='Opportunity' LookupId='TRUE'/></ViewFields></View>`。Payments は schema の choice `Source='Opportunity自動'` で自動生成行を絞る。
+- **複数リスト集計**: WorkHistory は OpportunityCode ごとに工事数を集計。Payments は `Source='Opportunity自動'` の行だけを対象に OpportunityCode + PaymentType で group by し count > 1 を抽出する（手動・過去取込は除外）。Opportunity Lookup が非空かつ OpportunityCode と対応すること、GenerationId が非空で同一商談・支払種別内に複数世代が混在しないことも確認する。Power Query／loader で集計し、フロー集計は別 PR。
 - **期待／判定**: 同一商談の工事重複および自動生成 Payments 重複なしで PASS。重複または現行と旧 GenerationId の混在は FAIL とし `GENERATION_OVERLAP` 手順へ。
 - **権限**: 管理者（Payments の予定・世代情報の監査読み取りロール）。
 
@@ -140,14 +140,14 @@
 
 #### Q9 — 期限切れロック
 
-- **REST GET**: `https://{tenant}.sharepoint.com/sites/{site}/_api/web/lists/getByTitle('Opportunities')/items?$select=Id,OpportunityId,WorkCreationLock,LockToken&$filter=WorkCreationLock ne null and WorkCreationLock ne ''`。Payments も `?$select=Id,OpportunityCode,PaymentsCreationLock,PaymentsLockToken&$filter=PaymentsCreationLock ne null and PaymentsCreationLock ne ''`。ロック値の形式を実機で確認し、期限は取得後に現在時刻と比較する。
-- **CAML**: `<View><Query><Where><IsNotNull><FieldRef Name='WorkCreationLock'/></IsNotNull></Where></Query><ViewFields><FieldRef Name='ID'/><FieldRef Name='WorkCreationLock'/><FieldRef Name='LockToken'/></ViewFields></View>`。Payments 側は対応するロック列名に置換。
-- **複数リスト集計**: Q9 は各リスト内で期限判定するため JOIN 不要。Power Query で両リストの期限切れをまとめた一覧にできる。自動解放フローは別 PR とし、本監査では書き込まない。
+- **REST GET**: ロック両方とも Opportunities にある。`https://{tenant}.sharepoint.com/sites/{site}/_api/web/lists/getByTitle('Opportunities')/items?$select=Id,OpportunityId,WorkCreationLock,LockToken,PaymentsCreationLock,PaymentsLockToken&$filter=WorkCreationLock ne null or PaymentsCreationLock ne null`。ロック値の形式を実機で確認し、期限は取得後に現在時刻と比較する。
+- **CAML**: `<View><Query><Where><Or><IsNotNull><FieldRef Name='WorkCreationLock'/></IsNotNull><IsNotNull><FieldRef Name='PaymentsCreationLock'/></IsNotNull></Or></Where></Query><ViewFields><FieldRef Name='ID'/><FieldRef Name='OpportunityId'/><FieldRef Name='WorkCreationLock'/><FieldRef Name='LockToken'/><FieldRef Name='PaymentsCreationLock'/><FieldRef Name='PaymentsLockToken'/></ViewFields></View>`。どちらのロックも Opportunities の内部列。
+- **複数リスト集計**: Q9 は Opportunities 内で両ロック期限を判定するため JOIN 不要。Power Query で対象行をまとめることはできる。自動解放フローは別 PR とし、本監査では書き込まない。
 - **期待／判定**: 空でないロックがすべて有効期限内または既に解放され、期限切れ保持が 0 件で PASS。残存は FAIL として日次救済へ渡し、Lookup 修復より先に解決する。
 - **権限**: 管理者（ロック情報の読み取りを許可された監査ロール）。
 
 - **頻度**: 日次（ギャップマトリクス §3 の日次救済の後）。手動修復の直後は該当行のみ即時。
-- **規模**: 現行 sandbox は各リスト 30 件程度。本番規模ではページング（`$top` と `__next`）が必要で、リストビューのしきい値（5,000）に注意。Code 列は索引付きで絞り込みに使える（`Eq`）。
+- **規模**: 現行 sandbox は各リスト 30 件程度。本番規模ではページング（`$top` と `__next`）が必要で、リストビューのしきい値（5,000）に注意。内部名・Lookup/Code の列構成は `provisioning/schema/lists.json` と整合。本節で保証するのは schema 整合までであり、REST/CAML の実行確認は SharePoint 検証環境で別途実施する（Antigravity 復帰後）。
 - **記録**: 件数・実行日時・クエリ ID のみ残す。**値は残さない**。0 件以外は、`LOOKUP_CODE_MISMATCH` が choices に追加されるまでチケットで管理し（正本 G2・D1）、追加後は ActivityLogs に ID・コードのみ記録する。
 
 ## 5. 修復後の確認
