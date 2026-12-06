@@ -8,6 +8,38 @@
 - **起点**: [SCHEMA_ADDITIONS_PLAN](../migration/SCHEMA_ADDITIONS_PLAN.md)（第1弾＝WorkHistory 8 列・CustomersV1 1 列は定義済み・**実機未適用**）
 - **外部コスト**: ゼロ（M365 範囲）。Power BI は含めない。
 
+## 2026-12-06 状態同期（origin/main `c540b05`）
+
+本計画の当初日程は案であり、以下を現状の基準とする。Issue #95 のスコープは継続中だが、リスト追加をすべて未完了として扱わない。
+
+| 対象 | 2026-12-06 時点 | 根拠・扱い |
+|---|---|---|
+| Opportunities | **完了（main）** | PR [#175](https://github.com/tanihidegit/nojima-crm-mock/pull/175) merged 11/29。独立 List として追加済み。 |
+| AfterService | **完了（main）** | PR [#199](https://github.com/tanihidegit/nojima-crm-mock/pull/199) merged 12/2。既存実装・関連契約を完了扱いとする。 |
+| Payments | **完了（main、後続整備済み）** | PR [#221](https://github.com/tanihidegit/nojima-crm-mock/pull/221), [#230](https://github.com/tanihidegit/nojima-crm-mock/pull/230), [#231](https://github.com/tanihidegit/nojima-crm-mock/pull/231) merged。生成前提・商談連携も反映済み。 |
+| Contracts | **未設計／PO 判断待ち** | [CONTRACTS_LIST_DESIGN](CONTRACTS_LIST_DESIGN.md) は旧来の設計案で、原価を含む確定 schema ではない。契約 List の列・Status・既存 WorkHistory との集約／移行規則を確定しない。詳細ギャップは [PR #232](https://github.com/tanihidegit/nojima-crm-mock/pull/232) の docs-only 提案を参照（未マージ時点）。 |
+| 原価・粗利率 | **未設計／PO 判断待ち** | [SCHEMA_ADDITIONS_PLAN §1.2](../migration/SCHEMA_ADDITIONS_PLAN.md) と [LEGACY_FIELD_MAPPING_SF](../migration/LEGACY_FIELD_MAPPING_SF.md) で原価の出所・Salesforce 項目が未確認。入力元、契約額との定義、欠損・0 除算の扱いは PO 決定まで推測しない。 |
+
+監査との重複を避けるため、PR #126（カルテ sample 同期）および PR #127（11/27 判定サマリー）は各 PR の完了記録を参照し、本計画では再記述しない。Contracts／原価ギャップも PR #232 の文書化対象と重ねず、本書では状態と順序のみを管理する。
+
+### 更新後の依存・順序
+
+```text
+main 実装済み（Opportunities → AfterService / Payments）
+                 │
+PO が Contracts と原価データの所在・定義を確認
+                 ↓
+LOW docs: ギャップと判断事項を整理（PR #232 提案）
+                 ↓ PO 判断・実項目照合後
+HIGH: Contracts schema を別目的の PR として設計・追加・独立レビュー
+                 ↓ 定義確定後
+HIGH: 合成 dry-run／移行・集約仕様 → LOW: ダッシュボード指標接続
+                 ↓ 別途承認
+実機適用・実データ移行（本計画の docs 更新では実施しない）
+```
+
+現時点で必要なら、PR #232 の範囲である LOW の設計ギャップ文書化を先行し、その受入後に PO 判断を待つ。Payments や AfterService の既存 main 実装を再計画・再実装しない。12/8–1/4 の旧日程は実績として読み替えず、未決の Contracts と指標作業は依存解消後に再日程化する。
+
 ## 共通ルール
 
 | 項目 | ルール |
@@ -59,18 +91,18 @@
 
 **リスク**: 選択肢値の手戻り（後方互換で追加可）。Note 列への個人情報混入（運用ルールと FEEDBACK_LOG と同じ注意書き）。
 
-## Sprint 2（12/8–12/14）Opportunities／Contracts の独立 List 設計・schema PR
+## Sprint 2（当初案 12/8–12/14）Opportunities／Contracts の独立 List 設計・schema PR
 
-**目的**: WorkHistory の単一商談・契約列では表せない複数商談・追加契約・変更契約に対応する List 設計と schema PR を別々に作成し、各 PR に Codex 独立レビューを受ける。schema 追加は HIGH。**実機適用・Salesforce 実データ利用は含めない。** 詳細は [SPRINT_2_PLAN](SPRINT_2_PLAN.md)、[Opportunities 設計](OPPORTUNITIES_LIST_DESIGN.md)、[Contracts 設計](CONTRACTS_LIST_DESIGN.md) を参照。
+**当初目的**: WorkHistory の単一商談・契約列では表せない複数商談・追加契約・変更契約に対応する List 設計と schema PR を別々に作成する。Opportunities は PR #175 で main に追加済みであり、未完了タスクから除外する。Contracts の列・原価・既存列との関係は PO 判断待ちで、schema PR の日付は未設定。実機適用・Salesforce 実データ利用は含めない。旧日別案は [SPRINT_2_PLAN](SPRINT_2_PLAN.md) を参照し、実施済みと見なさない。
 
 | # | 日 | タスク | 区分 | 受入条件 |
 |---|---|---|---|---|
-| 2-1 | Day 1（12/8） | Opportunities schema PR（列定義・Choice・Lookup） | **HIGH** | 追加のみ。既存列・選択肢に差分なし。schema_diff・関連 CI 成功 |
-| 2-2 | Day 2（12/9） | Opportunities Codex 独立レビューと指摘対応 | **HIGH** | BLOCKER/MAJOR 0、指摘回答済み。マージは PO 判断 |
-| 2-3 | Day 3（12/10） | Contracts schema PR（追加契約・変更契約を別レコード化） | **HIGH** | 追加のみ。WorkHistory 既存列に差分なし。schema_diff・関連 CI 成功 |
-| 2-4 | Day 4（12/11） | Contracts Codex 独立レビューと指摘対応 | **HIGH** | BLOCKER/MAJOR 0、指摘回答済み。マージは PO 判断 |
-| 2-5 | Day 5–6（12/12–13） | WorkHistory の既存 Opportunity / Contract 列を非推奨化するマーカー案を記録 | LOW（docs） | 既存定義は変更せず、新 List を正本とする移行期・併存・削除別判断を明記 |
-| 2-6 | Day 7（12/14） | 商談→契約→工事→アフター統合ダッシュボード設計 | LOW（docs） | 指標・参照元・集計粒度・未入力時の扱いを記載。実装・実データ接続なし |
+| 2-1 | 完了（11/29） | Opportunities schema PR（列定義・Choice・Lookup） | **HIGH** | PR #175 merged main。 |
+| 2-2 | 完了（11/29） | Opportunities 独立レビュー・指摘対応 | **HIGH** | PR #175 記録を参照。 |
+| 2-3 | PO 判断後・日程未設定 | Contracts schema PR（追加契約・変更契約を別レコード化） | **HIGH** | Contracts の設計ギャップ、原価との境界、旧 WorkHistory 列の集約を確定後に起票。 |
+| 2-4 | 2-3 後・日程未設定 | Contracts 独立レビューと指摘対応 | **HIGH** | BLOCKER/MAJOR 0、指摘回答済みが条件。 |
+| 2-5 | 後続計画 | WorkHistory の既存 Opportunity / Contract 列の移行・非推奨案 | LOW（docs） | 実装済み Opportunities と契約設計の状態を確認し、既存定義は変更せず別計画で整理。 |
+| 2-6 | 依存解消後 | 商談→契約→工事→アフター統合ダッシュボード設計 | LOW（docs） | 指標・参照元・集計粒度・未入力時を記載。原価・粗利率は PO 定義まで対象外。 |
 
 ### Sprint 2 前提・注意点
 
@@ -96,9 +128,9 @@ CustomersV1に以下の列を追加する:
 
 参照: docs/customer_data/CUSTOMER_LIFECYCLE_DESIGN.md §6
 
-## Sprint 3（12/22–12/28）ダッシュボード v2（新列の実データ連動）
+## Sprint 3（当初案 12/22–12/28）ダッシュボード v2（指標定義・接続）
 
-**目的**: PR #94 で破線ダミーとした指標（商談フェーズ別件数・担当別粗利率・プランナー別件数・アフター対応状況）を、新列からの集計に切り替える**ローカル実装**まで。
+**当初目的**: PR #94 で破線ダミーとした指標を新列からの集計に切り替える。Opportunities／AfterService など main に実装済みの列は接続可能性を扱うが、Contracts と原価・粗利率は設計・PO 判断待ちのため未完了依存として扱う。粗利率の定義・原価元が確定するまで実装対象外。日程は依存解消後に再設定する。
 
 | # | タスク | 区分 | 受入条件 |
 |---|---|---|---|
