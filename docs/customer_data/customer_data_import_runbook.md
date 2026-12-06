@@ -24,10 +24,10 @@
 1. 原本の更新日時・シート名・ファイル版を確認し、承認された入力場所から読み取り専用で取得する。見出しと行数だけを承認済み契約に照合する。仕様外変更があれば停止。
 2. 管理者がdry-runを実行し、Excel入力件数、作成/更新/スキップ/要確認/削除候補/エラー件数を集計する。照合台帳が正式化済みなら各行にSourceRunId・SourceRowKey・TargetCustomerId・PlannedActionを記録し、`Action=dry-run` とする。出力に個人値がないことを確認する。
 3. データオーナーが対象件数、差分分類、隔離エラー、更新列、削除候補（削除せず候補扱いであること）を承認する。重複候補は個別に人が判断する。件数差や不明値があれば修正後に最初からdry-runする。
-4. 適用開始前に、前回の未完了SourceRunIdについてCustomerImportLedgerを全件読み、`pending`/`failed`をCustomersV1の`RunId`と`ImportVersion`に照合する。RunIdが一致し期待したImportVersionを含む更新なら管理者が台帳を`applied`へ補正し、CustomersV1未反映が確認できればpending行を除去して再試行する。判断できない場合は中止して個別調査する。
+4. 適用開始前に、前回の未完了SourceRunIdについてCustomerImportLedgerの`pending`行を全件読み、保存済み`ExpectedPriorImportVersion`/`ExpectedNextImportVersion`、現在のCustomersV1.ImportVersionとRunIdを照合する。現在版=ExpectedNextかつCustomersV1.RunId=SourceRunIdなら台帳更新だけ失敗したクラッシュ窓なので、台帳を`applied`へ補正し`TargetImportVersion=ExpectedNext`にする。現在版=ExpectedPriorで未反映が確定なら`failed`として同ペアを再試行する。現在版>ExpectedNextなら`stale`として最新値を読み直し、新しい期待版で台帳を更新してから再試行する。版がExpectedNextでもRunIdが異なる等、矛盾する状態は`conflict`として停止し、手動照合する。
 5. バックアップ復元可能性、承認済みRunId、入力ファイル指紋、Listの直前状態を再確認する。承認された同一入力版・同一差分のみ適用する。中断したRunIdは同じRunIdで再開するか、影響を照合の上で破棄し、新しいRunIdを発行する。
-6. 管理者が適用し、CustomersV1の値・`ImportVersion`・`RunId=SourceRunId`を1回の更新として書き込む。成功行は台帳の`Action`を`applied`へ昇格し、`TargetImportVersion`を記録する。同一`(SourceRowKey, SourceRunId)`で既に`applied`ならスキップする。同じSourceRowKeyの新しいRunIdは更新候補として判定する。
-7. CustomersV1更新後に台帳applied更新が失敗した場合、CustomersV1.RunIdとImportVersionを照合してreconciliationする。CustomersV1への反映がないと確認できた場合はpending行を除去し同じペアで再試行し、部分反映/競合/判断不能なら停止する。差分がdry-run時と違えば再承認を得る。
+6. 各顧客について、CustomersV1を読んで現在版とETagを取得する。台帳へ先に`Action=pending`、`ExpectedPriorImportVersion=current`、`ExpectedNextImportVersion=current+1`、`TargetImportVersion=NULL`を書き込む。その後SharePoint REST更新に`If-Match: <読取ETag>`を付け、顧客値・次のImportVersion・`RunId=SourceRunId`を1回で更新する。成功したら台帳を`applied`へ昇格し、TargetImportVersionへ実際に書き込まれた版を記録する。同一`(SourceRowKey, SourceRunId)`で既に`applied`ならスキップする。同じSourceRowKeyの新しいRunIdは更新候補として判定する。
+7. ETag If-Matchが412を返した場合は既存台帳行を`conflict`へ変更して旧データを上書きしない。対象顧客を再読込して現在版とETagを再評価し、新しいExpectedPrior/ExpectedNextを同じペア行へ永続化してからActionをpendingに戻し、同じSourceRunId/SourceRowKeyの処理を再試行する。CustomersV1更新後に台帳applied更新が失敗した場合もExpectedNext/現在版/RunIdでreconciliationする。CustomersV1への反映がないと確認できた場合は同じペア行をfailedとして再利用し、期待版を更新して再試行する。部分反映/競合/判断不能なら停止する。差分がdry-run時と違えば再承認を得る。
 8. 適用後に総件数、追加/更新数、一意キー、ImportVersion、Choice値、更新列、エラー件数を事前差分と照合し、管理者とデータオーナーが結果を記録する。
 
 ## 3. 問題発生時の停止・ロールバック

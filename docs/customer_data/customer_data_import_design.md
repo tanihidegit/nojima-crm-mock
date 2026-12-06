@@ -74,19 +74,25 @@
 | `SourceRowKey` | Text、Excel行の一意識別子 | 顧客ID + 連番等の承認済み安定規則。行の並べ替えで変わらない。 |
 | `SourceRunId` | Text、取込実行ID | 1回の実行で発行したUUIDまたは `日時+操作者` の一意値。全行で共通。 |
 | `TargetCustomerId` | Lookup → `CustomersV1.CustomerId` | 対象が未確定の新規行では空を許容する案。実際の必須/任意はschema PRで定義。 |
+| `ExpectedPriorImportVersion` | Number | CustomersV1を書き込む前に読み取った期待版。更新の直前に必ず台帳へ永続化する。 |
+| `ExpectedNextImportVersion` | Number | `ExpectedPriorImportVersion + 1`。pendingレコード作成時に計算して保存し、reconciliationの判定値にする。 |
 | `TargetImportVersion` | Number | CustomersV1へ反映した版。applied確定時に保存し、CustomersV1.ImportVersionとの照合に使う。 |
 | `PlannedAction` | Choice: 新規/更新/スキップ/削除候補 | 行に対する予定処理。候補値は本書の案で、schema PRで正式化。 |
-| `Action` | Choice案: dry-run/pending/applied/failed/rolled_back | dry-run差分記録後、本番処理開始前に`pending`、CustomersV1更新後に`applied`。失敗と復旧は`failed`/`rolled_back`。正式choiceはschema PRで確定。 |
+| `Action` | Choice案: dry-run/pending/applied/failed/conflict/stale/rolled_back | dry-run差分記録後、本番処理開始前に`pending`、CustomersV1更新後に`applied`。ETag 412は`conflict`、より新しい版を検知した未確定行は`stale`、復旧は`rolled_back`。正式choiceはschema PRで確定。 |
 | `ImportedAt` | DateTime | 台帳行を初回記録した時刻。dry-run記録時刻を保持し、適用時に上書きしない。適用時刻が必要なら`AppliedAt`を別列としてschema PRで検討。 |
 | `Operator` | Person | 実行者。管理者のEntra IDを記録。 |
 
 - `SourceRowKey` は同一論理Excel行を識別し、複数回の取込でも同じ値を使う。顧客IDがある場合はそのID、複数行を顧客に対応させる場合は顧客ID+安定した行内連番を用いる。行番号だけを使う場合は並替え/行挿入が識別子を変えるため、都度全件照合する。
 - `SourceRunId` は1回の取込実行を識別し、開始時にUUIDまたは日時+操作者で発行する。台帳レコードの一意キーは `(SourceRowKey, SourceRunId)` ペアであり、`SourceRowKey` 単独では一意ではない。SharePointの複合一意制約が使えない場合は、RunId単位の排他実行と作成前のペア照合で二重登録を防ぐ。
 - 冪等性の対象は同一 `(SourceRowKey, SourceRunId)` の再試行のみ。同じペアの `Action=applied` はスキップする。同じSourceRowKeyでも異なるSourceRunIdなら新しい履歴行を作り、最新の承認済み差分を更新として適用できる（過去RunId横断の永久スキップは禁止）。中断した同一RunIdを再開するときだけ、そのRunIdで完了済みの行をスキップする。
+- 同一ペアには台帳行を1つだけ持つ。pending/failed/conflict/staleから再開する場合は既存行を再利用し、新しいPrior/Nextを永続化してからActionをpendingに戻す（appliedは変更しない）。再試行ごとの履歴が必要ならAttempt履歴を別設計する。
 - CustomersV1に `ImportVersion` (Number) を導入する案。初回作成は1、更新ごとに現行値から+1。CustomersV1への更新は `ImportVersion` と `RunId=SourceRunId` を同じ更新要求で保存する。成功した台帳の `applied` 行には `TargetImportVersion` として適用後版を記録し、どのRunIdがどの版を適用したか照合する。`ImportVersion`/追加台帳列は別HIGH schema PR対象。
 - 実行手順はRunIdごとにdry-runを確認し、その承認後に同じRunIdを本番適用へ進める。中断RunIdは次回開始時に全件照合して再開または破棄/取消しを選ぶ。破棄する場合は影響のないpending台帳行を削除してから再実行し、新しいRunIdを発行する。
-- 二段階書込は台帳pending記録→CustomersV1更新→台帳applied確定の順とする。CustomersV1更新成功後にapplied記録が失敗した場合は、次回実行の冒頭でpending/失敗行を再照合する。対象CustomersV1の`RunId`がそのSourceRunIdかつ`ImportVersion`が台帳の期待版と一致すれば、データオーナー/管理者が台帳を`applied`へ補正する。RunId/版が一致せずCustomer更新も確認できない場合は、Customer書込がなかったことを確認後にpending行を除去し、同じペアを再試行する。判断不能・部分更新・競合は自動再試行せず停止して手動reconciliationする。
-- `ImportVersion`が意図した版を含むかの判断には、更新前期待版、更新後期待版、CustomersV1.RunIdを併用する。RunIdだけで一致しない場合や他処理が後続更新した場合は自動でappliedにせず、RunId履歴とバックアップから管理者が突合する。
+- 二段階書込は台帳pending記録→CustomersV1更新→台帳applied確定の順とする。pending作成前にCustomersV1の現行ImportVersionを読取り、`ExpectedPriorImportVersion=current`、`ExpectedNextImportVersion=current+1`、`TargetImportVersion=NULL`を台帳へ永続化する。これら期待値はCustomersV1更新より先に書き、適用後にのみTargetImportVersionへ実値を入れる。
+- CustomersV1更新は読取時のSharePoint item ETagを `If-Match` ヘッダーに付ける楽観的ロックとする。`ImportVersion`がPriorのままであることを条件にNextへ進め、`RunId=SourceRunId`も同じ更新で保存する。競合更新はHTTP 412となり、台帳を`conflict`にして中断し、自動で古い値を上書きしない。
+- 起動時のreconciliationでは対象SourceRunIdのpending行を全件読む。CustomersV1.ImportVersionがExpectedNextと一致し、かつCustomersV1.RunIdがそのSourceRunIdなら、CustomersV1更新済み/台帳更新失敗のクラッシュ窓と判定し、台帳をapplied、TargetImportVersion=ExpectedNextへ補正する。ExpectedPriorと一致し、対象RunIdの更新が行われていないことを確認した場合はfailedとして同ペアを再試行できる。現行版がExpectedNextより大きければstaleとし、顧客を再読込して新しい版を基準に期待値を作り直す。版だけがExpectedNextでもRunIdが異なる、版がPrior/Next以外、ETag/データが矛盾する場合は他更新との誤認を防ぐためconflictとして手動確認する。
+- 複数SourceRunIdが同じ顧客を同時更新する場合、一方のみ旧ETagのIf-Matchに成功する。他方は412を受け、Action=conflictにして顧客を再読込する。データオーナー承認後、新しいExpectedPrior/ExpectedNextを記録してpendingへ戻し、最新差分を再適用する。SourceRunIdとペア一意性は維持する。再試行時の期待版変更履歴が必要な場合は別の試行番号/履歴列をschema PRで追加する。
+- `ImportVersion`が意図した版を含むかの判断には、pending時に保存したExpectedPrior/ExpectedNext、現在のCustomersV1.ImportVersion、CustomersV1.RunIdを併用する。TargetImportVersionはapplied確定後の実績値なので、pending照合の期待値として使わない。RunIdだけで一致しない場合や他処理が後続更新した場合は自動でappliedにせず、RunId履歴とバックアップから管理者が突合する。
 - ロールバックはバックアップまたは保存済み前バージョンからCustomersV1値とImportVersionを復元し、台帳を`rolled_back`へ遷移させる。復元後は再照合し、新規SourceRunIdを発行してクリーンな実行としてやり直す。実装で前版値を安全に復元できるまで、本番バッチは許可しない。
 - 最低1年間保持する。以後は月次でSharePointアーカイブリストまたはアクセス制限付きExcelエクスポートへ退避し、件数/キー照合後に原本を削除する。保持期間・削除承認・アーカイブ権限はschema/運用決定で正式化する。
 - 権限案: 管理者 Full、他役割 Read。作成/更新は管理者のみに制限し、一般利用者は閲覧のみ。別HIGH schema PRでリスト権限の継承解除/適用方式をレビューする。

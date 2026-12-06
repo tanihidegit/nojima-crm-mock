@@ -23,9 +23,12 @@
 | ER-01 | 文字コード | UTF-8 BOMあり/なし、CP932対応を承認時に指定、無効バイト列 | 仕様で許可した形式のみ正しく読める。文字化け/不正バイトを検知した場合は書込ゼロ。 |
 | ER-02 | 不正構造 | シート名違い、ヘッダー行ずれ、空シート、数式エラー、非表示行、想定外の追加列 | fail-closedし、対象範囲を曖昧に処理しない。 |
 | ER-03 | 部分失敗/再試行 | sandboxで一時的なスロットル/接続失敗、特定行の拒否を模擬 | RunIdで再開でき、再実行の重複0。未完了/失敗/成功件数が照合できる。 |
-| ER-04 | CustomersV1成功後の台帳失敗 | CustomersV1更新を成功させ、その直後の台帳Action更新を失敗させる | 次回冒頭のreconciliationでCustomersV1.RunId+ImportVersionが期待値なら台帳をappliedへ補正。未反映ならpending行を除去し同ペアを再試行。競合/判断不能は自動更新しない。 |
-| ER-05 | 中断RunIdの再開/破棄 | RunId内にapplied/pending/failedを混在させ、中断後に再開または破棄 | 再開時は同一RunIdのapplied行のみスキップし未完了だけ処理。破棄後は新RunIdで実行。 |
-| ER-06 | rollback | 適用済みの合成顧客を保存済み前版へ復元 | 旧値/ImportVersionを復元し、台帳は`rolled_back`。再実行は新SourceRunId。 |
+| ER-04 / T-5 | ExpectedPrior一致 | CustomersV1.ImportVersionを期待prior値のままにし、台帳にExpectedPrior/ExpectedNextが保存済み | 起動時reconciliationで未反映と判定し、Actionをfailedにして同一ペアで再試行できる。 |
+| ER-05 / T-6 | CustomersV1成功後の台帳失敗 | pendingを書き、CustomersV1更新を成功させた直後に台帳Action更新を失敗させる | CustomersV1.ImportVersion=ExpectedNextかつRunId一致を起動時に検知し、Action=applied/TargetImportVersion=ExpectedNextへ補正する。 |
+| ER-06 / T-7 | 同時実行・ETag競合 | 2実行で同じ顧客の同じETagを読み、片方を先に更新してもう片方をIf-Matchで実行 | 片方のみ成功し、他方は412/Action=conflict。再読込と新しい期待版で版を飛ばさず再試行する。 |
+| ER-07 | stale版/再照合 | pendingのExpectedNextを超える版がCustomersV1にあり、RunIdが別実行 | 台帳をstaleにし自動appliedと誤認せず、最新版/ETagを取得して再判定する。 |
+| ER-08 | 中断RunIdの再開/破棄 | RunId内にapplied/pending/failedを混在させ、中断後に再開または破棄 | 再開時は同一RunIdのapplied行のみスキップし未完了だけ処理。破棄後は新RunIdで実行。 |
+| ER-09 | rollback | 適用済みの合成顧客を保存済み前版へ復元 | 旧値/ImportVersionを復元し、台帳は`rolled_back`。再実行は新SourceRunId。 |
 | AU-01 | dry-run/ログ | dry-run実行とレポート検査 | dry-runはCustomersV1への書込なし。照合台帳への監査記録のみ`Action=dry-run`で許容。件数・行番号・匿名化コードのみで個人値/自由記述なし。 |
 | AU-02 | 保持/権限 | 合成台帳行で権限・保持設定を確認 | 管理者Full、他役割Read。1年以上保持し、月次アーカイブ後に件数/キーが一致する。 |
 
