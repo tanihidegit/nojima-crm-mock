@@ -73,6 +73,7 @@ SUITES = [
     Suite(name="mock_nav", path="tools/mock_nav/tests/test_validate_links.py"),
     Suite(name="ci_self",     path="tools/ci/test_run_all_tests.py"),
     Suite(name="a11y_check", path="tools/a11y/tests/test_a11y.py"),
+    Suite(name="excel_v3_contract", path="tools/kpi/tests/test_excel_v3_contract.py", min_tests=22),
     Suite(name="kpi_compute", path="tools/kpi/tests/test_compute_kpi.py", min_tests=15),
     Suite(name="monthly_closing", path="tools/monthly_closing/tests/test_monthly_closing.py", min_tests=27),
     Suite(name="terminology_tests", path="tools/terminology/tests/test_check_terms.py", min_tests=13),
