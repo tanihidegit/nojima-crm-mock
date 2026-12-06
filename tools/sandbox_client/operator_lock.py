@@ -163,9 +163,9 @@ if os.name == "nt":
         root = drive + "\\"
         components = [x for x in tail.split("\\") if x]
         reserved = {"CON", "PRN", "AUX", "NUL"} | {f"{prefix}{i}" for prefix in ("COM", "LPT") for i in range(1, 10)}
-        if (not components or any(":" in x or x.endswith((".", " ")) for x in components)
+        if (len(components) < 2 or any(":" in x or x.endswith((".", " ")) for x in components)
                 or any(x.split(".", 1)[0].upper() in reserved for x in components)):
-            raise LockError("lock filename required")
+            raise LockError("lock directory and filename required")
         parent = root
         handles = []
         try:
@@ -180,9 +180,15 @@ if os.name == "nt":
                 raise LockError("local volume identity unavailable")
             if k32.GetDriveTypeW(volume_path.value) != DRIVE_FIXED:
                 raise LockError("fixed local volume required")
-            for part in components[:-1]:
+            for index, part in enumerate(components[:-1]):
                 parent = ntpath.join(parent, part)
-                h = _open(parent)
+                # The configured lock directory is held with DELETE access but
+                # without FILE_SHARE_DELETE. This also prevents removing its
+                # directory entry while the lock lifecycle is active.
+                access = FILE_READ_ATTRIBUTES | READ_CONTROL
+                if index == len(components) - 2:
+                    access |= DELETE
+                h = _open(parent, access)
                 handles.append(h)
                 if not (_info(h).attrs & FILE_ATTRIBUTE_DIRECTORY):
                     raise LockError("non-directory path component")
