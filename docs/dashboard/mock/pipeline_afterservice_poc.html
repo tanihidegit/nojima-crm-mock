@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>商談・アフター集計 PoC（ローカル）</title>
+<style>
+:root{font-family:"Segoe UI","Yu Gothic UI",Meiryo,sans-serif;color:#323130;background:#faf9f8}*{box-sizing:border-box}body{margin:0}.banner{background:#fff4ce;border-bottom:1px solid #e8d79a;padding:10px 18px;color:#5c4300;font-size:14px}main{max-width:1100px;margin:auto;padding:20px}h1{font-size:24px;margin:4px 0}.meta,.note{color:#605e5c;font-size:13px}.meta{margin-bottom:20px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.card{background:#fff;border:1px solid #e1dfdd;border-radius:4px;padding:16px;min-width:0}.card h2{font-size:17px;margin:0 0 5px}.total{font-size:32px;font-weight:650;margin:8px 0 12px}.row{display:grid;grid-template-columns:minmax(120px,1fr) minmax(80px,2fr) 42px;gap:10px;align-items:center;margin:9px 0;font-size:14px}.track{height:16px;background:#f3f2f1;border-radius:2px;overflow:hidden}.fill{height:100%;background:#0078d4;min-width:0}.n{text-align:right;font-variant-numeric:tabular-nums}.note{margin-top:12px}.foot{margin-top:18px;border-top:1px solid #e1dfdd;padding-top:12px}.error{background:#fde7e9;color:#a4262c;padding:12px;white-space:pre-wrap}.small{font-size:12px;color:#605e5c}@media(max-width:700px){main{padding:12px}.grid{grid-template-columns:1fr}.row{grid-template-columns:minmax(110px,1fr) minmax(50px,1fr) 36px;gap:7px}}
+</style>
+</head>
+<body>
+<div class="banner">ローカルPoC・架空fixtureのみ・外部通信なし。原価／粗利率は canonical schema に確定列がないため未対応です。</div>
+<main>
+<h1>商談フェーズ・アフター対応状況</h1>
+<div class="meta" id="meta">schema と provisioning/sample の CSV を読み込み中…</div>
+<div id="error" hidden class="error"></div>
+<div class="grid" id="results" hidden>
+  <section class="card"><h2>商談フェーズ別件数</h2><div class="note">schema の Phase choice 値ごとに商談 fixture の行数を集計</div><div class="total" id="oppTotal"></div><div id="phases"></div></section>
+  <section class="card"><h2>アフター対応状況</h2><div class="note">schema の Status choice 値ごとにアフター fixture の行数を集計</div><div class="total" id="asTotal"></div><div id="statuses"></div></section>
+</div>
+<div class="foot small">対象: <code>provisioning/schema/lists.json</code>、<code>provisioning/sample/opportunities.csv</code>、<code>provisioning/sample/after_service.csv</code>。CSV 1行を1件として数えています。金額・確度から粗利を推定していません。</div>
+</main>
+<script>
+const ROOT='../../../provisioning/';
+function csv(text){
+  const rows=[];let row=[],cell='',quoted=false;
+  for(let i=0;i<text.length;i++){
+    const c=text[i];
+    if(quoted){if(c==='"'&&text[i+1]==='"'){cell+='"';i++}else if(c==='"'){quoted=false}else{cell+=c}}
+    else if(c==='"'){quoted=true}else if(c===','){row.push(cell);cell=''}else if(c==='\n'){row.push(cell.replace(/\r$/,''));rows.push(row);row=[];cell=''}else{cell+=c}
+  }
+  if(cell.length||row.length){row.push(cell.replace(/\r$/,''));rows.push(row)}
+  if(!rows.length)return[];
+  const headers=rows.shift();return rows.filter(r=>r.some(v=>v.trim())).map(r=>Object.fromEntries(headers.map((h,i)=>[h,r[i]??''])));
+}
+function field(listName,fieldName,schema){
+ const list=schema.lists.find(x=>x.internalName===listName);if(!list)throw Error('schema に list がありません: '+listName);
+ const f=list.fields.find(x=>x.internalName===fieldName);if(!f)throw Error('schema に列がありません: '+listName+'.'+fieldName);
+ if(f.type!=='Choice'||!Array.isArray(f.choices))throw Error('Choice 定義がありません: '+listName+'.'+fieldName);return f.choices;
+}
+function render(target,choices,records,key){
+ const counts=new Map(choices.map(c=>[c,0]));const unknown=new Map();
+ records.forEach(r=>{const value=(r[key]||'').trim();if(counts.has(value))counts.set(value,counts.get(value)+1);else unknown.set(value,(unknown.get(value)||0)+1)});
+ const max=Math.max(1,...counts.values());
+ document.getElementById(target).innerHTML=[...counts].map(([label,count])=>`<div class="row"><div>${escapeHtml(label)}</div><div class="track"><div class="fill" style="width:${count/max*100}%"></div></div><div class="n">${count}</div></div>`).join('')+
+   [...unknown].map(([label,count])=>`<div class="note">schema 外の値「${escapeHtml(label||'(空欄)')}」: ${count} 件</div>`).join('');
+ return records.length;
+}
+function escapeHtml(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+(async()=>{try{
+ const [s,o,a]=await Promise.all(['schema/lists.json','sample/opportunities.csv','sample/after_service.csv'].map(p=>fetch(ROOT+p)));
+ for(const r of [s,o,a])if(!r.ok)throw Error('読み込み失敗: '+r.url+' ('+r.status+')');
+ const [schema,oppText,asText]=await Promise.all([s.json(),o.text(),a.text()]);const opportunities=csv(oppText),afterServices=csv(asText);
+ const n1=render('phases',field('Opportunities','Phase',schema),opportunities,'Phase');
+ const n2=render('statuses',field('AfterService','Status',schema),afterServices,'Status');
+ document.getElementById('oppTotal').textContent=n1+' 件';document.getElementById('asTotal').textContent=n2+' 件';
+ document.getElementById('meta').textContent=`schema choice に基づく集計 | 商談 ${n1} 件・アフター ${n2} 件 | データはすべて架空の provisioning/sample fixture`;
+ document.getElementById('results').hidden=false;
+}catch(e){document.getElementById('meta').textContent='集計を開始できませんでした。ローカルHTTPサーバーから開いてください。';const box=document.getElementById('error');box.hidden=false;box.textContent=e.message+'\n例: リポジトリのルートで python -m http.server 8000 を実行し、http://localhost:8000/docs/dashboard/mock/pipeline_afterservice_poc.html を開く';}})();
+</script>
+</body>
+</html>
