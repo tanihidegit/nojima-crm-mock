@@ -6,9 +6,8 @@ fictional mappings directly; reports contain identifiers and reason codes only.
 from __future__ import annotations
 
 from copy import deepcopy
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import date, datetime
-import re
 import unicodedata
 from typing import Any, Iterable, Mapping
 
@@ -23,7 +22,7 @@ ALLOWED_FIELDS = {
     "Area", "RegisteredOn", "LastContactOn", "DedupState", "RunId",
     "LastContactNote",
 }
-FORBIDDEN_INPUT = {"Address", "Phone", "Mobile", "郵便番号", "電話", "住所"}
+FORBIDDEN_INPUT = {"Address", "Phone", "Mobile", "郵便番号", "電話", "携帯", "住所"}
 
 
 class ValidationError(ValueError):
@@ -56,9 +55,8 @@ class LedgerEntry:
     expected_next_import_version: int | None = None
     target_import_version: int | None = None
     imported_at: str = "synthetic-time"
-    before_values: dict[str, Any] | None = None
-    before_version: int | None = None
     before_etag: int | None = None
+    applied_etag: int | None = None
 
 
 class CustomerStore:
@@ -101,6 +99,12 @@ class ImportHarness:
     def __init__(self, store: CustomerStore | None = None) -> None:
         self.store = store or CustomerStore()
         self.ledger: dict[tuple[str, str], LedgerEntry] = {}
+        self.backups: dict[tuple[str, str], dict[str, Any] | None] = {}
+
+    @staticmethod
+    def _validate_run_id(run_id: str) -> None:
+        if not isinstance(run_id, str) or not run_id.strip():
+            raise ValidationError("RUN_ID_REQUIRED")
 
     @staticmethod
     def normalize(raw: Mapping[str, Any]) -> ImportRow:
@@ -121,10 +125,12 @@ class ImportHarness:
             raise ValidationError("TITLE_REQUIRED")
         values = {k: deepcopy(v) for k, v in raw.items() if k in ALLOWED_FIELDS}
         values["CustomerId"] = customer_id.strip()
-        values["Title"] = " ".join(unicodedata.normalize("NFKC", title).split())
-        values["NameNormalized"] = values["Title"].casefold()
+        values["Title"] = title.strip()
+        values["NameNormalized"] = " ".join(
+            unicodedata.normalize("NFKC", values["Title"]).split()
+        ).casefold()
         for field_name, choices in CHOICES.items():
-            if field_name in values and values[field_name] not in choices:
+            if field_name in values and values[field_name] not in (None, "") and values[field_name] not in choices:
                 raise ValidationError("INVALID_CHOICE")
         for field_name in ("RegisteredOn", "LastContactOn"):
             val = values.get(field_name)
@@ -139,16 +145,19 @@ class ImportHarness:
 
     def plan(self, rows: Iterable[Mapping[str, Any]], run_id: str) -> dict[str, Any]:
         """Create a PII-free dry-run plan; never mutates the customer store."""
-        if not run_id or not isinstance(run_id, str):
-            raise ValidationError("RUN_ID_REQUIRED")
+        self._validate_run_id(run_id)
         plans, quarantined = [], []
         seen: set[str] = set()
+        seen_customer_ids: set[str] = set()
         for index, raw in enumerate(rows, 1):
             try:
                 row = self.normalize(raw)
                 if row.source_row_key in seen:
                     raise ValidationError("DUPLICATE_SOURCE_ROW_KEY")
+                if row.customer_id in seen_customer_ids:
+                    raise ValidationError("DUPLICATE_CUSTOMER_ID")
                 seen.add(row.source_row_key)
+                seen_customer_ids.add(row.customer_id)
             except ValidationError as exc:
                 quarantined.append({"row": index, "error_code": exc.code})
                 continue
@@ -168,6 +177,7 @@ class ImportHarness:
                 "plans": plans, "quarantined": quarantined}
 
     def apply(self, raw: Mapping[str, Any], run_id: str, *, interrupt_after_customer_write: bool = False) -> LedgerEntry:
+        self._validate_run_id(run_id)
         row = self.normalize(raw)
         key = (row.source_row_key, run_id)
         entry = self.ledger.get(key)
@@ -177,16 +187,23 @@ class ImportHarness:
         if entry.action == "applied":
             entry.planned_action = "スキップ"
             return entry
+        if entry.action == "pending":
+            raise ValidationError("PENDING_REQUIRES_RECONCILE")
+        if entry.action == "rolled_back":
+            raise ValidationError("ROLLED_BACK_REQUIRES_NEW_RUN_ID")
+        if entry.action not in {"dry-run", "failed", "conflict", "stale"}:
+            raise ValidationError("INVALID_LEDGER_STATE")
         current, etag = self.store.read(row.customer_id)
+        entry.planned_action = "更新" if current else "新規"
         prior = current.get("ImportVersion", 0) if current else 0
         values = dict(row.values)
         values["RunId"] = run_id
         entry.expected_prior_import_version = prior
         entry.expected_next_import_version = prior + 1
         entry.target_import_version = None
-        entry.before_values = deepcopy(current)
-        entry.before_version = prior if current else None
         entry.before_etag = etag
+        entry.applied_etag = None
+        self.backups[key] = deepcopy(current)
         entry.action = "pending"
         try:
             updated = self.store.write(row.customer_id, values, etag, prior)
@@ -197,6 +214,7 @@ class ImportHarness:
             return entry
         entry.action = "applied"
         entry.target_import_version = updated["ImportVersion"]
+        entry.applied_etag = self.store.etags[row.customer_id]
         return entry
 
     def reconcile(self, run_id: str) -> dict[str, int]:
@@ -204,17 +222,22 @@ class ImportHarness:
         for (row_key, source_run), entry in self.ledger.items():
             if source_run != run_id or entry.action != "pending":
                 continue
-            current, _ = self.store.read(entry.target_customer_id)
+            current, current_etag = self.store.read(entry.target_customer_id)
             version = current.get("ImportVersion", 0) if current else 0
             target_run = current.get("RunId") if current else None
             expected_next = entry.expected_next_import_version
             if version == expected_next and target_run == run_id:
                 entry.action = "applied"
                 entry.target_import_version = expected_next
+                entry.applied_etag = current_etag
                 counts["applied"] += 1
             elif version == entry.expected_prior_import_version:
-                entry.action = "failed"
-                counts["failed"] += 1
+                if current_etag == entry.before_etag:
+                    entry.action = "failed"
+                    counts["failed"] += 1
+                else:
+                    entry.action = "conflict"
+                    counts["conflict"] += 1
             elif expected_next is not None and version > expected_next:
                 entry.action = "stale"
                 counts["stale"] += 1
@@ -227,15 +250,17 @@ class ImportHarness:
         entry = self.ledger[(row_key, run_id)]
         if entry.action != "applied":
             raise ValidationError("ROLLBACK_REQUIRES_APPLIED")
-        if entry.before_values is None:
-            # A creation is rolled back by removing the synthetic target item.
+        current, etag = self.store.read(entry.target_customer_id)
+        if (current is None
+                or current.get("ImportVersion") != entry.target_import_version
+                or etag != entry.applied_etag):
+            raise ConflictError("rollback target changed")
+        backup = self.backups[(row_key, run_id)]
+        if backup is None:
             self.store.customers.pop(entry.target_customer_id, None)
             self.store.etags.pop(entry.target_customer_id, None)
         else:
-            current, etag = self.store.read(entry.target_customer_id)
-            if current is None or current.get("ImportVersion") != entry.target_import_version:
-                raise ConflictError("rollback target changed")
-            self.store.customers[entry.target_customer_id] = deepcopy(entry.before_values)
+            self.store.customers[entry.target_customer_id] = deepcopy(backup)
             self.store.etags[entry.target_customer_id] = (etag or 0) + 1
         entry.action = "rolled_back"
         return entry
