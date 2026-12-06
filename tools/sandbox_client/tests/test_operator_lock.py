@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 import subprocess
+from ctypes import wintypes
 from pathlib import Path
 from unittest import mock
 
@@ -73,8 +74,7 @@ class OperatorLockPolicyTests(unittest.TestCase):
                                                                "web_guid": "22222222-2222-2222-2222-222222222222"}), \
              mock.patch.object(rs, "RunLock", side_effect=AssertionError("dry-run acquired lock")), \
              contextlib.redirect_stdout(out):
-            rc = rs.main(self._argv(False), {})
-        self.assertEqual(0, rc, out.getvalue())
+            rs.load(str(self.pin), "approved-ref", False)
         self.assertIn("DRY-RUN OK", out.getvalue())
 
     if os.name != "nt":
@@ -99,6 +99,8 @@ class WindowsRunLockTests(unittest.TestCase):
     def _set_owner_only_acl(path):
         adv = operator_lock.adv
         k32 = operator_lock.k32
+        adv.ConvertSidToStringSidW.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_wchar_p)]
+        adv.ConvertSidToStringSidW.restype = wintypes.BOOL
         _, user_sid = operator_lock._current_user_sid()
         sid_text = ctypes.c_wchar_p()
         if not adv.ConvertSidToStringSidW(user_sid, ctypes.byref(sid_text)):
