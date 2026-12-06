@@ -10,6 +10,7 @@ import tempfile
 import unittest
 import subprocess
 import textwrap
+from types import SimpleNamespace
 from ctypes import wintypes
 from pathlib import Path
 from unittest import mock
@@ -89,7 +90,7 @@ class OperatorLockPolicyTests(unittest.TestCase):
         with mock.patch.object(rs, "read_pin", return_value={"url": "https://nojimak.sharepoint.com/sites/CRM",
                                                                "site_guid": "11111111-1111-1111-1111-111111111111",
                                                                "web_guid": "22222222-2222-2222-2222-222222222222"}), \
-             mock.patch.object(rs.g, "SiteExpectation", return_value=object()), \
+             mock.patch.object(rs.g, "SiteExpectation", return_value=SimpleNamespace(url="https://nojimak.sharepoint.com/sites/CRM")), \
              mock.patch.object(rs.loader, "load_schema", return_value=({},)), \
              mock.patch.object(rs, "RunLock", HeldLock), \
              mock.patch.object(rs.g, "GraphClient") as client, \
@@ -102,6 +103,7 @@ class OperatorLockPolicyTests(unittest.TestCase):
 
     def test_failed_load_releases_acquired_lock(self):
         events = []
+        expected = SimpleNamespace(url="https://nojimak.sharepoint.com/sites/CRM")
         class TrackingLock:
             def __init__(self, path): events.append("constructed")
             def __enter__(self): events.append("acquired"); return self
@@ -109,7 +111,7 @@ class OperatorLockPolicyTests(unittest.TestCase):
         with mock.patch.object(rs, "read_pin", return_value={"url": "https://nojimak.sharepoint.com/sites/CRM",
                                                                "site_guid": "11111111-1111-1111-1111-111111111111",
                                                                "web_guid": "22222222-2222-2222-2222-222222222222"}), \
-             mock.patch.object(rs.g, "SiteExpectation", return_value=object()), \
+             mock.patch.object(rs.g, "SiteExpectation", return_value=expected), \
              mock.patch.object(rs.loader, "load_schema", return_value=({},)), \
              mock.patch.object(rs, "RunLock", TrackingLock), \
              mock.patch.object(rs.g, "GraphClient", return_value=object()), \
@@ -273,6 +275,9 @@ class WindowsRunLockTests(unittest.TestCase):
                 acl_ptr = ctypes.cast(acl, ctypes.c_void_p)
                 if not adv.InitializeAcl(acl_ptr, len(acl), 2): raise ctypes.WinError(ctypes.get_last_error())
                 if deny:
+                    adv.AddAccessDeniedAceEx.argtypes = [ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD,
+                                                         wintypes.DWORD, ctypes.c_void_p]
+                    adv.AddAccessDeniedAceEx.restype = wintypes.BOOL
                     if not adv.AddAccessDeniedAceEx(acl_ptr, 2, 0x1 | 0x2, 0x10000000, user):
                         raise ctypes.WinError(ctypes.get_last_error())
                     if not adv.AddAccessAllowedAceEx(acl_ptr, 2, 0x1 | 0x2, 0x10000000, user):
