@@ -278,7 +278,11 @@ class WindowsRunLockTests(unittest.TestCase):
                     adv.AddAccessDeniedAceEx.argtypes = [ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD,
                                                          wintypes.DWORD, ctypes.c_void_p]
                     adv.AddAccessDeniedAceEx.restype = wintypes.BOOL
-                    if not adv.AddAccessDeniedAceEx(acl_ptr, 2, 0x1 | 0x2, 0x10000000, user):
+                    # Deny creation of children while retaining the rights
+                    # needed to open and restore this directory's ACL. A
+                    # GENERIC_ALL deny prevents TemporaryDirectory cleanup
+                    # from resetting permissions on Windows CI.
+                    if not adv.AddAccessDeniedAceEx(acl_ptr, 2, 0x1 | 0x2, 0x2, user):
                         raise ctypes.WinError(ctypes.get_last_error())
                     if not adv.AddAccessAllowedAceEx(acl_ptr, 2, 0x1 | 0x2, 0x10000000, user):
                         raise ctypes.WinError(ctypes.get_last_error())
@@ -333,12 +337,15 @@ class WindowsRunLockTests(unittest.TestCase):
             self._set_owner_only_acl(self.parent)
 
     def test_deny_ace_is_rejected(self):
-        self._set_acl(self.parent, deny=True)
-        h = operator_lock._open(str(self.parent))
         try:
-            with self.assertRaises(operator_lock.LockError): operator_lock._security(h)
-        finally: operator_lock.k32.CloseHandle(h)
-        self._set_owner_only_acl(self.parent)
+            self._set_acl(self.parent, deny=True)
+            h = operator_lock._open(str(self.parent))
+            try:
+                with self.assertRaises(operator_lock.LockError): operator_lock._security(h)
+            finally:
+                operator_lock.k32.CloseHandle(h)
+        finally:
+            self._set_owner_only_acl(self.parent)
 
     def test_null_dacl_is_rejected(self):
         self._set_acl(self.parent, null_dacl=True)
