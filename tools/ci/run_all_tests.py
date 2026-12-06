@@ -47,6 +47,7 @@ SUITES = [
     Suite(name="loader_impl", path="tools/loader/tests/test_loader.py"),
     Suite(name="views_gen", path="tools/views_gen/tests/test_views_gen.py", allow_skip=True),
     Suite(name="views_formatters", path="tools/views/tests/test_formatters.py"),
+    Suite(name="views_schema_sync", path="tools/views/tests/test_formatting_and_caml_schema_sync.py"),
     Suite(name="migrate", path="tools/migrate/test_excel_v2_to_seed.py"),
     Suite(name="mapping", path="tools/mapping/test_legacy_to_seed.py"),
     Suite(name="migration_sf", path="tools/migration/tests/test_sf_to_crm.py"),
