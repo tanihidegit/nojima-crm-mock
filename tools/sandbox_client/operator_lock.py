@@ -106,7 +106,9 @@ if os.name == "nt":
 
     def _current_user_sid():
         token = wintypes.HANDLE()
-        _check(adv.OpenProcessToken(k32.GetCurrentProcess(), TOKEN_QUERY, ctypes.byref(token)))
+        # GetCurrentProcess is the (HANDLE)-1 pseudo handle. Passing its unsigned
+        # 64-bit Python integer through ctypes can overflow on Windows 64-bit.
+        _check(adv.OpenProcessToken(wintypes.HANDLE(-1), TOKEN_QUERY, ctypes.byref(token)))
         try:
             needed = wintypes.DWORD()
             adv.GetTokenInformation(token, TOKEN_USER, None, 0, ctypes.byref(needed))

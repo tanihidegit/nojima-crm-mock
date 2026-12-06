@@ -534,11 +534,12 @@ class MutantTests(unittest.TestCase):
                     def __init__(self, path): self.path = path
                     def __enter__(self): return self
                     def __exit__(self, *exc): return False
-                with mock.patch.object(mod, "RunLock", StubLock):
+                with mock.patch.object(mod, "RunLock", StubLock), \
+                     mock.patch.object(mod, "_external_lock_path", lambda value: value):
                     rc_mut = mod.main(["discover"], environ)
                 with mock.patch.object(rs, "RunLock", StubLock):
                     rc_real = rs.main(["discover"], environ)
-        self.assertEqual(0, rc_mut, "the mutant skipped the gate")
+        self.assertEqual(0, rc_mut, "the mutant skipped the gate: " + out.getvalue())
         self.assertEqual(1, rc_real)
 
 

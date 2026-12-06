@@ -71,7 +71,7 @@ class OperatorLockPolicyTests(unittest.TestCase):
              mock.patch.object(rs, "RunLock", side_effect=AssertionError("dry-run acquired lock")), \
              contextlib.redirect_stdout(out):
             rc = rs.main(self._argv(False), {})
-        self.assertEqual(0, rc)
+        self.assertEqual(0, rc, out.getvalue())
         self.assertIn("DRY-RUN OK", out.getvalue())
 
     if os.name != "nt":
