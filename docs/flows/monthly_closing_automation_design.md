@@ -18,7 +18,7 @@
 - `請求前 → 請求中` は請求書を発行した場合の遷移であり、`InvoiceDate` と `DueDate` が必須。フローは請求対象を抽出・確認し、請求書発行の確定がない行を状態変更しない。
 - 対象候補は `DueDate <= 締め月末` かつ `PaymentStatus = 請求前`。ただし `DueDate` 空、`Amount` 空／0、`WorkCode` 不整合、重複疑い、取消済み、請求日未確定は例外リストへ送り自動更新しない。請求前の行でも InvoiceDate が既にある等の不変条件違反があれば要確認。
 - 遷移直前に行を再取得し状態・必須列を検査する。成功時に `InvoiceDate`、確定した `DueDate`、`PaymentStatus=請求中` を一体で更新する。ETag/If-Match を用い、412 は再読込して再判定する。
-- 月次レポートの期末未回収残高（KPI-R1）は、締め月末日の 23:59:59（JST）時点において `PaymentStatus IN ('請求中', '未入金', '一部入金') AND (ReceivedAmount < Amount OR ReceivedAmount IS NULL)` の Payments を対象とする。DueDate による絞り込みはせず、翌月期日の請求中・一部入金も含める。期日超過未回収（KPI-R2）は別 KPI とし、`DueDate <= 月末 AND PaymentStatus != '入金済' AND PaymentStatus != '取消'` を対象とする。両 KPI の残額計算は `Σ max(Amount - COALESCE(ReceivedAmount, 0), 0)` とする。Amount が空の行は計算せず例外として扱う。
+- 月次レポートの期末未回収残高（KPI-R1）は、締め月末日の 23:59:59（JST）時点において `PaymentStatus IN ('請求中', '未入金', '一部入金') AND (ReceivedAmount < Amount OR ReceivedAmount IS NULL)` の Payments を対象とする。DueDate による絞り込みはせず、翌月期日の請求中・一部入金も含める。期日超過未回収（KPI-R2）は別 KPI とし、`DueDate <= 月末 AND PaymentStatus IN ('請求中', '未入金', '一部入金')` を対象とする。両 KPI の残額計算は `Σ max(Amount - COALESCE(ReceivedAmount, 0), 0)` とする。Amount が空の行は計算せず例外として扱う。
 - 予定額は DueDate 月、入金実績は ReceivedDate 月で別々に集計する。売上計上月（WorkHistory.SalesRecordedOn）や会計上の売上と混同しない。税区分未決のため金額レポートには「税込／税抜未確定」を表示する。
 - 月次実行は冪等とする。対象月・Payment item ID を実行台帳に記録し、完了済み行は再処理しない。手動修正は理由と実行者を記録し、行の削除で履歴を消さない。
 
@@ -56,7 +56,7 @@
 - **固定項目**: `PaymentId`, `WorkCode`, `CustomerCode`, `Amount`, `ReceivedAmount`, `PaymentStatus`, `DueDate`, `InvoiceDate`, `ReceivedDate`（いずれもスナップショット作成時の値）および `MonthEndSnapshotDate`（YYYY-MM-末）。月末締め処理と同時に保存し、翌営業日以降に元 Payments が更新されてもスナップショットの値を変更しない。したがって、元 Payments の後日の状態に依存せず、固定スナップショットから締め時点の対象行と残高を再現できること。
 - **保存先候補**: 別 SharePoint リスト `MonthlyPaymentsSnapshot`（schema 追加は別 HIGH schema PR）または Excel v3 の月次シート（PR #226 の拡張として別 LOW PR）。保存先の選定と実装は本PRの範囲外とし、別PRで行う。本書では保存先を2案併記し、どちらを採用しても上記項目と不変性を満たす。
 - **営業日実行との整合**: 月末が休日で処理を次営業日に行う場合も、スナップショットは月末 23:59:59（JST）の値でなければならない。次営業日までに Payments が更新されうるため、月末時点で候補を保存するか、月末時点の値を取得できる履歴機構を別途用意する。後日の現行値だけから月末値を推測しない。
-- **計算式と KPI**: KPI-R1 の対象は `PaymentStatus IN ('請求中', '未入金', '一部入金') AND (ReceivedAmount < Amount OR ReceivedAmount IS NULL)` であり、DueDate は問わない。KPI-R2 は `DueDate <= MonthEndSnapshotDate AND PaymentStatus != '入金済' AND PaymentStatus != '取消'`。いずれも残額は `Σ max(Amount - COALESCE(ReceivedAmount, 0), 0)` で再計算する。一部入金は差額、過入金は 0 として扱う。
+- **計算式と KPI**: KPI-R1 の対象は `PaymentStatus IN ('請求中', '未入金', '一部入金') AND (ReceivedAmount < Amount OR ReceivedAmount IS NULL)` であり、DueDate は問わない。KPI-R2 は `DueDate <= MonthEndSnapshotDate AND PaymentStatus IN ('請求中', '未入金', '一部入金')`。いずれも残額は `Σ max(Amount - COALESCE(ReceivedAmount, 0), 0)` で再計算する。一部入金は差額、過入金は 0 として扱う。
 
 ## 6. 実装境界・未決事項
 

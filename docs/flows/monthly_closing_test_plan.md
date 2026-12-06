@@ -19,6 +19,8 @@
 | I | DueDate=翌月、状態=請求中、Amount=100, ReceivedAmount=0 | KPI-R1 に100を含め、KPI-R2 には含めない |
 | J | DueDate=翌月、状態=一部入金、Amount=100, ReceivedAmount=40 | KPI-R1 に60を含め、KPI-R2 には含めない |
 | K | DueDate=月末以前、状態=一部入金、Amount=100, ReceivedAmount=120 | KPI-R1/R2 の残額は0 |
+| L | DueDate=月末以前、状態=請求前、Amount=100, ReceivedAmount=0 | KPI-R1/R2 とも対象外 |
+| M | 任意期日、状態=請求前、Amount=100, ReceivedAmount=0 | KPI-R1/R2 とも対象外 |
 
 ### 月次スナップショットのテスト
 
@@ -26,7 +28,7 @@
 - **T-2 元 Payments 更新からの独立性**: 翌月以降に元 Payments の `Amount`, `ReceivedAmount`, `PaymentStatus`, `DueDate` 等を更新し、月次スナップショットの全保存値が変化しないことを確認する。
 - **T-3 スナップショットからの再計算**: スナップショットだけを使い、KPI-R1 と KPI-R2 の各対象条件で抽出した行に対し、それぞれ `Σ max(Amount - COALESCE(ReceivedAmount, 0), 0)` を再計算する。月次レポートの各 KPI と一致し、一部入金は差額で計上されることを確認する。
 - **T-4 翌月期日の未回収**: DueDate が翌月の請求中行と一部入金行（表の I/J）をスナップショットに含め、KPI-R1 にそれぞれの未回収額を含めること、KPI-R2 には含めないことを確認する。
-- **T-5 当月期日超過 KPI**: KPI-R2 が `DueDate <= MonthEndSnapshotDate AND PaymentStatus != '入金済' AND PaymentStatus != '取消'` の行だけを対象にすることを確認する。翌月期日、入金済、取消は対象外となり、DueDate が月末以前の対象行だけが計上される。
+- **T-5 当月期日超過 KPI と請求前の除外**: KPI-R2 が `DueDate <= MonthEndSnapshotDate AND PaymentStatus IN ('請求中', '未入金', '一部入金')` の行だけを対象にすることを確認する。表の L の請求前かつ月末以前の行は KPI-R2 に含まれず、表の M の請求前行は任意期日でも KPI-R1 に含まれないことを確認する。翌月期日、入金済、取消も KPI-R2 対象外となる。
 - **T-6 過入金**: Amount=100、ReceivedAmount=120 の行で `max(Amount - COALESCE(ReceivedAmount, 0), 0)` が0となり、KPI-R1/R2 の残高に負額が発生しないことを確認する。
 - **T-7 取消の除外**: PaymentStatus=取消の行は、期日と入金額にかかわらず KPI-R1/R2 のどちらにも含まれないことを確認する。
 
