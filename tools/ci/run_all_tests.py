@@ -73,6 +73,7 @@ SUITES = [
     Suite(name="ci_self",     path="tools/ci/test_run_all_tests.py"),
     Suite(name="a11y_check", path="tools/a11y/tests/test_a11y.py"),
     Suite(name="kpi_compute", path="tools/kpi/tests/test_compute_kpi.py", min_tests=15),
+    Suite(name="monthly_closing", path="tools/monthly_closing/tests/test_monthly_closing.py"),
     Suite(name="terminology_tests", path="tools/terminology/tests/test_check_terms.py", min_tests=13),
     Suite(name="terminology_check", path="tools/terminology/check_terms.py", kind="script_check", warning_only=True),
     Suite(name="opp_to_work", path="tools/opp_to_work/tests/test_opp_to_work.py", min_tests=25),
