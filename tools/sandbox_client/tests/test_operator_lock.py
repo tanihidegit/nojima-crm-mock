@@ -72,6 +72,7 @@ class OperatorLockPolicyTests(unittest.TestCase):
              mock.patch.object(rs, "read_pin", return_value={"url": "https://nojimak.sharepoint.com/sites/CRM",
                                                                "site_guid": "11111111-1111-1111-1111-111111111111",
                                                                "web_guid": "22222222-2222-2222-2222-222222222222"}), \
+             mock.patch.object(rs.g, "SiteExpectation", return_value=None), \
              mock.patch.object(rs, "RunLock", side_effect=AssertionError("dry-run acquired lock")), \
              contextlib.redirect_stdout(out):
             rs.load(str(self.pin), "approved-ref", False)
@@ -99,31 +100,33 @@ class WindowsRunLockTests(unittest.TestCase):
     def _set_owner_only_acl(path):
         adv = operator_lock.adv
         k32 = operator_lock.k32
-        adv.ConvertSidToStringSidW.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_wchar_p)]
-        adv.ConvertSidToStringSidW.restype = wintypes.BOOL
+        adv.InitializeAcl.argtypes = [ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD]
+        adv.InitializeAcl.restype = wintypes.BOOL
+        adv.AddAccessAllowedAceEx.argtypes = [ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD,
+                                              wintypes.DWORD, ctypes.c_void_p]
+        adv.AddAccessAllowedAceEx.restype = wintypes.BOOL
         _, user_sid = operator_lock._current_user_sid()
-        sid_text = ctypes.c_wchar_p()
-        if not adv.ConvertSidToStringSidW(user_sid, ctypes.byref(sid_text)):
+        acl = ctypes.create_string_buffer(1024)
+        acl_ptr = ctypes.cast(acl, ctypes.c_void_p)
+        if not adv.InitializeAcl(acl_ptr, len(acl), 2):
             raise ctypes.WinError(ctypes.get_last_error())
+        # An explicit inheritable ACE for TokenUser works for elevated CI even
+        # when the new directory's inherited default owner would be Administrators.
+        if not adv.AddAccessAllowedAceEx(acl_ptr, 2, 0x1 | 0x2, 0x10000000, user_sid):
+            raise ctypes.WinError(ctypes.get_last_error())
+        h = operator_lock._open(str(path), operator_lock.FILE_READ_ATTRIBUTES | operator_lock.READ_CONTROL |
+                                0x00040000 | operator_lock.WRITE_OWNER, directory=True)
         try:
-            # An explicit ACE for TokenUser works for elevated runners whose
-            # default directory owner may be Administrators.
-            result = subprocess.run(["icacls", str(path), "/inheritance:r", "/grant:r",
-                                     "*%s:(OI)(CI)F" % sid_text.value],
-                                    capture_output=True, text=True)
-            if result.returncode:
-                raise RuntimeError("icacls could not set disposable test ACL: " + result.stderr)
-            h = operator_lock._open(str(path), operator_lock.FILE_READ_ATTRIBUTES | operator_lock.READ_CONTROL |
-                                    0x00080000, directory=True)
-            try:
-                status = adv.SetSecurityInfo(h, 1, operator_lock.OWNER_SECURITY_INFORMATION,
-                                             user_sid, None, None, None)
-                if status != 0:
-                    raise ctypes.WinError(status)
-            finally:
-                k32.CloseHandle(h)
+            status = adv.SetSecurityInfo(h, 1, operator_lock.OWNER_SECURITY_INFORMATION,
+                                         user_sid, None, None, None)
+            if status != 0:
+                raise ctypes.WinError(status)
+            status = adv.SetSecurityInfo(h, 1, operator_lock.DACL_SECURITY_INFORMATION | 0x80000000,
+                                         None, None, acl_ptr, None)
+            if status != 0:
+                raise ctypes.WinError(status)
         finally:
-            k32.LocalFree(sid_text)
+            k32.CloseHandle(h)
 
     def test_acquire_excludes_second_process_and_release_removes_nonce_owned_lock(self):
         with operator_lock.RunLock(self.lock_path):
