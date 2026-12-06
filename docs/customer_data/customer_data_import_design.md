@@ -6,7 +6,7 @@
 
 ## 1. 前提と対応可能範囲
 
-`CustomersV1` は検証用リストであり、必須の一意キー `CustomerId`、標準の `Title` のほか、CustomerType、CustomerStatus、SalesRep、Area、RegisteredOn、LastContactOn、NameNormalized、DedupState、MergedIntoId、RunId、LastContactNote を持つ。照合台帳は新規SharePointリスト `CustomerImportLedger` を推奨する。これは提案のみで、正式な列定義・choice・権限は将来の別HIGH schema PRで設計/レビュー/承認する。このPRでは `provisioning/schema/lists.json` を変更しない。
+`CustomersV1` は検証用リストであり、必須の一意キー `CustomerId`、標準の `Title` のほか、CustomerType、CustomerStatus、SalesRep、Area、RegisteredOn、LastContactOn、NameNormalized、DedupState、MergedIntoId、RunId、LastContactNote を持つ。照合台帳は新規SharePointリスト `CustomerImportLedger` を推奨する。これは提案のみで、正式な列定義・choice・権限は将来の別HIGH schema PRで設計/レビュー/承認する。このPRでは `provisioning/schema/lists.json` を変更しない。顧客側の `ImportVersion` も同じく別HIGH schema PRで追加する。
 
 既存のヘッダー評価では列C「氏名」は `Title` の候補だが、行の顧客性と個人/法人の命名規則は未確認である。住所・郵便番号・電話・携帯、契約/工事情報、担当の意味・粒度等も未決またはスキーマに未表現であり、機械的に転記しない。したがって、初回の書込対象・必須列・選択肢の対応はデータ責任者/POの承認済みクロスウォークがそろうまで **ゼロ列（dry-runのみ）** とする。列名や値域は原本・承認済み見出し定義と突合し、推定で列を割り当てない。
 
@@ -17,7 +17,7 @@
 | ソース構造として既存記録にある事実 | シート `令和5年度`、見出し行2–3、627行、78列 | 構造情報のみ。最新ファイルで再確認必須。 |
 | 候補 | C列 `氏名` | `Title` 候補に限定。顧客単位の行粒度と法人表記の承認前は隔離し書き込まない。 |
 | 未承認/未表現 | 住所、郵便番号、電話、携帯、備考、工事/契約/設計/業者/設備の列 | 取込対象外。既存クロスウォークや顧客ライフサイクル資料の決定を優先。 |
-| 取込管理列（将来クロスウォーク承認後） | `SourceRowKey`（ブック内の安定した行キー） | 顧客ID + 台帳内連番等から作る行一意キーをPO承認。行番号だけを永続キーにしない。欠落/重複は停止。 |
+| 取込管理列（将来クロスウォーク承認後） | `SourceRowKey`（ブック内の安定した行キー） | 同じ論理Excel行で全実行共通のキー。原則、承認済み顧客IDまたは顧客ID+行内連番。顧客IDが確定できない場合のみシート内行番号を候補とし、挿入/並替えで変わらない保証がないため手動照合を必須にする。欠落/重複は停止。 |
 | ターゲット必須 | `CustomerId` Text, unique, required | CRM発行の安定キーを使用。行順・氏名・住所から生成しない。既存IDとの対応表がなければ要手動確定。 |
 | 選択肢 | CustomerType: `個人`/`法人`; CustomerStatus: `OB`/`商談中`/`見込み`/`小口のみ`; DedupState: `通常`/`重複候補`/`統合済` | 完全一致のみ許容。空値は空欄またはスキーマ既定。未知値を類推/自動追加せず行エラーにする。 |
 | 日付/自由入力 | DateTimeは暦日として妥当な値のみ。Text/Noteは承認済みの長さ上限、改行、空欄規則を実装前に固定 | Excel表示形式に頼らずセル値と明示形式を検証。不正/曖昧日付は行エラー。 |
@@ -53,6 +53,7 @@
 | 承認済み登録/最終接点日 | `RegisteredOn` / `LastContactOn` | 日付意味・粒度を確認後。Excel日付シリアルを曖昧に解釈しない。 |
 | 承認済み接点要約 | `LastContactNote` | 最新接点メモと確認できる場合のみ。一般備考を流用しない。 |
 | `RunId` | `RunId` | 全レコードへ同一の一意なバッチIDを記録。 |
+| 別HIGH schema PRで追加 | `ImportVersion` (Number) | 新規作成時1、既存顧客の承認済み更新ごとに+1。`RunId` は最後に反映したSourceRunIdと同時更新する。 |
 | 連絡先、契約金額、工事、仕様、業者等 | — | 現行CustomersV1の対象外。新列/List/別マッピングは別設計と承認。 |
 
 `Title`はSharePointの標準列であり、上表は追加フィールドだけの列挙ではない。実装者は最新`lists.json`から内部名・型・選択肢を再照合する。schema変更はこのPRに含めない。
@@ -73,13 +74,20 @@
 | `SourceRowKey` | Text、Excel行の一意識別子 | 顧客ID + 連番等の承認済み安定規則。行の並べ替えで変わらない。 |
 | `SourceRunId` | Text、取込実行ID | 1回の実行で発行したUUIDまたは `日時+操作者` の一意値。全行で共通。 |
 | `TargetCustomerId` | Lookup → `CustomersV1.CustomerId` | 対象が未確定の新規行では空を許容する案。実際の必須/任意はschema PRで定義。 |
+| `TargetImportVersion` | Number | CustomersV1へ反映した版。applied確定時に保存し、CustomersV1.ImportVersionとの照合に使う。 |
 | `PlannedAction` | Choice: 新規/更新/スキップ/削除候補 | 行に対する予定処理。候補値は本書の案で、schema PRで正式化。 |
-| `Action` | Choice: dry-run/applied | dry-runでは`dry-run`を記録。本番で成功した場合のみ`applied`へ昇格。追加選択肢と失敗状態は別schema設計で確定。 |
+| `Action` | Choice案: dry-run/pending/applied/failed/rolled_back | dry-run差分記録後、本番処理開始前に`pending`、CustomersV1更新後に`applied`。失敗と復旧は`failed`/`rolled_back`。正式choiceはschema PRで確定。 |
 | `ImportedAt` | DateTime | 台帳行を初回記録した時刻。dry-run記録時刻を保持し、適用時に上書きしない。適用時刻が必要なら`AppliedAt`を別列としてschema PRで検討。 |
 | `Operator` | Person | 実行者。管理者のEntra IDを記録。 |
 
-- 重複/冪等性の既定: 同一 `SourceRowKey` に `Action=applied` が既にあれば新たな作成/更新をせず `PlannedAction=スキップ` とする。過去に適用した行を意図して再取込する場合は通常再実行を止め、データオーナー承認を得た訂正/再処理手順を別RunIdで記録する。SourceRowKeyの再利用規則・訂正方法はschema/実装PRで確定する。
-- `SourceRunId` は実行開始前にUUIDまたは日時+操作者で発行し、dry-runと承認後の適用を同一実行として結び付ける。新しい再実行には別RunIdを発行する。
+- `SourceRowKey` は同一論理Excel行を識別し、複数回の取込でも同じ値を使う。顧客IDがある場合はそのID、複数行を顧客に対応させる場合は顧客ID+安定した行内連番を用いる。行番号だけを使う場合は並替え/行挿入が識別子を変えるため、都度全件照合する。
+- `SourceRunId` は1回の取込実行を識別し、開始時にUUIDまたは日時+操作者で発行する。台帳レコードの一意キーは `(SourceRowKey, SourceRunId)` ペアであり、`SourceRowKey` 単独では一意ではない。SharePointの複合一意制約が使えない場合は、RunId単位の排他実行と作成前のペア照合で二重登録を防ぐ。
+- 冪等性の対象は同一 `(SourceRowKey, SourceRunId)` の再試行のみ。同じペアの `Action=applied` はスキップする。同じSourceRowKeyでも異なるSourceRunIdなら新しい履歴行を作り、最新の承認済み差分を更新として適用できる（過去RunId横断の永久スキップは禁止）。中断した同一RunIdを再開するときだけ、そのRunIdで完了済みの行をスキップする。
+- CustomersV1に `ImportVersion` (Number) を導入する案。初回作成は1、更新ごとに現行値から+1。CustomersV1への更新は `ImportVersion` と `RunId=SourceRunId` を同じ更新要求で保存する。成功した台帳の `applied` 行には `TargetImportVersion` として適用後版を記録し、どのRunIdがどの版を適用したか照合する。`ImportVersion`/追加台帳列は別HIGH schema PR対象。
+- 実行手順はRunIdごとにdry-runを確認し、その承認後に同じRunIdを本番適用へ進める。中断RunIdは次回開始時に全件照合して再開または破棄/取消しを選ぶ。破棄する場合は影響のないpending台帳行を削除してから再実行し、新しいRunIdを発行する。
+- 二段階書込は台帳pending記録→CustomersV1更新→台帳applied確定の順とする。CustomersV1更新成功後にapplied記録が失敗した場合は、次回実行の冒頭でpending/失敗行を再照合する。対象CustomersV1の`RunId`がそのSourceRunIdかつ`ImportVersion`が台帳の期待版と一致すれば、データオーナー/管理者が台帳を`applied`へ補正する。RunId/版が一致せずCustomer更新も確認できない場合は、Customer書込がなかったことを確認後にpending行を除去し、同じペアを再試行する。判断不能・部分更新・競合は自動再試行せず停止して手動reconciliationする。
+- `ImportVersion`が意図した版を含むかの判断には、更新前期待版、更新後期待版、CustomersV1.RunIdを併用する。RunIdだけで一致しない場合や他処理が後続更新した場合は自動でappliedにせず、RunId履歴とバックアップから管理者が突合する。
+- ロールバックはバックアップまたは保存済み前バージョンからCustomersV1値とImportVersionを復元し、台帳を`rolled_back`へ遷移させる。復元後は再照合し、新規SourceRunIdを発行してクリーンな実行としてやり直す。実装で前版値を安全に復元できるまで、本番バッチは許可しない。
 - 最低1年間保持する。以後は月次でSharePointアーカイブリストまたはアクセス制限付きExcelエクスポートへ退避し、件数/キー照合後に原本を削除する。保持期間・削除承認・アーカイブ権限はschema/運用決定で正式化する。
 - 権限案: 管理者 Full、他役割 Read。作成/更新は管理者のみに制限し、一般利用者は閲覧のみ。別HIGH schema PRでリスト権限の継承解除/適用方式をレビューする。
 - 代替の暫定案として、既存 `ActivityLogs` に `ActivityType=その他`、`Summary` に `CUSTOMER_IMPORT:SourceRowKey=X,RunId=Y,TargetCustomerId=Z,Action=A` 形式で記録できる。ただし既存必須列（CustomerId/ActivityDateTime/AssignedTo等）を満たし、ActivityLogs本来の営業活動を混在させない運用承認が前提。専用列/choice/権限/保持を持つCustomerImportLedgerを推奨し、ActivityLogs流用は暫定代替に限定する。

@@ -13,14 +13,19 @@
 | UT-03 | Choice/型 | 有効な選択肢、不明Choice、空欄、日付境界/不正日付、文字長境界 | 有効値のみ通過。不正値は該当行を隔離し、部分書込なし（既定）。 |
 | UT-04 | 名寄せ候補 | 正規化後同姓名、別電話/住所、同一電話または住所候補、複数候補、法人表記差 | 候補を検知して`重複候補`相当の確認へ送り、自動統合/自動更新しない。未承認の電話/住所は入力自体を拒否。 |
 | ID-01 | 冪等性 | 同一ファイル指紋・同一RunIdで2回dry-run、および承認済みsandbox適用を2回 | 2回目の追加0件、既存重複0件。RunId/SourceRowKeyの照合が再現可能。 |
-| ID-01a | 台帳の再実行 | 同一`SourceRowKey`で`Action=applied`の台帳行がある状態で再実行 | CustomersV1への書込なし、`PlannedAction=スキップ`。訂正再処理は承認済み別RunIdの経路以外では拒否。 |
-| ID-01b | dry-runから適用 | 同一行をdry-runで記録後、承認済みsandbox適用を実施 | dry-run記録の`Action`が適用成功時のみ`applied`へ昇格し、`ImportedAt`は保持。失敗時は`dry-run`のまま。 |
+| ID-01a | 台帳の再実行 | 同一`(SourceRowKey, SourceRunId)`で`Action=applied`済みの行を再試行 | CustomersV1への再書込なし、`PlannedAction=スキップ`。 |
+| ID-01b | 別RunIdの更新 | 同一SourceRowKeyで新しいSourceRunIdを発行し、変更済み架空顧客を適用 | 永久スキップせず更新。ImportVersionが1増え、CustomersV1.RunIdが新SourceRunIdに一致。台帳は別ペアで履歴保持。 |
+| ID-01c | dry-runから適用 | 同一行をdry-runで記録後、承認済みsandbox適用を実施 | Actionが成功時のみ`applied`へ昇格し、`ImportedAt`は保持。TargetImportVersionが反映後版と一致。失敗時は`pending`/`failed`。 |
+| ID-01d | 一意性スコープ | 同一SourceRowKeyを異なるSourceRunIdで登録、同一ペアを二重登録 | 別RunIdは許容し、同一ペアの重複を排他実行/事前照合で防止。 |
 | ID-02 | 入力並べ替え | 同一架空行を異なる行順に並べ替え | 同一顧客キーに対する操作分類とターゲット内容が一致。行番号にIDが依存しない。 |
 | DF-01 | 既存更新 | 既存架空顧客の承認済み列を1つ変更、別列は空欄にする | 承認済み変更だけ更新し、空欄は既存値を消さない。CRM側編集競合は要確認で停止。 |
 | DF-02 | 追加・削除候補 | 新規架空顧客追加、既存顧客を入力から除外 | 新規は追加候補、欠落顧客は削除候補レポートのみ。削除/無効化を実行しない。 |
 | ER-01 | 文字コード | UTF-8 BOMあり/なし、CP932対応を承認時に指定、無効バイト列 | 仕様で許可した形式のみ正しく読める。文字化け/不正バイトを検知した場合は書込ゼロ。 |
 | ER-02 | 不正構造 | シート名違い、ヘッダー行ずれ、空シート、数式エラー、非表示行、想定外の追加列 | fail-closedし、対象範囲を曖昧に処理しない。 |
 | ER-03 | 部分失敗/再試行 | sandboxで一時的なスロットル/接続失敗、特定行の拒否を模擬 | RunIdで再開でき、再実行の重複0。未完了/失敗/成功件数が照合できる。 |
+| ER-04 | CustomersV1成功後の台帳失敗 | CustomersV1更新を成功させ、その直後の台帳Action更新を失敗させる | 次回冒頭のreconciliationでCustomersV1.RunId+ImportVersionが期待値なら台帳をappliedへ補正。未反映ならpending行を除去し同ペアを再試行。競合/判断不能は自動更新しない。 |
+| ER-05 | 中断RunIdの再開/破棄 | RunId内にapplied/pending/failedを混在させ、中断後に再開または破棄 | 再開時は同一RunIdのapplied行のみスキップし未完了だけ処理。破棄後は新RunIdで実行。 |
+| ER-06 | rollback | 適用済みの合成顧客を保存済み前版へ復元 | 旧値/ImportVersionを復元し、台帳は`rolled_back`。再実行は新SourceRunId。 |
 | AU-01 | dry-run/ログ | dry-run実行とレポート検査 | dry-runはCustomersV1への書込なし。照合台帳への監査記録のみ`Action=dry-run`で許容。件数・行番号・匿名化コードのみで個人値/自由記述なし。 |
 | AU-02 | 保持/権限 | 合成台帳行で権限・保持設定を確認 | 管理者Full、他役割Read。1年以上保持し、月次アーカイブ後に件数/キーが一致する。 |
 
