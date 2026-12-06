@@ -299,6 +299,8 @@ class TimeoutCodeTests(Mutator):
             def __enter__(self): return self
             def __exit__(self, *exc): return False
         with mock.patch.object(module, "RunLock", StubLock), \
+             mock.patch.object(module, "_external_lock_path",
+                               return_value=str(Path(tempfile.gettempdir()) / "operator.lock")), \
              mock.patch.object(g, "UrllibTransport", lambda *a, **k: self.Boom()), contextlib.redirect_stdout(out):
             rc = module.main(["discover"], dict(GATE), lock_path=self.tmp / "operator.lock")
         return rc, out.getvalue().strip()
