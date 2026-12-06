@@ -299,10 +299,17 @@ if os.name == "nt":
                 self._close()
             if cleanup_error:
                 message = "RUN_LOCKED; owned lock cleanup failed, inspect the lock before retrying"
-                original = exc[0] if exc else None
+                original = exc[1] if len(exc) > 1 else None
                 if original is not None:
-                    if hasattr(original, "add_note"):
-                        original.add_note(message)
+                    try:
+                        setattr(original, "lock_cleanup_error", message)
+                    except BaseException:
+                        pass
+                    try:
+                        if hasattr(original, "add_note"):
+                            original.add_note(message)
+                    except BaseException:
+                        pass
                     return False
                 raise LockError(message) from cleanup_error
             return False

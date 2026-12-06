@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 import subprocess
+import textwrap
 from ctypes import wintypes
 from pathlib import Path
 from unittest import mock
@@ -186,6 +187,26 @@ class WindowsRunLockTests(unittest.TestCase):
                     self.fail("second lock acquisition succeeded")
         self.assertFalse(self.lock_path.exists())
 
+    def test_subprocess_cannot_acquire_lock_held_by_parent_process(self):
+        code = textwrap.dedent("""
+            import sys
+            sys.path.insert(0, sys.argv[1])
+            import operator_lock
+            try:
+                with operator_lock.RunLock(sys.argv[2]):
+                    print("UNEXPECTED_ACQUIRED")
+            except operator_lock.LockError:
+                print("LOCKED_AS_EXPECTED")
+                raise SystemExit(23)
+            raise SystemExit(0)
+        """)
+        env = dict(os.environ, PYTHONUTF8="1", PYTHONPATH=str(PKG))
+        with operator_lock.RunLock(self.lock_path):
+            proc = subprocess.run([sys.executable, "-c", code, str(PKG), str(self.lock_path)],
+                                  capture_output=True, text=True, encoding="utf-8", env=env, timeout=30)
+        self.assertEqual(23, proc.returncode, proc.stdout + proc.stderr)
+        self.assertIn("LOCKED_AS_EXPECTED", proc.stdout)
+
     def test_parent_rename_is_denied_while_validated_handles_are_held(self):
         lock = operator_lock.RunLock(self.lock_path)
         lock.__enter__()
@@ -266,31 +287,28 @@ class WindowsRunLockTests(unittest.TestCase):
             operator_lock.k32.CloseHandle(h)
 
     def test_foreign_owner_is_rejected(self):
-        sid = ctypes.c_void_p()
         adv = operator_lock.adv
         adv.ConvertStringSidToSidW.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_void_p)]
         adv.ConvertStringSidToSidW.restype = wintypes.BOOL
-        if not adv.ConvertStringSidToSidW("S-1-5-32-544", ctypes.byref(sid)):
+        foreign_sid = ctypes.c_void_p()
+        if not adv.ConvertStringSidToSidW("S-1-5-32-544", ctypes.byref(foreign_sid)):
             raise ctypes.WinError(ctypes.get_last_error())
-        changed_owner = False
         try:
-            h = operator_lock._open(str(self.parent), operator_lock.FILE_READ_ATTRIBUTES | operator_lock.READ_CONTROL |
-                                    0x00040000 | operator_lock.WRITE_OWNER, directory=True)
-            try:
-                status = adv.SetSecurityInfo(h, 1, operator_lock.OWNER_SECURITY_INFORMATION, sid, None, None, None)
-                if status != 0:
-                    self.skipTest("runner token cannot set Administrators as owner")
-                changed_owner = True
-            finally:
-                operator_lock.k32.CloseHandle(h)
+            # Use the real current-user-owned directory handle, but make the
+            # validator compare its owner with a distinct TokenUser SID. This
+            # exercises the actual owner check without requiring elevated CI.
+            user_buf, actual_user = operator_lock._current_user_sid()
+            self.assertFalse(operator_lock.adv.EqualSid(actual_user, foreign_sid))
             h = operator_lock._open(str(self.parent))
             try:
-                with self.assertRaises(operator_lock.LockError): operator_lock._security(h)
-            finally: operator_lock.k32.CloseHandle(h)
+                with mock.patch.object(operator_lock, "_current_user_sid",
+                                       return_value=(ctypes.create_string_buffer(1), foreign_sid)):
+                    with self.assertRaises(operator_lock.LockError):
+                        operator_lock._security(h)
+            finally:
+                operator_lock.k32.CloseHandle(h)
         finally:
-            operator_lock.k32.LocalFree(sid)
-            if changed_owner:
-                self._set_owner_only_acl(self.parent)
+            operator_lock.k32.LocalFree(foreign_sid)
 
     def test_foreign_ace_is_rejected(self):
         sid = ctypes.c_void_p()
@@ -334,6 +352,41 @@ class WindowsRunLockTests(unittest.TestCase):
         with mock.patch.object(operator_lock.k32, "WriteFile", side_effect=KeyboardInterrupt):
             with self.assertRaises(KeyboardInterrupt): operator_lock.RunLock(self.lock_path).__enter__()
         self.assertFalse(self.lock_path.exists())
+
+    def test_partial_create_new_file_security_failure_cleans_created_file(self):
+        with mock.patch.object(operator_lock.adv, "SetSecurityInfo", return_value=5):
+            with self.assertRaises(operator_lock.LockError):
+                operator_lock.RunLock(self.lock_path).__enter__()
+        self.assertFalse(self.lock_path.exists())
+
+    def test_partial_cleanup_failure_preserves_exception_and_surfaces_note(self):
+        with mock.patch.object(operator_lock.k32, "WriteFile", return_value=0), \
+             mock.patch.object(operator_lock.k32, "SetFileInformationByHandle", return_value=0):
+            with self.assertRaises(operator_lock.LockError) as caught:
+                operator_lock.RunLock(self.lock_path).__enter__()
+        self.assertIsInstance(caught.exception.__cause__, OSError)
+        self.assertIn("partial lock cleanup failed", str(caught.exception))
+        self.assertTrue(self.lock_path.exists())
+        self.lock_path.unlink()
+
+    def test_partial_base_exception_cleanup_failure_preserves_exception_and_note(self):
+        with mock.patch.object(operator_lock.k32, "WriteFile", side_effect=KeyboardInterrupt), \
+             mock.patch.object(operator_lock.k32, "SetFileInformationByHandle", return_value=0):
+            with self.assertRaises(KeyboardInterrupt) as caught:
+                operator_lock.RunLock(self.lock_path).__enter__()
+        self.assertTrue(any("partial lock cleanup failed" in n for n in getattr(caught.exception, "__notes__", [])))
+        self.assertTrue(self.lock_path.exists())
+        self.lock_path.unlink()
+
+    def test_body_exception_survives_cleanup_failure_with_note(self):
+        lock = operator_lock.RunLock(self.lock_path)
+        with mock.patch.object(operator_lock.k32, "SetFilePointerEx", return_value=0):
+            with self.assertRaisesRegex(ValueError, "body failed") as caught:
+                with lock:
+                    raise ValueError("body failed")
+        self.assertTrue(any("owned lock cleanup failed" in n for n in getattr(caught.exception, "__notes__", [])))
+        self.assertTrue(self.lock_path.exists())
+        self.lock_path.unlink()
 
     def test_junction_component_is_rejected(self):
         target = Path(self.tmp.name) / "target"
