@@ -53,6 +53,7 @@ SUITES = [
     Suite(name="legacy_link", path="tools/legacy_link/test_legacy_panel_builder.py"),
     Suite(name="verify", path="tools/verify/test_audit_verifier.py"),
     Suite(name="schema_diff", path="tools/schema_diff/tests/test_schema_diff.py"),
+    Suite(name="lookup_integrity", path="tools/schema_diff/tests/test_lookup_integrity.py"),
     Suite(name="contract", path="tools/contract/tests/test_contract.py"),
     Suite(name="land_check", path="tools/integration/tests/test_land_check.py"),
     Suite(name="karte_bundle", path="tools/karte_bundle/test_bundle.py"),
