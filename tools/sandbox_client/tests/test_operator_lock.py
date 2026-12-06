@@ -68,6 +68,9 @@ class OperatorLockPolicyTests(unittest.TestCase):
     def test_dry_run_does_not_require_or_acquire_operator_lock(self):
         out = io.StringIO()
         with mock.patch.object(rs.loader, "validate", return_value=([], {"rowCounts": {}})), \
+             mock.patch.object(rs, "read_pin", return_value={"url": "https://nojimak.sharepoint.com/sites/CRM",
+                                                               "site_guid": "11111111-1111-1111-1111-111111111111",
+                                                               "web_guid": "22222222-2222-2222-2222-222222222222"}), \
              mock.patch.object(rs, "RunLock", side_effect=AssertionError("dry-run acquired lock")), \
              contextlib.redirect_stdout(out):
             rc = rs.main(self._argv(False), {})
