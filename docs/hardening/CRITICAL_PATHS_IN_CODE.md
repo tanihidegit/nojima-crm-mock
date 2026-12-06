@@ -57,17 +57,17 @@ contract.py: lists.json から UI 用データ契約(docs/contract/crm_contract.
 
 ### #73: RunLock(自分のロックだけを解放)
 - 問題(#57 round3 MINOR 2): 旧 `__exit__` が「パス上にあるもの」を無条件に削除し、ロックが置換されると第三の実行が取得できた。
-- 現行実装(コードの docstring): ロックは `.sandbox_run.lock`(`run_sandbox.py` と同じディレクトリ、git 管理外)の**ディレクトリ**で、中に nonce 名の 1 ファイル(PID と UTC 開始時刻)を持つ。公開は「完全に作った private ディレクトリを lock パスへ 1 回の atomic rename」。
+- 現行実装(コードの docstring): canonical lock path は `tools/sandbox_client/.sandbox_run.lock`(`run_sandbox.py` と同じディレクトリ)であり、**リポジトリ checkout 内**にある。Git 管理外/ignore 対象であっても repository 外ではない。ロックは nonce 名の 1 ファイル(PID と UTC 開始時刻)を含む**ディレクトリ**で、公開は「完全に作った private ディレクトリを lock パスへ 1 回の atomic rename」。
   - 取得: パスに**何か**(ファイル・ディレクトリ・宙に浮いたリンク含む)あれば `RUN_LOCKED`(フェイルクローズ)。
   - 解放: 自分の nonce ファイルを unlink(置換されていればその名前は解決されないので何も消さない)→ リンク/reparse point でなければ `rmdir`(空でなければ失敗して残す=他人のロックは消さない)。
   - `RUN_LOCKED_HINT`: 強制削除は PID の生存確認(`tasklist`/`ps -p`)と他の操作者がいないことの確認後のみ。手順は `docs/realclient/ACCESS_CHECKLIST.md`。
 - 注意: #73 本文は「PID・UTC・nonce を持つ**ファイル**」と記載するが、マージされた内容(`4b47960`)は既に**ディレクトリ型**で現行コードと同じ。本文が古い。実装の正はコード。
+- 運用制約との不一致: Issue #57 はリポジトリ/共有フォルダー外の操作者専用ロック領域を要求するが、現行コードは checkout 内の上記パスを固定使用する。これは文書変更だけでは解消できず、外部の操作者専用パスを使うコード変更と独立レビューが必要。解消までは「repository 外の lock を使用」と案内したり、この要件を満たすと扱ったりしないこと。
 - 既知の残件: **Issue #75**(unlink 後〜rmdir 前の異常終了で空ロックディレクトリが残る。安全側に倒れるだけ。PO 決定で許容)。
 
-### #74: watchdog(総期限をヘッダ段階にも適用)
-- 問題(#57 round3 MINOR 1): 本文の読取は 1 回の `read1()` ごとに期限を見ていたが、**ヘッダを 1 行ずつ小出しにする trickle**(各 read は socket timeout 未満)では 1 回の `open()` が期限を大きく超え得た。
-- 修正: `_Watchdog`(`threading.Timer` で期限に達したら追跡中の全 socket を `shutdown`)と `_WatchedHTTPSHandler`(接続後に socket を watchdog へ登録)。watchdog はリクエストを処理するスレッドごと(`threading.local`)。`_send` の `finally` で必ず `stop`。注入 opener(テスト)の挙動は不変。
-- 対象外(コードと PR 本文が明記): **DNS 解決**と **TLS ハンドシェイク中**(socket は handshake 後に追跡されるため、接続中は socket timeout で制限)。
+### #74: watchdog(ヘッダ/本文 read の期限切断)
+- 修正済みの挙動: `_Watchdog` は期限到達時に追跡中の全 socket を `shutdown` し、`_WatchedHTTPSHandler` は HTTPS 接続・TLS handshake が終わった後に socket を watchdog へ登録する。従って headers を読む `open()` 中の trickle も期限到達で切断される。本文は `read1()` 後に期限を確認する。watchdog はリクエストを処理するスレッドごと(`threading.local`)で、`_send` の `finally` で停止する。
+- 限界: 120 秒は既定の総期限設定だが、hard wall-clock 上限ではない。**DNS 解決は watchdog/socket timeout の対象外**。TLS handshake 中は socket 未登録なので watchdog による切断対象外だが、接続処理には `min(timeout, deadline)` の socket timeout が渡される。既に追跡中の socket は期限で shutdown され、header/body の読み取りを中断する。
 - テスト: `tests/test_watchdog.py`(7 件、オフライン)。実ソケットでの検証は未実施。
 
 ## 3. tools/loader
