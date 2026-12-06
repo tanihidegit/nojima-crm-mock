@@ -86,6 +86,37 @@ class SeedDqTests(unittest.TestCase):
         self.assertIn("WORK_LOOKUP_INVALID", codes)
         self.assertIn("CHOICE_INVALID", codes)
 
+    def test_optional_work_property_empty_pair_and_one_sided_pairs(self):
+        sample = self.fixture()
+        # U-L5: the optional WorkHistory.Property pair may both be empty.
+        self.change(sample / "work_history.csv", 0, "Property", "")
+        self.change(sample / "work_history.csv", 0, "PropertyCode", "")
+        findings, _ = dq.validate(SCHEMA, sample)
+        self.assertNotIn("PROPERTY_LOOKUP_INVALID", {f.code for f in findings})
+
+        # U-L6 / X-7: either half by itself is rejected.
+        self.change(sample / "work_history.csv", 0, "PropertyCode", "B0001")
+        self.assertIn("PROPERTY_LOOKUP_INVALID", self.codes(sample))
+        self.change(sample / "work_history.csv", 0, "Property", "B0001")
+        self.change(sample / "work_history.csv", 0, "PropertyCode", "")
+        self.assertIn("PROPERTY_LOOKUP_INVALID", self.codes(sample))
+
+    def test_after_service_uncompleted_lookup_and_cancelled_link_boundaries(self):
+        sample = self.fixture()
+        # U-L7: AfterService is Code-first; missing optional Lookup is allowed.
+        self.change(sample / "after_service.csv", 0, "Customer", "")
+        findings, _ = dq.validate(SCHEMA, sample)
+        self.assertNotIn("CUSTOMER_LOOKUP_INVALID", {f.code for f in findings})
+
+        # X-9: billable development cannot remain without a related-work code.
+        self.change(sample / "after_service.csv", 0, "RelatedWorkCode", "")
+        self.change(sample / "after_service.csv", 0, "IsBillable", "有償発展")
+        self.assertIn("BILLABLE_MISSING_RELATED_WORK", self.codes(sample))
+
+        # Known gap: CSV validation cannot distinguish a cancelled link from
+        # an intentionally uncompleted Code-first AfterService lookup. The
+        # committed synthetic seed contains the latter shape (AS-0007).
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
