@@ -129,7 +129,7 @@ def render_with_data(browser, data_dict, cid_or_hash):
         shutil.rmtree(prof, ignore_errors=True)
 
 
-EXPECTED_LABELS = {"header": "impl", "properties": "none", "deals": "impl", "contracts": "impl",
+EXPECTED_LABELS = {"header": "impl", "properties": "none", "deals": "impl", "contracts": "impl", "payments": "mock",
                    "projects": "impl", "smallworks": "none", "afters": "mock", "inspections": "none",
                    "todos": "impl", "timeline": "mock"}
 
