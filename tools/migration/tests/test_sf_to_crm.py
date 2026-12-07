@@ -61,6 +61,7 @@ class TestDefaults(unittest.TestCase):
         out, _ = run([row()])
         self.assertEqual(out["CustomersV1"][0]["CustomerStatus"], "")
         self.assertEqual(out["CustomersV1"][0]["DedupState"], "通常")
+        self.assertEqual(out["CustomersV1"][0]["ImportVersion"], "")
 
     def test_ids_sequential_and_lookup_codes(self):
         out, rep = run([row(**{"Opportunity.Id": "O1"}), row(**{"Account.Id": "A2", "Account.Name": "別 人(架空)"})])
@@ -253,6 +254,7 @@ class TestSchemaAndSafety(unittest.TestCase):
                   "PlannerName", "DesignerName", "AfterServiceStatus", "AfterCompletedOn", "SalesRecordedOn", "RunId"):
             self.assertIn(c, cols)
         self.assertIn("LastContactNote", SCHEMA["CustomersV1"]["columns"])
+        self.assertIn("ImportVersion", SCHEMA["CustomersV1"]["columns"])
 
     def test_sensitive_values_detected(self):
         rows = [row(), row(**{"Account.Name": "a@example.com"}), row(**{"Account.BillingCity": "049-1234"}),

@@ -150,6 +150,17 @@
           "choices": [],
           "lookupList": null,
           "lookupField": null
+        },
+        {
+          "internalName": "ImportVersion",
+          "displayName": "インポート版",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
         }
       ],
       "views": [
@@ -906,7 +917,8 @@
             "PAYMENTS_CREATE_FAILED",
             "PAYMENTS_MANUAL_RECREATE_AFTER_CANCEL",
             "PAYMENTS_PROTECT_FILLED_ROW",
-            "PAYMENTS_FENCED_ALL_FILLED"
+            "PAYMENTS_FENCED_ALL_FILLED",
+            "LOOKUP_CODE_MISMATCH"
           ],
           "lookupList": null,
           "lookupField": null
