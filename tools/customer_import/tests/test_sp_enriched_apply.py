@@ -127,13 +127,26 @@ class EnrichedApplyTests(unittest.TestCase):
             c = row['customer']
             t.items['CustomersV1'].append({'id': str(i), 'etag': 'e1', 'fields': {
                 'CustomerId': c['CustomerId'], 'Title': c['Title'], 'NameNormalized': c['NameNormalized'],
-                'ImportVersion': 1, 'RunId': 'prior'}})
+                'ImportVersion': 1, 'RunId': 'prior', '@odata.etag':'sys-etag','id':str(i),
+                'ContentType':'Item','Modified':'2025-01-01T00:00:00Z','Created':'2024-01-01T00:00:00Z',
+                'AuthorLookupId':9,'EditorLookupId':9,'_UIVersionString':'1.0','Attachments':False}})
         result = app.apply_plan(t, plan, 'run-5', '個人事業主')
         self.assertEqual(5, result['customers_updated'])
         patches = [call for call in t.calls if call[0] == 'PATCH' and call[1] == 'CustomersV1']
         self.assertEqual(5, len(patches)); self.assertTrue(all(call[4] == 'e1' for call in patches))
         self.assertEqual(['更新'] * 5, [_fields['fields']['PlannedAction'] for _fields in t.items['CustomerImportLedger']])
         self.assertEqual([(1, 2)] * 5, [(_fields['fields']['ExpectedPriorImportVersion'], _fields['fields']['ExpectedNextImportVersion']) for _fields in t.items['CustomerImportLedger']])
+
+    def test_patch_payload_validation_precedes_write_ahead_ledger(self):
+        c=self.plan['plan_rows'][0]['customer']; t=FakeTransport()
+        t.items['CustomersV1'].append({'id':'1','etag':'e1','fields':{'CustomerId':c['CustomerId'],'Title':c['Title'],'ImportVersion':1}})
+        original=app._validate_payload
+        def reject_patch(list_name,payload,partial=False):
+            if partial: raise SafeError('PAYLOAD_TYPE_INVALID')
+            return original(list_name,payload,partial)
+        with patch.object(app,'_validate_payload',side_effect=reject_patch):
+            with self.assertRaises(SafeError): app.apply_plan(t,self.plan,'run-1','個人事業主')
+        self.assertEqual([],t.items['CustomerImportLedger'])
 
     def test_apply_is_idempotent_on_same_run(self):
         t = FakeTransport(); app.apply_plan(t, self.plan, 'run-1', '個人事業主')
@@ -249,6 +262,8 @@ class EnrichedApplyTests(unittest.TestCase):
         with self.assertRaises(SafeError): app.render(bad)
         bad = dict(base); bad['vendor_keys'] = {'VN1-00000000000000000000'}
         with self.assertRaises(SafeError): app.render(bad)
+        bad = dict(base); bad['vendor_keys'] = {'VN1-00000000000000000000':'LEAKED_PII'}
+        with self.assertRaises(SafeError): app.render(bad)
         bad = dict(base); bad['property_keys'] = ['XW1-' + 'A' * 20]
         with self.assertRaises(SafeError): app.render(bad)
 
@@ -268,6 +283,17 @@ class EnrichedApplyTests(unittest.TestCase):
 
     def test_etag_blank_whitespace_is_rejected(self):
         with self.assertRaises(SafeError): app._require_etag({'etag':'   '})
+
+    def test_version_accepts_integral_float_and_rejects_invalid_values(self):
+        self.assertEqual(1,app._version({'ImportVersion':1.0}))
+        for value in (1.5,True,None,float('nan'),float('inf')):
+            with self.assertRaises(SafeError): app._version({'ImportVersion':value})
+
+    def test_payload_validation_enforces_lookup_suffix_and_finite_numbers(self):
+        valid={'Title':'p','PropertyId':'PRW1-'+'A'*20,'CustomerLookupId':1,'CustomerCode':'XW1-'+'A'*20,'City':'市'}
+        app._validate_payload('Properties',valid)
+        with self.assertRaises(SafeError): app._validate_payload('Properties',{**valid,'RunIdLookupId':1})
+        with self.assertRaises(SafeError): app._validate_payload('Properties',{**valid,'TotalFloorAreaTsubo':float('inf')})
 
     def test_enriched_transport_delete_etag_and_pagination_are_exercised(self):
         ids={n:'%08d-1111-2222-3333-444444444444' % (i+1) for i,n in enumerate(app.LISTS)}
@@ -330,6 +356,19 @@ class EnrichedApplyTests(unittest.TestCase):
         t.items['WorkHistory'].append({'id':'1','fields':{'CustomerLookupId':'1001','PropertyLookupId':None}})
         self.assertTrue(app.make_snapshot(t)['lookup_healthy'])
 
+    def test_assignment_work_lookup_must_resolve_to_workhistory_item(self):
+        def source(work_id):
+            t=FakeTransport()
+            t.items['CustomersV1'].extend({'id':str(i),'fields':{'CustomerId':'C%04d'%i}} for i in range(1001,1031))
+            t.items['Properties'].extend({'id':str(i),'fields':{'PropertyId':'B%04d'%i,'CustomerLookupId':'1001','City':'未確定'}} for i in range(1,31))
+            t.items['Vendors'].append({'id':'70','fields':{'VendorId':'VN1-'+'A'*20}})
+            t.items['WorkHistory'].append({'id':'50','fields':{'CustomerLookupId':'1001'}})
+            t.items['SubcontractAssignments'].append({'id':'80','fields':{
+                'PropertyLookupId':'1','VendorLookupId':'70','WorkLookupId':str(work_id)}})
+            return t
+        self.assertTrue(app.make_snapshot(source(50))['lookup_healthy'])
+        with self.assertRaises(SafeError): app.make_snapshot(source(51))
+
     def test_backup_manifest_roundtrip_verifies_seven_lists(self):
         t=FakeTransport()
         t.items['CustomersV1'].extend({'id':str(i),'fields':{'CustomerId':'C%04d'%i}} for i in range(1001,1031))
@@ -344,6 +383,22 @@ class EnrichedApplyTests(unittest.TestCase):
             sha=app.write_enriched_backup(target,snap)
         loaded=app.validate_enriched_backup(target,sha)
         self.assertEqual(set(app.LISTS),set(loaded['lists']))
+
+    def test_backup_manifest_failure_removes_pii_snapshot(self):
+        t=FakeTransport()
+        t.items['CustomersV1'].extend({'id':str(i),'fields':{'CustomerId':'C%04d'%i}} for i in range(1001,1031))
+        t.items['Properties'].extend({'id':str(i),'fields':{'PropertyId':'B%04d'%i,'CustomerLookupId':'1001','City':'未確定'}} for i in range(1,31))
+        snap=app.make_snapshot(t); target=Path(self.tmp.name)/'partial.json'; manifest=Path(str(target)+'.manifest.json')
+        from contextlib import contextmanager
+        calls=[]
+        @contextmanager
+        def fail_manifest(path, required, handles, text=False):
+            calls.append(path)
+            if len(calls)==2: raise OSError('synthetic manifest write failure')
+            with open(path,'x' if text else 'xb',encoding='utf-8' if text else None) as stream: yield stream
+        with patch.object(app,'_exclusive_open',fail_manifest), patch.object(os,'name','posix'):
+            with self.assertRaises(SafeError): app.write_enriched_backup(target,snap)
+        self.assertFalse(target.exists()); self.assertFalse(manifest.exists())
 
     def test_main_backup_mock_transport_uses_guarded_summary(self):
         import contextlib, io

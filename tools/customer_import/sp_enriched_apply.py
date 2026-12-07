@@ -7,6 +7,7 @@ import argparse
 import datetime
 import hashlib
 import json
+import math
 import os
 import re
 import sys
@@ -22,7 +23,6 @@ PREFIXES = ("XW1-", "PRW1-", "VN1-", "SCW1-", "EQW1-", "CIL-")
 LISTS = ("CustomersV1", "Properties", "WorkHistory", "CustomerImportLedger", "Vendors", "SubcontractAssignments", "PropertyEquipment")
 TRADE_CAT = enriched.TRADE_CAT
 GUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
-SAFE_PREFIXES = PREFIXES[:5]
 CORPORATE = re.compile(r"(株式会社|有限会社|合同会社|合名会社|合資会社|\(株\)|\(有\)|㈱|㈲)")
 
 
@@ -57,30 +57,36 @@ def _require_etag(item):
     return value
 
 
-def _validate_payload(list_name, payload):
+def _validate_payload(list_name, payload, partial=False):
     schema = _schema_columns(list_name)
     for name, value in payload.items():
-        field = name[:-8] if name.endswith("LookupId") else name
+        is_lookup_key = name.endswith("LookupId")
+        field = name[:-8] if is_lookup_key else name
         spec = schema.get(field)
         if field == "Title":
+            if is_lookup_key: raise SafeError("PAYLOAD_TYPE_INVALID")
             if not isinstance(value, str): raise SafeError("PAYLOAD_TYPE_INVALID")
             continue
         if spec is None: raise SafeError("PAYLOAD_COLUMN_INVALID")
         typ = spec["type"]
         if typ == "Lookup":
+            if not is_lookup_key: raise SafeError("PAYLOAD_TYPE_INVALID")
             if not isinstance(value, int) or isinstance(value, bool) or value <= 0: raise SafeError("PAYLOAD_TYPE_INVALID")
+        elif is_lookup_key:
+            raise SafeError("PAYLOAD_TYPE_INVALID")
         elif typ == "Choice":
             if value not in spec.get("choices", []): raise SafeError("PAYLOAD_CHOICE_INVALID")
         elif typ in ("Text", "Note"):
             if not isinstance(value, str): raise SafeError("PAYLOAD_TYPE_INVALID")
             if spec.get("maxLength") and len(value) > spec["maxLength"]: raise SafeError("PAYLOAD_TYPE_INVALID")
         elif typ == "Number":
-            if not isinstance(value, (int, float)) or isinstance(value, bool): raise SafeError("PAYLOAD_TYPE_INVALID")
+            if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value): raise SafeError("PAYLOAD_TYPE_INVALID")
     canonical = {name[:-8] if name.endswith("LookupId") else name for name in payload}
-    if not isinstance(payload.get("Title"), str): raise SafeError("PAYLOAD_REQUIRED_MISSING")
-    for name, spec in schema.items():
-        if spec.get("required") and name not in canonical and name != "Title":
-            raise SafeError("PAYLOAD_REQUIRED_MISSING")
+    if not partial:
+        if not isinstance(payload.get("Title"), str): raise SafeError("PAYLOAD_REQUIRED_MISSING")
+        for name, spec in schema.items():
+            if spec.get("required") and name not in canonical and name != "Title":
+                raise SafeError("PAYLOAD_REQUIRED_MISSING")
 
 
 def _contact(rec, raw, logical):
@@ -176,7 +182,7 @@ def build_plan(workbook, run_id, limit=None, default_vendor_type=None):
         prop = {"Title": property_id(rec["CustomerId"]), "PropertyId": property_id(rec["CustomerId"]), "City": rec.get("Area"),
                 "CustomerCode": rec["CustomerId"], "RunId": run_id}
         raw_address = values.get("address", "")
-        for key, source in (("PostalCode", "postal"), ("StreetAddress", "address"),
+        for key, source in (("PostalCode", "postal"),
              ("EntranceDirection", "entrance"), ("ConstructionMethod", "method"),
              ("InsuranceInfo", "insurance"), ("PropertyNotes", "property_notes")):
             if key == "PostalCode":
@@ -235,7 +241,6 @@ def build_plan(workbook, run_id, limit=None, default_vendor_type=None):
 
 def _safe_public(report):
     public = {k: v for k, v in report.items() if k != "plan_rows"}
-    details = report.get("plan_rows", [])
     # Public JSON includes opaque identifiers only; all raw fields remain internal.
     public["vendor_keys"] = report.get("vendor_keys", [])
     public["assignment_keys"] = report.get("assignment_keys", [])
@@ -250,7 +255,7 @@ def _safe_existing(item, key_field, prefix):
 
 
 def _upsert(transport, list_name, key_field, payload, existing, prefix):
-    if not isinstance(payload, dict) or not isinstance(payload.get(key_field), str) or not payload[key_field].startswith(SAFE_PREFIXES):
+    if not isinstance(payload, dict) or not isinstance(payload.get(key_field), str) or not payload[key_field].startswith(prefix):
         raise SafeError("KEY_PREFIX_INVALID")
     _validate_payload(list_name, payload)
     match = next((i for i in existing if _fields(i).get(key_field) == payload[key_field]), None)
@@ -278,8 +283,11 @@ def _upsert(transport, list_name, key_field, payload, existing, prefix):
 
 def _version(fields):
     value = fields.get("ImportVersion")
-    if isinstance(value, bool) or not isinstance(value, (int, str)) or (isinstance(value, str) and not value.isdigit()):
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
         raise SafeError("CUSTOMER_VERSION_INVALID")
+    if isinstance(value, float) and (not math.isfinite(value) or not value.is_integer()):
+        raise SafeError("CUSTOMER_VERSION_INVALID")
+    if isinstance(value, str) and not value.isdigit(): raise SafeError("CUSTOMER_VERSION_INVALID")
     version = int(value)
     if version < 1: raise SafeError("CUSTOMER_VERSION_INVALID")
     return version
@@ -392,13 +400,15 @@ def apply_plan(transport, plan, run_id, default_vendor_type=None, limit=None):
                 next_version = prior + 1
             else:
                 action = "スキップ"; next_version = prior
+            patch = None
+            if changed and not already_this_run:
+                patch = {**contacts, "ImportVersion": next_version, "RunId": run_id}
+                _validate_payload("CustomersV1", patch, partial=True)
             ledger_item, applied = _ledger_begin(transport, ledger_by_id, lid, cust, old, action, prior, next_version, run_id)
             if applied:
                 stats["skipped"] += 1; continue
             customer = old
-            if changed and not already_this_run:
-                patch = {**contacts, "ImportVersion": next_version, "RunId": run_id}
-                _validate_payload("CustomersV1", {**old_fields, **patch})
+            if patch is not None:
                 code_status, _, _ = transport.patch("CustomersV1", old["id"], patch, _require_etag(old))
                 if code_status != 204 and code_status != 200: raise SafeError("PATCH_FAILED")
                 stats["customers_updated"] += 1
@@ -467,6 +477,7 @@ def make_snapshot(transport):
     customer_item_ids = {str(i.get("id")) for i in customers}
     property_item_ids = {str(i.get("id")) for i in lists["Properties"]}
     vendor_item_ids = {str(i.get("id")) for i in lists["Vendors"]}
+    work_item_ids = {str(i.get("id")) for i in lists["WorkHistory"]}
     customer_codes = {str(_fields(i).get("CustomerId")) for i in customers}
     property_codes = {str(_fields(i).get("PropertyId")) for i in lists["Properties"]}
     if not {"C%04d" % n for n in range(1001, 1031)}.issubset(customer_codes):
@@ -478,7 +489,7 @@ def make_snapshot(transport):
                ("WorkHistory", "PropertyLookupId", property_item_ids, False),
                ("SubcontractAssignments", "PropertyLookupId", property_item_ids, True),
                ("SubcontractAssignments", "VendorLookupId", vendor_item_ids, True),
-               ("SubcontractAssignments", "WorkLookupId", set(), False),
+               ("SubcontractAssignments", "WorkLookupId", work_item_ids, False),
                ("PropertyEquipment", "PropertyLookupId", property_item_ids, True),
                ("PropertyEquipment", "VendorLookupId", vendor_item_ids, False),
                ("CustomerImportLedger", "TargetCustomerIdLookupId", customer_item_ids, True))
@@ -535,12 +546,15 @@ def write_enriched_backup(path, snapshot):
     target = Path(path); manifest_path = Path(str(target) + ".manifest.json")
     raw = (json.dumps(snapshot, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
     handles = []
+    created_target = False
+    created_manifest = False
     try:
         if os.name == "nt":
             from tools.sandbox_client import operator_lock
             _, _, handles = operator_lock._validate_parent(os.fspath(target))
             operator_lock._security(handles[-1])
         with _exclusive_open(target, True, handles) as stream:
+            created_target = True
             stream.write(raw); stream.flush(); os.fsync(stream.fileno())
         if os.name != "nt": target.chmod(0o600)
         sha = digest(raw)
@@ -548,10 +562,17 @@ def write_enriched_backup(path, snapshot):
                     "list_counts": {k: len(snapshot["lists"][k]) for k in LISTS},
                     "lookup_healthy": snapshot.get("lookup_healthy") is True}
         with _exclusive_open(manifest_path, True, handles, text=True) as stream:
+            created_manifest = True
             stream.write(json.dumps(manifest, sort_keys=True) + "\n"); stream.flush(); os.fsync(stream.fileno())
         if os.name != "nt": manifest_path.chmod(0o600)
         return sha
     except Exception:
+        if created_manifest:
+            try: manifest_path.unlink(missing_ok=True)
+            except OSError: pass
+        if created_target:
+            try: target.unlink(missing_ok=True)
+            except OSError: pass
         raise SafeError("BACKUP_WRITE_FAILED") from None
     finally:
         if os.name == "nt" and handles:
