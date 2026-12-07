@@ -3,7 +3,7 @@
 
 検証項目:
 1. 決定論的ビルド検証 (2回ビルドして同一バイト・同一SHA-256)
-2. バンドルHTMLに対する既存テストの完全通過 (karte 27 tests + sp_rest 15 tests)
+2. バンドルHTMLに対する全テストの完全通過 (karte 35 tests + sp_rest 17 tests)
 3. 変異テスト: 書込み動詞 (fetch POST, PUT, DELETE, PATCH, MERGE, X-HTTP-Method) 注入時のビルド拒否
 4. 変異テスト: 未承認絶対URL (外部CDNや別テナント等) 注入時のビルド拒否
 """
@@ -58,7 +58,7 @@ class KarteBundleTests(unittest.TestCase):
         self.assertEqual(out1.read_bytes(), out2.read_bytes(), "2回のビルドで出力バイト列が完全に一致しません")
 
     def test_all_existing_tests_pass_against_bundled_file(self):
-        """バンドルされた単一HTMLファイルに対して、既存の27 karte tests + 15 sp_rest testsがすべてパスすること"""
+        """バンドルされた単一HTMLファイルに対して、karte tests + sp_rest testsがすべてパスすること"""
         bundled_out = Path(self.tmp_dir) / "bundled.html"
         subprocess.run(
             [sys.executable, str(BUILD_SCRIPT), "--out", str(bundled_out)],
@@ -81,7 +81,7 @@ class KarteBundleTests(unittest.TestCase):
         self.assertIn("Ran 17 tests", r_sp.stderr)
         self.assertIn("OK", r_sp.stderr)
 
-        # 2. karte tests (27 tests)
+        # 2. karte tests (35 tests)
         r_karte = subprocess.run(
             [sys.executable, "-I", str(TEST_KARTE_PY)],
             capture_output=True, encoding="utf-8", errors="replace", env=test_env
@@ -90,7 +90,7 @@ class KarteBundleTests(unittest.TestCase):
             r_karte.returncode, 0,
             f"test_karte.py failed against bundled HTML:\nSTDOUT:\n{r_karte.stdout}\nSTDERR:\n{r_karte.stderr}"
         )
-        self.assertIn("Ran 27 tests", r_karte.stderr)
+        self.assertIn("Ran 35 tests", r_karte.stderr)
         self.assertIn("OK", r_karte.stderr)
 
     def test_mutation_inject_write_verb_refuses_build(self):

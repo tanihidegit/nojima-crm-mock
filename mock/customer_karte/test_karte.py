@@ -53,7 +53,7 @@ def expected(D, cid):
     afids = {a["id"] for a in afters}
     assigns = [a for a in D["assigns"] if a["pid"] in pids or a["sid"] in sids or a["afid"] in afids]
     insps = [i for i in D["inspections"] if i["pid"] in pids]
-    deals = [x for x in D["deals"] if x["cid"] == cid]
+    deals = [x for x in D.get("opportunities", D.get("deals", [])) if x.get("cid", x.get("CustomerCode")) == cid]
     rel = {cid} | {x["id"] for x in deals} | pids | {i["id"] for i in insps} | afids | sids
     todos = [t for t in D["todos"] if t["rid"] in rel]
     pend = [i for i in insps if i["state"] != "実施済"]
@@ -87,10 +87,10 @@ class DomParser(HTMLParser):
             self.sections[a["data-section"]] = a.get("data-label")
 
 
-def render(browser, cid_or_hash):
+def render(browser, cid_or_hash, query=""):
     prof = tempfile.mkdtemp(prefix="karte_prof_")
     try:
-        url = HTML.as_uri() + "#" + cid_or_hash
+        url = HTML.as_uri() + query + "#" + cid_or_hash
         cmd = [browser, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
                "--user-data-dir=" + prof, "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost",
                "--virtual-time-budget=4000", "--dump-dom", url]
@@ -129,8 +129,8 @@ def render_with_data(browser, data_dict, cid_or_hash):
         shutil.rmtree(prof, ignore_errors=True)
 
 
-EXPECTED_LABELS = {"header": "impl", "properties": "none", "deals": "impl", "contracts": "impl",
-                   "projects": "impl", "smallworks": "none", "afters": "none", "inspections": "none",
+EXPECTED_LABELS = {"header": "impl", "properties": "none", "deals": "mock", "contracts": "impl", "payments": "mock",
+                   "projects": "impl", "smallworks": "none", "afters": "mock", "inspections": "none",
                    "todos": "impl", "timeline": "mock"}
 
 
@@ -141,22 +141,34 @@ class DataIntegrity(unittest.TestCase):
         return [x["id"] for x in self.D[key]]
 
     def test_unique_ids(self):
-        for k in ("customers", "properties", "deals", "contracts", "projects", "smallworks", "subs", "assigns", "afters", "inspections", "todos"):
+        for k in ("customers", "properties", "opportunities", "payments", "contracts", "projects", "smallworks", "subs", "assigns", "afters", "inspections", "todos"):
             ids = self.ids(k)
             self.assertEqual(len(ids), len(set(ids)), k)
+
+    def test_payment_ids_and_opportunity_work_schema(self):
+        self.assertTrue(all(re.fullmatch(r"OPP-\d{4}", x["id"]) for x in self.D["opportunities"]))
+        self.assertTrue(all(re.fullmatch(r"PAY-\d{4}", x["id"]) for x in self.D["payments"]))
+        for opportunity in self.D["opportunities"]:
+            if opportunity["WorkId"]:
+                self.assertEqual(opportunity["WorkId"], opportunity["WorkCode"])
 
     def test_relations(self):
         D = self.D
         cust = set(self.ids("customers")); prop = {b["id"]: b for b in D["properties"]}
-        deal = {x["id"]: x for x in D["deals"]}; con = {k["id"]: k for k in D["contracts"]}
+        deal = {x["id"]: x for x in D["opportunities"]}; con = {k["id"]: k for k in D["contracts"]}
         proj = {p["id"]: p for p in D["projects"]}; small = {s["id"]: s for s in D["smallworks"]}
         sub = set(self.ids("subs")); aft = {a["id"]: a for a in D["afters"]}
         for b in D["properties"]: self.assertIn(b["cid"], cust, b["id"])
-        for x in D["deals"]: self.assertIn(x["cid"], cust, x["id"])
+        for x in D["opportunities"]: self.assertIn(x["cid"], cust, x["id"])
         for k in D["contracts"]:
             self.assertIn(k["did"], deal, k["id"])
             self.assertEqual(deal[k["did"]]["cid"], k["cid"], k["id"] + " customer matches deal")
-            self.assertEqual(deal[k["did"]]["phase"], "受注", k["id"] + " only won deals have contracts")
+            self.assertEqual(deal[k["did"]]["outcome"], "成約", k["id"] + " only won opportunities have contracts")
+        work = {p["id"]: p for p in D["projects"]}
+        for payment in D["payments"]:
+            self.assertIn(payment["WorkId"], work, payment["id"] + " requires an existing work")
+            self.assertEqual(payment["WorkId"], payment["WorkCode"], payment["id"])
+            self.assertEqual(payment["cid"], con[work[payment["WorkId"]]["kid"]]["cid"], payment["id"])
         for p in D["projects"]:
             self.assertIn(p["kid"], con, p["id"])
             self.assertIn(p["bid"], prop, p["id"] + " belongs to a building")
@@ -229,6 +241,74 @@ class BrowserDerived(unittest.TestCase):
     def test_network_blocked_still_renders(self):
         dom = render(self.browser, "C002")
         self.assertIn("ローカルモック", dom)
+
+    def test_design_role_omits_entire_payments_section(self):
+        dom = render(self.browser, "C001", "?role=design")
+        visible_dom = re.sub(r'<script id="karte-data" type="application/json">.*?</script>', "", dom, flags=re.S)
+        self.assertNotIn('data-section="payments"', visible_dom)
+        self.assertNotIn("PAY-0001", visible_dom)
+        self.assertNotIn("4,400,000", visible_dom)
+
+    def test_role_selector_and_empty_lifecycle_safe_fallbacks(self):
+        dom = render(self.browser, "C006")
+        self.assertIn('id="karte-role"', dom)
+        self.assertIn("この顧客に紐づく商談はありません（0件）", dom)
+        self.assertIn("入金データはありません（0件）", dom)
+
+    def test_opportunity_sort_progress_then_close_date_descending(self):
+        dom = render(self.browser, "C002")
+        visible_dom = re.sub(r'<script id="karte-data" type="application/json">.*?</script>', "", dom, flags=re.S)
+        later_close = visible_dom.index("OPP-0007")
+        earlier_close = visible_dom.index("OPP-0002")
+        self.assertLess(later_close, earlier_close)
+
+    def test_progress_opportunity_precedes_newer_won_opportunity(self):
+        import copy
+        data = copy.deepcopy(self.D)
+        data["opportunities"] = [
+            {"id": "OPP-9001", "name": "進行中の商談", "cid": "C004", "phase": "5.プラン提示", "outcome": "進行中", "ExpectedCloseOn": "2026-01-01", "WorkCategory": "リフォーム工事(100万円以上)"},
+            {"id": "OPP-9002", "name": "成約済み商談", "cid": "C004", "phase": "7.契約", "outcome": "成約", "ExpectedCloseOn": "2027-01-01", "WorkCategory": "リフォーム工事(100万円以上)"},
+        ]
+        dom = render_with_data(self.browser, data, "C004")
+        visible_dom = re.sub(r'<script id="karte-data" type="application/json">.*?</script>', "", dom, flags=re.S)
+        self.assertLess(visible_dom.index("OPP-9001"), visible_dom.index("OPP-9002"))
+
+    def test_timeline_uses_normalized_opportunity_close_date(self):
+        dom = render(self.browser, "C004")
+        visible_dom = re.sub(r'<script id="karte-data" type="application/json">.*?</script>', "", dom, flags=re.S)
+        timeline = re.search(r'<section[^>]*id="sec-timeline"[^>]*>(.*?)</section>', visible_dom, re.S)
+        self.assertTrue(timeline, "timeline section found")
+        self.assertRegex(timeline.group(1), r'data-future="1"><span class="d">2026-12-20</span><span class="k">商談</span>[^<]*受注予定日: 西村邸 リフォーム')
+
+    def test_afters_are_sorted_by_received_date_descending(self):
+        import copy
+        data = copy.deepcopy(self.D)
+        data["afters"] = [
+            {"id": "AF901", "cid": "C001", "pid": "P001", "sid": "", "recv": "2026-12-01", "what": "新しい受付", "state": "受付", "cost": "要判定", "propertyCode": "B001"},
+            {"id": "AF902", "cid": "C001", "pid": "P001", "sid": "", "recv": "2026-10-01", "what": "古い受付", "state": "完了", "cost": "保証内", "propertyCode": "B001"},
+            next(a for a in data["afters"] if a["id"] == "AF001"),
+        ]
+        dom = render_with_data(self.browser, data, "C001")
+        visible_dom = re.sub(r'<script id="karte-data" type="application/json">.*?</script>', "", dom, flags=re.S)
+        section = re.search(r'<section[^>]*id="sec-afters"[^>]*>(.*?)</section>', visible_dom, re.S)
+        self.assertTrue(section, "afters section found")
+        rows = section.group(1)
+        self.assertLess(rows.index("AF901"), rows.index("AF001"))
+        self.assertLess(rows.index("AF001"), rows.index("AF902"))
+
+    def test_lifecycle_values_are_not_promoted_to_dom_elements(self):
+        import copy
+        data = copy.deepcopy(self.D)
+        hostile = "<img src=x onerror=alert(1)>"
+        data["opportunities"] = [{"id": "OPP-9901", "name": hostile, "cid": "C001", "phase": "5.プラン提示", "outcome": "進行中", "ExpectedCloseOn": "2026-12-01", "WorkCategory": "リフォーム工事(100万円以上)"}]
+        payment = next(p for p in data["payments"] if p["cid"] == "C001")
+        payment["title"] = hostile
+        after = next(a for a in data["afters"] if a["cid"] == "C001")
+        after["what"] = hostile
+        dom = render_with_data(self.browser, data, "C001")
+        visible_dom = re.sub(r'<script id="karte-data" type="application/json">.*?</script>', "", dom, flags=re.S)
+        self.assertNotRegex(visible_dom, r"<img(?:\s|>)")
+        self.assertGreaterEqual(visible_dom.count("&lt;img"), 3)
 
     def test_search_partial_match(self):
         # 顧客名での部分一致
