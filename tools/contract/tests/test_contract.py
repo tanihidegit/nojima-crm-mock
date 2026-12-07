@@ -491,6 +491,67 @@ class QueryTests(unittest.TestCase):
         C.validate_next_link("Properties", "/_api/web/lists/getbyurl(%27Lists/Properties%27)/items?$skiptoken=Paged%3dTRUE")
 
 
+class HighSchemaRuntimeContractTests(unittest.TestCase):
+    def equipment(self, **over):
+        row = {
+            "Id": 1, "Title": "設備仕様(合成)", "EquipmentId": "EQ-0001",
+            "Property": {"Id": 3, "PropertyId": "B0001"}, "PropertyCode": "B0001",
+            "CustomerCode": None, "WorkCode": None, "EquipmentCategory": "キッチン",
+            "Manufacturer": "合成メーカー", "Vendor": None, "VendorCode": None,
+            "ModelSpec": None, "WarrantyNote": None, "RunId": None,
+        }
+        row.update(over)
+        return row
+
+    def test_property_equipment_validate_item_success_and_optional_omission(self):
+        self.assertEqual("EQ-0001", C.validate_item("PropertyEquipment", self.equipment())["EquipmentId"])
+        optional_omitted = self.equipment()
+        for name in ("CustomerCode", "WorkCode", "Manufacturer", "Vendor", "VendorCode", "ModelSpec", "WarrantyNote", "RunId"):
+            optional_omitted.pop(name)
+        self.assertEqual("EQ-0001", C.validate_item("PropertyEquipment", optional_omitted)["EquipmentId"])
+        with self.assertRaises(CE) as cm:
+            C.validate_item("PropertyEquipment", self.equipment(PropertyCode="B0002"))
+        self.assertEqual("LOOKUP_INCONSISTENT", str(cm.exception))
+        with self.assertRaises(CE) as cm:
+            C.validate_item("PropertyEquipment", self.equipment(Vendor={"Id": 4, "VendorId": "V0001"}, VendorCode="V0002"))
+        self.assertEqual("LOOKUP_INCONSISTENT", str(cm.exception))
+        with self.assertRaises(CE) as cm:
+            C.validate_item("PropertyEquipment", self.equipment(EquipmentId=None))
+        self.assertEqual("REQUIRED_MISSING", str(cm.exception))
+        with self.assertRaises(CE) as cm:
+            C.validate_item("PropertyEquipment", self.equipment(EquipmentCategory="架空区分"))
+        self.assertEqual("CHOICE_UNKNOWN", str(cm.exception))
+
+    def test_property_equipment_key_pattern_accepts_standard_and_migration_keys(self):
+        for key in ("EQ-0001", "EQW1-DE8396A6B1447122C44F"):
+            self.assertTrue(C.is_key("PropertyEquipment", key), key)
+        for key in ("EQ-", "EQ---"):
+            self.assertFalse(C.is_key("PropertyEquipment", key), key)
+
+    def test_added_column_types_are_validated_at_runtime(self):
+        rows = {
+            "CustomersV1": (customer(), {"PostalCode": "340-0011", "Address": "埼玉県草加市(合成)", "Phone": "03-0000-0000", "MobilePhone": "090-0000-0000", "CustomerNotes": "合成メモ", "ContractedFlag": "契約済", "ReferredByCustomerId": "C1002"}),
+            "Properties": (prop(), {"EntranceDirection": "南", "TotalFloorAreaTsubo": 32.5, "ConstructionMethod": "木造", "UaValue": 0.46, "QValue": 1.2, "AcConversionValue": 6, "SrUnitCount": 2, "InsuranceInfo": "合成保険", "PropertyNotes": "合成メモ"}),
+            "Vendors": ({"Id": 1, "Title": "業者(合成)", "VendorId": "V0001", "VendorName": "業者", "VendorNameNormalized": "ぎょうしゃ", "VendorType": valid_choice("Vendors", "VendorType"), "Status": valid_choice("Vendors", "Status")}, {"VendorRole": "設備メーカー", "MainTrades": "合成工種", "ContactPerson": "担当A", "Phone": "03-0000-0000", "Email": "vendor@example.test", "Notes": "合成メモ"}),
+            "SubcontractAssignments": ({"Id": 1, "Title": "割当(合成)", "AssignmentId": "SA-0001", "Property": {"Id": 3, "PropertyId": "B0001"}, "PropertyCode": "B0001", "Work": {"Id": 5, "WorkId": "W0001"}, "WorkCode": "W0001", "TradeCategory": "大工", "Vendor": {"Id": 8, "VendorId": "V0001"}, "VendorCode": "V0001"}, {"TradeSubcategory": "プレカット", "CustomerCode": "C1001", "WarrantyNote": "合成保証", "RunId": "run-001"}),
+        }
+        for name, (row, added) in rows.items():
+            with self.subTest(list=name):
+                C.validate_item(name, dict(row, **added))
+        bad_values = (
+            ("CustomersV1", customer(), {"CustomerNotes": 5}, "FIELD_TYPE"),
+            ("CustomersV1", customer(), {"ContractedFlag": "仮契約"}, "CHOICE_UNKNOWN"),
+            ("Properties", prop(), {"TotalFloorAreaTsubo": "32.5"}, "FIELD_TYPE"),
+            ("Vendors", rows["Vendors"][0], {"VendorRole": "架空区分", "VendorType": valid_choice("Vendors", "VendorType"), "Status": valid_choice("Vendors", "Status")}, "CHOICE_UNKNOWN"),
+            ("SubcontractAssignments", rows["SubcontractAssignments"][0], {"TradeSubcategory": "架空工種"}, "CHOICE_UNKNOWN"),
+            ("SubcontractAssignments", rows["SubcontractAssignments"][0], {"WarrantyNote": 5}, "FIELD_TYPE"),
+        )
+        for name, row, change, code in bad_values:
+            with self.subTest(list=name, change=change), self.assertRaises(CE) as cm:
+                C.validate_item(name, dict(row, **change))
+            self.assertEqual(code, str(cm.exception))
+
+
 class ContractFileTests(unittest.TestCase):
     def test_committed_contract_json_is_current(self):
         self.assertEqual(C.CONTRACT_JSON.read_text(encoding="utf-8"), json.dumps(C.build_contract(), ensure_ascii=False, indent=2) + "\n")
@@ -506,9 +567,9 @@ class ContractFileTests(unittest.TestCase):
         for l in loader["lists"]:
             fixture_fields = {f["internalName"]: f for f in l["fields"]}
             schema_fields = C.SCHEMA[l["internalName"]]["fields"]
-            self.assertTrue(set(fixture_fields).issubset(schema_fields))
+            self.assertEqual(set(fixture_fields), set(schema_fields), l["internalName"])
             for name, field in fixture_fields.items():
-                self.assertEqual(field["type"], schema_fields[name]["type"], (l["internalName"], name))
+                self.assertEqual(field, schema_fields[name], (l["internalName"], name))
 
 
 # Issue #95 phase 1 (Salesforce retirement): add-only schema extension. Existing columns are pinned by fingerprint.

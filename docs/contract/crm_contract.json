@@ -2466,7 +2466,7 @@
     "PropertyEquipment": {
       "urlName": "Lists/PropertyEquipment",
       "keyField": "EquipmentId",
-      "keyPattern": "^EQ[0-9A-Z-]+$",
+      "keyPattern": "^EQ[0-9A-Z]*-[0-9A-Z]+$",
       "select": "Id,Title,EquipmentId,Property/Id,Property/PropertyId,PropertyCode,CustomerCode,WorkCode,EquipmentCategory,Manufacturer,Vendor/Id,Vendor/VendorId,VendorCode,ModelSpec,WarrantyNote,RunId",
       "expand": "Property,Vendor",
       "fields": [

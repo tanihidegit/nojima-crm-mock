@@ -27,7 +27,7 @@ KEY_PATTERN = {"CustomersV1": r"C[0-9]{4,}", "Properties": r"B[0-9]{4,}", "WorkH
                "AfterService": r"AS-[0-9]{4,}",
                "Vendors": r"V[0-9]{4,}",
                "SubcontractAssignments": r"SA-[0-9]{4,}",
-               "PropertyEquipment": r"EQ[0-9A-Z-]+",
+               "PropertyEquipment": r"EQ[0-9A-Z]*-[0-9A-Z]+",
                "Payments": r"PAY-[0-9]{4,}", "CustomerImportLedger": r"CIL-[0-9A-F]{32}",
                "MonthlyPaymentsSnapshot": r"[0-9]{6}-[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
                "MonthlyPaymentsSnapshotLine": r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"}
