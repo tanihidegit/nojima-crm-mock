@@ -271,7 +271,7 @@ class EnrichedApplyTests(unittest.TestCase):
 
     def test_enriched_transport_delete_etag_and_pagination_are_exercised(self):
         ids={n:'%08d-1111-2222-3333-444444444444' % (i+1) for i,n in enumerate(app.LISTS)}
-        with patch.dict(os.environ, {'CRM_SANDBOX_LIVE':'I_UNDERSTAND_THIS_CONTACTS_THE_SANDBOX'}, clear=False):
+        with patch.dict(os.environ, {'CRM_SANDBOX_LIVE':'I_UNDERSTAND_THIS_CONTACTS_THE_SANDBOX'}, clear=True):
             tr=app.EnrichedTransport('synthetic','example.invalid,11111111-1111-1111-1111-111111111111,22222222-2222-2222-2222-222222222222',ids)
         seen=[]
         def request(method,url,body=None,etag=None):
@@ -290,7 +290,7 @@ class EnrichedApplyTests(unittest.TestCase):
     def test_enriched_transport_verifies_site_and_every_list_guid(self):
         ids={n:'%08d-1111-2222-3333-444444444444' % (i+1) for i,n in enumerate(app.LISTS)}
         site_id='example.invalid,11111111-1111-1111-1111-111111111111,22222222-2222-2222-2222-222222222222'
-        with patch.dict(os.environ, {'CRM_SANDBOX_LIVE':'I_UNDERSTAND_THIS_CONTACTS_THE_SANDBOX'}, clear=False):
+        with patch.dict(os.environ, {'CRM_SANDBOX_LIVE':'I_UNDERSTAND_THIS_CONTACTS_THE_SANDBOX'}, clear=True):
             tr=app.EnrichedTransport('synthetic',site_id,ids)
         calls=[]
         def request(method,url,body=None,etag=None):
