@@ -53,6 +53,7 @@ SUITES = [
     Suite(name="migration_sf", path="tools/migration/tests/test_sf_to_crm.py"),
     Suite(name="customer_import", path="tools/customer_import/tests/test_customer_import.py"),
     Suite(name="customer_excel_dry_run", path="tools/customer_import/tests/test_excel_dry_run.py"),
+    Suite(name="customer_sp_staged_apply", path="tools/customer_import/tests/test_sp_staged_apply.py"),
     Suite(name="legacy_link", path="tools/legacy_link/test_legacy_panel_builder.py"),
     Suite(name="verify", path="tools/verify/test_audit_verifier.py"),
     Suite(name="schema_diff", path="tools/schema_diff/tests/test_schema_diff.py"),
