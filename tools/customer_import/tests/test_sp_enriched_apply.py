@@ -1,8 +1,10 @@
 """Synthetic-only tests for enriched staged apply; no network or customer workbook."""
 import json
+import os
 import tempfile
 import unittest
 import zipfile
+from unittest.mock import patch
 from pathlib import Path
 
 from tools.customer_import import sp_enriched_apply as app
@@ -102,6 +104,21 @@ class EnrichedApplyTests(unittest.TestCase):
         self.assertEqual(1, result['equipment_created'])
         self.assertEqual('1', t.items['Properties'][0]['fields']['CustomerLookupId'].__str__())
 
+    def test_customer_post_and_patch_include_all_contacts_and_no_inferred_fields(self):
+        synthetic_xlsx(self.book, people=1)
+        plan = app.build_plan(self.book, 'r', default_vendor_type='個人事業主')
+        contacts = {'PostalCode', 'Address', 'Phone', 'MobilePhone', 'CustomerNotes'}
+        forbidden = {'CustomerType', 'CustomerStatus', 'ContractedFlag', 'RegisteredOn', 'LastContactOn',
+                     'LastContactNote', 'MergedIntoId', 'ReferredByCustomerId'}
+        t = FakeTransport(); app.apply_plan(t, plan, 'r', '個人事業主')
+        post = next(call[2] for call in t.calls if call[:2] == ('POST', 'CustomersV1'))
+        self.assertTrue(contacts.issubset(post)); self.assertTrue(forbidden.isdisjoint(post))
+        t = FakeTransport(); c = plan['plan_rows'][0]['customer']
+        t.items['CustomersV1'].append({'id':'1','etag':'v1','fields':{'CustomerId':c['CustomerId'],'Title':c['Title'],'ImportVersion':1}})
+        app.apply_plan(t, plan, 'r', '個人事業主')
+        patch_call = next(call for call in t.calls if call[:2] == ('PATCH', 'CustomersV1'))
+        self.assertTrue(contacts.issubset(patch_call[3])); self.assertTrue(forbidden.isdisjoint(patch_call[3]))
+
     def test_five_existing_customers_are_etag_patched_and_ledgered(self):
         synthetic_xlsx(self.book, people=5)
         plan = app.build_plan(self.book, 'run-5', default_vendor_type='個人事業主')
@@ -122,6 +139,53 @@ class EnrichedApplyTests(unittest.TestCase):
         t = FakeTransport(); app.apply_plan(t, self.plan, 'run-1', '個人事業主')
         result = app.apply_plan(t, self.plan, 'run-1', '個人事業主')
         self.assertEqual(1, result['skipped'])
+
+    def test_limit_advances_over_already_applied_rows(self):
+        synthetic_xlsx(self.book, people=3)
+        plan=app.build_plan(self.book,'step',default_vendor_type='個人事業主')
+        t=FakeTransport()
+        first=app.apply_plan(t,plan,'step','個人事業主',limit=1)
+        second=app.apply_plan(t,plan,'step','個人事業主',limit=1)
+        self.assertEqual(1,first['customers_created']); self.assertEqual(1,second['customers_created'])
+        self.assertEqual(2,len(t.items['CustomersV1']))
+
+    def test_new_run_with_no_contact_delta_does_not_patch_customer(self):
+        t=FakeTransport(); app.apply_plan(t,self.plan,'run-1','個人事業主')
+        t.calls.clear()
+        new_plan=app.build_plan(self.book,'run-2',default_vendor_type='個人事業主')
+        app.apply_plan(t,new_plan,'run-2','個人事業主')
+        self.assertFalse(any(c[:2] == ('PATCH','CustomersV1') for c in t.calls))
+        self.assertEqual('スキップ',t.items['CustomerImportLedger'][-1]['fields']['PlannedAction'])
+
+    def test_pending_and_conflict_ledger_rows_fail_closed(self):
+        for state in ('pending','conflict','stale'):
+            t=FakeTransport(); app.apply_plan(t,self.plan,'run-1','個人事業主')
+            t.items['CustomerImportLedger'][0]['fields']['Action']=state
+            with self.assertRaises(SafeError): app.apply_plan(t,self.plan,'run-1','個人事業主')
+
+    def test_applied_ledger_target_must_match_customer_lookup(self):
+        t=FakeTransport(); app.apply_plan(t,self.plan,'run-1','個人事業主')
+        t.items['CustomerImportLedger'][0]['fields']['TargetCustomerIdLookupId']=999
+        with self.assertRaises(SafeError): app.apply_plan(t,self.plan,'run-1','個人事業主')
+
+    def test_duplicate_existing_customer_keys_fail_closed(self):
+        t=FakeTransport(); t.items['CustomersV1'].extend([
+            {'id':'1','fields':{'CustomerId':'XW1-'+'A'*20}},
+            {'id':'2','fields':{'CustomerId':'XW1-'+'A'*20}}])
+        with self.assertRaises(SafeError): app.apply_plan(t,self.plan,'run-1','個人事業主')
+
+    def test_create_409_is_reconciled_to_real_item(self):
+        class ExistingConflict(FakeTransport):
+            def create(self,name,fields):
+                if name == 'Vendors': return 409,{},{}
+                return super().create(name,fields)
+        t=ExistingConflict(); norm='name'; key=app.vendor_id(norm)
+        existing_item={'id':'81','etag':'e1','fields':{'VendorId':key,'VendorNameNormalized':norm,'VendorName':'架空業者'}}
+        t.items['Vendors'].append(existing_item)
+        payload={'Title':key,'VendorId':key,'VendorName':'架空業者','VendorNameNormalized':norm,
+                 'VendorType':'法人','Status':'有効'}
+        action,item=app._upsert(t,'Vendors','VendorId',payload,[],'VN1-')
+        self.assertEqual('skipped',action); self.assertEqual('81',item['id'])
 
     def test_existing_customer_patch_requires_etag(self):
         key = self.plan['customer_keys'][0]
@@ -164,32 +228,163 @@ class EnrichedApplyTests(unittest.TestCase):
     def test_execute_flag_required_for_backup(self):
         self.assertEqual(2, app.main(['backup']))
     def test_ci_environment_blocks_execute(self):
-        import os
-        old = os.environ.get('CI'); os.environ['CI'] = 'true'
-        try: self.assertEqual(2, app.main(['backup','--execute']))
-        finally:
-            if old is None: os.environ.pop('CI', None)
-            else: os.environ['CI'] = old
+        with patch.dict(os.environ, {'CI':'true'}): self.assertEqual(2, app.main(['backup','--execute']))
     def test_unapproved_environment_blocks_execute(self):
-        import os
-        os.environ.pop('CRM_SANDBOX_LIVE', None)
-        self.assertEqual(2, app.main(['backup','--execute']))
+        with patch.dict(os.environ, {}, clear=True): self.assertEqual(2, app.main(['backup','--execute']))
     def test_customer_limit_must_be_positive(self):
         self.assertEqual(2, app.main(['plan','--workbook',str(self.book),'--run-id','r','--limit','0']))
     def test_backup_integrity_requires_lookup_health(self):
         with self.assertRaises(SafeError):
             app.make_snapshot(type('Broken', (), {'list_all': lambda self, name: [{'id':'1','fields':{'CustomerLookupId':'99'}}] if name == 'Properties' else []})())
 
+    def test_corporate_suffixes_are_normalized_and_recognized(self):
+        for suffix in ('㈱', '（株）', '㈲', '(有)'):
+            self.assertEqual('法人', app._vendor_type('架空' + suffix))
 
-def _opaque_test(n):
-    def test(self):
-        key = app.opaque('EQW1-', str(n))
-        self.assertRegex(key, r'^EQW1-[0-9A-F]{20}$')
-    return test
+    def test_render_rejects_bool_dict_and_wrong_group_prefix(self):
+        base = app._safe_public(self.plan)
+        for candidate in (True, [], {'customers': 1}):
+            with self.assertRaises(SafeError): app.render(candidate)
+        bad = dict(base); bad['customers'] = True
+        with self.assertRaises(SafeError): app.render(bad)
+        bad = dict(base); bad['vendor_keys'] = {'VN1-00000000000000000000'}
+        with self.assertRaises(SafeError): app.render(bad)
+        bad = dict(base); bad['property_keys'] = ['XW1-' + 'A' * 20]
+        with self.assertRaises(SafeError): app.render(bad)
 
+    def test_plan_and_apply_keys_match_after_real_apply(self):
+        t = FakeTransport(); app.apply_plan(t, self.plan, 'run-1', '個人事業主')
+        actual = {
+            'property_keys': sorted(x['fields']['PropertyId'] for x in t.items['Properties'] if x['fields'].get('PropertyId','').startswith('PRW1-')),
+            'vendor_keys': sorted(x['fields']['VendorId'] for x in t.items['Vendors'] if x['fields'].get('VendorId','').startswith('VN1-')),
+            'assignment_keys': sorted(x['fields']['AssignmentId'] for x in t.items['SubcontractAssignments']),
+            'equipment_keys': sorted(x['fields']['EquipmentId'] for x in t.items['PropertyEquipment'])}
+        for key in actual: self.assertEqual(self.plan[key], actual[key])
 
-for _n in range(10):
-    setattr(EnrichedApplyTests, 'test_opaque_shape_%02d' % _n, _opaque_test(_n))
+    def test_enriched_transport_rejects_invalid_duplicate_and_non_string_guids(self):
+        ids = {n: '%08d-1111-2222-3333-444444444444' % (i+1) for i,n in enumerate(app.LISTS)}
+        for invalid in ({**ids, 'Vendors': ids['CustomersV1']}, {**ids, 'Vendors': None}):
+            with self.assertRaises(SafeError): app.EnrichedTransport('x', 's', invalid)
+
+    def test_etag_blank_whitespace_is_rejected(self):
+        with self.assertRaises(SafeError): app._require_etag({'etag':'   '})
+
+    def test_enriched_transport_delete_etag_and_pagination_are_exercised(self):
+        ids={n:'%08d-1111-2222-3333-444444444444' % (i+1) for i,n in enumerate(app.LISTS)}
+        with patch.dict(os.environ, {'CRM_SANDBOX_LIVE':'I_UNDERSTAND_THIS_CONTACTS_THE_SANDBOX'}, clear=False):
+            tr=app.EnrichedTransport('synthetic','example.invalid,11111111-1111-1111-1111-111111111111,22222222-2222-2222-2222-222222222222',ids)
+        seen=[]
+        def request(method,url,body=None,etag=None):
+            seen.append((method,url,body,etag))
+            if method == 'GET':
+                if len([x for x in seen if x[0]=='GET']) == 1:
+                    return 200,{}, {'value':[{'id':'1'}], '@odata.nextLink':'https://graph.microsoft.com/v1.0/sites/example.invalid,11111111-1111-1111-1111-111111111111,22222222-2222-2222-2222-222222222222/lists/'+ids['CustomersV1']+'/items?$skiptoken=x'}
+                return 200,{}, {'value':[{'id':'2'}]}
+            return 204,{},{}
+        tr.request=request
+        self.assertEqual(['1','2'],[x['id'] for x in tr.list_all('CustomersV1')])
+        with self.assertRaises(SafeError): tr.delete('CustomersV1','1','   ')
+        self.assertEqual(204,tr.delete('CustomersV1','1','etag').__getitem__(0))
+        self.assertEqual('etag',seen[-1][3])
+
+    def test_enriched_transport_verifies_site_and_every_list_guid(self):
+        ids={n:'%08d-1111-2222-3333-444444444444' % (i+1) for i,n in enumerate(app.LISTS)}
+        site_id='example.invalid,11111111-1111-1111-1111-111111111111,22222222-2222-2222-2222-222222222222'
+        with patch.dict(os.environ, {'CRM_SANDBOX_LIVE':'I_UNDERSTAND_THIS_CONTACTS_THE_SANDBOX'}, clear=False):
+            tr=app.EnrichedTransport('synthetic',site_id,ids)
+        calls=[]
+        def request(method,url,body=None,etag=None):
+            calls.append(url)
+            if '/sites/' in url and '/lists/' not in url:
+                return 200,{}, {'id':site_id,'webUrl':'https://example.invalid/sites/test'}
+            for name,guid in ids.items():
+                if '/lists/'+guid+'?' in url:
+                    return 200,{}, {'id':guid,'name':name,'webUrl':'https://example.invalid/sites/test/lists/'+guid}
+            raise AssertionError('unexpected synthetic URL')
+        tr.request=request
+        tr.verify_site_and_lists('https://example.invalid/sites/test')
+        self.assertEqual(1+len(app.LISTS),len(calls))
+
+    def test_upsert_never_fabricates_id_when_create_unconfirmed(self):
+        class NoId(FakeTransport):
+            def create(self, name, fields): self.calls.append(('POST',name,fields)); return 201, {}, {}
+        with self.assertRaises(SafeError): app._upsert(NoId(), 'Vendors', 'VendorId',
+            {'Title':'VN1-'+'A'*20,'VendorId':'VN1-'+'A'*20,'VendorName':'x','VendorNameNormalized':'x',
+             'VendorType':'法人','Status':'有効'}, [], 'VN1-')
+
+    def test_conflict_without_reconciled_record_fails_closed(self):
+        class Conflict(FakeTransport):
+            def create(self, name, fields): return 409, {}, {}
+        key='VN1-'+'A'*20
+        with self.assertRaises(SafeError): app._upsert(Conflict(), 'Vendors', 'VendorId',
+            {'Title':key,'VendorId':key,'VendorName':'x','VendorNameNormalized':'x','VendorType':'法人','Status':'有効'}, [], 'VN1-')
+
+    def test_backup_snapshot_requires_all_seven_lists_and_baseline(self):
+        empty = FakeTransport()
+        with self.assertRaises(SafeError): app.make_snapshot(empty)
+
+    def test_optional_workhistory_property_lookup_may_be_none(self):
+        t=FakeTransport()
+        t.items['CustomersV1'].extend({'id':str(i),'fields':{'CustomerId':'C%04d'%i}} for i in range(1001,1031))
+        t.items['Properties'].extend({'id':str(i),'fields':{'PropertyId':'B%04d'%i,'CustomerLookupId':'1001','City':'未確定'}} for i in range(1,31))
+        t.items['WorkHistory'].append({'id':'1','fields':{'CustomerLookupId':'1001','PropertyLookupId':None}})
+        self.assertTrue(app.make_snapshot(t)['lookup_healthy'])
+
+    def test_backup_manifest_roundtrip_verifies_seven_lists(self):
+        t=FakeTransport()
+        t.items['CustomersV1'].extend({'id':str(i),'fields':{'CustomerId':'C%04d'%i}} for i in range(1001,1031))
+        t.items['Properties'].extend({'id':str(i),'fields':{'PropertyId':'B%04d'%i,'CustomerLookupId':'1001','City':'未確定'}} for i in range(1,31))
+        snap=app.make_snapshot(t); target=Path(self.tmp.name)/'snapshot.json'
+        from contextlib import contextmanager
+        @contextmanager
+        def exclusive(path, required, handles, text=False):
+            mode='x' if text else 'xb'
+            with open(path, mode, encoding='utf-8' if text else None) as stream: yield stream
+        with patch.object(app, '_exclusive_open', exclusive), patch.object(os, 'name', 'posix'):
+            sha=app.write_enriched_backup(target,snap)
+        loaded=app.validate_enriched_backup(target,sha)
+        self.assertEqual(set(app.LISTS),set(loaded['lists']))
+
+    def test_main_backup_mock_transport_uses_guarded_summary(self):
+        import contextlib, io
+        t=FakeTransport()
+        t.items['CustomersV1'].extend({'id':str(i),'fields':{'CustomerId':'C%04d'%i}} for i in range(1001,1031))
+        t.items['Properties'].extend({'id':str(i),'fields':{'PropertyId':'B%04d'%i,'CustomerLookupId':'1001','City':'未確定'}} for i in range(1,31))
+        ids=['%08d-1111-2222-3333-444444444444' % (i+1) for i in range(7)]
+        args=['backup','--execute','--pin','p','--pin-sha256','a'*64,'--approval','PO-APPROVED:test',
+              '--backup-file',str(Path(self.tmp.name)/'out.json')]
+        for flag,value in zip(('--customers-list-id','--properties-list-id','--history-list-id','--ledger-list-id',
+                               '--vendors-list-id','--assignments-list-id','--equipment-list-id'),ids): args.extend((flag,value))
+        out=io.StringIO()
+        with patch.dict(os.environ, {'CRM_SANDBOX_LIVE':'I_UNDERSTAND_THIS_CONTACTS_THE_SANDBOX','CRM_GRAPH_TOKEN':'synthetic-token'}, clear=False), \
+             patch.object(app, 'execute_gate', return_value=(contextlib.nullcontext(), {'url':'https://example.invalid','site_guid':'11111111-1111-1111-1111-111111111111','web_guid':'22222222-2222-2222-2222-222222222222'})), \
+             patch.object(app, 'EnrichedTransport', return_value=t), patch.object(t,'verify_site_and_lists',create=True), \
+             patch.object(app, 'write_enriched_backup', return_value='a'*64), patch('sys.stdout',out):
+            self.assertEqual(0,app.main(args, lambda *unused: t),out.getvalue())
+        result=json.loads(out.getvalue())
+        self.assertEqual(set(app.LISTS),set(result['list_counts']))
+
+    def test_main_apply_mock_transport_uses_guarded_summary(self):
+        import contextlib, io
+        t=FakeTransport(); plan=app.build_plan(self.book,'main-run',default_vendor_type='個人事業主')
+        ids=['%08d-1111-2222-3333-444444444444' % (i+1) for i in range(7)]
+        args=['apply','--execute','--pin','p','--pin-sha256','a'*64,'--approval','PO-APPROVED:test',
+              '--backup-file','synthetic-backup','--backup-sha256','b'*64,'--workbook',str(self.book),
+              '--run-id','main-run','--default-vendor-type','個人事業主','--input-sha256',plan['input_sha256']]
+        for flag,value in zip(('--customers-list-id','--properties-list-id','--history-list-id','--ledger-list-id',
+                               '--vendors-list-id','--assignments-list-id','--equipment-list-id'),ids): args.extend((flag,value))
+        out=io.StringIO()
+        with patch.dict(os.environ, {'CRM_SANDBOX_LIVE':'I_UNDERSTAND_THIS_CONTACTS_THE_SANDBOX','CRM_GRAPH_TOKEN':'synthetic-token'}, clear=False), \
+             patch.object(app, 'execute_gate', return_value=(contextlib.nullcontext(), {'url':'https://example.invalid','site_guid':'11111111-1111-1111-1111-111111111111','web_guid':'22222222-2222-2222-2222-222222222222'})), \
+             patch.object(app, 'validate_enriched_backup', return_value={}), patch.object(t,'verify_site_and_lists',create=True), patch('sys.stdout',out):
+            self.assertEqual(0,app.main(args,lambda *unused:t),out.getvalue())
+        result=json.loads(out.getvalue())
+        self.assertEqual('completed',result['status']); self.assertNotIn('架空顧客',out.getvalue())
+
+    def test_ci_and_live_env_tests_restore_environment(self):
+        with patch.dict(os.environ, {'CI':'true'}): self.assertEqual(2, app.main(['backup','--execute']))
+        with patch.dict(os.environ, {'CRM_SANDBOX_LIVE':'I_UNDERSTAND_THIS_CONTACTS_THE_SANDBOX'}):
+            self.assertEqual(2, app.main(['backup','--execute']))
 
 
 if __name__ == '__main__': unittest.main()

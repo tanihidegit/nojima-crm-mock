@@ -7,7 +7,6 @@ import argparse
 import datetime
 import hashlib
 import json
-import math
 import os
 import re
 import sys
@@ -17,12 +16,14 @@ from pathlib import Path
 from tools.customer_import import excel_dry_run as xw
 from tools.customer_import import enriched_dry_run as enriched
 from tools.customer_import.sp_staged_apply import (SafeError, digest, _fields, _etag,
-    UrllibGraphTransport, execute_gate, _unique_pairs, ledger_id, write_snapshot, validate_backup)
+    UrllibGraphTransport, execute_gate, ledger_id, _exclusive_open, _schema_columns)
 
 PREFIXES = ("XW1-", "PRW1-", "VN1-", "SCW1-", "EQW1-", "CIL-")
 LISTS = ("CustomersV1", "Properties", "WorkHistory", "CustomerImportLedger", "Vendors", "SubcontractAssignments", "PropertyEquipment")
 TRADE_CAT = enriched.TRADE_CAT
 GUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+SAFE_PREFIXES = PREFIXES[:5]
+CORPORATE = re.compile(r"(株式会社|有限会社|合同会社|合名会社|合資会社|\(株\)|\(有\)|㈱|㈲)")
 
 
 def opaque(prefix, *parts):
@@ -33,16 +34,86 @@ def opaque(prefix, *parts):
     return prefix + hashlib.sha256(raw).hexdigest()[:20].upper()
 
 
-def _contact(rec, raw, cols):
+def vendor_id(normalized_name): return opaque("VN1-", normalized_name)
+def property_id(customer_id): return opaque("PRW1-", customer_id)
+def assignment_id(property_code, trade, vendor_code): return opaque("SCW1-", property_code, trade, vendor_code)
+def equipment_id(property_code, category): return opaque("EQW1-", property_code, category)
+
+
+def _vendor_type(name):
+    return "法人" if CORPORATE.search(unicodedata.normalize("NFKC", name)) else None
+
+
+def _valid_item_id(item):
+    value = item.get("id") if isinstance(item, dict) else None
+    if isinstance(value, bool) or not str(value or "").isdigit() or int(value) <= 0:
+        raise SafeError("ITEM_ID_INVALID")
+    return int(value)
+
+
+def _require_etag(item):
+    value = _etag(item)
+    if not isinstance(value, str) or not value.strip(): raise SafeError("ETAG_REQUIRED")
+    return value
+
+
+def _validate_payload(list_name, payload):
+    schema = _schema_columns(list_name)
+    for name, value in payload.items():
+        field = name[:-8] if name.endswith("LookupId") else name
+        spec = schema.get(field)
+        if field == "Title":
+            if not isinstance(value, str): raise SafeError("PAYLOAD_TYPE_INVALID")
+            continue
+        if spec is None: raise SafeError("PAYLOAD_COLUMN_INVALID")
+        typ = spec["type"]
+        if typ == "Lookup":
+            if not isinstance(value, int) or isinstance(value, bool) or value <= 0: raise SafeError("PAYLOAD_TYPE_INVALID")
+        elif typ == "Choice":
+            if value not in spec.get("choices", []): raise SafeError("PAYLOAD_CHOICE_INVALID")
+        elif typ in ("Text", "Note"):
+            if not isinstance(value, str): raise SafeError("PAYLOAD_TYPE_INVALID")
+            if spec.get("maxLength") and len(value) > spec["maxLength"]: raise SafeError("PAYLOAD_TYPE_INVALID")
+        elif typ == "Number":
+            if not isinstance(value, (int, float)) or isinstance(value, bool): raise SafeError("PAYLOAD_TYPE_INVALID")
+    canonical = {name[:-8] if name.endswith("LookupId") else name for name in payload}
+    if not isinstance(payload.get("Title"), str): raise SafeError("PAYLOAD_REQUIRED_MISSING")
+    for name, spec in schema.items():
+        if spec.get("required") and name not in canonical and name != "Title":
+            raise SafeError("PAYLOAD_REQUIRED_MISSING")
+
+
+def _contact(rec, raw, logical):
     result = dict(rec)
-    for source, target in (("郵便番号", "PostalCode"), ("住所", "Address"),
-                           ("電話", "Phone"), ("携帯", "MobilePhone"), ("備考", "CustomerNotes")):
-        idx = cols.get(source)
-        if idx is None and source == "電話": idx = cols.get("電話番号")
-        if idx is None and source == "携帯": idx = cols.get("携帯電話", cols.get("携帯番号"))
+    # enriched._headers() is indexed by source column; invert it once here.
+    logical_indices = {value: index for index, value in logical.items() if value}
+    for source, target in (("postal", "PostalCode"), ("address", "Address"),
+                           ("phone", "Phone"), ("mobile", "MobilePhone"), ("notes", "CustomerNotes")):
+        idx = logical_indices.get(source)
         if idx is not None and raw.get(idx, "").strip():
-            result[target] = unicodedata.normalize("NFKC", raw[idx]).strip()
+            value = unicodedata.normalize("NFKC", raw[idx]).strip()
+            if source == "postal":
+                digits = "".join(c for c in value if c.isdigit())
+                if len(digits) != 7: raise SafeError("POSTAL_CODE_REVIEW")
+                value = digits[:3] + "-" + digits[3:]
+            result[target] = value
     return result
+
+
+def _vendor_status(name, default_vendor_type):
+    return _vendor_type(name) or default_vendor_type
+
+
+def _keys_for_detail(detail, default_vendor_type=None):
+    customer = detail["customer"]["CustomerId"]
+    if not detail["customer"].get("Area"):
+        return set(), set(), set(), set()
+    pcode = property_id(customer)
+    eligible = {norm: vendor_id(norm) for norm, info in detail["vendors"].items()
+                if _vendor_status(info["name"], default_vendor_type)}
+    return ({pcode}, set(eligible.values()),
+            {assignment_id(pcode, trade, eligible[norm]) for trade, norm in detail["assignments"] if norm in eligible},
+            {equipment_id(pcode, cat) for cat in detail["equipment"]})
 
 
 def build_plan(workbook, run_id, limit=None, default_vendor_type=None):
@@ -50,30 +121,35 @@ def build_plan(workbook, run_id, limit=None, default_vendor_type=None):
     rows = xw._read_rows(workbook)
     cols = xw._headers(rows)
     enriched_cols = enriched._headers(rows)
-    existing_records = []
+    converted = []
     quarantined = 0
     for rownum, raw in rows:
         if rownum <= 3 or not any(v.strip() for v in raw.values()):
             continue
         rec = xw._convert_row(raw, cols)
+        converted.append((rec, raw))
+    name_counts = {}
+    for rec, _ in converted:
+        name_counts[rec["NameNormalized"]] = name_counts.get(rec["NameNormalized"], 0) + 1
+    existing_records = []
+    for rec, raw in converted:
         name = rec.get("Title", "")
         address_idx = cols.get("住所")
         address = raw.get(address_idx, "") if address_idx is not None else ""
-        if not name or (address and not rec.get("Area")) or "法人候補" in (rec.get("CustomerType") or ""):
+        if (not name or name_counts[rec["NameNormalized"]] > 1 or (address and not rec.get("Area"))
+                or "法人候補" in (rec.get("CustomerType") or "")):
             quarantined += 1
             continue
-        rec = _contact(rec, raw, cols)
+        try:
+            rec = _contact(rec, raw, enriched_cols)
+        except SafeError:
+            quarantined += 1
+            continue
         rec["RunId"] = run_id
         rec["ImportVersion"] = 1
         rec["DedupState"] = "通常"
         existing_records.append((rec, raw, enriched_cols))
-    # Duplicate normalized names are quarantined symmetrically, as in the base importer.
-    counts = {}
-    for rec, _, _ in existing_records:
-        counts[rec["NameNormalized"]] = counts.get(rec["NameNormalized"], 0) + 1
-    unique = [(r, raw, h) for r, raw, h in existing_records if counts[r["NameNormalized"]] == 1]
-    quarantined += len(existing_records) - len(unique)
-    selected = unique[:limit] if limit is not None else unique
+    selected = existing_records[:limit] if limit is not None else existing_records
     # Never serialize the raw plan: callers receive only counts, digests and opaque keys.
     customers = [rec.get("CustomerId") for rec, _, _ in selected]
     details = []
@@ -97,13 +173,15 @@ def build_plan(workbook, run_id, limit=None, default_vendor_type=None):
             if label.startswith("equipment:") and value.strip():
                 _, category, kind = label.split(":")
                 equipment.setdefault(category, {})[kind] = unicodedata.normalize("NFKC", value).strip()
-        prop = {"Title": opaque("PRW1-", rec["CustomerId"]), "PropertyId": opaque("PRW1-", rec["CustomerId"]), "City": rec.get("Area"),
+        prop = {"Title": property_id(rec["CustomerId"]), "PropertyId": property_id(rec["CustomerId"]), "City": rec.get("Area"),
                 "CustomerCode": rec["CustomerId"], "RunId": run_id}
-        raw_address = values.get("address", "") or values.get("住所", "")
+        raw_address = values.get("address", "")
         for key, source in (("PostalCode", "postal"), ("StreetAddress", "address"),
              ("EntranceDirection", "entrance"), ("ConstructionMethod", "method"),
              ("InsuranceInfo", "insurance"), ("PropertyNotes", "property_notes")):
-            if values.get(source): prop[key] = values[source]
+            if key == "PostalCode":
+                if rec.get("PostalCode"): prop[key] = rec["PostalCode"]
+            elif values.get(source): prop[key] = values[source]
         prop["StreetAddress"] = raw_address
         for field, key in (("TotalFloorAreaTsubo", "area"), ("UaValue", "ua"), ("QValue", "q"),
                            ("AcConversionValue", "ac"), ("SrUnitCount", "sr")):
@@ -111,28 +189,57 @@ def build_plan(workbook, run_id, limit=None, default_vendor_type=None):
             if number is not None: prop[field] = number
         details.append({"customer": rec, "property": prop, "vendors": vendors,
                         "assignments": assignments, "equipment": equipment})
-    vendor_names = {n for d in details for n in d["vendors"]}
-    unresolved_vendors = {n for d in details for n, v in d["vendors"].items()
-                          if not re.search(r"(株式会社|有限会社|合同会社|㈱|㈲)", v["name"])}
-    assignment_count = sum(len(d["assignments"]) for d in details)
-    equipment_count = sum(len(d["equipment"]) for d in details)
+    key_sets = [_keys_for_detail(d, default_vendor_type) for d in details]
+    property_keys = set().union(*(k[0] for k in key_sets)) if key_sets else set()
+    vendor_keys = set().union(*(k[1] for k in key_sets)) if key_sets else set()
+    assignment_keys = set().union(*(k[2] for k in key_sets)) if key_sets else set()
+    equipment_keys = set().union(*(k[3] for k in key_sets)) if key_sets else set()
+    unresolved_vendors = {vendor_id(norm) for d in details if d["customer"].get("Area")
+                          for norm, info in d["vendors"].items() if not _vendor_status(info["name"], default_vendor_type)}
+    for detail in details:
+        cust = detail["customer"]
+        customer_payload = {k: cust[k] for k in ("CustomerId", "Title", "NameNormalized", "SalesRep", "Area", "DedupState", "RunId", "ImportVersion", "PostalCode", "Address", "Phone", "MobilePhone", "CustomerNotes") if cust.get(k) is not None}
+        _validate_payload("CustomersV1", customer_payload)
+        if cust.get("Area"):
+            prop = dict(detail["property"]); prop.update({"CustomerLookupId": 1, "CustomerCode": cust["CustomerId"], "City": cust["Area"]})
+            _validate_payload("Properties", prop)
+            pcode = property_id(cust["CustomerId"])
+            for norm, info in detail["vendors"].items():
+                vtype = _vendor_status(info["name"], default_vendor_type)
+                if not vtype: continue
+                vcode = vendor_id(norm)
+                _validate_payload("Vendors", {"Title": info["name"], "VendorId": vcode, "VendorName": info["name"],
+                    "VendorNameNormalized": norm, "VendorType": vtype, "Status": "有効", "VendorRole": "協力業者",
+                    "MainTrades": "、".join(sorted(info["trades"]))})
+            for trade, norm in detail["assignments"]:
+                if not _vendor_status(detail["vendors"][norm]["name"], default_vendor_type): continue
+                vcode = vendor_id(norm); aid = assignment_id(pcode, trade, vcode)
+                _validate_payload("SubcontractAssignments", {"Title": aid, "AssignmentId": aid, "PropertyLookupId": 1,
+                    "PropertyCode": pcode, "TradeCategory": TRADE_CAT[trade], "TradeSubcategory": trade,
+                    "VendorLookupId": 1, "VendorCode": vcode, "CustomerCode": cust["CustomerId"], "RunId": run_id})
+            for category, equipment in detail["equipment"].items():
+                eid = equipment_id(pcode, category)
+                ep = {"Title": eid, "EquipmentId": eid, "PropertyLookupId": 1, "PropertyCode": pcode,
+                      "CustomerCode": cust["CustomerId"], "EquipmentCategory": category, "RunId": run_id}
+                if equipment.get("manufacturer"): ep["Manufacturer"] = equipment["manufacturer"]
+                if equipment.get("spec"): ep["ModelSpec"] = equipment["spec"]
+                _validate_payload("PropertyEquipment", ep)
     return {"status": "planned", "run_id_sha256": digest(run_id.encode()),
             "input_sha256": digest(Path(workbook).read_bytes()), "customers": len(selected),
-            "quarantined": quarantined, "properties_city_missing_review": sum(not bool(r.get("Area")) for r, _, _ in selected),
-            "customer_keys": customers, "property_keys": [opaque("PRW1-", key) for key in customers],
-            "vendors": len(vendor_names), "assignments": assignment_count, "equipment": equipment_count,
-            "vendor_type_review": len(unresolved_vendors) if default_vendor_type is None else 0, "plan_rows": details}
+            "quarantined": quarantined, "properties_city_missing_review": sum(not bool(d["customer"].get("Area")) for d in details),
+            "customer_keys": customers, "property_keys": sorted(property_keys),
+            "vendors": len(vendor_keys), "assignments": len(assignment_keys), "equipment": len(equipment_keys),
+            "vendor_type_review": len(unresolved_vendors), "vendor_keys": sorted(vendor_keys),
+            "assignment_keys": sorted(assignment_keys), "equipment_keys": sorted(equipment_keys), "plan_rows": details}
 
 
 def _safe_public(report):
     public = {k: v for k, v in report.items() if k != "plan_rows"}
     details = report.get("plan_rows", [])
     # Public JSON includes opaque identifiers only; all raw fields remain internal.
-    public["vendor_keys"] = sorted(opaque("VN1-", n) for d in details for n in d["vendors"])
-    public["assignment_keys"] = sorted(opaque("SCW1-", d["property"]["PropertyCode"] if "PropertyCode" in d["property"] else d["customer"]["CustomerId"], t, n)
-                                     for d in details for t, n in d["assignments"])
-    public["equipment_keys"] = sorted(opaque("EQW1-", d["customer"]["CustomerId"], cat)
-                                    for d in details for cat in d["equipment"])
+    public["vendor_keys"] = report.get("vendor_keys", [])
+    public["assignment_keys"] = report.get("assignment_keys", [])
+    public["equipment_keys"] = report.get("equipment_keys", [])
     return public
 
 
@@ -143,132 +250,218 @@ def _safe_existing(item, key_field, prefix):
 
 
 def _upsert(transport, list_name, key_field, payload, existing, prefix):
+    if not isinstance(payload, dict) or not isinstance(payload.get(key_field), str) or not payload[key_field].startswith(SAFE_PREFIXES):
+        raise SafeError("KEY_PREFIX_INVALID")
+    _validate_payload(list_name, payload)
     match = next((i for i in existing if _fields(i).get(key_field) == payload[key_field]), None)
     if match:
         _safe_existing(match, key_field, prefix)
-        return "skipped"
+        _valid_item_id(match)
+        return "skipped", match
     status, _, item = transport.create(list_name, payload)
     if status == 409:
-        return "skipped"
+        fresh = transport.list_all(list_name)
+        match = next((i for i in fresh if _fields(i).get(key_field) == payload[key_field]), None)
+        if not match: raise SafeError("CREATE_CONFLICT_UNRESOLVED")
+        _safe_existing(match, key_field, prefix); _valid_item_id(match)
+        existing[:] = fresh
+        return "skipped", match
     if status not in (200, 201): raise SafeError("CREATE_FAILED")
-    if not any(_fields(i).get(key_field) == payload[key_field] for i in existing):
-        existing.append(item or {"fields": dict(payload), "id": str(len(existing) + 1)})
-    return "created"
+    if not isinstance(item, dict) or _fields(item).get(key_field) != payload[key_field] or not item.get("id"):
+        fresh = transport.list_all(list_name)
+        item = next((i for i in fresh if _fields(i).get(key_field) == payload[key_field]), None)
+        if item is None: raise SafeError("CREATE_UNCONFIRMED")
+    _valid_item_id(item)
+    if not any(_fields(i).get(key_field) == payload[key_field] for i in existing): existing.append(item)
+    return "created", item
+
+
+def _version(fields):
+    value = fields.get("ImportVersion")
+    if isinstance(value, bool) or not isinstance(value, (int, str)) or (isinstance(value, str) and not value.isdigit()):
+        raise SafeError("CUSTOMER_VERSION_INVALID")
+    version = int(value)
+    if version < 1: raise SafeError("CUSTOMER_VERSION_INVALID")
+    return version
+
+
+def _unique_by(items, field):
+    out = {}
+    for item in items:
+        key = _fields(item).get(field)
+        if not isinstance(key, str) or not key or key in out: raise SafeError("DUPLICATE_KEY")
+        out[key] = item
+    return out
+
+
+def _ledger_begin(transport, ledger, lid, customer, target, action, prior, next_version, run_id):
+    existing = ledger.get(lid)
+    if existing:
+        _safe_existing(existing, "LedgerId", "CIL-"); _valid_item_id(existing)
+        f = _fields(existing)
+        target_lookup = f.get("TargetCustomerIdLookupId")
+        if str(target_lookup) != str(_valid_item_id(target)): raise SafeError("LEDGER_TARGET_CONFLICT")
+        status = f.get("Action")
+        if status == "applied": return existing, True
+        if status in ("pending", "conflict", "stale"): raise SafeError("LEDGER_PENDING_UNRESOLVED")
+        if status != "failed": raise SafeError("LEDGER_CONFLICT")
+        etag = _require_etag(existing)
+        payload = {"Action": "pending", "PlannedAction": action,
+                   "ExpectedPriorImportVersion": prior, "ExpectedNextImportVersion": next_version}
+        _validate_payload("CustomerImportLedger", {"Title": lid, "LedgerId": lid, "SourceRowKey": customer["SourceRowKey"],
+             "SourceRunId": run_id, "TargetCustomerIdLookupId": _valid_item_id(target), **payload})
+        code, _, _ = transport.patch("CustomerImportLedger", existing["id"], payload, etag)
+        if code not in (200, 204): raise SafeError("LEDGER_PATCH_FAILED")
+        return _refetch(transport, "CustomerImportLedger", "LedgerId", lid), False
+    payload = {"Title": lid, "LedgerId": lid, "SourceRowKey": customer["SourceRowKey"],
+               "SourceRunId": run_id, "TargetCustomerIdLookupId": _valid_item_id(target),
+               "PlannedAction": action, "Action": "pending", "ExpectedPriorImportVersion": prior,
+               "ExpectedNextImportVersion": next_version}
+    _validate_payload("CustomerImportLedger", payload)
+    code, _, item = transport.create("CustomerImportLedger", payload)
+    if code == 409:
+        item = _refetch(transport, "CustomerImportLedger", "LedgerId", lid)
+        if _fields(item).get("Action") != "pending" or str(_fields(item).get("TargetCustomerIdLookupId")) != str(_valid_item_id(target)):
+            raise SafeError("LEDGER_TARGET_CONFLICT")
+        raise SafeError("LEDGER_PENDING_UNRESOLVED")
+    if code not in (200, 201): raise SafeError("LEDGER_CREATE_FAILED")
+    if not isinstance(item, dict) or not item.get("id") or _fields(item).get("LedgerId") != lid:
+        item = _refetch(transport, "CustomerImportLedger", "LedgerId", lid)
+    _valid_item_id(item)
+    ledger[lid] = item
+    return item, False
+
+
+def _ledger_finish(transport, item, target, version):
+    if str(_fields(item).get("TargetCustomerIdLookupId")) != str(_valid_item_id(target)):
+        raise SafeError("LEDGER_TARGET_CONFLICT")
+    _validate_payload("CustomerImportLedger", {"Title": _fields(item).get("Title"), "LedgerId": _fields(item).get("LedgerId"),
+         "SourceRowKey": _fields(item).get("SourceRowKey"), "SourceRunId": _fields(item).get("SourceRunId"),
+         "TargetCustomerIdLookupId": _valid_item_id(target), "Action": "applied", "TargetImportVersion": version})
+    code, _, _ = transport.patch("CustomerImportLedger", item["id"], {"Action": "applied", "TargetImportVersion": version}, _require_etag(item))
+    if code not in (200, 204): raise SafeError("LEDGER_UPDATE_FAILED")
+
+
+def _refetch(transport, list_name, key_field, key):
+    fresh = transport.list_all(list_name)
+    matches = [i for i in fresh if _fields(i).get(key_field) == key]
+    if len(matches) != 1: raise SafeError("RECORD_RECONCILE_FAILED")
+    _valid_item_id(matches[0])
+    return matches[0]
 
 
 def apply_plan(transport, plan, run_id, default_vendor_type=None, limit=None):
-    """Apply deterministic staged records through an injected Graph transport."""
     if default_vendor_type not in (None, "法人", "個人事業主"): raise SafeError("VENDOR_TYPE_INVALID")
-    rows = plan["plan_rows"][:limit] if limit is not None else plan["plan_rows"]
+    if limit is not None and (not isinstance(limit, int) or isinstance(limit, bool) or limit < 1): raise SafeError("LIMIT_INVALID")
     lists = {name: transport.list_all(name) for name in LISTS}
+    customer_by_code = _unique_by(lists["CustomersV1"], "CustomerId")
+    vendor_by_norm = _unique_by(lists["Vendors"], "VendorNameNormalized")
+    ledger_by_id = _unique_by(lists["CustomerImportLedger"], "LedgerId")
+    work = []
+    for detail in plan["plan_rows"]:
+        lid = ledger_id(detail["customer"]["SourceRowKey"], run_id)
+        previous = ledger_by_id.get(lid)
+        if previous and _fields(previous).get("Action") == "applied":
+            _safe_existing(previous, "LedgerId", "CIL-")
+            _valid_item_id(previous)
+            target = customer_by_code.get(detail["customer"]["CustomerId"])
+            if (target is None or str(_fields(previous).get("TargetCustomerIdLookupId"))
+                    != str(_valid_item_id(target))):
+                raise SafeError("LEDGER_TARGET_CONFLICT")
+            continue
+        work.append((detail, lid, previous))
+    if limit is not None: work = work[:limit]
     stats = {"customers_created": 0, "customers_updated": 0, "properties_created": 0,
              "vendors_created": 0, "vendor_type_review": 0, "assignments_created": 0,
-             "equipment_created": 0, "city_missing_review": 0, "skipped": 0}
-    vendor_by_norm = {}
-    for item in lists["Vendors"]:
-        f = _fields(item); vendor_by_norm[f.get("VendorNameNormalized")] = item
-    property_by_code = {}
-    for item in lists["Properties"]:
-        property_by_code[_fields(item).get("PropertyId")] = item
-    customer_by_code = { _fields(i).get("CustomerId"): i for i in lists["CustomersV1"] }
-    for detail in rows:
+             "equipment_created": 0, "city_missing_review": 0, "skipped": len(plan["plan_rows"]) - len(work)}
+    reviewed_vendors = set()
+    for detail, lid, previous_ledger in work:
         cust = detail["customer"]; code = cust["CustomerId"]
-        ledger_key = ledger_id(cust["SourceRowKey"], run_id)
-        prior_ledger = next((i for i in lists["CustomerImportLedger"] if _fields(i).get("LedgerId") == ledger_key), None)
-        if prior_ledger and _fields(prior_ledger).get("Action") == "applied":
-            stats["skipped"] += 1
-            continue
         old = customer_by_code.get(code)
-        planned_action = "更新" if old else "新規"
-        ledger_prior = 0
         if old:
-            _safe_existing(old, "CustomerId", "XW1-")
-            fields = _fields(old)
-            prior = int(fields.get("ImportVersion", 1))
-            ledger_prior = max(0, prior - 1) if fields.get("RunId") == run_id else prior
-            if fields.get("RunId") == run_id and int(fields.get("ImportVersion", 0)) >= 2:
-                stats["skipped"] += 1
-            elif fields.get("RunId") != run_id:
-                if not _etag(old): raise SafeError("ETAG_REQUIRED")
-                payload = {k: cust[k] for k in ("PostalCode", "Address", "Phone", "MobilePhone", "CustomerNotes") if cust.get(k)}
-                payload.update({"ImportVersion": prior + 1, "RunId": run_id})
-                status, _, _ = transport.patch("CustomersV1", old.get("id"), payload, _etag(old))
-                if status not in (200, 204): raise SafeError("PATCH_FAILED")
+            _safe_existing(old, "CustomerId", "XW1-"); _valid_item_id(old)
+            old_fields = _fields(old); prior = _version(old_fields)
+            action = "更新"
+            contacts = {k: cust[k] for k in ("PostalCode", "Address", "Phone", "MobilePhone", "CustomerNotes") if cust.get(k)}
+            changed = any(old_fields.get(k) != v for k, v in contacts.items())
+            already_this_run = old_fields.get("RunId") == run_id and prior >= 2
+            if already_this_run:
+                action = "更新"
+                next_version = prior
+            elif changed:
+                next_version = prior + 1
+            else:
+                action = "スキップ"; next_version = prior
+            ledger_item, applied = _ledger_begin(transport, ledger_by_id, lid, cust, old, action, prior, next_version, run_id)
+            if applied:
+                stats["skipped"] += 1; continue
+            customer = old
+            if changed and not already_this_run:
+                patch = {**contacts, "ImportVersion": next_version, "RunId": run_id}
+                _validate_payload("CustomersV1", {**old_fields, **patch})
+                code_status, _, _ = transport.patch("CustomersV1", old["id"], patch, _require_etag(old))
+                if code_status != 204 and code_status != 200: raise SafeError("PATCH_FAILED")
                 stats["customers_updated"] += 1
         else:
+            action = "新規"; next_version = 1
             payload = {k: cust[k] for k in ("CustomerId", "Title", "NameNormalized", "SalesRep", "Area", "DedupState", "RunId", "ImportVersion", "PostalCode", "Address", "Phone", "MobilePhone", "CustomerNotes") if cust.get(k) is not None}
-            if _upsert(transport, "CustomersV1", "CustomerId", payload, lists["CustomersV1"], "XW1-") == "created": stats["customers_created"] += 1
-        # Lookup IDs are SharePoint item IDs and are discovered after customer creation.
-        customer = next((i for i in lists["CustomersV1"] if _fields(i).get("CustomerId") == code), None)
-        if customer is None:
-            customer = next((i for i in transport.list_all("CustomersV1") if _fields(i).get("CustomerId") == code), None)
+            status, customer = _upsert(transport, "CustomersV1", "CustomerId", payload, lists["CustomersV1"], "XW1-")
+            if status == "created": stats["customers_created"] += 1
+            customer_by_code[code] = customer
+            ledger_item, applied = _ledger_begin(transport, ledger_by_id, lid, cust, customer, action, 0, 1, run_id)
+            if applied: stats["skipped"] += 1; continue
         if not cust.get("Area"):
             stats["city_missing_review"] += 1
-            _record_ledger(transport, lists, prior_ledger, ledger_key, cust, run_id, planned_action, customer, ledger_prior)
-            continue
-        prop = dict(detail["property"]); prop["PropertyId"] = opaque("PRW1-", code)
-        prop["CustomerLookupId"] = int(customer["id"]); prop["CustomerCode"] = code; prop["City"] = cust["Area"]
-        if _upsert(transport, "Properties", "PropertyId", prop, lists["Properties"], "PRW1-") == "created": stats["properties_created"] += 1
-        property_item = next(i for i in lists["Properties"] if _fields(i).get("PropertyId") == prop["PropertyId"])
-        for norm, info in detail["vendors"].items():
-            vid = opaque("VN1-", norm)
-            vendor = vendor_by_norm.get(norm)
-            if vendor is None:
-                corp = bool(re.search(r"(株式会社|有限会社|合同会社|㈱|㈲)", info["name"]))
-                vtype = "法人" if corp else default_vendor_type
-                if not vtype:
-                    stats["vendor_type_review"] += 1; continue
-                vp = {"Title": info["name"], "VendorId": vid, "VendorName": info["name"],
-                      "VendorNameNormalized": norm, "VendorType": vtype, "Status": "有効",
-                      "VendorRole": "協力業者", "MainTrades": "、".join(sorted(info["trades"]))}
-                _upsert(transport, "Vendors", "VendorId", vp, lists["Vendors"], "VN1-")
-                vendor = next(i for i in lists["Vendors"] if _fields(i).get("VendorId") == vid)
-                vendor_by_norm[norm] = vendor; stats["vendors_created"] += 1
-        for trade, norm in detail["assignments"]:
-            vendor = vendor_by_norm.get(norm)
-            if vendor is None: continue
-            aid = opaque("SCW1-", prop["PropertyId"], trade, opaque("VN1-", norm))
-            ap = {"Title": aid, "AssignmentId": aid, "PropertyLookupId": int(property_item["id"]),
-                  "PropertyCode": prop["PropertyId"], "TradeCategory": TRADE_CAT[trade],
-                  "TradeSubcategory": trade, "VendorLookupId": int(vendor["id"]),
-                  "VendorCode": opaque("VN1-", norm), "CustomerCode": code, "RunId": run_id}
-            if _upsert(transport, "SubcontractAssignments", "AssignmentId", ap, lists["SubcontractAssignments"], "SCW1-") == "created":
-                stats["assignments_created"] += 1
-        for category, fields in detail["equipment"].items():
-            eid = opaque("EQW1-", prop["PropertyId"], category)
-            ep = {"Title": eid, "EquipmentId": eid, "PropertyLookupId": int(property_item["id"]),
-                  "PropertyCode": prop["PropertyId"], "CustomerCode": code, "EquipmentCategory": category,
-                  "RunId": run_id}
-            if fields.get("manufacturer"): ep["Manufacturer"] = fields["manufacturer"]
-            if fields.get("spec"): ep["ModelSpec"] = fields["spec"]
-            if _upsert(transport, "PropertyEquipment", "EquipmentId", ep, lists["PropertyEquipment"], "EQW1-") == "created": stats["equipment_created"] += 1
-        _record_ledger(transport, lists, prior_ledger, ledger_key, cust, run_id, planned_action, customer,
-                       ledger_prior)
+        else:
+            prop_code = property_id(code)
+            prop = dict(detail["property"]); prop.update({"Title": prop_code, "PropertyId": prop_code,
+                "CustomerLookupId": _valid_item_id(customer), "CustomerCode": code, "City": cust["Area"]})
+            prop_action, property_item = _upsert(transport, "Properties", "PropertyId", prop, lists["Properties"], "PRW1-")
+            if prop_action == "created": stats["properties_created"] += 1
+            for norm, info in detail["vendors"].items():
+                vendor = vendor_by_norm.get(norm)
+                vtype = _vendor_status(info["name"], default_vendor_type)
+                if vendor:
+                    _safe_existing(vendor, "VendorId", "VN1-"); _valid_item_id(vendor)
+                elif not vtype:
+                    reviewed_vendors.add(vendor_id(norm)); continue
+                else:
+                    vcode = vendor_id(norm)
+                    vp = {"Title": info["name"], "VendorId": vcode, "VendorName": info["name"],
+                          "VendorNameNormalized": norm, "VendorType": vtype, "Status": "有効",
+                          "VendorRole": "協力業者", "MainTrades": "、".join(sorted(info["trades"]))}
+                    vendor_action, vendor = _upsert(transport, "Vendors", "VendorId", vp, lists["Vendors"], "VN1-")
+                    # _upsert conflict can resolve an item already indexed by the ID.
+                    _valid_item_id(vendor)
+                    vendor_by_norm[norm] = vendor
+                    if vendor_action == "created": stats["vendors_created"] += 1
+            for trade, norm in detail["assignments"]:
+                vendor = vendor_by_norm.get(norm)
+                if vendor is None: continue
+                vcode = _fields(vendor).get("VendorId")
+                aid = assignment_id(prop_code, trade, vcode)
+                ap = {"Title": aid, "AssignmentId": aid, "PropertyLookupId": _valid_item_id(property_item),
+                      "PropertyCode": prop_code, "TradeCategory": TRADE_CAT[trade], "TradeSubcategory": trade,
+                      "VendorLookupId": _valid_item_id(vendor), "VendorCode": vcode,
+                      "CustomerCode": code, "RunId": run_id}
+                if _upsert(transport, "SubcontractAssignments", "AssignmentId", ap, lists["SubcontractAssignments"], "SCW1-")[0] == "created":
+                    stats["assignments_created"] += 1
+            for category, equipment in detail["equipment"].items():
+                eid = equipment_id(prop_code, category)
+                ep = {"Title": eid, "EquipmentId": eid, "PropertyLookupId": _valid_item_id(property_item),
+                      "PropertyCode": prop_code, "CustomerCode": code, "EquipmentCategory": category, "RunId": run_id}
+                if equipment.get("manufacturer"): ep["Manufacturer"] = equipment["manufacturer"]
+                if equipment.get("spec"): ep["ModelSpec"] = equipment["spec"]
+                if _upsert(transport, "PropertyEquipment", "EquipmentId", ep, lists["PropertyEquipment"], "EQW1-")[0] == "created":
+                    stats["equipment_created"] += 1
+        _ledger_finish(transport, ledger_item, customer, next_version)
+    stats["vendor_type_review"] = len(reviewed_vendors)
     return stats
-
-
-def _record_ledger(transport, lists, existing, lid, customer, run_id, action, target, prior):
-    fields = {"Title": lid, "LedgerId": lid, "SourceRowKey": customer["SourceRowKey"],
-              "SourceRunId": run_id, "TargetCustomerIdLookupId": int(target["id"]),
-              "PlannedAction": action, "Action": "applied", "ExpectedPriorImportVersion": prior,
-              "ExpectedNextImportVersion": prior + 1, "TargetImportVersion": prior + 1,
-              "ImportedAt": datetime.datetime.now(datetime.timezone.utc).isoformat()}
-    if existing:
-        _safe_existing(existing, "LedgerId", "CIL-")
-        etag = _etag(existing)
-        if not etag: raise SafeError("ETAG_REQUIRED")
-        status, _, _ = transport.patch("CustomerImportLedger", existing["id"], fields, etag)
-        if status not in (200, 204): raise SafeError("LEDGER_PATCH_FAILED")
-    else:
-        status, _, created = transport.create("CustomerImportLedger", fields)
-        if status not in (200, 201, 409): raise SafeError("LEDGER_CREATE_FAILED")
-        if status != 409:
-            if not any(_fields(i).get("LedgerId") == lid for i in lists["CustomerImportLedger"]):
-                lists["CustomerImportLedger"].append(created or {"id": str(len(lists["CustomerImportLedger"])+1), "fields": fields})
 
 
 def make_snapshot(transport):
     lists = {name: transport.list_all(name) for name in LISTS}
+    if any(not isinstance(lists[name], list) for name in LISTS): raise SafeError("BACKUP_INVALID")
     # Validate pre-existing virtual rows and lookup references before any apply.
     customers = lists["CustomersV1"]
     customer_item_ids = {str(i.get("id")) for i in customers}
@@ -280,34 +473,132 @@ def make_snapshot(transport):
         raise SafeError("BASELINE_CUSTOMERS_MISSING")
     if not {"B%04d" % n for n in range(1, 31)}.issubset(property_codes):
         raise SafeError("BASELINE_PROPERTIES_MISSING")
-    lookups = (("Properties", "CustomerLookupId", customer_item_ids),
-               ("WorkHistory", "CustomerLookupId", customer_item_ids),
-               ("WorkHistory", "PropertyLookupId", property_item_ids),
-               ("SubcontractAssignments", "PropertyLookupId", property_item_ids),
-               ("SubcontractAssignments", "VendorLookupId", vendor_item_ids),
-               ("PropertyEquipment", "PropertyLookupId", property_item_ids),
-               ("CustomerImportLedger", "TargetCustomerIdLookupId", customer_item_ids))
-    for name, key, valid_ids in lookups:
+    lookups = (("Properties", "CustomerLookupId", customer_item_ids, True),
+               ("WorkHistory", "CustomerLookupId", customer_item_ids, True),
+               ("WorkHistory", "PropertyLookupId", property_item_ids, False),
+               ("SubcontractAssignments", "PropertyLookupId", property_item_ids, True),
+               ("SubcontractAssignments", "VendorLookupId", vendor_item_ids, True),
+               ("SubcontractAssignments", "WorkLookupId", set(), False),
+               ("PropertyEquipment", "PropertyLookupId", property_item_ids, True),
+               ("PropertyEquipment", "VendorLookupId", vendor_item_ids, False),
+               ("CustomerImportLedger", "TargetCustomerIdLookupId", customer_item_ids, True))
+    for name, key, valid_ids, required in lookups:
         for item in lists[name]:
             val = _fields(item).get(key)
-            if val is None or str(val) not in valid_ids: raise SafeError("LOOKUP_HEALTH_FAILED")
+            if val is None:
+                if required: raise SafeError("LOOKUP_HEALTH_FAILED")
+            elif str(val) not in valid_ids: raise SafeError("LOOKUP_HEALTH_FAILED")
+    temporary = sum(str(_fields(i).get("CustomerId", "")).startswith("C") for i in customers)
+    temporary += sum(str(_fields(i).get("PropertyId", "")).startswith("B") for i in lists["Properties"])
     return {"format": "enriched-backup-v1", "lists": lists, "existing_temporary_ids":
-            sum(any(str(_fields(i).get(k, "")).startswith(p) for k, p in (("CustomerId", "C"), ("PropertyId", "B"))) for i in customers),
+            temporary,
             "lookup_healthy": True}
+
+
+def _json_unique_pairs(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result: raise ValueError("duplicate key")
+        result[key] = value
+    return result
+
+
+def validate_enriched_backup(path, expected_sha256):
+    try:
+        raw = Path(path).read_bytes()
+        snapshot = json.loads(raw, object_pairs_hook=_json_unique_pairs)
+        manifest = json.loads(Path(str(path) + ".manifest.json").read_text(encoding="utf-8"), object_pairs_hook=_json_unique_pairs)
+    except Exception:
+        raise SafeError("BACKUP_INVALID") from None
+    actual = digest(raw)
+    if not isinstance(expected_sha256, str) or actual != expected_sha256.lower(): raise SafeError("BACKUP_FINGERPRINT_MISMATCH")
+    if not isinstance(snapshot, dict) or snapshot.get("format") != "enriched-backup-v1" or snapshot.get("lookup_healthy") is not True:
+        raise SafeError("BACKUP_INVALID")
+    lists = snapshot.get("lists")
+    if not isinstance(lists, dict) or set(lists) != set(LISTS) or any(not isinstance(lists[k], list) for k in LISTS):
+        raise SafeError("BACKUP_LISTS_INVALID")
+    expected_counts = {k: len(lists[k]) for k in LISTS}
+    if (not isinstance(manifest, dict) or set(manifest) != {"format", "sha256", "list_counts", "lookup_healthy"}
+            or manifest.get("format") != "enriched-backup-manifest-v1"
+            or manifest.get("sha256") != actual or manifest.get("lookup_healthy") is not True
+            or manifest.get("list_counts") != expected_counts):
+        raise SafeError("BACKUP_MANIFEST_INVALID")
+    class SnapshotSource:
+        def list_all(self, name): return lists[name]
+    make_snapshot(SnapshotSource())
+    return snapshot
+
+
+def write_enriched_backup(path, snapshot):
+    if not isinstance(snapshot, dict) or snapshot.get("format") != "enriched-backup-v1" or set(snapshot.get("lists", {})) != set(LISTS):
+        raise SafeError("BACKUP_INVALID")
+    target = Path(path); manifest_path = Path(str(target) + ".manifest.json")
+    raw = (json.dumps(snapshot, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
+    handles = []
+    try:
+        if os.name == "nt":
+            from tools.sandbox_client import operator_lock
+            _, _, handles = operator_lock._validate_parent(os.fspath(target))
+            operator_lock._security(handles[-1])
+        with _exclusive_open(target, True, handles) as stream:
+            stream.write(raw); stream.flush(); os.fsync(stream.fileno())
+        if os.name != "nt": target.chmod(0o600)
+        sha = digest(raw)
+        manifest = {"format": "enriched-backup-manifest-v1", "sha256": sha,
+                    "list_counts": {k: len(snapshot["lists"][k]) for k in LISTS},
+                    "lookup_healthy": snapshot.get("lookup_healthy") is True}
+        with _exclusive_open(manifest_path, True, handles, text=True) as stream:
+            stream.write(json.dumps(manifest, sort_keys=True) + "\n"); stream.flush(); os.fsync(stream.fileno())
+        if os.name != "nt": manifest_path.chmod(0o600)
+        return sha
+    except Exception:
+        raise SafeError("BACKUP_WRITE_FAILED") from None
+    finally:
+        if os.name == "nt" and handles:
+            from tools.sandbox_client import operator_lock
+            for handle in reversed(handles): operator_lock.k32.CloseHandle(handle)
+
+
+def render_backup_output(snapshot, sha256):
+    output = {"status": "backup_written", "sha256": sha256,
+              "list_counts": {k: len(snapshot["lists"][k]) for k in LISTS},
+              "lookup_healthy": True}
+    if (set(output) != {"status", "sha256", "list_counts", "lookup_healthy"}
+            or not re.fullmatch(r"[0-9a-f]{64}", sha256)
+            or any(not isinstance(v, int) or isinstance(v, bool) or v < 0 for v in output["list_counts"].values())):
+        raise SafeError("OUTPUT_GUARD")
+    return json.dumps(output, ensure_ascii=False, sort_keys=True)
+
+
+def render_apply_output(stats, input_sha256, run_id):
+    counts = ("customers_created", "customers_updated", "properties_created", "vendors_created",
+              "vendor_type_review", "assignments_created", "equipment_created", "city_missing_review", "skipped")
+    if not isinstance(stats, dict) or set(stats) != set(counts): raise SafeError("OUTPUT_GUARD")
+    if any(not isinstance(stats[k], int) or isinstance(stats[k], bool) or stats[k] < 0 for k in counts):
+        raise SafeError("OUTPUT_GUARD")
+    if not isinstance(input_sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", input_sha256): raise SafeError("OUTPUT_GUARD")
+    if not isinstance(run_id, str): raise SafeError("OUTPUT_GUARD")
+    return json.dumps({"status": "completed", "input_sha256": input_sha256,
+                       "run_id_sha256": digest(run_id.encode()), **stats}, sort_keys=True)
 
 
 class EnrichedTransport(UrllibGraphTransport):
     """Reuse the hardened transport while extending its explicit GUID allowlist."""
     def __init__(self, token, site_id, list_ids):
+        if not isinstance(list_ids, dict) or set(list_ids) != set(LISTS):
+            raise SafeError("LIST_PIN_INVALID")
+        if any(not isinstance(v, str) or not GUID.fullmatch(v) for v in list_ids.values()):
+            raise SafeError("LIST_PIN_INVALID")
+        if len({v.casefold() for v in list_ids.values()}) != len(LISTS):
+            raise SafeError("LIST_PIN_INVALID")
         base_names = ("CustomersV1", "Properties", "WorkHistory", "CustomerImportLedger")
         super().__init__(token, site_id, {k: list_ids[k] for k in base_names})
-        if set(list_ids) != set(LISTS) or any(not GUID.fullmatch(v) for v in list_ids.values()):
-            raise SafeError("LIST_PIN_INVALID")
         self.list_ids.update(list_ids)
 
 
 def render(report):
     """Validate and encode the strict PII-free public report shape."""
+    if not isinstance(report, dict): raise SafeError("OUTPUT_GUARD")
     report = _safe_public(report) if "plan_rows" in report else report
     allowed_keys = {"status", "run_id_sha256", "input_sha256", "customers", "quarantined",
                     "properties_city_missing_review", "customer_keys", "property_keys",
@@ -315,14 +606,17 @@ def render(report):
                     "vendor_keys", "assignment_keys", "equipment_keys"}
     if set(report) != allowed_keys:
         raise SafeError("OUTPUT_GUARD")
-    if any(not isinstance(report[k], int) or report[k] < 0 for k in
+    if any(not isinstance(report[k], int) or isinstance(report[k], bool) or report[k] < 0 for k in
            ("customers", "quarantined", "properties_city_missing_review", "vendors", "assignments", "equipment", "vendor_type_review")):
         raise SafeError("OUTPUT_GUARD")
     if not all(isinstance(report.get(k), str) and re.fullmatch(r"[0-9a-f]{64}", report[k]) for k in ("run_id_sha256", "input_sha256")):
         raise SafeError("OUTPUT_GUARD")
     if report.get("status") != "planned": raise SafeError("OUTPUT_GUARD")
-    for group in ("customer_keys", "property_keys", "vendor_keys", "assignment_keys", "equipment_keys"):
-        if any(not isinstance(v, str) or not re.fullmatch(r"(?:XW1|PRW1|VN1|SCW1|EQW1|CIL)-[0-9A-F]{20,32}", v) for v in report.get(group, [])):
+    prefixes = {"customer_keys": "XW1-", "property_keys": "PRW1-", "vendor_keys": "VN1-",
+                "assignment_keys": "SCW1-", "equipment_keys": "EQW1-"}
+    for group, prefix in prefixes.items():
+        values = report.get(group)
+        if not isinstance(values, list) or any(not isinstance(v, str) or not re.fullmatch(re.escape(prefix) + r"[0-9A-F]{20}", v) for v in values):
             raise SafeError("OUTPUT_GUARD")
     return json.dumps(report, ensure_ascii=False, sort_keys=True)
 
@@ -359,7 +653,8 @@ def main(argv=None, transport_factory=EnrichedTransport):
                "WorkHistory": args.history_list_id, "CustomerImportLedger": args.ledger_list_id,
                "Vendors": args.vendors_list_id, "SubcontractAssignments": args.assignments_list_id,
                "PropertyEquipment": args.equipment_list_id}
-        if any(not isinstance(v, str) or not GUID.fullmatch(v) for v in ids.values()): raise SafeError("LIST_PIN_INVALID")
+        if (any(not isinstance(v, str) or not GUID.fullmatch(v) for v in ids.values())
+                or len({v.casefold() for v in ids.values()}) != len(LISTS)): raise SafeError("LIST_PIN_INVALID")
         parsed_site = __import__("urllib.parse", fromlist=["urlsplit"]).urlsplit(pin["url"])
         site_id = "%s,%s,%s" % (parsed_site.hostname, pin["site_guid"], pin["web_guid"])
         with lock:
@@ -369,29 +664,32 @@ def main(argv=None, transport_factory=EnrichedTransport):
                 if args.command == "backup":
                     if not args.backup_file: raise SafeError("BACKUP_REQUIRED")
                     snap = make_snapshot(transport)
-                    snap["format"] = "customersv1-backup-v1"
-                    snap["lookup_refs"] = {"Properties": [], "WorkHistory": []}
-                    sha = write_snapshot(args.backup_file, snap, require_private=True)
-                    output = {"status": "backup_written", "sha256": sha, "customers": len(snap["lists"]["CustomersV1"]),
-                              "properties": len(snap["lists"]["Properties"]), "work_history": len(snap["lists"]["WorkHistory"]),
-                              "lookup_healthy": True}
-                    sys.stdout.write(json.dumps(output, sort_keys=True) + "\n"); return 0
+                    sha = write_enriched_backup(args.backup_file, snap)
+                    sys.stdout.write(render_backup_output(snap, sha) + "\n"); return 0
                 if not args.backup_file or not args.backup_sha256: raise SafeError("BACKUP_REQUIRED")
-                snap = validate_backup(args.backup_file, args.backup_sha256)
+                snap = validate_enriched_backup(args.backup_file, args.backup_sha256)
                 if args.command == "apply":
                     plan = build_plan(args.workbook, args.run_id, default_vendor_type=args.default_vendor_type)
                     if not args.input_sha256 or plan["input_sha256"] != args.input_sha256.lower(): raise SafeError("INPUT_FINGERPRINT_MISMATCH")
                     stats = apply_plan(transport, plan, args.run_id, args.default_vendor_type, args.limit)
-                    public = {"status": "completed", "input_sha256": plan["input_sha256"],
-                              "run_id_sha256": digest(args.run_id.encode()), **stats}
-                    sys.stdout.write(json.dumps(public, sort_keys=True) + "\n"); return 0
+                    sys.stdout.write(render_apply_output(stats, plan["input_sha256"], args.run_id) + "\n"); return 0
             finally:
                 if hasattr(transport, "disconnect"): transport.disconnect()
     except SafeError as exc:
         sys.stdout.write(json.dumps({"status": "failed_closed", "error_codes": [str(exc)]}) + "\n")
         return 2
     except Exception:
-        sys.stdout.write('{"status":"failed_closed","error_codes":["INPUT_INVALID"]}\n')
+        code = "INPUT_INVALID"
+        try:
+            from tools.sandbox_client.operator_lock import LockBusyError, LockCleanupError, LockPolicyError
+            import sys as _sys
+            exc = _sys.exc_info()[1]
+            if isinstance(exc, LockBusyError): code = "LOCK_BUSY"
+            elif isinstance(exc, LockCleanupError): code = "LOCK_CLEANUP_FAILED_ACTION_MAY_HAVE_COMPLETED"
+            elif isinstance(exc, LockPolicyError): code = "LOCK_POLICY_REJECTED"
+        except Exception:
+            pass
+        sys.stdout.write(json.dumps({"status": "failed_closed", "error_codes": [code]}) + "\n")
         return 2
 
 
