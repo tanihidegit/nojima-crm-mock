@@ -1,12 +1,12 @@
 # 顧客データ.xlsx → CustomersV1 バッチインポート設計
 
-**状態:** 設計文書。CustomersV1.ImportVersionはPR #253でmainへ反映済み。本HIGH schema PRでCustomerImportLedgerを定義する。実データの取込、Excel原本の複製・出力、SharePoint接続/書込は許可しない。
-**基準:** `origin/main` `47e0924521bdda4754fd5780afdb1d53286b369a` (2026-12-07取得)。
+**状態:** 顧客取込と実環境連携は設計段階。CustomersV1.ImportVersionはPR #253でmainへ反映済み、CustomerImportLedger schema/contractは本HIGH schema PRで定義済み。合成fixtureによるオフライン検証のみ実施し、実データの取込、Excel原本の複製・出力、SharePoint接続/書込は行わない。
+**基準:** `origin/main` `f5dfebab9d6ed97c2bf51ea5174c00ccebb50c76` (2026-12-07取得)。
 **対象:** オーナー管理の `C:\Users\tanih\デスクトップ\顧客データ.xlsx`。本書はその実ファイルをこの作業で開かず、既存のヘッダー確認記録だけを参照する。既存記録では `令和5年度` 1シート、627行、78列、見出し行2–3とされる。顧客データ行・個人情報はPRに含めない。
 
 ## 1. 前提と対応可能範囲
 
-`CustomersV1` は検証用リストであり、必須の一意キー `CustomerId`、標準の `Title` のほか、CustomerType、CustomerStatus、SalesRep、Area、RegisteredOn、LastContactOn、NameNormalized、DedupState、MergedIntoId、RunId、LastContactNoteを持つ。顧客側の `ImportVersion` (Number, Required=false) はPR #253でmainへ反映済み。`CustomerImportLedger` は本HIGH schema PRで定義し、独立レビュー・承認後のschema適用まではSharePointリスト作成・権限設定を行わない。
+`CustomersV1` は検証用リストであり、必須の一意キー `CustomerId`、標準の `Title` のほか、CustomerType、CustomerStatus、SalesRep、Area、RegisteredOn、LastContactOn、NameNormalized、DedupState、MergedIntoId、RunId、LastContactNoteを持つ。顧客側の `ImportVersion` (Number, Required=false) はPR #253でmainへ反映済み。`CustomerImportLedger` のHIGH schema/contractも本PRで定義済み。SharePointへのリスト作成・権限設定・実データ書込は別途レビューと運用承認を経るまで行わない。
 
 既存のヘッダー評価では列C「氏名」は `Title` の候補だが、行の顧客性と個人/法人の命名規則は未確認である。住所・郵便番号・電話・携帯、契約/工事情報、担当の意味・粒度等も未決またはスキーマに未表現であり、機械的に転記しない。したがって、初回の書込対象・必須列・選択肢の対応はデータ責任者/POの承認済みクロスウォークがそろうまで **ゼロ列（dry-runのみ）** とする。列名や値域は原本・承認済み見出し定義と突合し、推定で列を割り当てない。
 
@@ -63,7 +63,7 @@
 1. 取込元行を安定キーで `CustomerImportLedger` とCustomersV1へ照合し、`新規`、`更新`、`スキップ`、`要確認`、`削除候補`へ分類する。氏名だけで既存行を上書きしない。
 2. 更新は承認済みクロスウォークの列に限定し、空欄で既存値を消さない（明示的クリアは個別承認）。CRM側で人が更新した項目とソース更新の優先順位を事前合意する。
 3. ソースに見当たらない顧客は削除候補としてレポートするだけ。CustomersV1に削除フラグ列はないため、削除・無効化・Choice状態への代用をしない。候補を管理者が照合し、必要な無効化方式は別途決定する。
-4. 既定はdry-runで、CustomersV1には一切書き込まない。`CustomerImportLedger` schemaが独立レビュー・承認後に実リストへ正式適用された場合だけ各行を `Action=dry-run` で記録し、本番承認後の成功時に同じ行を `Action=applied` へ更新する。出力/台帳はRunId、SourceRowKey、対象CustomerId、処理区分、匿名化エラーコード、件数に限り、氏名/住所/電話/自由記述を含めない。dry-run差分の承認後、バックアップ、書込承認、同一ファイル指紋の再確認を経て適用する。
+4. 既定はdry-runで、CustomersV1には一切書き込まない。schema/contractで定義済みの`CustomerImportLedger`を利用する実装では、作成/更新入口で全ページを読み、ペア重複と宛先不変性を検証した後にのみ`Action=dry-run`等を記録する。SharePoint実装・実リスト作成・本番適用はこの設計文書やschema PRの範囲に含まれず、独立レビュー、運用承認、バックアップ、同一ファイル指紋の再確認後に別途実施する。出力/台帳はRunId、SourceRowKey、対象CustomerId、処理区分、匿名化エラーコード、件数に限り、氏名/住所/電話/自由記述を含めない。
 5. `Action` は記録の実行状態 (`dry-run` / `applied`)、`PlannedAction` は行の処理区分 (`新規` / `更新` / `スキップ` / `削除候補`) とし、同じ列に混在させない。dry-runで作られた台帳行を本番適用成功時に更新する。適用失敗は `dry-run` のまま残し、失敗理由コードを個人情報なしで記録して再実行対象とする。
 
 ### 照合台帳仕様（HIGH schema contract）
@@ -84,8 +84,8 @@
 | `Notes` | Note | 合成データ/匿名化された処理メモ。自由記述の個人情報を含めない。 |
 
 - `SourceRowKey` は同一論理Excel行を識別し、複数回の取込でも同じ値を使う。顧客IDがある場合はそのID、複数行を顧客に対応させる場合は顧客ID+安定した行内連番を用いる。行番号だけを使う場合は並替え/行挿入が識別子を変えるため、都度全件照合する。
-- `SourceRunId` は1回の取込実行を識別し、開始時にUUIDまたは日時+操作者で発行する。台帳レコードの一意キーは `(SourceRowKey, SourceRunId)` ペアであり、`SourceRowKey` 単独では一意ではない。契約スキーマは単一列の一意制約のみ表現できるため、SharePoint側は必須かつ一意な`LedgerId`で行を識別し、アプリケーションは全ページを収集したペア照合とRunId単位の排他実行で同一ペアの重複を拒否する。作成前照合だけに依存せず、作成/更新入口で`validate_ledger_pair_uniqueness`を適用する。
-- `TargetCustomerId` は台帳行作成前に承認済みの宛先へ解決する。対象Lookupが必須なため未確定の宛先では台帳行を作らない。同じペアの再試行では既存`TargetCustomerId`を保持し、`validate_ledger_destination_unchanged`が別顧客への変更を拒否する。
+- `SourceRunId` は1回の取込実行を識別し、開始時にUUIDまたは日時+操作者で発行する。冪等性キーは `(SourceRowKey, SourceRunId)` ペアであり、`SourceRowKey` 単独では一意ではない。contract.pyは単一列uniqueのみ表現するためSharePoint行キーには必須・一意の`LedgerId`を使う。`write_ledger_item`はペア単位の排他ロック内で全ページを取得し、既存ペアを検査した後にのみcreateまたはupdate callbackを呼ぶ。RunId全体の排他は重複防止の代替にならない。
+- `TargetCustomerId` は必須Lookupであり、台帳行作成前に承認済みの宛先へ解決する。宛先未確定なら作成を拒否する。`write_ledger_item`は再試行時の既存DTOと更新候補を比較し、宛先変更を拒否したうえで既存LedgerIdの行のみ更新する。オフライン取込ハーネスも同一ペアを別CustomerIdへ向ける計画/適用を拒否する。
 - 冪等性の対象は同一 `(SourceRowKey, SourceRunId)` の再試行のみ。同じペアの `Action=applied` はスキップする。同じSourceRowKeyでも異なるSourceRunIdなら新しい履歴行を作り、最新の承認済み差分を更新として適用できる（過去RunId横断の永久スキップは禁止）。中断した同一RunIdを再開するときだけ、そのRunIdで完了済みの行をスキップする。
 - 同一ペアには台帳行を1つだけ持つ。pending/failed/conflict/staleから再開する場合は既存行を再利用し、新しいPrior/Nextを永続化してからActionをpendingに戻す（appliedは変更しない）。再試行ごとの履歴が必要ならAttempt履歴を別設計する。
 - CustomersV1.ImportVersion (Number, Required=false) はPR #253で追加済み。初回作成はNULLから1、以降の更新ごとに現行値から+1とし、呼び出し側で初期値を扱う。CustomersV1への更新は `ImportVersion` と `RunId=SourceRunId` を同じ更新要求で保存する。成功した台帳の `applied` 行には `TargetImportVersion` として適用後版を記録し、どのRunIdがどの版を適用したか照合する。
@@ -96,15 +96,14 @@
 - 複数SourceRunIdが同じ顧客を同時更新する場合、一方のみ旧ETagのIf-Matchに成功する。他方は412を受け、Action=conflictにして顧客を再読込する。データオーナー承認後、新しいExpectedPrior/ExpectedNextを記録してpendingへ戻し、最新差分を再適用する。SourceRunIdとペア一意性は維持する。再試行時の期待版変更履歴が必要な場合は別の試行番号/履歴列をschema PRで追加する。
 - `ImportVersion`が意図した版を含むかの判断には、pending時に保存したExpectedPrior/ExpectedNext、現在のCustomersV1.ImportVersion、CustomersV1.RunIdを併用する。TargetImportVersionはapplied確定後の実績値なので、pending照合の期待値として使わない。RunIdだけで一致しない場合や他処理が後続更新した場合は自動でappliedにせず、RunId履歴とバックアップから管理者が突合する。
 - ロールバックはバックアップまたは保存済み前バージョンからCustomersV1値とImportVersionを復元し、台帳を`rolled_back`へ遷移させる。復元後は再照合し、新規SourceRunIdを発行してクリーンな実行としてやり直す。実装で前版値を安全に復元できるまで、本番バッチは許可しない。
-- 最低1年間保持する。以後は月次でSharePointアーカイブリストまたはアクセス制限付きExcelエクスポートへ退避し、件数/キー照合後に原本を削除する。保持期間・削除承認・アーカイブ権限はschema/運用決定で正式化する。
-- 権限案: 管理者 Full、他役割 Read。作成/更新は管理者のみに制限し、一般利用者は閲覧のみ。別HIGH schema PRでリスト権限の継承解除/適用方式をレビューする。
-- 代替の暫定案として、既存 `ActivityLogs` に `ActivityType=その他`、`Summary` に `CUSTOMER_IMPORT:SourceRowKey=X,RunId=Y,TargetCustomerId=Z,Action=A` 形式で記録できる。ただし既存必須列（CustomerId/ActivityDateTime/AssignedTo等）を満たし、ActivityLogs本来の営業活動を混在させない運用承認が前提。専用列/choice/権限/保持を持つCustomerImportLedgerを推奨し、ActivityLogs流用は暫定代替に限定する。
+- 保持期間、削除承認、アーカイブ手順は運用決定が必要。決定後は件数/ペア照合を含む保持手順を文書化する。
+- 権限案: 管理者 Full、他役割 Read。実環境での作成/更新権限は別途レビュー・承認する。本schema PRはテナント上の権限継承解除や実際のアクセス設定を行わない。
+- `ActivityLogs` は営業活動の記録先であり、CustomerImportLedgerの代替として使用しない。台帳の型・必須項目・一意LedgerIdは本HIGH schema/contractで定義済み。
 
-6. ActivityLogsには `CUSTOMER_IMPORT_*` の専用ActivityType契約がない。暫定流用を選ぶ場合も新Choice値を直接書かず、既存 `その他` を使い、必須列を満たす。専用台帳を正式化する場合は本PR外のHIGH schema変更とする。
 
 ## 7. M365内の境界
 
-Power Queryは読取・変換・品質検査、PowerShell PnPは承認後のバッチ適用候補とし、Power Automateは現段階ではスコープ外（コネクタ/スロットル/再試行・重複防止を別途評価）とする。全方式で管理者のみが本番実行し、本人のEntra IDで監査可能にする。CustomerImportLedgerの作成・権限設定は将来の別HIGH schema PRで正式化し、本PRではListsの実作成/書込を行わない。Excel v3とListsの実接続・PnP・実テナント適用は未検証。本設計の承認は本番取込承認を意味しない。
+Power Queryは読取・変換・品質検査、PowerShell PnPは承認後のバッチ適用候補とし、Power Automateは現段階ではスコープ外（コネクタ/スロットル/再試行・重複防止を別途評価）とする。全方式で管理者のみが本番実行し、本人のEntra IDで監査可能にする。CustomerImportLedgerのschema/contractは本PRで定義済みだが、SharePoint実リスト作成・権限設定・書込を行う実装ではない。Excel v3とListsの実接続・PnP・実テナント適用は未検証。本設計の承認は本番取込承認を意味しない。
 
 ## 参照
 

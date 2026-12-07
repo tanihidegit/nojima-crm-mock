@@ -2,6 +2,7 @@
 Run: python -I tools/contract/tests/test_contract.py
 """
 import ast
+from contextlib import nullcontext
 import copy
 import hashlib
 import importlib.util
@@ -156,6 +157,92 @@ class DtoTests(unittest.TestCase):
             C.validate_ledger_destination_unchanged(existing, changed_destination)
         self.assertEqual(str(cm.exception), "LEDGER_DESTINATION_CHANGED")
 
+
+class LedgerWriteBoundaryTests(unittest.TestCase):
+    next_link = "/_api/web/lists/getbyurl('Lists/CustomerImportLedger')/items?$skiptoken=Paged%3dTRUE"
+
+    def run_write(self, pages, candidate):
+        requested, locked, writes = [], [], []
+        def fetch(link):
+            requested.append(link)
+            return pages[link]
+        class PairLock:
+            def __enter__(self):
+                locked.append("entered")
+            def __exit__(self, *_):
+                locked.append("exited")
+        def pair_lock(row_key, run_id):
+            locked.append((row_key, run_id))
+            return PairLock()
+        result = C.write_ledger_item(
+            candidate, fetch,
+            lambda item: writes.append(("create", item)) or "created",
+            lambda old, new: writes.append(("update", old, new)) or "updated",
+            pair_lock,
+            top=2,
+        )
+        return result, requested, locked, writes
+
+    def test_create_reads_all_pages_under_pair_lock(self):
+        pages = {
+            None: {"value": [ledger(i=9, row_key="other", run_id="run-x")], "odata.nextLink": self.next_link},
+            self.next_link: {"value": []},
+        }
+        result, requested, locked, writes = self.run_write(pages, ledger(i=1))
+        self.assertEqual(result, "created")
+        self.assertEqual(requested, [None, self.next_link])
+        self.assertEqual(locked, [("row-001", "run-001"), "entered", "exited"])
+        self.assertEqual([x[0] for x in writes], ["create"])
+
+    def test_create_does_not_require_sharepoint_assigned_item_id(self):
+        candidate = ledger(i=1)
+        candidate.pop("Id")
+        pages = {None: {"value": []}}
+        result, _, _, writes = self.run_write(pages, candidate)
+        self.assertEqual(result, "created")
+        self.assertNotIn("Id", writes[0][1])
+
+    def test_existing_pair_updates_only_after_destination_check(self):
+        pages = {
+            None: {"value": [], "odata.nextLink": self.next_link},
+            self.next_link: {"value": [ledger(i=1)]},
+        }
+        result, requested, _, writes = self.run_write(pages, ledger(i=1, Action="pending"))
+        self.assertEqual(result, "updated")
+        self.assertEqual(requested, [None, self.next_link])
+        self.assertEqual([x[0] for x in writes], ["update"])
+
+    def test_second_page_duplicate_blocks_create_or_update(self):
+        pages = {
+            None: {"value": [ledger(i=1)], "odata.nextLink": self.next_link},
+            self.next_link: {"value": [ledger(i=2)]},
+        }
+        with self.assertRaises(CE) as cm:
+            self.run_write(pages, ledger(i=1))
+        self.assertEqual(str(cm.exception), "LEDGER_PAIR_DUPLICATE")
+        writes = []
+        with self.assertRaises(CE):
+            C.write_ledger_item(
+                ledger(i=1), lambda link: pages[link],
+                lambda item: writes.append("create"), lambda old, new: writes.append("update"),
+                lambda *_: nullcontext(), top=2,
+            )
+        self.assertEqual(writes, [])
+
+    def test_retry_cannot_reroute_existing_pair(self):
+        pages = {None: {"value": [ledger(i=1)]}}
+        with self.assertRaises(CE) as cm:
+            self.run_write(pages, ledger(i=1, target="C1002", Action="pending"))
+        self.assertEqual(str(cm.exception), "LEDGER_DESTINATION_CHANGED")
+        writes = []
+        with self.assertRaises(CE):
+            C.write_ledger_item(
+                ledger(i=1, target="C1002", Action="pending"), lambda link: pages[link],
+                lambda item: writes.append("create"), lambda old, new: writes.append("update"),
+                lambda *_: nullcontext(),
+            )
+        self.assertEqual(writes, [])
+
     def test_payments_references_and_code_mirrors_across_current_lists(self):
         synthetic_work = work()
         synthetic_customer = customer()
@@ -272,9 +359,9 @@ class DtoTests(unittest.TestCase):
 
 class QueryTests(unittest.TestCase):
     def test_every_query_filters_and_sorts_on_indexed_columns_only(self):
-        qs = [C.customer_search_prefix("abc"), C.customer_by_id("C1001"), C.customers_page(), C.properties_by_customer("C1001"),
+        qs = [C.customer_search_prefix("abc"), C.customer_by_id("C1001"), C.customers_page(), C.ledger_items_page(), C.properties_by_customer("C1001"),
               C.work_by_customer("C1001")]
-        names = ["CustomersV1", "CustomersV1", "CustomersV1", "Properties", "WorkHistory"]
+        names = ["CustomersV1", "CustomersV1", "CustomersV1", "CustomerImportLedger", "Properties", "WorkHistory"]
         for q, name in zip(qs, names):
             dec = unquote(q)
             self.assertTrue(q.startswith("/_api/web/lists/getbyurl('Lists/%s')/items?" % name))
@@ -287,6 +374,9 @@ class QueryTests(unittest.TestCase):
                 col = flt.replace("startswith(", "").split(",")[0].split(" ")[0]
                 self.assertTrue(C.SCHEMA[name]["fields"][col]["indexed"], (name, col))
         self.assertNotIn("$filter", C.customers_page())
+        ledger_query = C.ledger_items_page()
+        self.assertIn("$orderby=SourceRunId,SourceRowKey,LedgerId", ledger_query)
+        self.assertNotIn("$filter", ledger_query)
 
     def test_exact_shapes(self):
         q = unquote(C.properties_by_customer("C1001", top=10))

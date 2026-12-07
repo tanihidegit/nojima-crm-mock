@@ -24,7 +24,7 @@ WorkHistoryのProperty/PropertyCode列は旧レコード互換でoptionalのま�
 
 (正は常に lists.json。Choice の選択肢は `crm_contract.json` の `fields[].choices`。)
 
-`CustomerImportLedger` の冪等性キーは `(SourceRowKey, SourceRunId)`。現行 schema/contract は列単位の `unique` しか表せないため、SharePoint側は一意な `LedgerId` を使い、アプリケーション側で全ページを集約した後 `validate_ledger_pair_uniqueness` を実行してペア重複を拒否する。RunId単位で排他し、同一ペアの再試行は既存 LedgerId 行を更新する。`TargetCustomerId` は必須Lookupで、適用前に確定した宛先顧客を台帳から変更しない。更新時は `validate_ledger_destination_unchanged` で既存DTOとの宛先一致を検査する。CustomerImportLedger のSharePoint作成・権限設定は本契約の生成/検証には含まれない。
+`CustomerImportLedger` の冪等性キーは `(SourceRowKey, SourceRunId)`。schema/contractのuniqueは列単位のため、SharePoint行キーには一意な `LedgerId` を使う。作成/更新アダプターは `write_ledger_item` を呼び、必須のpair-scoped exclusive lockを保持したまま `collect_ledger_pages` で全ページを取得し、`validate_ledger_pair_uniqueness` の後にだけcreateまたはupdate callbackを実行する。RunId全体の排他は同一ペアの重複防止に代用しない。同一ペアの再試行は同じLedgerIdの既存行だけを更新でき、`TargetCustomerId` は必須Lookupである。更新時は `validate_ledger_destination_unchanged` が既存DTOとの宛先変更を拒否する。ここで定義するのはオフライン検証可能な契約境界であり、実SharePoint接続・リスト作成・権限設定は含まれない。
 
 2026-12 schema extension: `Properties` gains optional canonical address/building fields (`PostalCode`, `StreetAddress`, `AddressNormalized`, `BuildingName`); `WorkHistory`, `Opportunities`, and `AfterService` gain optional M365 `User` columns while legacy text assignee columns remain compatible. `AfterService.RelatedWork` is a Lookup to `WorkHistory.WorkId`. `Vendors` is the independent vendor master and `SubcontractAssignments` stores one property/work/trade/vendor assignment per row. See [the end-to-end input and lifecycle design](../customer_data/PROPERTY_OPPORTUNITY_AFTERCARE_IMPLEMENTATION.md). These additions are schema-only and are not applied to a SharePoint tenant by this PR.
 

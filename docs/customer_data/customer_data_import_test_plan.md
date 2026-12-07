@@ -16,7 +16,9 @@
 | ID-01a | 台帳の再実行 | 同一`(SourceRowKey, SourceRunId)`で`Action=applied`済みの行を再試行 | CustomersV1への再書込なし、`PlannedAction=スキップ`。 |
 | ID-01b | 別RunIdの更新 | 同一SourceRowKeyで新しいSourceRunIdを発行し、変更済み架空顧客を適用 | 永久スキップせず更新。ImportVersionが1増え、CustomersV1.RunIdが新SourceRunIdに一致。台帳は別ペアで履歴保持。 |
 | ID-01c | dry-runから適用 | 同一行をdry-runで記録後、承認済みsandbox適用を実施 | Actionが成功時のみ`applied`へ昇格し、`ImportedAt`は保持。TargetImportVersionが反映後版と一致。失敗時は`pending`/`failed`。 |
-| ID-01d | 一意性スコープ | 同一SourceRowKeyを異なるSourceRunIdで登録、同一ペアを二重登録 | 別RunIdは許容し、同一ペアの重複を排他実行/事前照合で防止。 |
+| ID-01d | 全ページ/一意性 | 対象ペアを2ページ目に置き、別RunIdの同一SourceRowKeyと同一ペア重複も含めてcreate/update入口を実行 | 全ページ取得後にペア一意性を検査し、同一ペア重複はcreate/update前に拒否する。別RunIdのペアは別履歴として許容する。 |
+| ID-01e | 宛先不変 | 既存ペアの再試行候補でTargetCustomerIdを別の架空CustomerIdへ差替える | update callbackとCustomersV1 writeの両方が呼ばれず、宛先変更エラーとなる。 |
+| ID-01f | ペア並行実行 | 同一ペアの二つのwriterが同時に作成しようとする | pair-scoped exclusive lockで列挙からcreate/update完了まで直列化する。RunId全体だけの排他を使わない。 |
 | ID-02 | 入力並べ替え | 同一架空行を異なる行順に並べ替え | 同一顧客キーに対する操作分類とターゲット内容が一致。行番号にIDが依存しない。 |
 | DF-01 | 既存更新 | 既存架空顧客の承認済み列を1つ変更、別列は空欄にする | 承認済み変更だけ更新し、空欄は既存値を消さない。CRM側編集競合は要確認で停止。 |
 | DF-02 | 追加・削除候補 | 新規架空顧客追加、既存顧客を入力から除外 | 新規は追加候補、欠落顧客は削除候補レポートのみ。削除/無効化を実行しない。 |

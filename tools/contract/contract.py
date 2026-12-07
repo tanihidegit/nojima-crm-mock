@@ -203,6 +203,63 @@ def validate_ledger_destination_unchanged(existing, updated):
     return updated
 
 
+def collect_ledger_pages(fetch_page, top=DEFAULT_TOP):
+    """Fetch and validate every CustomerImportLedger page before a uniqueness decision.
+
+    `fetch_page` is an adapter that accepts the validated relative next link (or None for
+    the initial request) and returns the REST response body. This function performs no I/O.
+    """
+    _clamp_top(top)
+    items, seen_links = [], set()
+    link = None
+    pages = 0
+    while True:
+        if link is not None:
+            if link in seen_links:
+                raise ContractError("LEDGER_PAGING_LOOP")
+            seen_links.add(link)
+        if pages >= MAX_PAGES:
+            raise ContractError("LEDGER_PAGE_LIMIT")
+        page = parse_page("CustomerImportLedger", fetch_page(link), top=top)
+        items.extend(page["items"])
+        pages += 1
+        link = page["next"]
+        if link is None:
+            break
+    validate_ledger_pair_uniqueness(items)
+    return items
+
+
+def write_ledger_item(candidate, fetch_page, create, update, pair_lock, top=DEFAULT_TOP):
+    """Guard the ledger create/update boundary with full paging and pair-scoped exclusion.
+
+    The adapter must supply an exclusive lock for the exact `(SourceRowKey, SourceRunId)`
+    pair and callbacks for persistence. The lock spans enumeration and the write so two
+    writers cannot both pass the check and create the same pair. `create` receives a
+    validated candidate DTO; `update` receives `(existing DTO, candidate DTO)`.
+    """
+    if type(candidate) is not dict:
+        raise ContractError("ITEM_NOT_OBJECT")
+    candidate_input = dict(candidate)
+    candidate_input.setdefault("Id", 1)  # SharePoint assigns this on POST; validation still checks the row shape.
+    candidate_dto = validate_item("CustomerImportLedger", candidate_input)
+    candidate_dto.pop("Id", None)
+    pair = (candidate_dto["SourceRowKey"], candidate_dto["SourceRunId"])
+    if not callable(pair_lock) or not callable(fetch_page) or not callable(create) or not callable(update):
+        raise ContractError("LEDGER_ADAPTER")
+    with pair_lock(*pair):
+        items = collect_ledger_pages(fetch_page, top=top)
+        existing_rows = [item for item in items
+                         if item["SourceRowKey"] == pair[0] and item["SourceRunId"] == pair[1]]
+        if not existing_rows:
+            return create(candidate_dto)
+        existing = existing_rows[0]
+        if existing["LedgerId"] != candidate_dto["LedgerId"]:
+            raise ContractError("LEDGER_ID_CHANGED")
+        validate_ledger_destination_unchanged(existing, candidate_dto)
+        return update(existing, candidate_dto)
+
+
 # ------------------------------------------------------------------ query builders
 def _indexed(name, col):
     if col == "Id":
@@ -256,6 +313,11 @@ def customer_by_id(customer_id):
 
 def customers_page(top=DEFAULT_TOP):
     return _build("CustomersV1", "", "NameNormalized,Id", top)
+
+
+def ledger_items_page(top=DEFAULT_TOP):
+    """Initial indexed page for the complete CustomerImportLedger pair check."""
+    return _build("CustomerImportLedger", "", "SourceRunId,SourceRowKey,LedgerId", top)
 
 
 def _by_customer(name, customer_id, order, top):

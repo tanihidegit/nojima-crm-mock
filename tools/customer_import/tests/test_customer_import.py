@@ -56,6 +56,17 @@ class CustomerImportTests(unittest.TestCase):
         self.assertEqual(entry.planned_action, "スキップ")
         self.assertEqual(self.store.write_count, writes)
 
+    def test_same_pair_cannot_be_rerouted_to_another_customer(self):
+        self.harness.apply(fake_row(), "run-a")
+        writes = self.store.write_count
+        with self.assertRaisesRegex(ValidationError, "LEDGER_DESTINATION_CHANGED"):
+            self.harness.apply(fake_row(customer="FAKE-002"), "run-a")
+        report = self.harness.plan([fake_row(customer="FAKE-002")], "run-a")
+        self.assertEqual(report["plans"], [])
+        self.assertEqual(report["quarantined"][0]["error_code"], "LEDGER_DESTINATION_CHANGED")
+        self.assertEqual(self.store.write_count, writes)
+        self.assertNotIn("FAKE-002", self.store.customers)
+
     def test_unresolved_pending_requires_reconciliation_and_rollback_requires_new_run(self):
         pending = self.harness.apply(fake_row(), "run-a", interrupt_after_customer_write=True)
         with self.assertRaisesRegex(ValidationError, "PENDING_REQUIRES_RECONCILE"):
