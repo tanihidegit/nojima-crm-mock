@@ -1,0 +1,64 @@
+# 顧客データ拡充クロスウォーク（LOW・オフライン設計）
+
+この設計は令和5年度ワークブックの全78列を候補源とし、`CustomersV1`、`Properties`、`WorkHistory`、`Vendors`、`SubcontractAssignments`、`PropertyEquipment` の6リストへ変換する案である。対象外・見出しなし列は隔離し、実値を推測・出力しない。実運用前に列見出しとHIGH側リスト契約を照合し、列位置を固定する。
+
+## 78列の対応とルール
+
+|列|見出し・領域|行先|変換|
+|---|---|---|---|
+|A/B/L/N/BL/BZ|無見出し6列|なし|意味を推測せず未使用。内容はログにも出さない|
+|1顧客基本|氏名・顧客名|CustomersV1.Title / NameNormalized|既存XW1キー生成と既存変換を維持。正規化名はNFKC、空白圧縮、casefold|
+|連絡先|郵便番号|CustomersV1.PostalCode|文字列として保持、NFKC、空白除去、数字7桁を`NNN-NNNN`に正規化。先頭ゼロ保持、不一致は隔離|
+|連絡先|住所|CustomersV1.Address / Properties.StreetAddress|住所全文をAddressへ。Areaは既存の市区町村抽出のみ。物件住所の正規化住所は判定できない場合空欄|
+|連絡先|電話・携帯|CustomersV1.Phone / MobilePhone|NFKC、数字・先頭+・内線を安全に扱えない場合要確認。表示形式を推測しない|
+|連絡先|備考|CustomersV1.CustomerNotes|原文候補として移送する設計だが、dry-runは件数のみ|
+|完成・契約根拠|完成年月日、明示的契約状態|CustomersV1.ContractedFlag|Choice `契約済` / `未契約`、required=false、indexed=true。完成年月日は候補根拠として人手確認。完成日だけから契約済を自動推定しない。根拠なし・矛盾時は空欄|
+|物件|郵便番号・住所・建物名|Properties.PostalCode / StreetAddress / AddressNormalized / BuildingName|PostalCode規則を適用。住所重複統合は人手承認までしない|
+|性能|玄関向・工法・保険・特記事項|Properties.EntranceDirection / ConstructionMethod / InsuranceInfo / PropertyNotes|語句の推測置換をせず原列対応、dry-runでは非空件数のみ|
+|性能|延床面積・UA値・Q値・AC換算値・SR台数|Properties.TotalFloorAreaTsubo / UaValue / QValue / AcConversionValue / SrUnitCount|NFKC、桁区切り・既知単位除去後に有限の非負数のみ受理。曖昧値、範囲、単位不明、負数は隔離し値を出さない|
+|工事|工事日・工事名・工事状況等|WorkHistory|既存12列のマッピングを維持。契約金額をWorkHistory.Amountへ入れない。Amountは売上計上額として別の根拠データがある場合だけ設定|
+|協力業者|工種列の業者候補|Vendors / SubcontractAssignments|列見出しでTradeSubcategoryを決定し、複数業者セルを分割。業者名の名寄せはNFKC・空白正規化後の候補提示まで。法人格除去や同一業者統合はしない|
+|設備|キッチン・UB・トイレ・洗面台・エコキュート・エアコン・その他のメーカー/仕様|PropertyEquipment|各カテゴリについてメーカーまたは仕様がある場合に候補レコード。メーカー候補の同一性を自動統合しない|
+|残余|その他の見出し付き列|未確定隔離|意味と所有者が確定するまでリストへ書かない|
+
+上表は意味ベースの全78列クロスウォークであり、A/B/L/N/BL/BZの未見出し列を含む。列挿入・結合セルで位置が変わり得るため、本設計の実装は見出しベースで認識し、固定列位置を仮定しない。未認識の見出しはカウント対象外とする。
+
+## リスト契約・キー
+
+`CustomersV1` は既存14列を保持し、`PostalCode`, `Address`, `Phone`, `MobilePhone`, `CustomerNotes`, `ContractedFlag`, `ReferredByCustomerId` を追加する。`Properties` は既存12列（PostalCode, StreetAddress, AddressNormalized, BuildingNameを含む）に `EntranceDirection`, `TotalFloorAreaTsubo`, `ConstructionMethod`, `UaValue`, `QValue`, `AcConversionValue`, `SrUnitCount`, `InsuranceInfo`, `PropertyNotes` を追加する。`Vendors` は既存5列に `VendorRole`（協力業者/設備メーカー/建材・商社/その他）, `MainTrades`, `ContactPerson`, `Phone`, `Email`, `Notes` を追加する。
+
+`SubcontractAssignments` は既存10列、21択TradeCategory、39択TradeSubcategory（38工種＋その他）、CustomerCode、WarrantyNote、RunId。`PropertyEquipment` はEquipmentId, Property, PropertyCode, CustomerCode, WorkCode, EquipmentCategory（キッチン/UB/トイレ/洗面台/エコキュート/エアコン/その他）, Manufacturer, Vendor, VendorCode, ModelSpec, WarrantyNote, RunId。
+
+キー案は既存XW1-顧客キーと関係する不透明な `PRW1-`（物件）、`VN1-`（業者）、`SCW1-`（割当）、`EQW1-`（設備）。値から再構成可能なPIIキーは用いず、実装時は同一入力の安定性・重複衝突を検討し、Owner承認前に永続化しない。既存仮データ `C1001`〜`C1030` / `B0001`〜`B0030` は更新・削除・再採番せず、既存IDの意味を上書きしない。追加分は別ID空間とし、リンク不明は空欄で隔離。
+
+## 38工種と21択分類
+
+|TradeSubcategory|TradeCategory|TradeSubcategory|TradeCategory|
+|---|---|---|---|
+|解体|解体|地質調査|調査|
+|仮設トイレ|仮設|ゴミ|廃棄|
+|基礎|基礎|電気|電気|
+|プレカット|木工|配管|配管|
+|浄化槽|浄化槽|大工|木工|
+|仮設足場|仮設|レッカー|運搬|
+|屋根|屋根|板金|板金|
+|サッシ|開口部|トップライト|開口部|
+|シャッター|開口部|窓枠|開口部|
+|住設機器|住設|FRP|FRP|
+|断熱|断熱|換気|換気|
+|建材|建材|既製品建具|建材|
+|外壁|外壁|コーキング|外壁|
+|塗装|外壁|クロス|内装|
+|左官・タイル|内装|造付建具|内装|
+|照明器具|電気|畳|内装|
+|クリーニング|内装|外構|外構|
+|造園|外構|カーポート|外構|
+|太陽光|電気|造成|外構|
+
+半角カナ見出し `ﾚｯｶ―`（末尾長音差異含む）/`ﾄｯﾌﾟﾗｲﾄ`/`ｼｬｯﾀｰ`/`左官・ﾀｲﾙ` はNFKC後に全角正規名へ寄せる。セル内の区切りは `・`, `/`, `／`, `,`, `、`, 改行。分割後の空要素は無視し、未知値・不確実な表記は隔離。業者名の表記ゆれ統合は人手承認が必要。1セルに複数業者がある場合は業者候補ごとに割当候補を作る。
+
+## オフライン dry-run 安全性
+
+`python -m tools.customer_import.enriched_dry_run --workbook <path>` は読み取り専用で、標準出力へ集計JSONのみを出す。氏名・住所・金額・備考・業者名・メーカー名・仕様・セル値を出力せず、失敗時も固定エラーコードのみ。集計項目は顧客総行/変換可能/隔離/連絡先非空数、物件性能の数値成功/要確認と文字列非空数、業者候補数/分割件数/割当見積/21分類・38詳細別件数、設備カテゴリ別予定数とメーカー/仕様有無、ユニークメーカー候補数。
+
+`ContractedFlag` はChoiceの定義値のみを許容し、実データdry-runでは値を出力しない。JSON生成後にキー・値が許可スキーマ/カテゴリ/整数だけであることを検査する。合成78列のテストのみで変換、正規化、隔離、分割、設備抽出と漏えい防止を検証する。外部接続、SharePoint/M365/Graph、書き込み・出力ファイル保存は行わない。
