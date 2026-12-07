@@ -72,6 +72,7 @@ SUITES = [
     Suite(name="e2e_lifecycle", path="tools/e2e/tests/test_lifecycle_scenarios.py", min_tests=10),
     Suite(name="data_qa_synthetic", path="tools/data_qa/tests/test_synthetic_check.py"),
     Suite(name="backup_export", path="tools/backup/tests/test_export.py"),
+    Suite(name="after_service", path="tools/after_service/tests/test_after_service.py", min_tests=49),
     Suite(name="mock_nav", path="tools/mock_nav/tests/test_validate_links.py"),
     Suite(name="ci_self",     path="tools/ci/test_run_all_tests.py"),
     Suite(name="a11y_check", path="tools/a11y/tests/test_a11y.py"),
