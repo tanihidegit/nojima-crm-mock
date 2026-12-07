@@ -74,8 +74,18 @@ def payment(i=1, **over):
 def assert_payment_references(payment_item, works, customers):
     """Check the current cross-list contract using synthetic REST rows only."""
     dto = C.validate_item("Payments", payment_item)
-    work_by_key = {C.validate_item("WorkHistory", row)["WorkId"]: row for row in works}
-    customer_by_key = {C.validate_item("CustomersV1", row)["CustomerId"]: row for row in customers}
+    def index_unique(rows, list_name, key_field):
+        by_key = {}
+        for row in rows:
+            item = C.validate_item(list_name, row)
+            key = item[key_field]
+            if key in by_key:
+                raise CE("KEY_DUPLICATE")
+            by_key[key] = row
+        return by_key
+
+    work_by_key = index_unique(works, "WorkHistory", "WorkId")
+    customer_by_key = index_unique(customers, "CustomersV1", "CustomerId")
     work_key = dto["WorkId"]["key"]
     customer_key = dto["CustomerId"]["key"]
     if work_key not in work_by_key:
@@ -131,6 +141,16 @@ class DtoTests(unittest.TestCase):
         # The current schema makes code mirrors optional, so legacy/manual rows may omit them.
         legacy = payment(WorkCode=None, CustomerCode=None)
         assert_payment_references(legacy, [synthetic_work], [synthetic_customer])
+
+        duplicate_work = work(Id=2)
+        with self.assertRaises(CE) as cm:
+            assert_payment_references(payment(), [synthetic_work, duplicate_work], [synthetic_customer])
+        self.assertEqual(str(cm.exception), "KEY_DUPLICATE")
+
+        duplicate_customer = customer(Id=2, CustomerId="C1001")
+        with self.assertRaises(CE) as cm:
+            assert_payment_references(payment(), [synthetic_work], [synthetic_customer, duplicate_customer])
+        self.assertEqual(str(cm.exception), "KEY_DUPLICATE")
 
     def test_page_minimal_and_verbose(self):
         nxt = "/_api/web/lists/getbyurl('Lists/CustomersV1')/items?$skiptoken=Paged%3dTRUE"
