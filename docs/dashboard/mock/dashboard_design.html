@@ -162,7 +162,7 @@ footer {
     <a href="dashboard_work.html">
      工事
     </a>
-    <a href="dashboard_design.html">
+    <a aria-current="page" href="dashboard_design.html">
      設計
     </a>
     <a href="pipeline_afterservice_poc.html">
@@ -193,7 +193,7 @@ footer {
        5 件
       </div>
       <p class="muted">
-       図面確定・申請許可済み・打合せ完了。
+       図面確定・申請許可済み・打合せ完了。 全件の架空件数（担当者絞り込み前）。
       </p>
      </article>
      <article class="card">
@@ -226,7 +226,7 @@ footer {
        3 件
       </div>
       <p class="muted">
-       進行中商談 Phase 5〜6。
+       進行中商談 Phase 5〜6。 全件の架空件数（担当者絞り込み前）。
       </p>
      </article>
     </div>
@@ -237,18 +237,21 @@ footer {
     </h2>
     <div class="tablewrap">
      <table>
+      <caption>
+       表1の内容
+      </caption>
       <thead>
        <tr>
-        <th>
+        <th scope="col">
          架空案件
         </th>
-        <th>
+        <th scope="col">
          設計状態
         </th>
-        <th>
+        <th scope="col">
          参照情報
         </th>
-        <th>
+        <th scope="col">
          金額
         </th>
        </tr>
@@ -316,9 +319,9 @@ footer {
      </p>
     </div>
    </section>
-   <footer>
-    この画面は導線・情報設計の確認用です。SharePoint/M365 への接続・更新操作はありません。
-   </footer>
   </main>
+  <footer>
+   この画面は導線・情報設計の確認用です。SharePoint/M365 への接続・更新操作はありません。
+  </footer>
  </body>
 </html>

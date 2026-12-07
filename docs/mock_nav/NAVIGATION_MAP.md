@@ -12,8 +12,8 @@
 ### ランディング/一次遷移(ホップ 1)
 
 - `dashboard/mock/dashboard_design.html` → `dashboard/mock/dashboard_sales.html`, `dashboard/mock/dashboard_work.html`, `dashboard/mock/index.html`, `dashboard/mock/pipeline_afterservice_poc.html`
-- `dashboard/mock/dashboard_sales.html` → `dashboard/mock/dashboard_admin_payments.html`, `dashboard/mock/dashboard_design.html`, `dashboard/mock/dashboard_work.html`, `dashboard/mock/index.html`, `dashboard/mock/pipeline_afterservice_poc.html`
-- `dashboard/mock/dashboard_work.html` → `dashboard/mock/dashboard_admin_payments.html`, `dashboard/mock/dashboard_design.html`, `dashboard/mock/dashboard_sales.html`, `dashboard/mock/index.html`, `dashboard/mock/pipeline_afterservice_poc.html`
+- `dashboard/mock/dashboard_sales.html` → `dashboard/mock/dashboard_design.html`, `dashboard/mock/dashboard_work.html`, `dashboard/mock/index.html`, `dashboard/mock/pipeline_afterservice_poc.html`
+- `dashboard/mock/dashboard_work.html` → `dashboard/mock/dashboard_design.html`, `dashboard/mock/dashboard_sales.html`, `dashboard/mock/index.html`, `dashboard/mock/pipeline_afterservice_poc.html`
 - `dashboard/mocks/dash_area.html` → `dashboard/mock/dashboard_design.html`, `dashboard/mock/dashboard_sales.html`, `dashboard/mock/dashboard_work.html`, `dashboard/mocks/dash_company.html`, `dashboard/mocks/dash_monthly.html`
 - `dashboard/mocks/dash_company.html` → `dashboard/mock/dashboard_design.html`, `dashboard/mock/dashboard_sales.html`, `dashboard/mock/dashboard_work.html`, `dashboard/mocks/dash_area.html`, `dashboard/mocks/dash_monthly.html`
 - `dashboard/mocks/dash_monthly.html` → `dashboard/mock/dashboard_design.html`, `dashboard/mock/dashboard_sales.html`, `dashboard/mock/dashboard_work.html`, `dashboard/mocks/dash_area.html`, `dashboard/mocks/dash_company.html`
@@ -24,10 +24,13 @@
 
 ### 詳細/二次遷移(ホップ 2)
 
-- `dashboard/mock/dashboard_admin_payments.html` → `dashboard/mock/dashboard_design.html`, `dashboard/mock/dashboard_sales.html`, `dashboard/mock/dashboard_work.html`, `dashboard/mock/index.html`, `dashboard/mock/pipeline_afterservice_poc.html`
 - `dashboard/mock/index.html` → `dashboard/mock/dashboard_admin_payments.html`, `dashboard/mock/dashboard_design.html`, `dashboard/mock/dashboard_sales.html`, `dashboard/mock/dashboard_work.html`, `dashboard/mock/pipeline_afterservice_poc.html`
 - `dashboard/mock/pipeline_afterservice_poc.html`
 - `karte/mocks/karte_mvp_workaround.html` → `karte/mocks/karte_v2_proposal.html`
+
+### 3次遷移(ホップ 3)
+
+- `dashboard/mock/dashboard_admin_payments.html` → `dashboard/mock/dashboard_design.html`, `dashboard/mock/dashboard_sales.html`, `dashboard/mock/dashboard_work.html`, `dashboard/mock/index.html`, `dashboard/mock/pipeline_afterservice_poc.html`
 
 ### 起点から到達できないモック
 
@@ -202,12 +205,10 @@ graph LR
   n_docs_dashboard_mock_dashboard_design_html --> n_docs_dashboard_mock_dashboard_work_html
   n_docs_dashboard_mock_dashboard_design_html --> n_docs_dashboard_mock_index_html
   n_docs_dashboard_mock_dashboard_design_html --> n_docs_dashboard_mock_pipeline_afterservice_poc_html
-  n_docs_dashboard_mock_dashboard_sales_html --> n_docs_dashboard_mock_dashboard_admin_payments_html
   n_docs_dashboard_mock_dashboard_sales_html --> n_docs_dashboard_mock_dashboard_design_html
   n_docs_dashboard_mock_dashboard_sales_html --> n_docs_dashboard_mock_dashboard_work_html
   n_docs_dashboard_mock_dashboard_sales_html --> n_docs_dashboard_mock_index_html
   n_docs_dashboard_mock_dashboard_sales_html --> n_docs_dashboard_mock_pipeline_afterservice_poc_html
-  n_docs_dashboard_mock_dashboard_work_html --> n_docs_dashboard_mock_dashboard_admin_payments_html
   n_docs_dashboard_mock_dashboard_work_html --> n_docs_dashboard_mock_dashboard_design_html
   n_docs_dashboard_mock_dashboard_work_html --> n_docs_dashboard_mock_dashboard_sales_html
   n_docs_dashboard_mock_dashboard_work_html --> n_docs_dashboard_mock_index_html

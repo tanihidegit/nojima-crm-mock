@@ -156,7 +156,7 @@ footer {
     <a href="index.html">
      一覧
     </a>
-    <a href="dashboard_sales.html">
+    <a aria-current="page" href="dashboard_sales.html">
      営業
     </a>
     <a href="dashboard_work.html">
@@ -164,9 +164,6 @@ footer {
     </a>
     <a href="dashboard_design.html">
      設計
-    </a>
-    <a href="dashboard_admin_payments.html">
-     管理者（経理）
     </a>
     <a href="pipeline_afterservice_poc.html">
      商談・アフター PoC
@@ -226,7 +223,7 @@ footer {
        アクティブリード
       </h3>
       <div class="value">
-       7 件
+       9 件
       </div>
       <p class="muted">
        Phase 1〜3、進行中。
@@ -271,7 +268,7 @@ footer {
        4.土地提案/決定
       </span>
       <b>
-       2 件
+       3 件
       </b>
      </div>
      <div class="stage">
@@ -279,7 +276,7 @@ footer {
        5.プラン申込/概算見積り
       </span>
       <b>
-       3 件
+       4 件
       </b>
      </div>
      <div class="stage">
@@ -295,7 +292,7 @@ footer {
        7.契約
       </span>
       <b>
-       2 件
+       0 件
       </b>
      </div>
     </div>
@@ -313,46 +310,68 @@ footer {
      </p>
     </div>
    </section>
-   <section aria-labelledby="pay">
-    <h2 id="pay">
+   <section aria-labelledby="payments-summary">
+    <h2 id="payments-summary">
      入金（Payments・Read only）
     </h2>
-    <p class="muted">
-     Payments は参照専用です。自分担当への結合表示は未実装のため、全件サマリの例を表示します。補完・請求状態変更などの操作 UI はありません。
+    <p>
+     参照専用の全社集計・架空例です。担当者との結合表示、補完、請求状態変更 UI はありません。対象は2026年12月DueDate集合（取消除外）です。
     </p>
     <div class="grid">
      <article class="card">
       <h3>
-       今月の請求予定額
+       請求予定額
       </h3>
       <div class="value">
-       ¥12,000,000
+       ¥41,000,000
       </div>
      </article>
      <article class="card">
       <h3>
-       今月の入金済額
+       同一集合の入金済額
       </h3>
       <div class="value">
-       ¥8,600,000
+       ¥32,500,000
       </div>
      </article>
      <article class="card">
       <h3>
-       期日超過・未回収
+       未回収残額
       </h3>
       <div class="value">
-       2 件
+       ¥8,500,000
       </div>
+     </article>
+     <article class="card">
+      <h3>
+       入金率
+      </h3>
+      <div class="value">
+       79.3%
+      </div>
+      <p>
+       32,500,000÷41,000,000
+      </p>
+     </article>
+     <article class="card">
+      <h3>
+       期日超過・未回収（全社）
+      </h3>
+      <div class="value">
+       3 件
+      </div>
+      <p>
+       残額合計 ¥4,250,000
+      </p>
      </article>
     </div>
-    <p class="muted">
-     金額は入金進捗の参照情報です。税区分は未確定。売上の正本ではありません。
+    <p>
+     DueDate対象集合内の入金済額・未回収残額で算出。ReceivedDate基準の実入金とは別集計で、異なる基準を減算していません。税区分未確定。売上正本ではありません。
     </p>
    </section>
-   <footer>
-    この画面は導線・情報設計の確認用です。SharePoint/M365 への接続・更新操作はありません。
-   </footer>
   </main>
+  <footer>
+   この画面は導線・情報設計の確認用です。SharePoint/M365 への接続・更新操作はありません。
+  </footer>
  </body>
 </html>

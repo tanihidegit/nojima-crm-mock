@@ -165,7 +165,7 @@ footer {
     <a href="dashboard_design.html">
      設計
     </a>
-    <a href="dashboard_admin_payments.html">
+    <a aria-current="page" href="dashboard_admin_payments.html">
      管理者（経理）
     </a>
     <a href="pipeline_afterservice_poc.html">
@@ -183,30 +183,33 @@ footer {
    <p class="muted">
     権限: Payments Full（モックの閲覧例。更新操作はPaymentsリスト本体で行う想定） / 基準日 2026-12-07 / 表示値はすべて検証用の架空値
    </p>
-   <section aria-labelledby="summary">
-    <h2 id="summary">
-     月次入金サマリ（全社・PaymentType別）
+   <section aria-labelledby="due-summary">
+    <h2 id="due-summary">
+     月次入金予定・回収状況（DueDate基準）
     </h2>
-    <p class="muted">
-     対象: 2026年12月。請求予定はDueDate、入金実績はReceivedDate基準。売上計上月とは分けて表示しています。
+    <p>
+     対象期間: DueDate 2026-12-01〜2026-12-31。取消を除く同一請求集合で、請求予定額・同じ行集合のReceivedAmount・未回収残額・入金率を算出しています。
     </p>
     <div class="tablewrap">
      <table>
+      <caption>
+       DueDateが2026年12月の請求・回収状況
+      </caption>
       <thead>
        <tr>
-        <th>
+        <th scope="col">
          PaymentType
         </th>
-        <th>
+        <th scope="col">
          請求予定額
         </th>
-        <th>
-         入金済額
+        <th scope="col">
+         同一集合の入金済額
         </th>
-        <th>
+        <th scope="col">
          未回収残額
         </th>
-        <th>
+        <th scope="col">
          入金率
         </th>
        </tr>
@@ -226,7 +229,7 @@ footer {
          ¥2,000,000
         </td>
         <td>
-         89%
+         88.9%
         </td>
        </tr>
        <tr>
@@ -243,7 +246,7 @@ footer {
          ¥3,000,000
         </td>
         <td>
-         75%
+         75.0%
         </td>
        </tr>
        <tr>
@@ -260,7 +263,7 @@ footer {
          ¥3,000,000
         </td>
         <td>
-         67%
+         66.7%
         </td>
        </tr>
        <tr>
@@ -277,7 +280,94 @@ footer {
          ¥500,000
         </td>
         <td>
-         75%
+         75.0%
+        </td>
+       </tr>
+       <tr>
+        <th scope="row">
+         全体
+        </th>
+        <td>
+         ¥41,000,000
+        </td>
+        <td>
+         ¥32,500,000
+        </td>
+        <td>
+         ¥8,500,000
+        </td>
+        <td>
+         79.3%
+        </td>
+       </tr>
+      </tbody>
+     </table>
+    </div>
+    <p>
+     全件・全社サマリ。営業・工事ページにも同じ基準日・同じ金額・入金率を掲載しています。
+    </p>
+   </section>
+   <section aria-labelledby="received-summary">
+    <h2 id="received-summary">
+     入金実績（ReceivedDate基準・別集計）
+    </h2>
+    <p>
+     対象期間: ReceivedDate 2026-12-01〜2026-12-07。下表は受領日ベースの入金実績で、上のDueDate請求集合とは行の基準が異なります。差し引きや入金率の算出には混在させません。
+    </p>
+    <div class="tablewrap">
+     <table>
+      <caption>
+       ReceivedDateが2026年12月1日から7日の入金実績
+      </caption>
+      <thead>
+       <tr>
+        <th scope="col">
+         PaymentType
+        </th>
+        <th scope="col">
+         入金実績（ReceivedAmount）
+        </th>
+       </tr>
+      </thead>
+      <tbody>
+       <tr>
+        <td>
+         契約金
+        </td>
+        <td>
+         ¥15,000,000
+        </td>
+       </tr>
+       <tr>
+        <td>
+         中間金
+        </td>
+        <td>
+         ¥10,000,000
+        </td>
+       </tr>
+       <tr>
+        <td>
+         最終金
+        </td>
+        <td>
+         ¥5,000,000
+        </td>
+       </tr>
+       <tr>
+        <td>
+         その他
+        </td>
+        <td>
+         ¥1,500,000
+        </td>
+       </tr>
+       <tr>
+        <th scope="row">
+         合計
+        </th>
+        <td>
+         ¥31,500,000
         </td>
        </tr>
       </tbody>
@@ -299,10 +389,10 @@ footer {
      </article>
      <article class="card">
       <h3>
-       期日超過・未回収
+       期日超過・未回収（全社）
       </h3>
       <div class="value alert">
-       4 件
+       3 件
       </div>
       <p>
        未収残高合計 ¥4,250,000
@@ -319,21 +409,24 @@ footer {
     </div>
     <div class="tablewrap">
      <table>
+      <caption>
+       期日超過・未回収の全件明細（3件、残額合計¥4,250,000）
+      </caption>
       <thead>
        <tr>
-        <th>
+        <th scope="col">
          工事コード
         </th>
-        <th>
+        <th scope="col">
          種別
         </th>
-        <th>
+        <th scope="col">
          状態
         </th>
-        <th>
+        <th scope="col">
          期日
         </th>
-        <th>
+        <th scope="col">
          残額
         </th>
        </tr>
@@ -350,7 +443,7 @@ footer {
          ⚠ 未入金
         </td>
         <td class="alert">
-         2026-11-20
+         2026-11-20（超過）
         </td>
         <td>
          ¥1,800,000
@@ -367,7 +460,7 @@ footer {
          ⏳ 請求中
         </td>
         <td class="alert">
-         2026-11-28
+         2026-11-28（超過）
         </td>
         <td>
          ¥1,250,000
@@ -384,7 +477,7 @@ footer {
          ◐ 一部入金
         </td>
         <td class="alert">
-         2026-12-01
+         2026-12-01（超過）
         </td>
         <td>
          ¥1,200,000
@@ -401,7 +494,7 @@ footer {
     <div class="card">
      <ul>
       <li>
-       ReceivedDate が当月の入金実績を照合
+       ReceivedDate 当月の入金実績を照合（DueDate集計とは別表）
       </li>
       <li>
        期日超過・要補完の件数と担当部門を確認
@@ -414,44 +507,77 @@ footer {
       </li>
      </ul>
      <p>
-      <a href="../../payments/payment_management_design.md">
-       Payments 管理設計（確認用）
-      </a>
+      Payments 管理設計: docs/payments/payment_management_design.md を参照してください。
      </p>
     </div>
    </section>
-   <section aria-labelledby="split">
-    <h2 id="split">
-     分割入金進捗と予算参考
+   <section aria-labelledby="budget">
+    <h2 id="budget">
+     予算達成状況（参考比較・定義を分けて表示）
     </h2>
-    <div class="grid">
-     <article class="card">
-      <h3>
-       分割入金率
-      </h3>
-      <p>
-       契約金 89% / 中間金 75% / 最終金 67%
-      </p>
-     </article>
-     <article class="card">
-      <h3>
-       予算達成状況（参考）
-      </h3>
-      <p>
-       成約商談見込 ¥42,000,000 / 入金実績 ¥31,500,000
-      </p>
-      <p class="muted">
-       見込値と入金実績の参考比較。売上計上額ではありません。
-      </p>
-     </article>
+    <p>
+     差額は同じ対象期間内の「成約商談見込額 − ReceivedDate基準の入金実績」。売上計上額ではありません。DueDate基準の表とは混ぜません。
+    </p>
+    <div class="tablewrap">
+     <table>
+      <caption>
+       成約見込と入金実績の参考比較（2026-12-07時点）
+      </caption>
+      <thead>
+       <tr>
+        <th scope="col">
+         期間・基準
+        </th>
+        <th scope="col">
+         成約商談見込（EstimatedAmount）
+        </th>
+        <th scope="col">
+         入金実績（ReceivedDate）
+        </th>
+        <th scope="col">
+         差（見込−入金）
+        </th>
+       </tr>
+      </thead>
+      <tbody>
+       <tr>
+        <td>
+         12/1〜12/7 月次
+        </td>
+        <td>
+         ¥18,000,000（ExpectedCloseOn期間）
+        </td>
+        <td>
+         ¥31,500,000
+        </td>
+        <td>
+         −¥13,500,000
+        </td>
+       </tr>
+       <tr>
+        <td>
+         FY2026 4/1〜12/7 累計
+        </td>
+        <td>
+         ¥42,000,000（成約・ExpectedCloseOn期間）
+        </td>
+        <td>
+         ¥110,000,000
+        </td>
+        <td>
+         −¥68,000,000
+        </td>
+       </tr>
+      </tbody>
+     </table>
     </div>
+    <p>
+     税区分未確定。参考表示のみ。売上正本は旧 Lists＋Excel v2 です。
+    </p>
    </section>
-   <p>
-    未収残高や入金状況は売上の正本ではありません。売上正本は旧 Lists＋Excel v2 です。税区分は未確定です。
-   </p>
-   <footer>
-    この画面は導線・情報設計の確認用です。SharePoint/M365 への接続・更新操作はありません。
-   </footer>
   </main>
+  <footer>
+   この画面は導線・情報設計の確認用です。SharePoint/M365 への接続・更新操作はありません。
+  </footer>
  </body>
 </html>

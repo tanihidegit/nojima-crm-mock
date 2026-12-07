@@ -159,14 +159,11 @@ footer {
     <a href="dashboard_sales.html">
      営業
     </a>
-    <a href="dashboard_work.html">
+    <a aria-current="page" href="dashboard_work.html">
      工事
     </a>
     <a href="dashboard_design.html">
      設計
-    </a>
-    <a href="dashboard_admin_payments.html">
-     管理者（経理）
     </a>
     <a href="pipeline_afterservice_poc.html">
      商談・アフター PoC
@@ -193,7 +190,7 @@ footer {
        進行中工事
       </h3>
       <div class="value">
-       12 件
+       10 件
       </div>
       <p class="muted">
        WorkStatus 別に表示。
@@ -233,7 +230,7 @@ footer {
      進捗管理ボード（参照のみ）
     </h2>
     <p class="muted">
-     ドラッグによる状態変更 UI はありません。
+     進行中工事はWorkStatus != 引き渡しの7状態合計（10件）です。引き渡し済み2件は合計から除外します。ドラッグによる状態変更 UI はありません。
     </p>
     <div class="board">
      <div class="stage">
@@ -306,60 +303,197 @@ footer {
     <h2 id="after">
      アフター対応
     </h2>
-    <div class="card">
-     <p class="alert">
-      優先度: 高 — 架空案件 D / Status: 対応中 / 予定: 12/08
-     </p>
-     <p>
-      未完了: 架空案件 E（確認待ち）、架空案件 F（訪問予定）
-     </p>
-     <p>
-      <a href="pipeline_afterservice_poc.html">
-       商談フェーズ・アフター対応 PoC を開く
-      </a>
-     </p>
+    <p class="muted">
+     AfterService.Status の選択肢に沿った架空例です。
+    </p>
+    <div class="tablewrap">
+     <table>
+      <caption>
+       未完了アフター案件（架空）
+      </caption>
+      <thead>
+       <tr>
+        <th scope="col">
+         案件
+        </th>
+        <th scope="col">
+         状態
+        </th>
+        <th scope="col">
+         優先度
+        </th>
+        <th scope="col">
+         対応予定
+        </th>
+       </tr>
+      </thead>
+      <tbody>
+       <tr>
+        <td>
+         架空案件 D
+        </td>
+        <td>
+         未対応
+        </td>
+        <td>
+         高
+        </td>
+        <td>
+         2026-12-08
+        </td>
+       </tr>
+       <tr>
+        <td>
+         架空案件 E
+        </td>
+        <td>
+         調査中
+        </td>
+        <td>
+         通常
+        </td>
+        <td>
+         2026-12-09
+        </td>
+       </tr>
+       <tr>
+        <td>
+         架空案件 F
+        </td>
+        <td>
+         手配中
+        </td>
+        <td>
+         通常
+        </td>
+        <td>
+         2026-12-10
+        </td>
+       </tr>
+       <tr>
+        <td>
+         架空案件 G
+        </td>
+        <td>
+         対応中
+        </td>
+        <td>
+         高
+        </td>
+        <td>
+         2026-12-11
+        </td>
+       </tr>
+       <tr>
+        <td>
+         架空案件 H
+        </td>
+        <td>
+         完了
+        </td>
+        <td>
+         通常
+        </td>
+        <td>
+         —
+        </td>
+       </tr>
+       <tr>
+        <td>
+         架空案件 I
+        </td>
+        <td>
+         クローズ
+        </td>
+        <td>
+         通常
+        </td>
+        <td>
+         —
+        </td>
+       </tr>
+      </tbody>
+     </table>
     </div>
+    <p>
+     <a href="pipeline_afterservice_poc.html">
+      商談フェーズ・アフター対応 PoC を開く
+     </a>
+    </p>
    </section>
-   <section aria-labelledby="pay">
-    <h2 id="pay">
+   <section aria-labelledby="payments-summary">
+    <h2 id="payments-summary">
      入金（Payments・Read only）
     </h2>
-    <p class="muted">
-     参照専用の全件サマリ例。Payments の更新・補完 UI はありません。
+    <p>
+     参照専用の全社集計・架空例です。担当者との結合表示、補完、請求状態変更 UI はありません。対象は2026年12月DueDate集合（取消除外）です。
     </p>
     <div class="grid">
      <article class="card">
       <h3>
-       進行中工事の入金率
+       請求予定額
       </h3>
       <div class="value">
-       72%
+       ¥41,000,000
       </div>
      </article>
      <article class="card">
       <h3>
-       未回収額
+       同一集合の入金済額
       </h3>
       <div class="value">
-       ¥3,400,000
+       ¥32,500,000
       </div>
      </article>
      <article class="card">
       <h3>
-       引渡済・最終金未入金
+       未回収残額
+      </h3>
+      <div class="value">
+       ¥8,500,000
+      </div>
+     </article>
+     <article class="card">
+      <h3>
+       入金率
+      </h3>
+      <div class="value">
+       79.3%
+      </div>
+      <p>
+       32,500,000÷41,000,000
+      </p>
+     </article>
+     <article class="card">
+      <h3>
+       期日超過・未回収（全社）
+      </h3>
+      <div class="value">
+       3 件
+      </div>
+      <p>
+       残額合計 ¥4,250,000
+      </p>
+     </article>
+     <div class="card">
+      <h3>
+       引渡済・最終金未回収（KPI-P6）
       </h3>
       <div class="value">
        1 件
       </div>
-     </article>
+      <p>
+       PaymentStatus=未入金／請求中のみ。請求前は除外し、未起票最終金（KPI-P6b）で別集計。
+      </p>
+     </div>
     </div>
-    <p class="muted">
-     金額は入金進捗の参照情報です。税区分は未確定。売上の正本ではありません。
+    <p>
+     DueDate対象集合内の入金済額・未回収残額で算出。ReceivedDate基準の実入金とは別集計で、異なる基準を減算していません。税区分未確定。売上正本ではありません。
     </p>
    </section>
-   <footer>
-    この画面は導線・情報設計の確認用です。SharePoint/M365 への接続・更新操作はありません。
-   </footer>
   </main>
+  <footer>
+   この画面は導線・情報設計の確認用です。SharePoint/M365 への接続・更新操作はありません。
+  </footer>
  </body>
 </html>
