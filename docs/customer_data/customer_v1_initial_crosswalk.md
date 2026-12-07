@@ -53,3 +53,15 @@ Power Apps検証および `Properties.Customer` / `WorkHistory.Customer` Lookup�
 ## dry-run 集計の定義
 
 `convertible`、`needs_review`、`quarantined` は相互排他的で合計がデータ行数となる。空氏名は `quarantined`。氏名があり、重複正規化名、法人表記候補、または値のある住所から許可市区町村を抽出できない場合は `needs_review`。それ以外は `convertible` で、住所空欄もここに含める（Areaは未設定）。重複候補数、法人候補数、住所空欄数、住所抽出不能数は別途それぞれ独立した事由件数として報告し、同一行の事由が複数あれば各件数に計上する。重複判定は `NameNormalized` と同じNFKC/空白圧縮/casefold済み値を使う。完成年月日はrow 3の見出し名を検索し、存在しなければ空欄として集計する。
+
+## オーナー確定細目と安全段階投入
+
+Item #164で確定した初回対象は、匿名dry-runで確認した44件とする。法人候補1件・許可リスト外住所1件は隔離し、自動投入しない。`CustomerStatus`、住所空欄の`Area`、登録日/最終接点/メモ/統合先は空欄、`ImportVersion=1`、重複がない行の`DedupState=通常`とする。`XW1-`の不透明キーを採番し、投入前にバックアップ中のCustomersV1全件と衝突照合する。重複候補は統合しない。
+
+`tools/customer_import/sp_staged_apply.py` はオフライン計画を提供する。例: `python -m tools.customer_import.sp_staged_apply plan --workbook synthetic.xlsx --backup-file snapshot.json --backup-sha256 <sha256> --run-id <opaque-run-id>`。計画出力の`input_sha256`を承認記録に固定し、適用時は同じ値を`--input-sha256`で再提示する。出力には件数、指紋、アクションと不透明IDだけを含め、候補の顧客列値は表示しない。実行系は`--execute`に加え、`CRM_SANDBOX_LIVE=I_UNDERSTAND_THIS_CONTACTS_THE_SANDBOX`、CI外、外部NTFSロック(`CRM_SANDBOX_LOCK_PATH`)、許可サイトのpinとそのSHA-256、PO承認参照、`CRM_GRAPH_TOKEN`、事前スナップショットのSHA-256を要求する。トークンは環境変数だけで受け取る。
+
+承認済み実行の形式は次の通り（承認後・独立HIGHレビュー後の運用者のみ）。バックアップ: `python -m tools.customer_import.sp_staged_apply backup --execute --output <restricted-path> --pin <pin.json> --pin-sha256 <pin-sha256> --approval PO-APPROVED:<reference>`。計画で得た入力指紋を使い、まず少量を適用: `python -m tools.customer_import.sp_staged_apply apply --execute --workbook <approved-workbook> --input-sha256 <approved-input-sha256> --run-id <source-run-id> --limit 5 --backup-file <restricted-path> --backup-sha256 <backup-sha256> --pin <pin.json> --pin-sha256 <pin-sha256> --approval PO-APPROVED:<reference>`。ロールバック: `python -m tools.customer_import.sp_staged_apply rollback --execute --run-id <source-run-id> --backup-file <restricted-path> --backup-sha256 <backup-sha256> --pin <pin.json> --pin-sha256 <pin-sha256> --approval PO-APPROVED:<reference>`。全コマンドで必要な接続先IDはpinのURL/GUIDから固定され、引数で別サイトを指定できない。バックアップ出力先はcheckout外のアクセス制限済みNTFSディレクトリとし、JSONとSHA-256 manifestを一組で保管する。
+
+PR #263 の Graph 実行では、各コマンドに `--customers-list-id <GUID> --properties-list-id <GUID> --history-list-id <GUID> --ledger-list-id <GUID>` を追加する。これらは対象sandbox内で確認した4つのSharePoint List GUIDであり、起動時にpinされたサイトのGraph応答と表示名を照合する。list名の文字列指定や別サイトのGUIDは拒否される。
+
+段階投入前に承認済みバックアップとLookup参照を保全する。まず`--limit 5`相当の少量で検証し、件数・Lookup健全性・Power Apps表示を確認してから次段を判断する。問題時は新規行を自動削除せず、台帳とバックアップを用いて個別に復元し、Lookup整合を再確認する。復元判断と実操作は独立HIGHレビュー完了後の別承認を要する。本PRの未接続オフライン実装を実環境運用可能とみなさず、接続・適用・ロールバックは実施しない。
