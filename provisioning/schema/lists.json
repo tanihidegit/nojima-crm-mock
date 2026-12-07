@@ -2425,6 +2425,151 @@
         }
       ],
       "views": []
+    },
+    {
+      "name": "顧客インポート照合台帳",
+      "internalName": "CustomerImportLedger",
+      "template": "genericList",
+      "fields": [
+        {
+          "internalName": "LedgerId",
+          "displayName": "台帳ID",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": true,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "SourceRowKey",
+          "displayName": "ソース行キー",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "SourceRunId",
+          "displayName": "ソース実行ID",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "TargetCustomerId",
+          "displayName": "対象顧客",
+          "type": "Lookup",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "CustomersV1",
+          "lookupField": "CustomerId"
+        },
+        {
+          "internalName": "PlannedAction",
+          "displayName": "予定処理",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "新規",
+            "更新",
+            "スキップ",
+            "削除候補"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Action",
+          "displayName": "処理状態",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "dry-run",
+            "pending",
+            "applied",
+            "failed",
+            "conflict",
+            "stale",
+            "rolled_back"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "ExpectedPriorImportVersion",
+          "displayName": "書込前期待版",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 0
+        },
+        {
+          "internalName": "ExpectedNextImportVersion",
+          "displayName": "書込後期待版",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 1
+        },
+        {
+          "internalName": "TargetImportVersion",
+          "displayName": "対象インポート版",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 1
+        },
+        {
+          "internalName": "ImportedAt",
+          "displayName": "記録日時",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Notes",
+          "displayName": "備考",
+          "type": "Note",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        }
+      ],
+      "views": []
     }
   ]
 }
