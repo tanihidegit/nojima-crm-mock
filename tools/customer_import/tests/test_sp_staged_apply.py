@@ -256,6 +256,27 @@ class StagedApplyTests(unittest.TestCase):
             app.apply_rows(t, [row], 'R1')
         self.assertEqual('conflict', t.items['CustomerImportLedger'][0]['fields']['Action'])
 
+    def test_missing_customer_etag_fails_before_customer_patch(self):
+        t = FakeTransport()
+        row = app.build_plan(self.book, self.snapshot, 'R1')['candidates'][0]
+        t.items['CustomersV1'].append({'id': 'item-1', 'fields': {
+            'CustomerId': row['CustomerId'], 'ImportVersion': 1, 'Title': 'old'}})
+        row.update({'ApprovedUpdate': True, 'TargetItemId': 'item-1'})
+        t.create('CustomerImportLedger', {'LedgerId': app.ledger_id(row['SourceRowKey'], 'R1'),
+                 'SourceRunId': 'R1', 'Title': 'l', 'SourceRowKey': row['SourceRowKey'],
+                 'TargetCustomerIdLookupId': 'item-1', 'Action': 'failed',
+                 'ExpectedPriorImportVersion': 1, 'ExpectedNextImportVersion': 2})
+        with self.assertRaisesRegex(app.SafeError, 'CUSTOMER_ETAG_REQUIRED'):
+            app.apply_rows(t, [row], 'R1')
+        self.assertFalse(any(call[0] == 'PATCH' and call[1] == 'CustomersV1' for call in t.calls))
+
+    def test_missing_ledger_etag_fails_before_ledger_patch(self):
+        t = FakeTransport()
+        entry = {'id': 'ledger-1', 'fields': {'Action': 'failed'}}
+        with self.assertRaisesRegex(app.SafeError, 'LEDGER_ETAG_REQUIRED'):
+            app._update(t, 'CustomerImportLedger', entry, {'Action': 'pending'})
+        self.assertFalse(any(call[0] == 'PATCH' for call in t.calls))
+
     def test_rollback_refuses_lookup_referenced_new_customer(self):
         t = FakeTransport()
         t.items['CustomersV1'] = [{'id': 'c', 'etag': 'e', 'fields': {'CustomerId': 'C1', 'RunId': 'R1', 'ImportVersion': 1}}]
@@ -486,6 +507,14 @@ class StagedApplyTests(unittest.TestCase):
                              for h in t._transport._opener.handlers))
         from tools.sandbox_client.graph_client import UrllibTransport
         self.assertTrue(any(isinstance(h, UrllibTransport._NoRedirect) for h in t._transport._opener.handlers))
+
+    def test_graph_patch_and_delete_require_etags(self):
+        t = graph_transport()
+        with patch.object(t, 'request', side_effect=AssertionError('request must not be sent')):
+            with self.assertRaisesRegex(app.SafeError, 'TRANSPORT_ETAG_REQUIRED'):
+                t.patch('CustomersV1', '1', {'Title': 'synthetic'}, None)
+            with self.assertRaisesRegex(app.SafeError, 'TRANSPORT_ETAG_REQUIRED'):
+                t.delete('CustomersV1', '1', '')
 
     def test_lock_exception_codes_remain_distinguishable(self):
         from tools.sandbox_client import operator_lock

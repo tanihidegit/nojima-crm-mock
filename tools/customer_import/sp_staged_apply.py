@@ -169,9 +169,13 @@ class UrllibGraphTransport(GraphTransport):
         return self.request("POST", self._url(list_name), {"fields": fields})
 
     def patch(self, list_name, item_id, fields, etag):
+        if not isinstance(etag, str) or not etag.strip():
+            raise SafeError("TRANSPORT_ETAG_REQUIRED")
         return self.request("PATCH", self._url(list_name) + "/%s/fields" % urllib.parse.quote(str(item_id), safe=""), fields, etag)
 
     def delete(self, list_name, item_id, etag):
+        if not isinstance(etag, str) or not etag.strip():
+            raise SafeError("TRANSPORT_ETAG_REQUIRED")
         return self.request("DELETE", self._url(list_name) + "/%s" % urllib.parse.quote(str(item_id), safe=""), etag=etag)
 
 
@@ -459,7 +463,10 @@ def _etag(item):
 
 
 def _update(transport, list_name, item, fields):
-    status, headers, _ = transport.patch(list_name, item.get("id"), fields, _etag(item))
+    etag = _etag(item)
+    if not isinstance(etag, str) or not etag.strip():
+        raise SafeError("LEDGER_ETAG_REQUIRED" if list_name == "CustomerImportLedger" else "CUSTOMER_ETAG_REQUIRED")
+    status, headers, _ = transport.patch(list_name, item.get("id"), fields, etag)
     if status in (200, 204):
         latest = headers.get("ETag") or headers.get("etag") or headers.get("eTag")
         if latest:
@@ -715,7 +722,10 @@ def apply_rows(transport, candidates, run_id, limit=None):
                     raise SafeError("LEDGER_CREATE_UNCONFIRMED")
         if update_item:
             payload = _customer_payload(row, next_version, run_id)
-            status, _, _ = transport.patch("CustomersV1", customer.get("id"), payload, _etag(customer))
+            etag = _etag(customer)
+            if not isinstance(etag, str) or not etag.strip():
+                raise SafeError("CUSTOMER_ETAG_REQUIRED")
+            status, _, _ = transport.patch("CustomersV1", customer.get("id"), payload, etag)
         else:
             status = 201
         if status == 412:
