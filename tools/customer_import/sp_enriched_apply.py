@@ -180,13 +180,15 @@ def apply_plan(transport, plan, run_id, default_vendor_type=None, limit=None):
             continue
         old = customer_by_code.get(code)
         planned_action = "更新" if old else "新規"
+        ledger_prior = 0
         if old:
             _safe_existing(old, "CustomerId", "XW1-")
             fields = _fields(old)
+            prior = int(fields.get("ImportVersion", 1))
+            ledger_prior = max(0, prior - 1) if fields.get("RunId") == run_id else prior
             if fields.get("RunId") == run_id and int(fields.get("ImportVersion", 0)) >= 2:
                 stats["skipped"] += 1
-            else:
-                prior = int(fields.get("ImportVersion", 1))
+            elif fields.get("RunId") != run_id:
                 if not _etag(old): raise SafeError("ETAG_REQUIRED")
                 payload = {k: cust[k] for k in ("PostalCode", "Address", "Phone", "MobilePhone", "CustomerNotes") if cust.get(k)}
                 payload.update({"ImportVersion": prior + 1, "RunId": run_id})
@@ -202,7 +204,7 @@ def apply_plan(transport, plan, run_id, default_vendor_type=None, limit=None):
             customer = next((i for i in transport.list_all("CustomersV1") if _fields(i).get("CustomerId") == code), None)
         if not cust.get("Area"):
             stats["city_missing_review"] += 1
-            _record_ledger(transport, lists, prior_ledger, ledger_key, cust, run_id, planned_action, customer, int(_fields(old).get("ImportVersion", 1)) if old else 0)
+            _record_ledger(transport, lists, prior_ledger, ledger_key, cust, run_id, planned_action, customer, ledger_prior)
             continue
         prop = dict(detail["property"]); prop["PropertyId"] = opaque("PRW1-", code)
         prop["CustomerLookupId"] = int(customer["id"]); prop["CustomerCode"] = code; prop["City"] = cust["Area"]
@@ -241,7 +243,7 @@ def apply_plan(transport, plan, run_id, default_vendor_type=None, limit=None):
             if fields.get("spec"): ep["ModelSpec"] = fields["spec"]
             if _upsert(transport, "PropertyEquipment", "EquipmentId", ep, lists["PropertyEquipment"], "EQW1-") == "created": stats["equipment_created"] += 1
         _record_ledger(transport, lists, prior_ledger, ledger_key, cust, run_id, planned_action, customer,
-                       int(_fields(old).get("ImportVersion", 1)) if old else 0)
+                       ledger_prior)
     return stats
 
 
@@ -269,14 +271,26 @@ def make_snapshot(transport):
     lists = {name: transport.list_all(name) for name in LISTS}
     # Validate pre-existing virtual rows and lookup references before any apply.
     customers = lists["CustomersV1"]
-    ids = {str(i.get("id")) for i in customers}
-    for name, key in (("Properties", "CustomerLookupId"), ("SubcontractAssignments", "PropertyLookupId"),
-                      ("SubcontractAssignments", "VendorLookupId"), ("PropertyEquipment", "PropertyLookupId"),
-                      ("CustomerImportLedger", "TargetCustomerIdLookupId")):
-        valid_ids = ids if name in ("Properties", "CustomerImportLedger") else {str(i.get("id")) for i in lists["Properties" if key == "PropertyLookupId" else "Vendors"]}
+    customer_item_ids = {str(i.get("id")) for i in customers}
+    property_item_ids = {str(i.get("id")) for i in lists["Properties"]}
+    vendor_item_ids = {str(i.get("id")) for i in lists["Vendors"]}
+    customer_codes = {str(_fields(i).get("CustomerId")) for i in customers}
+    property_codes = {str(_fields(i).get("PropertyId")) for i in lists["Properties"]}
+    if not {"C%04d" % n for n in range(1001, 1031)}.issubset(customer_codes):
+        raise SafeError("BASELINE_CUSTOMERS_MISSING")
+    if not {"B%04d" % n for n in range(1, 31)}.issubset(property_codes):
+        raise SafeError("BASELINE_PROPERTIES_MISSING")
+    lookups = (("Properties", "CustomerLookupId", customer_item_ids),
+               ("WorkHistory", "CustomerLookupId", customer_item_ids),
+               ("WorkHistory", "PropertyLookupId", property_item_ids),
+               ("SubcontractAssignments", "PropertyLookupId", property_item_ids),
+               ("SubcontractAssignments", "VendorLookupId", vendor_item_ids),
+               ("PropertyEquipment", "PropertyLookupId", property_item_ids),
+               ("CustomerImportLedger", "TargetCustomerIdLookupId", customer_item_ids))
+    for name, key, valid_ids in lookups:
         for item in lists[name]:
             val = _fields(item).get(key)
-            if val is not None and str(val) not in valid_ids: raise SafeError("LOOKUP_HEALTH_FAILED")
+            if val is None or str(val) not in valid_ids: raise SafeError("LOOKUP_HEALTH_FAILED")
     return {"format": "enriched-backup-v1", "lists": lists, "existing_temporary_ids":
             sum(any(str(_fields(i).get(k, "")).startswith(p) for k, p in (("CustomerId", "C"), ("PropertyId", "B"))) for i in customers),
             "lookup_healthy": True}

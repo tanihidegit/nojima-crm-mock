@@ -116,6 +116,7 @@ class EnrichedApplyTests(unittest.TestCase):
         patches = [call for call in t.calls if call[0] == 'PATCH' and call[1] == 'CustomersV1']
         self.assertEqual(5, len(patches)); self.assertTrue(all(call[4] == 'e1' for call in patches))
         self.assertEqual(['更新'] * 5, [_fields['fields']['PlannedAction'] for _fields in t.items['CustomerImportLedger']])
+        self.assertEqual([(1, 2)] * 5, [(_fields['fields']['ExpectedPriorImportVersion'], _fields['fields']['ExpectedNextImportVersion']) for _fields in t.items['CustomerImportLedger']])
 
     def test_apply_is_idempotent_on_same_run(self):
         t = FakeTransport(); app.apply_plan(t, self.plan, 'run-1', '個人事業主')
