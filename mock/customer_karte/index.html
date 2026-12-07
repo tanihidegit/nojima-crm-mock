@@ -69,6 +69,11 @@ h3.sub{font-size:13px;margin:8px 0 2px}
 <span class="badge b-mock" id="ds-badge" data-testid="datasource-badge" style="margin-right:8px;font-size:11px;">データソース: ローカルモック (LocalSynthetic)</span>
 <strong>ローカルモック</strong>：SharePointには接続していません。全データは架空の埋め込み配列です。基準日 <span id="asof"></span>。
 </div>
+<div class="role-control">
+<label for="karte-role">表示ロール</label>
+<select id="karte-role" name="karte-role"><option value="sales">営業</option><option value="construction">工事</option><option value="design">設計</option><option value="admin">管理者</option></select>
+<span class="note">表示確認用ロール切替（既定: 営業）</span>
+</div>
 <div class="layout">
 <nav class="list" aria-label="顧客一覧（架空）">
 <h2>顧客（架空・<span id="ncust"></span>件）</h2>
@@ -93,8 +98,7 @@ h3.sub{font-size:13px;margin:8px 0 2px}
 <div id="selfcheck-results" aria-live="polite" style="margin-top:10px;"></div>
 </section>
 
-<script id="karte-data" type="application/json">
-{
+<script id="karte-data" type="application/json">{
 "asof":"2026-11-17",
 "customers":[
 {"id":"C001","name":"青山 恒一(架空)","kubun":"個人","status":"OB","sales":"佐藤一郎","addr":"さいたま市","last":"2026-11-05","reg":"2025-11-10"},
@@ -114,27 +118,21 @@ h3.sub{font-size:13px;margin:8px 0 2px}
 {"id":"B006","cid":"C006","name":"小林商店 店舗","addr":"飯能市(架空番地)","type":"店舗"},
 {"id":"B007","cid":"C004","name":"西村邸","addr":"狭山市(架空番地)","type":"戸建"}
 ],
-"deals":[
-{"id":"D001","name":"青山邸 リフォーム","cid":"C001","phase":"受注","amt":8500000,"due":"2025-12-20"},
-{"id":"D002","name":"みどりビル 外壁改修","cid":"C002","phase":"受注","amt":24000000,"due":"2026-02-28"},
-{"id":"D003","name":"北野邸 新築","cid":"C003","phase":"受注","amt":38000000,"due":"2026-04-10"},
-{"id":"D004","name":"さくら介護 増築","cid":"C005","phase":"受注","amt":30000000,"due":"2026-04-25"},
-{"id":"D005","name":"西村邸 リフォーム","cid":"C004","phase":"見積","amt":6000000,"due":"2026-12-20"},
-{"id":"D006","name":"田村邸 相談","cid":"C007","phase":"見込","amt":0,"due":"2027-02-28"},
-{"id":"D007","name":"みどりビルB棟 屋上防水","cid":"C002","phase":"受注","amt":9000000,"due":"2026-08-31"}
-],
 "opportunities":[
-{"id":"OPP-001","name":"青山邸 断熱改修","cid":"C001","phase":"6.プラン修正/本見積り","outcome":"進行中","owner":"佐藤一郎","close":"2027-01-31","EstimatedAmount":4800000,"category":"リフォーム","next":"最終見積の確認"},
-{"id":"OPP-002","name":"青山邸 外構工事","cid":"C001","phase":"7.契約","outcome":"成約","owner":"佐藤一郎","close":"2026-12-15","EstimatedAmount":1250000,"category":"外構","next":"工事日程の調整"},
-{"id":"OPP-003","name":"みどりビル 空調更新","cid":"C002","phase":"3.資金計画","outcome":"進行中","owner":"鈴木花子","close":"2027-03-31","EstimatedAmount":7200000,"category":"設備","next":"予算案を提出"},
-{"id":"OPP-004","name":"西村邸 キッチン改修","cid":"C004","phase":"5.プラン申込/概算見積り","outcome":"進行中","owner":"鈴木花子","close":"2027-02-28","EstimatedAmount":3600000,"category":"リフォーム","next":"プラン申込を案内"}
+{"id":"OPP-0001","name":"青山邸 リフォーム","cid":"C001","phase":"7.契約","outcome":"成約","owner":"佐藤一郎","close":"2025-12-20","EstimatedAmount":8500000,"WorkCategory":"リフォーム工事(100万円以上)","PropertyCode":"B001","WorkId":"P001","WorkCode":"P001","next":"契約・工事状況を確認"},
+{"id":"OPP-0002","name":"みどりビル 外壁改修","cid":"C002","phase":"7.契約","outcome":"成約","owner":"鈴木花子","close":"2026-02-28","EstimatedAmount":24000000,"WorkCategory":"リフォーム工事(100万円以上)","PropertyCode":"B002","WorkId":"P002","WorkCode":"P002","next":"契約・工事状況を確認"},
+{"id":"OPP-0003","name":"北野邸 新築","cid":"C003","phase":"7.契約","outcome":"成約","owner":"佐藤一郎","close":"2026-04-10","EstimatedAmount":38000000,"WorkCategory":"新築工事","PropertyCode":"B004","WorkId":"P003","WorkCode":"P003","next":"契約・工事状況を確認"},
+{"id":"OPP-0004","name":"さくら介護 増築","cid":"C005","phase":"7.契約","outcome":"成約","owner":"鈴木花子","close":"2026-04-25","EstimatedAmount":30000000,"WorkCategory":"増改築工事","PropertyCode":"B005","WorkId":"P004","WorkCode":"P004","next":"契約・工事状況を確認"},
+{"id":"OPP-0005","name":"西村邸 リフォーム","cid":"C004","phase":"6.プラン修正/本見積り","outcome":"進行中","owner":"佐藤一郎","close":"2026-12-20","EstimatedAmount":6000000,"WorkCategory":"リフォーム工事(100万円以上)","PropertyCode":"","WorkId":"","WorkCode":"","next":"次回アクションを確認"},
+{"id":"OPP-0006","name":"田村邸 相談","cid":"C007","phase":"4.土地提案/決定","outcome":"失注","owner":"鈴木花子","close":"2027-02-28","EstimatedAmount":0,"WorkCategory":"小口工事(100万円未満)","PropertyCode":"","WorkId":"","WorkCode":"","next":"次回アクションを確認"},
+{"id":"OPP-0007","name":"みどりビルB棟 屋上防水","cid":"C002","phase":"7.契約","outcome":"成約","owner":"佐藤一郎","close":"2026-08-31","EstimatedAmount":9000000,"WorkCategory":"大規模リノベーション","PropertyCode":"B003","WorkId":"P005","WorkCode":"P005","next":"契約・工事状況を確認"}
 ],
 "contracts":[
-{"id":"K001","did":"D001","cid":"C001","date":"2025-12-25","base":8500000,"chg":300000},
-{"id":"K002","did":"D002","cid":"C002","date":"2026-03-05","base":24000000,"chg":-1000000},
-{"id":"K003","did":"D003","cid":"C003","date":"2026-04-15","base":38000000,"chg":2000000},
-{"id":"K004","did":"D004","cid":"C005","date":"2026-05-10","base":30000000,"chg":0},
-{"id":"K005","did":"D007","cid":"C002","date":"2026-09-10","base":9000000,"chg":0}
+{"id":"K001","did":"OPP-0001","cid":"C001","date":"2025-12-25","base":8500000,"chg":300000},
+{"id":"K002","did":"OPP-0002","cid":"C002","date":"2026-03-05","base":24000000,"chg":-1000000},
+{"id":"K003","did":"OPP-0003","cid":"C003","date":"2026-04-15","base":38000000,"chg":2000000},
+{"id":"K004","did":"OPP-0004","cid":"C005","date":"2026-05-10","base":30000000,"chg":0},
+{"id":"K005","did":"OPP-0007","cid":"C002","date":"2026-09-10","base":9000000,"chg":0}
 ],
 "projects":[
 {"id":"P001","name":"青山邸 リフォーム","kid":"K001","bid":"B001","start":"2026-01-10","end":"2026-02-15","state":"完成引渡済","rev":8800000,"revdate":"2026-02-15"},
@@ -144,9 +142,9 @@ h3.sub{font-size:13px;margin:8px 0 2px}
 {"id":"P005","name":"みどりビルB棟 屋上防水","kid":"K005","bid":"B003","start":"2026-10-01","end":"","state":"施工中","rev":0,"revdate":""}
 ],
 "payments":[
-{"id":"PAY-001","cid":"C001","title":"青山邸 断熱改修 契約金","amount":2400000,"due":"2027-01-15","status":"請求前","paid":0},
-{"id":"PAY-002","cid":"C001","title":"青山邸 外構工事 最終金","amount":1250000,"due":"2026-12-20","status":"入金済","paid":1250000},
-{"id":"PAY-003","cid":"C002","title":"みどりビル 空調更新 中間金","amount":3600000,"due":"2027-02-15","status":"請求中","paid":0}
+{"id":"PAY-0001","WorkId":"P001","WorkCode":"P001","cid":"C001","title":"青山邸 リフォーム 契約金","PaymentType":"契約金","amount":4400000,"due":"2026-02-15","status":"入金済","paid":4400000},
+{"id":"PAY-0002","WorkId":"P002","WorkCode":"P002","cid":"C002","title":"みどりビル 外壁改修 最終金","PaymentType":"最終金","amount":23000000,"due":"2026-06-30","status":"入金済","paid":23000000},
+{"id":"PAY-0003","WorkId":"P003","WorkCode":"P003","cid":"C003","title":"北野邸 新築 最終金","PaymentType":"最終金","amount":40000000,"due":"2026-10-31","status":"入金済","paid":40000000}
 ],
 "smallworks":[
 {"id":"S001","cid":"C001","bid":"B001","what":"水栓交換","recv":"2026-07-03","done":"2026-07-05","amt":45000,"state":"完了"},
@@ -174,9 +172,9 @@ h3.sub{font-size:13px;margin:8px 0 2px}
 {"id":"A011","vid":"V002","pid":"","sid":"","afid":"AF001","trade":"給排水(アフター修理)","period":"2026-11"}
 ],
 "afters":[
-{"id":"AF001","cid":"C001","pid":"P001","sid":"","recv":"2026-11-05","what":"洗面下の水漏れ","state":"対応中","cost":"保証内"},
-{"id":"AF002","cid":"C002","pid":"P002","sid":"","recv":"2026-09-20","what":"外壁ひび補修","state":"完了","cost":"保証内"},
-{"id":"AF003","cid":"C006","pid":"","sid":"S002","recv":"2026-11-10","what":"照明のちらつき","state":"受付","cost":"要判定"}
+{"id":"AF001","cid":"C001","pid":"P001","sid":"","recv":"2026-11-05","what":"洗面下の水漏れ","state":"対応中","cost":"保証内","propertyCode":"B001"},
+{"id":"AF002","cid":"C002","pid":"P002","sid":"","recv":"2026-09-20","what":"外壁ひび補修","state":"完了","cost":"保証内","propertyCode":"B002"},
+{"id":"AF003","cid":"C006","pid":"","sid":"S002","recv":"2026-11-10","what":"照明のちらつき","state":"受付","cost":"要判定","propertyCode":"B006"}
 ],
 "inspections":[
 {"id":"I001","pid":"P001","kind":"6ヶ月","plan":"2026-08-15","done":"2026-08-16","result":"異常なし","state":"実施済"},
@@ -187,7 +185,7 @@ h3.sub{font-size:13px;margin:8px 0 2px}
 ],
 "todos":[
 {"id":"T001","title":"青山邸 アフター点検","rk":"工事","rid":"P001","who":"佐藤一郎","due":"2026-11-30","state":"未着手","pri":"中"},
-{"id":"T002","title":"西村邸 見積提出","rk":"商談","rid":"D005","who":"鈴木花子","due":"2026-11-12","state":"進行中","pri":"高"},
+{"id":"T002","title":"西村邸 見積提出","rk":"商談","rid":"OPP-0005","who":"鈴木花子","due":"2026-11-12","state":"進行中","pri":"高"},
 {"id":"T003","title":"さくら介護 中間検査","rk":"工事","rid":"P004","who":"佐藤一郎","due":"2026-12-10","state":"未着手","pri":"高"},
 {"id":"T004","title":"みどりビル 3ヶ月点検の日程調整","rk":"点検","rid":"I003","who":"鈴木花子","due":"2026-11-20","state":"未着手","pri":"高"},
 {"id":"T005","title":"青山邸 水漏れ原因確認","rk":"アフター","rid":"AF001","who":"佐藤一郎","due":"2026-11-18","state":"進行中","pri":"高"},
@@ -195,8 +193,7 @@ h3.sub{font-size:13px;margin:8px 0 2px}
 {"id":"T007","title":"田村様 初回ヒアリング日程","rk":"顧客","rid":"C007","who":"佐藤一郎","due":"2026-11-25","state":"未着手","pri":"低"},
 {"id":"T008","title":"北野邸 引渡書類の送付","rk":"工事","rid":"P003","who":"高橋健","due":"2026-11-05","state":"完了","pri":"中"}
 ]
-}
-</script>
+}</script>
 
 <script>
 (function(){
@@ -675,6 +672,10 @@ window.SPRest = {
 /* --- END SP_REST_CLIENT --- */
 
 var D=window.__KARTE_DATA__||JSON.parse(document.getElementById("karte-data").textContent);
+function normalizeOpportunity(x){var phase=x.phase||x.Phase||"";return {id:x.id||x.OpportunityId||"",name:x.name||x.Title||"—",cid:x.cid||x.CustomerCode||"",phase:phase==="受注"?"7.契約":phase||"1.資料請求/問い合わせ",outcome:x.outcome||x.Outcome||(phase==="受注"?"成約":"進行中"),owner:x.owner||x.SalesOwner||"—",ExpectedCloseOn:x.ExpectedCloseOn||x.close||x.due||"",EstimatedAmount:x.EstimatedAmount!==undefined?x.EstimatedAmount:(x.amt!==undefined?x.amt:null),WorkCategory:x.WorkCategory||x.category||"",PropertyCode:x.PropertyCode||x.propertyCode||x.bid||"",WorkId:x.WorkId||x.WorkCode||x.pid||"",WorkCode:x.WorkCode||x.WorkId||x.pid||"",next:x.next||x.NextActionNote||""};}
+var sourceOpportunities=Array.isArray(D.opportunities)?D.opportunities:(Array.isArray(D.deals)?D.deals:[]);D.opportunities=sourceOpportunities.map(normalizeOpportunity);delete D.deals;if(!Array.isArray(D.payments))D.payments=[];
+var contractForOpportunity={};(D.contracts||[]).forEach(function(k){contractForOpportunity[k.did||k.OpportunityCode]=k;});var projectForContract={};(D.projects||[]).forEach(function(p){projectForContract[p.kid]=p;});D.opportunities.forEach(function(o){var k=contractForOpportunity[o.id],p=k&&projectForContract[k.id];if(p){if(!o.WorkId)o.WorkId=p.id;if(!o.WorkCode)o.WorkCode=p.id;if(!o.PropertyCode)o.PropertyCode=p.bid;}if(!o.PropertyCode){var owned=(D.properties||[]).filter(function(b){return b.cid===o.cid;});if(owned.length===1)o.PropertyCode=owned[0].id;}});
+var currentRole=new URLSearchParams(location.search||"").get("role")||"sales";
 var isSpRest = false;
 var spDs = null;
 var startupBlocked = false;
@@ -729,7 +730,6 @@ if (dsBadge) {
 function clearKarteData() {
   D.customers = [];
   D.properties = [];
-  D.deals = [];
   D.contracts = [];
   D.projects = [];
   D.opportunities = [];
@@ -887,7 +887,7 @@ function renderCustomerList(filterText,selectedCid){
 /* Derive everything for one customer. Relations: project -> contract -> customer (projects carry no customer id today; in SharePointRest mode, WorkHistory is loaded per customer directly into D.projects). */
 function derive(cid){
  var props=by(D.properties,"cid",cid);
- var deals=by(D.deals,"cid",cid);
+ var deals=(D.opportunities||[]).filter(function(o){return o.cid===cid;});
  var contracts=by(D.contracts,"cid",cid);
  var kids=contracts.map(function(k){return k.id;});
  var projects=spDs ? D.projects.slice() : D.projects.filter(function(p){return kids.indexOf(p.kid)>=0;});
@@ -985,11 +985,12 @@ function render(cid){
  var opportunityPhases=["1.資料請求/問い合わせ","2.初回接客","3.資金計画","4.土地提案/決定","5.プラン申込/概算見積り","6.プラン修正/本見積り","7.契約"];
  var opportunityOutcomes=["進行中","成約","失注","契約解除"];
  var opportunities=(Array.isArray(D.opportunities)?D.opportunities:[]).filter(function(x){return x&&x.cid===cid;});
- opportunities.sort(function(a,b){return (a.outcome==="進行中"?0:1)-(b.outcome==="進行中"?0:1);});
+ opportunities.sort(function(a,b){var priority=(b.outcome==="進行中"?1:0)-(a.outcome==="進行中"?1:0);if(priority)return priority;var ad=a.ExpectedCloseOn||"",bd=b.ExpectedCloseOn||"";return ad<bd?1:ad>bd?-1:0;});
+ function choiceDisplay(value,choices){return choices.indexOf(value)>=0?value:(value?"未定義（"+value+"）":"空欄");}
  var opportunityBody;
  if(!opportunities.length){opportunityBody=el("p",{"class":"empty",text:"この顧客に紐づく商談はありません（0件）"});}
- else{opportunityBody=table(["商談ID","商談名","Phase","Outcome","商談所有者","完了予定日","見込金額（参考）","工事区分","次アクション・メモ"],opportunities.map(function(x){return [x.id,x.name||"—",opportunityPhases.indexOf(x.phase)>=0?x.phase:(x.phase||"—"),opportunityOutcomes.indexOf(x.outcome)>=0?x.outcome:(x.outcome||"—"),x.owner||"—",x.close||"—",yen(x.EstimatedAmount),x.category||"—",x.next||"—"];}),[6]);}
- m.appendChild(section("deals","商談一覧","impl","PR #223 準拠の表示例（合成データ）。見込金額 EstimatedAmount は見込値・参考表示です。",opportunityBody));
+ else{opportunityBody=table(["商談ID","商談名","Phase","Outcome","商談所有者","完了予定日","見込金額（参考）","工事区分","次アクション・メモ"],opportunities.map(function(x){return [x.id,x.name||"—",choiceDisplay(x.phase,opportunityPhases),choiceDisplay(x.outcome,opportunityOutcomes),x.owner||"—",x.ExpectedCloseOn||"—",yen(x.EstimatedAmount),x.WorkCategory||"—",x.next||"—"];}),[6]);}
+ m.appendChild(section("deals","商談一覧",spDs?"none":"mock",spDs?"SharePoint REST 未接続（取得対象外）。合成データは表示しません。":"PR #223 準拠の合成データ。見込金額 EstimatedAmount は見込値・参考表示です。",spDs?el("p",{"class":"empty",text:"SharePoint REST 未接続（取得対象外）: Opportunities はこの画面から取得していません。"}):opportunityBody));
 
  var pw=el("div");
  pw.appendChild(table(["工事ID","工事名","物件(未実装)","着工","完成引渡","状況","売上計上額","施工業者(未実装)"],d.projects.map(function(p){
@@ -1001,13 +1002,15 @@ function render(cid){
   var tgt=a.pid?"工事 "+pname(a.pid):a.sid?"小口 "+a.sid:"アフター "+a.afid;return [a.id,v?v.name:"—",tgt,a.trade||"—",a.period||"—"];})));
  m.appendChild(section("projects","工事履歴（施工業者履歴つき）","impl","工事Listは現行あり。ただし顧客IDは工事に無く、契約経由で辿る（#15は顧客Lookupの冗長保持案）。工事→物件の紐付けと施工業者履歴は未実装（ここはモック表示）。",pw,[el("span",{"class":"badge b-none",text:"物件・施工業者は未実装"})]));
 
- var customerPayments=(Array.isArray(D.payments)?D.payments:[]).filter(function(p){return p&&p.cid===cid;});
- var paymentsBody=customerPayments.length?table(["請求項目","請求額","期日","入金状況","入金額"],customerPayments.map(function(p){return [p.title||p.id,yen(p.amount),p.due||"—",p.status||"—",yen(p.paid)];}),[1,4]):el("p",{"class":"empty",text:"入金データはありません（0件）"});
- m.appendChild(section("payments","入金状況（Payments サマリ）","mock","合成データによる請求・入金状況です。Payments は売上正本ではありません。",paymentsBody));
- var afterRows=d.afters.map(function(a){return [a.recv||"—",a.pid?pname(a.pid):"小口 "+(a.sid||"—"),a.what||"—",a.state||"—"];});
- d.insps.forEach(function(i){afterRows.push([i.done||i.plan||"—",pname(i.pid),i.kind+"点検"+(i.result?"："+i.result:""),i.state||"—"]);});
- var afterSummary=afterRows.length?table(["受付日・予定日","対象","点検・不具合","状況"],afterRows):el("p",{"class":"empty",text:"アフター・点検データはありません（0件）"});
- m.appendChild(section("afters","アフター管理","mock","点検・不具合の合成サマリです。",afterSummary));
+ if(currentRole!=="design"){
+  var customerWorkIds=d.projects.map(function(p){return p.id;});
+  var customerPayments=(Array.isArray(D.payments)?D.payments:[]).filter(function(p){return p&&customerWorkIds.indexOf(p.WorkId)>=0&&p.WorkId===p.WorkCode;});
+  var paymentsBody=spDs?el("p",{"class":"empty",text:"SharePoint REST 未接続（取得対象外）: Payments はこの画面から取得していません。"}):customerPayments.length?table(["入金ID","WorkId","PaymentType","請求項目","請求額","期日","入金状況","入金額"],customerPayments.map(function(p){return [p.id,p.WorkId,p.PaymentType||"—",p.title||p.id,yen(p.amount),p.due||"—",p.status||"—",yen(p.paid)];}),[4,7]):el("p",{"class":"empty",text:"入金データはありません（0件）"});
+  m.appendChild(section("payments","入金状況（Payments サマリ）",spDs?"none":"mock",spDs?"SharePoint REST 未接続（取得対象外）。":"権限マトリクス: 営業・工事=Read / 設計=未付与（非表示） / 管理者=Full。税区分未確定。Payments は売上正本ではありません。",paymentsBody));
+ }
+ var afterRows=d.afters.slice().sort(function(a,b){var ad=a.recv||"",bd=b.recv||"";return ad<bd?1:ad>bd?-1:0;}).map(function(a){return [a.id,a.recv||"—",a.propertyCode||"—",a.pid?pname(a.pid):"小口 "+(a.sid||"—"),a.what||"—",a.state||"—",a.cost||"—"];});
+ var afterSummary=spDs?el("p",{"class":"empty",text:"SharePoint REST 未接続（取得対象外）: AfterService はこの画面から取得していません。"}):afterRows.length?table(["ID","受付日","物件","対象","点検・不具合","状況","費用区分"],afterRows):el("p",{"class":"empty",text:"アフター記録はありません（0件）"});
+ m.appendChild(section("afters","アフター管理",spDs?"none":"mock",spDs?"SharePoint REST 未接続（取得対象外）。":"合成データ。点検記録は下の点検区画に表示します。",afterSummary));
 
  var g2=el("div",{"class":"grid2"});
  g2.appendChild(section("smallworks","小口工事","none","小口工事Listは現状なし（#15 §4.6は仮定、工事Listの種別で表す案もQ5）。",
@@ -1043,6 +1046,7 @@ function render(cid){
 var asofEl=document.getElementById("asof");if(asofEl)asofEl.textContent=D.asof;
 var ncustInitEl=document.getElementById("ncust");if(ncustInitEl)ncustInitEl.textContent=D.customers.length;
 
+var roleSelector=document.getElementById("karte-role");if(roleSelector){roleSelector.value=currentRole;roleSelector.addEventListener("change",function(){currentRole=roleSelector.value;if(currentCid)render(currentCid);});}
 var searchInput=document.getElementById("cust-search");
 var hash=(location.hash||"").replace("#","");
 var searchParam="";

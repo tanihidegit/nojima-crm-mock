@@ -53,7 +53,7 @@ def expected(D, cid):
     afids = {a["id"] for a in afters}
     assigns = [a for a in D["assigns"] if a["pid"] in pids or a["sid"] in sids or a["afid"] in afids]
     insps = [i for i in D["inspections"] if i["pid"] in pids]
-    deals = [x for x in D["deals"] if x["cid"] == cid]
+    deals = [x for x in D.get("opportunities", D.get("deals", [])) if x.get("cid", x.get("CustomerCode")) == cid]
     rel = {cid} | {x["id"] for x in deals} | pids | {i["id"] for i in insps} | afids | sids
     todos = [t for t in D["todos"] if t["rid"] in rel]
     pend = [i for i in insps if i["state"] != "実施済"]
@@ -87,10 +87,10 @@ class DomParser(HTMLParser):
             self.sections[a["data-section"]] = a.get("data-label")
 
 
-def render(browser, cid_or_hash):
+def render(browser, cid_or_hash, query=""):
     prof = tempfile.mkdtemp(prefix="karte_prof_")
     try:
-        url = HTML.as_uri() + "#" + cid_or_hash
+        url = HTML.as_uri() + query + "#" + cid_or_hash
         cmd = [browser, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
                "--user-data-dir=" + prof, "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost",
                "--virtual-time-budget=4000", "--dump-dom", url]
@@ -129,7 +129,7 @@ def render_with_data(browser, data_dict, cid_or_hash):
         shutil.rmtree(prof, ignore_errors=True)
 
 
-EXPECTED_LABELS = {"header": "impl", "properties": "none", "deals": "impl", "contracts": "impl", "payments": "mock",
+EXPECTED_LABELS = {"header": "impl", "properties": "none", "deals": "mock", "contracts": "impl", "payments": "mock",
                    "projects": "impl", "smallworks": "none", "afters": "mock", "inspections": "none",
                    "todos": "impl", "timeline": "mock"}
 
@@ -141,22 +141,34 @@ class DataIntegrity(unittest.TestCase):
         return [x["id"] for x in self.D[key]]
 
     def test_unique_ids(self):
-        for k in ("customers", "properties", "deals", "contracts", "projects", "smallworks", "subs", "assigns", "afters", "inspections", "todos"):
+        for k in ("customers", "properties", "opportunities", "payments", "contracts", "projects", "smallworks", "subs", "assigns", "afters", "inspections", "todos"):
             ids = self.ids(k)
             self.assertEqual(len(ids), len(set(ids)), k)
+
+    def test_payment_ids_and_opportunity_work_schema(self):
+        self.assertTrue(all(re.fullmatch(r"OPP-\d{4}", x["id"]) for x in self.D["opportunities"]))
+        self.assertTrue(all(re.fullmatch(r"PAY-\d{4}", x["id"]) for x in self.D["payments"]))
+        for opportunity in self.D["opportunities"]:
+            if opportunity["WorkId"]:
+                self.assertEqual(opportunity["WorkId"], opportunity["WorkCode"])
 
     def test_relations(self):
         D = self.D
         cust = set(self.ids("customers")); prop = {b["id"]: b for b in D["properties"]}
-        deal = {x["id"]: x for x in D["deals"]}; con = {k["id"]: k for k in D["contracts"]}
+        deal = {x["id"]: x for x in D["opportunities"]}; con = {k["id"]: k for k in D["contracts"]}
         proj = {p["id"]: p for p in D["projects"]}; small = {s["id"]: s for s in D["smallworks"]}
         sub = set(self.ids("subs")); aft = {a["id"]: a for a in D["afters"]}
         for b in D["properties"]: self.assertIn(b["cid"], cust, b["id"])
-        for x in D["deals"]: self.assertIn(x["cid"], cust, x["id"])
+        for x in D["opportunities"]: self.assertIn(x["cid"], cust, x["id"])
         for k in D["contracts"]:
             self.assertIn(k["did"], deal, k["id"])
             self.assertEqual(deal[k["did"]]["cid"], k["cid"], k["id"] + " customer matches deal")
-            self.assertEqual(deal[k["did"]]["phase"], "受注", k["id"] + " only won deals have contracts")
+            self.assertEqual(deal[k["did"]]["outcome"], "成約", k["id"] + " only won opportunities have contracts")
+        work = {p["id"]: p for p in D["projects"]}
+        for payment in D["payments"]:
+            self.assertIn(payment["WorkId"], work, payment["id"] + " requires an existing work")
+            self.assertEqual(payment["WorkId"], payment["WorkCode"], payment["id"])
+            self.assertEqual(payment["cid"], con[work[payment["WorkId"]]["kid"]]["cid"], payment["id"])
         for p in D["projects"]:
             self.assertIn(p["kid"], con, p["id"])
             self.assertIn(p["bid"], prop, p["id"] + " belongs to a building")
@@ -229,6 +241,24 @@ class BrowserDerived(unittest.TestCase):
     def test_network_blocked_still_renders(self):
         dom = render(self.browser, "C002")
         self.assertIn("ローカルモック", dom)
+
+    def test_design_role_omits_entire_payments_section(self):
+        dom = render(self.browser, "C001", "?role=design")
+        self.assertNotIn('data-section="payments"', dom)
+        self.assertNotIn("PAY-0001", dom)
+        self.assertNotIn("4,400,000", dom)
+
+    def test_role_selector_and_empty_lifecycle_safe_fallbacks(self):
+        dom = render(self.browser, "C007")
+        self.assertIn('id="karte-role"', dom)
+        self.assertIn("この顧客に紐づく商談はありません（0件）", dom)
+        self.assertIn("入金データはありません（0件）", dom)
+
+    def test_opportunity_sort_progress_then_close_date_descending(self):
+        dom = render(self.browser, "C001")
+        later_close = dom.index("OPP-0007")
+        earlier_close = dom.index("OPP-0002")
+        self.assertLess(later_close, earlier_close)
 
     def test_search_partial_match(self):
         # 顧客名での部分一致
