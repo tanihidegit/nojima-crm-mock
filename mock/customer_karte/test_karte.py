@@ -250,15 +250,16 @@ class BrowserDerived(unittest.TestCase):
         self.assertNotIn("4,400,000", visible_dom)
 
     def test_role_selector_and_empty_lifecycle_safe_fallbacks(self):
-        dom = render(self.browser, "C007")
+        dom = render(self.browser, "C006")
         self.assertIn('id="karte-role"', dom)
         self.assertIn("この顧客に紐づく商談はありません（0件）", dom)
         self.assertIn("入金データはありません（0件）", dom)
 
     def test_opportunity_sort_progress_then_close_date_descending(self):
-        dom = render(self.browser, "C001")
-        later_close = dom.index("OPP-0007")
-        earlier_close = dom.index("OPP-0002")
+        dom = render(self.browser, "C002")
+        visible_dom = re.sub(r'<script id="karte-data" type="application/json">.*?</script>', "", dom, flags=re.S)
+        later_close = visible_dom.index("OPP-0007")
+        earlier_close = visible_dom.index("OPP-0002")
         self.assertLess(later_close, earlier_close)
 
     def test_search_partial_match(self):
