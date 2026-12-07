@@ -58,7 +58,7 @@ class KarteBundleTests(unittest.TestCase):
         self.assertEqual(out1.read_bytes(), out2.read_bytes(), "2回のビルドで出力バイト列が完全に一致しません")
 
     def test_all_existing_tests_pass_against_bundled_file(self):
-        """バンドルされた単一HTMLファイルに対して、既存の27 karte tests + 15 sp_rest testsがすべてパスすること"""
+        """バンドルされた単一HTMLファイルに対して、karte tests + sp_rest testsがすべてパスすること"""
         bundled_out = Path(self.tmp_dir) / "bundled.html"
         subprocess.run(
             [sys.executable, str(BUILD_SCRIPT), "--out", str(bundled_out)],
@@ -90,7 +90,7 @@ class KarteBundleTests(unittest.TestCase):
             r_karte.returncode, 0,
             f"test_karte.py failed against bundled HTML:\nSTDOUT:\n{r_karte.stdout}\nSTDERR:\n{r_karte.stderr}"
         )
-        self.assertIn("Ran 27 tests", r_karte.stderr)
+        self.assertIn("Ran 31 tests", r_karte.stderr)
         self.assertIn("OK", r_karte.stderr)
 
     def test_mutation_inject_write_verb_refuses_build(self):
