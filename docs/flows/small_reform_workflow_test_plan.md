@@ -17,7 +17,7 @@
 | 3 | WorkHistory を直接作成し WorkClass=小口、顧客・物件参照・WorkType・Amount・担当を設定 | 一件の工事として作成され、WorkClass と参照コードが整合 |
 | 4 | WorkStatus を既存進捗値に沿って更新 | 進捗ボードとアイテムの状態が一致 |
 | 5 | 完了後、WorkStatus=引き渡し、Amount 確定、CompletedOn 設定 | 完了状態・金額・完成引渡日が記録される |
-| 6 | 経理担当が単発または分割のPayments行を作成・補完 | 全行が対象 WorkHistory / 顧客に紐付き、非取消合計と工事確定額を照合できる |
+| 6 | 経理担当が単発または分割のPayments行を作成・補完 | 各行が対象 WorkHistory / 顧客に紐付き、R1 の基準合計（取消行・追加工事費行を除く）を WorkHistory.Amount と照合できる |
 
 ## 3. 境界・例外シナリオ
 
@@ -33,11 +33,11 @@
 
 ## 4. Payments 整合チェック
 
-1. 工事完了後、`WorkHistory.Amount` と対象工事の Payments を `WorkCode` / `WorkId` で突合する。
-2. 単発・分割どちらでも、各 Payments 行の顧客・工事参照が一致し、取消行を除いた合計を確認できる。
+1. 工事完了後、`WorkHistory.Amount` を基準に、対象工事の Payments を `WorkCode` / `WorkId` で突合する。
+2. 単発・分割どちらでも、各 Payments 行の顧客・工事参照が一致し、R1 に従い取消行と追加工事費行を除いた Payments 合計を WorkHistory.Amount と照合する。追加工事費を含む合計が WorkHistory.Amount を超える場合は R2 に従って超過分を確認する。
 3. `Amount` または期日が未補完の行は請求へ進めず、要補完として経理が補完する。
 4. WorkClass=小口の工事に対し、Opportunities起点の自動生成が起動しないことを確認する。自動生成を追加実装するテストではない。
-5. 金額変更後に既存 Payments が自動再計算されないことを前提に、請求前なら経理が請求行を修正・差額行作成の要否を判断し、請求中・入金済みなら既存のPayments変更・取消手順で扱う。
+5. 金額変更後に既存 Payments が自動再計算されないことを前提に、請求前なら経理が請求行を修正・差額行作成の要否を判断し、R1 の基準合計を WorkHistory.Amount と再照合する。追加工事費が含まれる場合の超過確認は R2 に従い、請求中・入金済みなら既存のPayments変更・取消手順で扱う。
 
 ## 5. 受入条件
 

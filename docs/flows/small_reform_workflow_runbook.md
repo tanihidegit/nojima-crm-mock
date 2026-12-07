@@ -36,7 +36,7 @@
 
 1. Payments リストで該当 WorkHistory と顧客の一致を確認する。
 2. 合意した請求条件に基づいて単発または分割の行を作成する。小口直接受付は既存のOpportunity起点自動生成の対象外のため、作成結果を手動で確認する。
-3. 金額・期日等の必須項目を補完し、WorkHistory.Amount と取消を除いたPayments合計を照合する。不一致・未補完があれば工事担当へ確認し、請求を進めない。
+3. 金額・期日等の必須項目を補完する。`WorkHistory.Amount` を基準にし、[Payments 設計](../payments/payment_management_design.md) §5 R1 に従って取消行と追加工事費行を除いた Payments 合計を照合する。追加工事費を含む合計が `WorkHistory.Amount` を超える場合は同 §5 R2 に従って超過分を確認する。不一致・未補完があれば工事担当へ確認し、請求を進めない。
 4. 請求・入金状況を既存 Payments 運用手順に従って更新する。
 
 ## 4. 権限マトリクス
