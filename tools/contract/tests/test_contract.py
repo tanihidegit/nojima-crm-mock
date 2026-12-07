@@ -60,6 +60,37 @@ def activity(i=1, **over):
     return d
 
 
+def payment(i=1, **over):
+    d = {"Id": i, "Title": "分割入金(架空)", "PaymentId": "PAY-%04d" % i,
+         "WorkId": {"Id": 11, "WorkId": "W00001"},
+         "CustomerId": {"Id": 7, "CustomerId": "C1001"},
+         "WorkCode": "W00001", "CustomerCode": "C1001",
+         "PaymentType": valid_choice("Payments", "PaymentType"),
+         "PaymentStatus": valid_choice("Payments", "PaymentStatus")}
+    d.update(over)
+    return d
+
+
+def assert_payment_references(payment_item, works, customers):
+    """Check the current cross-list contract using synthetic REST rows only."""
+    dto = C.validate_item("Payments", payment_item)
+    work_by_key = {C.validate_item("WorkHistory", row)["WorkId"]: row for row in works}
+    customer_by_key = {C.validate_item("CustomersV1", row)["CustomerId"]: row for row in customers}
+    work_key = dto["WorkId"]["key"]
+    customer_key = dto["CustomerId"]["key"]
+    if work_key not in work_by_key:
+        raise CE("ORPHAN_REFERENCE")
+    if customer_key not in customer_by_key:
+        raise CE("ORPHAN_REFERENCE")
+    work_dto = C.validate_item("WorkHistory", work_by_key[work_key])
+    if work_dto["Customer"]["key"] != customer_key:
+        raise CE("WORK_CUSTOMER_MISMATCH")
+    for code_field, key in (("WorkCode", work_key), ("CustomerCode", customer_key)):
+        if payment_item.get(code_field) not in (None, "", key):
+            raise CE("CODE_MIRROR_MISMATCH")
+    return dto
+
+
 def valid_choice(name, field):
     return C.SCHEMA[name]["fields"][field]["choices"][0]
 
@@ -74,6 +105,32 @@ class DtoTests(unittest.TestCase):
         w = C.validate_item("WorkHistory", work())
         self.assertEqual(w["Property"], {"id": 3, "key": "B0001"})
         self.assertIsNone(w["CompletedOn"])
+
+    def test_payments_references_and_code_mirrors_across_current_lists(self):
+        synthetic_work = work()
+        synthetic_customer = customer()
+        dto = assert_payment_references(payment(), [synthetic_work], [synthetic_customer])
+        self.assertEqual(dto["WorkId"], {"id": 11, "key": "W00001"})
+        self.assertEqual(dto["CustomerId"], {"id": 7, "key": "C1001"})
+
+        for mutant, code in (
+            (payment(WorkId={"Id": 11, "WorkId": "W9999"}, WorkCode="W9999"), "ORPHAN_REFERENCE"),
+            (payment(CustomerId={"Id": 7, "CustomerId": "C9999"}, CustomerCode="C9999"), "ORPHAN_REFERENCE"),
+            (payment(CustomerCode="C9999"), "LOOKUP_INCONSISTENT"),
+            (payment(WorkCode="W9999"), "CODE_MIRROR_MISMATCH"),
+        ):
+            with self.assertRaises(CE) as cm:
+                assert_payment_references(mutant, [synthetic_work], [synthetic_customer])
+            self.assertEqual(str(cm.exception), code)
+
+        other_customer_work = work(Customer={"Id": 8, "CustomerId": "C1002"}, CustomerCode="C1002")
+        with self.assertRaises(CE) as cm:
+            assert_payment_references(payment(), [other_customer_work], [synthetic_customer])
+        self.assertEqual(str(cm.exception), "WORK_CUSTOMER_MISMATCH")
+
+        # The current schema makes code mirrors optional, so legacy/manual rows may omit them.
+        legacy = payment(WorkCode=None, CustomerCode=None)
+        assert_payment_references(legacy, [synthetic_work], [synthetic_customer])
 
     def test_page_minimal_and_verbose(self):
         nxt = "/_api/web/lists/getbyurl('Lists/CustomersV1')/items?$skiptoken=Paged%3dTRUE"
