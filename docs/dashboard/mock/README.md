@@ -1,24 +1,26 @@
-# ローカルダッシュボード PoC
+# 役割別ダッシュボード v3 ローカルモック
 
-## 商談フェーズ・アフター対応状況
+[一覧を開く](index.html) から営業・工事・設計・管理者（経理）の画面と、既存 [商談フェーズ・アフター対応 PoC](pipeline_afterservice_poc.html) を確認できます。
 
-`pipeline_afterservice_poc.html` は、商談フェーズ別件数とアフター対応状況を fixture から集計するローカル専用 PoC です。実行時に `provisioning/schema/lists.json`、`provisioning/sample/opportunities.csv`、`provisioning/sample/after_service.csv` を読み込み、choice の並びと値は schema の `Opportunities.Phase` / `AfterService.Status` から取得します。CSV の各行を1件として数え、choice にない値は別途表示します。
+## 権限マトリクス
 
-### 起動
+| 役割 | Payments 権限 | モックの表示 |
+|---|---|---|
+| 営業 | Read | 入金状況サマリのみ。補完・請求状態変更 UI なし |
+| 工事 | Read | 入金状況サマリのみ。補完・請求状態変更 UI なし |
+| 設計 | なし | Payments セクション、金額操作、リンクを一切表示しない |
+| 管理者（経理） | Full | 専用ページで要補完、期日超過、未収残高、月次締め導線を表示 |
 
-リポジトリのルートで次を実行し、ブラウザで表示された URL を開きます。
+## 起動
 
-```powershell
-python -m http.server 8000
-```
+リポジトリルートで `python -m http.server 8000` を実行し、`http://localhost:8000/docs/dashboard/mock/index.html` を開きます。ブラウザの `file://` では PoC の相対 fetch が動作しないため、HTTP サーバーを使用してください。
 
-`http://localhost:8000/docs/dashboard/mock/pipeline_afterservice_poc.html`
+## データと注記
 
-ローカル HTTP サーバーが必要です（ブラウザの `file://` では相対 fetch が使えません）。Python 標準ライブラリ以外の依存はなく、ページから外部通信は行いません。停止するときはサーバーのターミナルで `Ctrl+C` を押します。
-
-### データと制約
-
-- 読み込むのはリポジトリ内の `provisioning/sample` にある架空サンプルのみです（商談18件、アフター10件）。
-- 実顧客データ、Secrets、M365/SharePoint/Power Platform への接続や公開はありません。
-- 原価・粗利率の確定列は canonical schema にないため未対応です。見込み金額や確度から推定しません。
-- `schema/lists.json`、provisioning、loader、権限の変更は行っていません。
+- HTML内の金額・件数・案件コードはすべて架空の合成値です。実在個人名・住所を含みません。
+- 営業の今月の成約金額は `EstimatedAmount` の見込値・参考表示です。売上実績や売上正本ではありません。
+- 営業・工事の Payments は参照専用です。担当工事との結合表示は未実装のため、全件サマリ例を置いています。更新 UI はありません。
+- 設計は Payments を参照せず、工事の確定額が表示される場合も売上報告には使用しません。
+- 管理者ページの予算達成状況は商談見込と入金実績の参考比較です。Payments は売上正本ではありません。税区分は未確定です。
+- 既存 `pipeline_afterservice_poc.html` はリポジトリ内の合成 fixture を参照するローカル PoC です。
+- SharePoint/M365 への接続・公開・権限変更は行いません。
