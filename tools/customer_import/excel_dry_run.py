@@ -25,6 +25,11 @@ FIELDS = ("CustomerId", "Title", "NameNormalized", "CustomerType", "CustomerStat
 MUNICIPALITIES = tuple(sorted(("富山市", "滑川市", "魚津市", "黒部市", "砺波市", "小矢部市",
     "南砺市", "射水市", "氷見市", "高岡市", "中新川郡上市町", "中新川郡立山町",
     "中新川郡舟橋村", "下新川郡入善町", "下新川郡朝日町"), key=len, reverse=True))
+MUNICIPALITY_ALIASES = {
+    "上市町": "中新川郡上市町", "立山町": "中新川郡立山町",
+    "舟橋村": "中新川郡舟橋村", "入善町": "下新川郡入善町",
+    "朝日町": "下新川郡朝日町",
+}
 CORPORATE = re.compile(r"(株式会社|有限会社|合同会社|合名会社|合資会社|医療法人|社会福祉法人|学校法人|宗教法人|\(株\)|㈱|（株）)")
 
 
@@ -114,6 +119,10 @@ def _headers(rows):
         if len(positions) != 1:
             raise WorkbookError("HEADER_REQUIRED_MISSING" if not positions else "HEADER_DUPLICATE")
         found[name] = positions[0]
+    completion_positions = [i for i, val in normalized.items() if val == "完成年月日"]
+    if len(completion_positions) > 1:
+        raise WorkbookError("HEADER_DUPLICATE")
+    found["完成年月日"] = completion_positions[0] if completion_positions else None
     return found
 
 
@@ -122,6 +131,9 @@ def _area(address):
     for municipality in MUNICIPALITIES:
         if municipality in value:
             return municipality
+    for alias, canonical in MUNICIPALITY_ALIASES.items():
+        if alias in value:
+            return canonical
     return ""
 
 
@@ -160,35 +172,49 @@ def transform(path):
         row_count += 1
         record = _convert_row(vals, columns)
         name = record["Title"]
-        addr = vals.get(columns["住所"], "")
+        addr = vals.get(columns["住所"], "").strip()
         rep = unicodedata.normalize("NFKC", vals.get(columns["営業"], "")).strip()
-        completion = vals.get(17, "").strip()  # R: 完成年月日, header contract checked if present
+        completion_col = columns["完成年月日"]
+        completion = vals.get(completion_col, "").strip() if completion_col is not None else ""
+        needs_review = False
         if name:
             counts["name_present"] += 1
-            key = name.casefold()
-            counts["duplicate_candidates"] += key in seen
+            key = record["NameNormalized"]
+            duplicate = key in seen
+            counts["duplicate_candidates"] += duplicate
             seen.add(key)
-            counts["corporate_candidates"] += bool(CORPORATE.search(name))
+            corporate = bool(CORPORATE.search(name))
+            counts["corporate_candidates"] += corporate
+            needs_review = duplicate or corporate
         else:
             counts["quarantined"] += 1
             counts["error:NAME_EMPTY"] += 1
         area = record["Area"] or ""
         if area:
             areas[area] += 1
+        elif not addr:
+            counts["area_blank"] += 1
+            counts["error:AREA_EMPTY"] += 1
         else:
             counts["area_unextractable"] += 1
             counts["error:AREA_UNEXTRACTABLE"] += 1
+            needs_review = True
+        if name:
+            if needs_review:
+                counts["needs_review"] += 1
+            else:
+                counts["convertible"] += 1
         counts["salesrep_present"] += bool(rep)
         counts["salesrep_blank"] += not bool(rep)
         counts["completion_present"] += bool(completion)
         counts["completion_blank"] += not bool(completion)
-        if name and area:
-            counts["convertible"] += 1
     return {"sheet": SHEET, "fields_checked": list(FIELDS), "rows": row_count,
-            "convertible": counts["convertible"], "quarantined": counts["quarantined"],
+            "convertible": counts["convertible"], "needs_review": counts["needs_review"],
+            "quarantined": counts["quarantined"],
             "duplicate_candidates": counts["duplicate_candidates"],
             "municipality_counts": dict(sorted(areas.items())),
             "area_unextractable": counts["area_unextractable"],
+            "area_blank": counts["area_blank"],
             "corporate_candidates": counts["corporate_candidates"],
             "salesrep_filled": counts["salesrep_present"], "salesrep_blank": counts["salesrep_blank"],
             "completion_filled": counts["completion_present"], "completion_blank": counts["completion_blank"],
