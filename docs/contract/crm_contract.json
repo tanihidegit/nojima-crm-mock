@@ -18,7 +18,7 @@
       "urlName": "Lists/CustomersV1",
       "keyField": "CustomerId",
       "keyPattern": "^C[0-9]{4,}$",
-      "select": "Id,Title,CustomerId,CustomerType,CustomerStatus,SalesRep,Area,RegisteredOn,LastContactOn,NameNormalized,DedupState,MergedIntoId,RunId,LastContactNote",
+      "select": "Id,Title,CustomerId,CustomerType,CustomerStatus,SalesRep,Area,RegisteredOn,LastContactOn,NameNormalized,DedupState,MergedIntoId,RunId,LastContactNote,ImportVersion",
       "expand": "",
       "fields": [
         {
@@ -146,6 +146,16 @@
         {
           "name": "LastContactNote",
           "type": "Note",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "ImportVersion",
+          "type": "Number",
           "required": false,
           "indexed": false,
           "unique": false,
@@ -789,7 +799,8 @@
             "PAYMENTS_CREATE_FAILED",
             "PAYMENTS_MANUAL_RECREATE_AFTER_CANCEL",
             "PAYMENTS_PROTECT_FILLED_ROW",
-            "PAYMENTS_FENCED_ALL_FILLED"
+            "PAYMENTS_FENCED_ALL_FILLED",
+            "LOOKUP_CODE_MISMATCH"
           ],
           "lookupList": null,
           "lookupField": null

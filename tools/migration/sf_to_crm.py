@@ -240,6 +240,7 @@ def convert(rows, schema, value_map=None, run_id="SF-DRYRUN-001"):
             ("CustomerStatus", ""), ("SalesRep", first.get("Account.Owner", "")), ("Area", area),
             ("RegisteredOn", reg), ("LastContactOn", last_on), ("NameNormalized", normalize_name(acc["name"])),
             ("DedupState", dedup), ("MergedIntoId", ""), ("RunId", run_id), ("LastContactNote", last_note),
+            ("ImportVersion", ""),
         ]))
 
         if area:

@@ -260,9 +260,11 @@ EXISTING_COLUMNS = {   # sha256 of the canonical JSON of the fields as of main e
     # 商談↔工事紐づき: Source に『Opportunity転記』、WorkType に『新築』を追加（choices のみ）。Q1/Q2 PO承認(HIGH, Refs #60 #45)。
     # Power Automate 連携同期: Source に『Opportunity転記(廃棄)』を追加（choices のみ、非破壊）。
     "WorkHistory": ("641efd327b87a4e2c8a5e006842129e8cad95c742a703dbcb469b85d49731244", 16),
+    "CustomersV1": ("962b9b19888ae6636d4b0c9e7988fe944ebb5fcf7db56eff87254dab7bd01bf8", 11),
 }
 # (list, internalName, type, indexed, choices)
 ADDED_COLUMNS = [
+    ("CustomersV1", "ImportVersion", "Number", False, []),
     ("WorkHistory", "OpportunityPhase", "Choice", False, ["1.資料請求/問い合わせ", "2.初回接客", "3.資金計画", "4.土地提案/決定", "5.プラン申込/概算見積り", "6.プラン修正/本見積り", "7.契約"]),
     ("WorkHistory", "OpportunityExpectedCloseOn", "DateTime", True, []),
     ("WorkHistory", "ContractStatus", "Choice", False, ["未契約", "仮契約", "本契約", "完了", "解約"]),
@@ -378,7 +380,7 @@ ACTIVITY_ERROR_CODES = [
     "CUSTOMER_MISSING", "PROPERTY_CUSTOMER_MISMATCH", "CREATE_FAILED", "WRITEBACK_FAILED", "DUPLICATE_WORKID",
     "PROPERTY_REQUIRED", "PROPERTY_EMPTY", "PROPERTY_NOT_FOUND", "LOCK_FENCED", "WRITE_OBSOLETE", "SWEEP_REF_NONZERO",
     "PAYMENTS_GENERATION_SKIP", "PAYMENT_WORK_LINK_MISMATCH", "PAYMENTS_CREATE_FAILED", "PAYMENTS_MANUAL_RECREATE_AFTER_CANCEL",
-    "PAYMENTS_PROTECT_FILLED_ROW", "PAYMENTS_FENCED_ALL_FILLED",
+    "PAYMENTS_PROTECT_FILLED_ROW", "PAYMENTS_FENCED_ALL_FILLED", "LOOKUP_CODE_MISMATCH",
 ]
 
 
@@ -407,7 +409,7 @@ class ActivityLogsTests(unittest.TestCase):
         doc = json.loads(C.SCHEMA_PATH.read_text(encoding="utf-8-sig"))
         self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService", "Vendors", "SubcontractAssignments", "Payments"], [l["internalName"] for l in doc["lists"]])
         by = {l["internalName"]: l for l in doc["lists"]}
-        self.assertEqual({"CustomersV1": 12, "Properties": 12, "WorkHistory": 29, "ActivityLogs": 11,
+        self.assertEqual({"CustomersV1": 13, "Properties": 12, "WorkHistory": 29, "ActivityLogs": 11,
                           "Opportunities": 24, "AfterService": 19, "Vendors": 5, "SubcontractAssignments": 10, "Payments": 20},
                          {name: len(lst["fields"]) for name, lst in by.items()})
         for name, (_digest, n) in EXISTING_COLUMNS.items():
