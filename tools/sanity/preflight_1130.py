@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[2]
 # provisioning/schema/lists.json を canonical JSON (sort_keys・区切り最小・ensure_ascii=False) にした sha256。
 # 改行コード差(CRLF/LF)を吸収するためファイルバイトではなく内容で固定する。
 # スキーマを意図して変更したら、独立レビューのうえここを更新する。基準: latest main + Payments generation prerequisites after PR #230.
-EXPECTED_CONTRACT_HASH = "3a7e17d6a8a9f8c999ba0c2eb8648084523de6783403b0ee56858711a37cd6da"
+EXPECTED_CONTRACT_HASH = "7498a2b9827ef0adb9fbc13781a70b147c9d73df18f09edbf085bce452f957c3"
 SAMPLE_FILES = ("customers.csv", "properties.csv", "work_history.csv")
 DEFAULT_SAMPLE_ROWS = 30
 REQUIRED_DOCS = (

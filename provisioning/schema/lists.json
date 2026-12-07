@@ -2278,6 +2278,153 @@
         }
       ],
       "views": []
+    },
+    {
+      "name": "月次入金スナップショット明細",
+      "internalName": "MonthlyPaymentsSnapshotLine",
+      "template": "genericList",
+      "fields": [
+        {
+          "internalName": "SnapshotLineId",
+          "displayName": "スナップショット明細ID",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": true,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "SnapshotId",
+          "displayName": "月次スナップショットID",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "PaymentId",
+          "displayName": "入金ID",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "WorkCode",
+          "displayName": "工事ID(文字列)",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "CustomerCode",
+          "displayName": "顧客ID(文字列)",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Amount",
+          "displayName": "請求額",
+          "type": "Currency",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "ReceivedAmount",
+          "displayName": "入金済額",
+          "type": "Currency",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "PaymentStatus",
+          "displayName": "入金状態",
+          "type": "Choice",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "請求前",
+            "請求中",
+            "入金済",
+            "一部入金",
+            "未入金",
+            "取消"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "DueDate",
+          "displayName": "支払期日",
+          "type": "DateTime",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "InvoiceDate",
+          "displayName": "請求日",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "ReceivedDate",
+          "displayName": "入金日",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "MonthEndSnapshotDate",
+          "displayName": "月末スナップショット日時",
+          "type": "DateTime",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        }
+      ],
+      "views": []
     }
   ]
 }
