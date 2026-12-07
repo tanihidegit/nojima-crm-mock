@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="ja">
+ <head>
+  <meta charset="utf-8"/>
+  <meta content="width=device-width,initial-scale=1" name="viewport"/>
+  <title>
+   管理者（経理）Payments ダッシュボード（ローカルモック）
+  </title>
+  <style>
+   :root {
+  color-scheme:light;
+  --ink:#242424;
+  --muted:#515151;
+  --line:#d1d1d1;
+  --blue:#075a9c;
+  --pale:#f4f7fa;
+  --red:#8f1d1d
+}
+* {
+  box-sizing:border-box
+}
+body {
+  margin:0;
+  background:#f7f7f7;
+  color:var(--ink);
+  font:16px/1.55 "Segoe UI","Yu Gothic UI",Meiryo,sans-serif
+}
+.top {
+  background:#075a9c;
+  color:#fff;
+  padding:12px max(16px,calc((100% - 1100px)/2))
+}
+.top nav {
+  display:flex;
+  gap:14px;
+  flex-wrap:wrap
+}
+.top a {
+  color:#fff
+}
+.notice {
+  padding:10px 16px;
+  background:#fff4ce;
+  border-bottom:1px solid #b89b39;
+  color:#3d3000
+}
+main {
+  max-width:1100px;
+  margin:auto;
+  padding:20px 16px
+}
+h1 {
+  font-size:26px;
+  margin:4px 0
+}
+h2 {
+  font-size:19px;
+  margin:0 0 8px
+}
+h3 {
+  font-size:16px;
+  margin:0 0 6px
+}
+.muted,footer {
+  color:var(--muted);
+  font-size:14px
+}
+.grid {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+  gap:12px;
+  margin:14px 0
+}
+.card {
+  background:#fff;
+  border:1px solid var(--line);
+  padding:14px;
+  border-radius:4px
+}
+.value {
+  font-size:30px;
+  font-weight:700
+}
+.tag {
+  font-size:13px;
+  color:#333
+}
+.board {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(135px,1fr));
+  gap:8px;
+  margin:12px 0
+}
+.stage {
+  background:#fff;
+  border:1px solid var(--line);
+  padding:10px;
+  border-top:4px solid #075a9c
+}
+.stage b {
+  display:block;
+  font-size:22px
+}
+.tablewrap {
+  overflow-x:auto
+}
+table {
+  width:100%;
+  border-collapse:collapse;
+  background:#fff
+}
+th,td {
+  text-align:left;
+  border:1px solid var(--line);
+  padding:8px
+}
+th {
+  background:#eaf1f7
+}
+a {
+  color:#064f87
+}
+footer {
+  padding:18px 0
+}
+.alert {
+  color:var(--red);
+  font-weight:700
+}
+.actions {
+  display:flex;
+  gap:10px;
+  flex-wrap:wrap
+}
+.actions a {
+  display:inline-block;
+  padding:8px 12px;
+  background:#eaf1f7;
+  border:1px solid #075a9c;
+  border-radius:3px
+}
+@media(max-width:600px) {
+  main {
+    padding:14px 10px
+  }
+  th,td {
+    padding:6px;
+    font-size:14px
+  }
+}
+  </style>
+ </head>
+ <body>
+  <header class="top">
+   <nav aria-label="役割別ダッシュボード">
+    <a href="index.html">
+     一覧
+    </a>
+    <a href="dashboard_sales.html">
+     営業
+    </a>
+    <a href="dashboard_work.html">
+     工事
+    </a>
+    <a href="dashboard_design.html">
+     設計
+    </a>
+    <a aria-current="page" href="dashboard_admin_payments.html">
+     管理者（経理）
+    </a>
+    <a href="pipeline_afterservice_poc.html">
+     商談・アフター PoC
+    </a>
+   </nav>
+  </header>
+  <div class="notice">
+   架空の合成データのみを使用するローカル確認用モックです。実システム・売上正本ではありません。
+  </div>
+  <main>
+   <h1>
+    管理者（経理）Payments ダッシュボード
+   </h1>
+   <p class="muted">
+    権限: Payments Full（モックの閲覧例。更新操作はPaymentsリスト本体で行う想定） / 基準日 2026-12-07 / 表示値はすべて検証用の架空値
+   </p>
+   <section aria-labelledby="due-summary">
+    <h2 id="due-summary">
+     月次入金予定・回収状況（DueDate基準）
+    </h2>
+    <p>
+     対象期間: DueDate 2026-12-01〜2026-12-31。取消を除く同一請求集合で、請求予定額・同じ行集合のReceivedAmount・未回収残額・入金率を算出しています。
+    </p>
+    <div class="tablewrap">
+     <table>
+      <caption>
+       DueDateが2026年12月の請求・回収状況
+      </caption>
+      <thead>
+       <tr>
+        <th scope="col">
+         PaymentType
+        </th>
+        <th scope="col">
+         請求予定額
+        </th>
+        <th scope="col">
+         同一集合の入金済額
+        </th>
+        <th scope="col">
+         未回収残額
+        </th>
+        <th scope="col">
+         入金率
+        </th>
+       </tr>
+      </thead>
+      <tbody>
+       <tr>
+        <td>
+         契約金
+        </td>
+        <td>
+         ¥18,000,000
+        </td>
+        <td>
+         ¥16,000,000
+        </td>
+        <td>
+         ¥2,000,000
+        </td>
+        <td>
+         88.9%
+        </td>
+       </tr>
+       <tr>
+        <td>
+         中間金
+        </td>
+        <td>
+         ¥12,000,000
+        </td>
+        <td>
+         ¥9,000,000
+        </td>
+        <td>
+         ¥3,000,000
+        </td>
+        <td>
+         75.0%
+        </td>
+       </tr>
+       <tr>
+        <td>
+         最終金
+        </td>
+        <td>
+         ¥9,000,000
+        </td>
+        <td>
+         ¥6,000,000
+        </td>
+        <td>
+         ¥3,000,000
+        </td>
+        <td>
+         66.7%
+        </td>
+       </tr>
+       <tr>
+        <td>
+         その他
+        </td>
+        <td>
+         ¥2,000,000
+        </td>
+        <td>
+         ¥1,500,000
+        </td>
+        <td>
+         ¥500,000
+        </td>
+        <td>
+         75.0%
+        </td>
+       </tr>
+       <tr>
+        <th scope="row">
+         全体
+        </th>
+        <td>
+         ¥41,000,000
+        </td>
+        <td>
+         ¥32,500,000
+        </td>
+        <td>
+         ¥8,500,000
+        </td>
+        <td>
+         79.3%
+        </td>
+       </tr>
+      </tbody>
+     </table>
+    </div>
+    <p>
+     全件・全社サマリ。営業・工事ページにも同じ基準日・同じ金額・入金率を掲載しています。
+    </p>
+   </section>
+   <section aria-labelledby="received-summary">
+    <h2 id="received-summary">
+     入金実績（ReceivedDate基準・別集計）
+    </h2>
+    <p>
+     対象期間: ReceivedDate 2026-12-01〜2026-12-07。下表は受領日ベースの入金実績で、上のDueDate請求集合とは行の基準が異なります。差し引きや入金率の算出には混在させません。
+    </p>
+    <div class="tablewrap">
+     <table>
+      <caption>
+       ReceivedDateが2026年12月1日から7日の入金実績
+      </caption>
+      <thead>
+       <tr>
+        <th scope="col">
+         PaymentType
+        </th>
+        <th scope="col">
+         入金実績（ReceivedAmount）
+        </th>
+       </tr>
+      </thead>
+      <tbody>
+       <tr>
+        <td>
+         契約金
+        </td>
+        <td>
+         ¥15,000,000
+        </td>
+       </tr>
+       <tr>
+        <td>
+         中間金
+        </td>
+        <td>
+         ¥10,000,000
+        </td>
+       </tr>
+       <tr>
+        <td>
+         最終金
+        </td>
+        <td>
+         ¥5,000,000
+        </td>
+       </tr>
+       <tr>
+        <td>
+         その他
+        </td>
+        <td>
+         ¥1,500,000
+        </td>
+       </tr>
+       <tr>
+        <th scope="row">
+         合計
+        </th>
+        <td>
+         ¥31,500,000
+        </td>
+       </tr>
+      </tbody>
+     </table>
+    </div>
+   </section>
+   <section aria-labelledby="alerts">
+    <h2 id="alerts">
+     要補完 Payments・期日超過アラート
+    </h2>
+    <div class="grid">
+     <article class="card">
+      <h3>
+       要補完（請求前）
+      </h3>
+      <div class="value">
+       3 件
+      </div>
+     </article>
+     <article class="card">
+      <h3>
+       期日超過・未回収（全社）
+      </h3>
+      <div class="value alert">
+       3 件
+      </div>
+      <p>
+       未収残高合計 ¥4,250,000
+      </p>
+     </article>
+     <article class="card">
+      <h3>
+       期日間近（7日以内）
+      </h3>
+      <div class="value">
+       2 件
+      </div>
+     </article>
+    </div>
+    <div class="tablewrap">
+     <table>
+      <caption>
+       期日超過・未回収の全件明細（3件、残額合計¥4,250,000）
+      </caption>
+      <thead>
+       <tr>
+        <th scope="col">
+         工事コード
+        </th>
+        <th scope="col">
+         種別
+        </th>
+        <th scope="col">
+         状態
+        </th>
+        <th scope="col">
+         期日
+        </th>
+        <th scope="col">
+         残額
+        </th>
+       </tr>
+      </thead>
+      <tbody>
+       <tr>
+        <td>
+         WK-101（架空）
+        </td>
+        <td>
+         最終金
+        </td>
+        <td>
+         ⚠ 未入金
+        </td>
+        <td class="alert">
+         2026-11-20（超過）
+        </td>
+        <td>
+         ¥1,800,000
+        </td>
+       </tr>
+       <tr>
+        <td>
+         WK-104（架空）
+        </td>
+        <td>
+         中間金
+        </td>
+        <td>
+         ⏳ 請求中
+        </td>
+        <td class="alert">
+         2026-11-28（超過）
+        </td>
+        <td>
+         ¥1,250,000
+        </td>
+       </tr>
+       <tr>
+        <td>
+         WK-109（架空）
+        </td>
+        <td>
+         契約金
+        </td>
+        <td>
+         ◐ 一部入金
+        </td>
+        <td class="alert">
+         2026-12-01（超過）
+        </td>
+        <td>
+         ¥1,200,000
+        </td>
+       </tr>
+      </tbody>
+     </table>
+    </div>
+   </section>
+   <section aria-labelledby="close">
+    <h2 id="close">
+     月次締め確認
+    </h2>
+    <div class="card">
+     <ul>
+      <li>
+       ReceivedDate 当月の入金実績を照合（DueDate集計とは別表）
+      </li>
+      <li>
+       期日超過・要補完の件数と担当部門を確認
+      </li>
+      <li>
+       取消行を集計対象外として確認
+      </li>
+      <li>
+       税区分が未確定のため金額は参考扱い
+      </li>
+     </ul>
+     <p>
+      Payments 管理設計: docs/payments/payment_management_design.md を参照してください。
+     </p>
+    </div>
+   </section>
+   <section aria-labelledby="budget">
+    <h2 id="budget">
+     予算達成状況（参考比較・定義を分けて表示）
+    </h2>
+    <p>
+     差額は同じ対象期間内の「成約商談見込額 − ReceivedDate基準の入金実績」。売上計上額ではありません。DueDate基準の表とは混ぜません。
+    </p>
+    <div class="tablewrap">
+     <table>
+      <caption>
+       成約見込と入金実績の参考比較（2026-12-07時点）
+      </caption>
+      <thead>
+       <tr>
+        <th scope="col">
+         期間・基準
+        </th>
+        <th scope="col">
+         成約商談見込（EstimatedAmount）
+        </th>
+        <th scope="col">
+         入金実績（ReceivedDate）
+        </th>
+        <th scope="col">
+         差（見込−入金）
+        </th>
+       </tr>
+      </thead>
+      <tbody>
+       <tr>
+        <td>
+         12/1〜12/7 月次
+        </td>
+        <td>
+         ¥18,000,000（ExpectedCloseOn期間）
+        </td>
+        <td>
+         ¥31,500,000
+        </td>
+        <td>
+         −¥13,500,000
+        </td>
+       </tr>
+       <tr>
+        <td>
+         FY2026 4/1〜12/7 累計
+        </td>
+        <td>
+         ¥42,000,000（成約・ExpectedCloseOn期間）
+        </td>
+        <td>
+         ¥110,000,000
+        </td>
+        <td>
+         −¥68,000,000
+        </td>
+       </tr>
+      </tbody>
+     </table>
+    </div>
+    <p>
+     税区分未確定。参考表示のみ。売上正本は旧 Lists＋Excel v2 です。
+    </p>
+   </section>
+  </main>
+  <footer>
+   この画面は導線・情報設計の確認用です。SharePoint/M365 への接続・更新操作はありません。
+  </footer>
+ </body>
+</html>

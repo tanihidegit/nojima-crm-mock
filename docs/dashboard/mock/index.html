@@ -1,130 +1,325 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="ja">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CRMダッシュボード案（ローカルモック・架空データ）</title>
-<style>
-:root{--bg:#faf9f8;--card:#fff;--ink:#323130;--sub:#605e5c;--line:#e1dfdd;--pri:#0078d4;
---ok-bg:#dff3e3;--ok:#0b4d1a;--wip-bg:#fff4ce;--wip:#5c4300;--plan-bg:#e1ecf7;--plan:#0b3c6f;--ob-bg:#efe6f7;--ob:#4b2a73;--gr-bg:#edebe9;--gr:#3b3a39;
---live:#0b4d1a;--manual:#7a3e00}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Segoe UI","Yu Gothic UI","Meiryo UI",sans-serif}
-.suite{background:#0078d4;color:#fff;padding:8px 16px;font-weight:600;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
-.suite small{font-weight:400}
-.banner{background:#fff4ce;border-bottom:1px solid #e8d79a;color:#5c4300;padding:6px 16px;font-size:12.5px}
-main{max-width:1200px;margin:0 auto;padding:16px}
-h1{font-size:24px;margin:8px 0 4px;font-weight:600}
-.meta{color:var(--sub);font-size:12.5px;margin-bottom:12px}
-.ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0 16px}
-.ctl button{border:1px solid var(--pri);background:#fff;color:#005a9e;padding:6px 12px;border-radius:2px;font:inherit;cursor:pointer}
-.ctl button[aria-pressed=true]{background:#005a9e;color:#fff}
-.ctl label{font-size:12.5px;color:var(--sub);display:flex;gap:4px;align-items:center}
-.grid{display:grid;gap:16px;grid-template-columns:repeat(12,1fr);margin-bottom:16px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:2px;padding:12px 16px;position:relative;min-width:0}
-.c3{grid-column:span 3}.c4{grid-column:span 4}.c6{grid-column:span 6}.c8{grid-column:span 8}.c12{grid-column:span 12}
-@media(max-width:900px){.c3,.c4,.c6,.c8{grid-column:span 12}}
-@media(max-width:900px) and (min-width:560px){.c3{grid-column:span 6}}
-h2{font-size:15px;margin:0 0 8px;font-weight:600;padding-right:11em}
-.tag{position:absolute;top:8px;right:10px;font-size:11px;padding:1px 6px;border:1px dashed;border-radius:8px;background:#fff}
-.tag.live{color:var(--live);border-color:var(--live)}.tag.man{color:var(--manual);border-color:var(--manual)}
-.c3 h2{padding-right:0;margin-top:16px}
-.big{font-size:40px;font-weight:600;line-height:1.1}
-.unit{font-size:14px;color:var(--sub);margin-left:4px}
-.note{font-size:12px;color:var(--sub);margin-top:6px}
-.bar{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:13px}
-.bar .n{width:7.5em;flex:none}.bar .t{flex:1;background:#f3f2f1;height:14px;border-radius:2px;overflow:hidden}
-.bar .t i{display:block;height:100%;background:var(--pri)}.bar .v{width:2.5em;text-align:right;flex:none;font-variant-numeric:tabular-nums}
-.tw{overflow-x:auto}
-table{border-collapse:collapse;width:100%;font-size:13px}
-th{text-align:left;color:var(--sub);font-weight:600;border-bottom:1px solid var(--line);padding:4px 6px;white-space:nowrap}
-td{border-bottom:1px solid #f3f2f1;padding:5px 6px;vertical-align:middle}
-.lnk{color:#005a9e;text-decoration:none}
-.pill{display:inline-block;padding:0 8px;border-radius:10px;font-size:12px;white-space:nowrap}
-.p-図面確定{background:var(--plan-bg);color:var(--plan)}.p-建築確認申請許可済み{background:var(--plan-bg);color:var(--plan)}.p-デザイナー打合せ完了{background:var(--plan-bg);color:var(--plan)}.p-発注会完了{background:var(--plan-bg);color:var(--plan)}.p-着工{background:var(--wip-bg);color:var(--wip)}.p-上棟{background:var(--wip-bg);color:var(--wip)}.p-大工完了{background:var(--wip-bg);color:var(--wip)}.p-引き渡し{background:var(--ok-bg);color:var(--ok)}
-.p-OB{background:var(--ob-bg);color:var(--ob)}.p-商談中{background:var(--wip-bg);color:var(--wip)}.p-見込み{background:var(--plan-bg);color:var(--plan)}.p-小口のみ{background:var(--gr-bg);color:var(--gr)}
-.empty{color:var(--sub);padding:12px 0}
-.legacy{border-style:dashed;background:#fcfbfa}
-.links{display:flex;gap:16px;flex-wrap:wrap}
-footer{color:var(--sub);font-size:12px;margin:16px 0 40px}
-</style>
-</head>
-<body>
-<div class="suite">SharePoint 風の見た目（案） <small>ローカルHTML・外部通信なし・SharePointには置かない</small></div>
-<div class="banner">合成データ（架空）のみ。数値は案の見た目確認用で、実在の顧客・金額ではありません。点線ラベル＝標準Webパーツでの実現方法（緑＝リストが自動反映／茶＝手入力で静的）。</div>
-<main>
-<h1>CRMダッシュボード</h1>
-<div class="meta">野島建設CRM（検証用サイト） ・ 基準日 時点: 2026-11-23（モック内の固定値） ・ 顧客は「名寄せ状態＝通常」のみ集計</div>
-<div class="ctl" role="group" aria-label="表示データ切替">
-  <button id="b-now" aria-pressed="true" type="button">現在の合成データ（顧客2・物件2・工事2）</button>
-  <button id="b-demo" aria-pressed="false" type="button">デモ想定の規模（顧客30・物件30・工事30・完全架空）</button>
-  <label><input type="checkbox" id="tag"> 実現方法ラベルを隠す</label>
-</div>
-<div id="app"></div>
-<footer>注: 「デモ想定の規模」は見た目確認用に新規に作成した完全架空データ（東富山中心の地域分布・新築多数の工種構成を模した30件、時点: 2026-11-23）で、このHTML内にのみ存在します。provisioning/sample/*.csv などSharePointへ投入されるseedとは別物で、実顧客データは含みません。売上計上額（百万円）は見た目用の架空値です。KPI・グラフの数値はこのデータから自動計算しています（手入力の静的数値はありません）。</footer>
-</main>
-<script>
-var NOW={"c":[{"CustomerId":"C1001","Title":"株式会社ＡＢＣ住建(架空)","CustomerType":"法人","CustomerStatus":"OB","SalesRep":"小川美咲","Area":"草加市","LastContactOn":"2026-07-19"},{"CustomerId":"C1002","Title":"株式会社ｱｵﾊﾞ住建(架空)","CustomerType":"法人","CustomerStatus":"見込み","SalesRep":"谷口和夫","Area":"川越市","LastContactOn":"2025-11-13"}],"p":[{"PropertyId":"B0001","CustomerCode":"C1001","City":"草加市","BuildingType":"その他"},{"PropertyId":"B0002","CustomerCode":"C1002","City":"川越市","BuildingType":"マンション"}],"w":[{"WorkId":"W00001","Title":"浴室改修(架空)","CustomerCode":"C1001","WorkType":"水回り","StartDate":"2026-05-19","CompletedOn":"2026-07-19","WorkStatus":"引き渡し","AssignedTo":"小川美咲"},{"WorkId":"W00002","Title":"設備更新(架空)","CustomerCode":"C1001","WorkType":"設備","StartDate":"2026-12-01","CompletedOn":"","WorkStatus":"図面確定","AssignedTo":"小川美咲"}]};
-var DEMO={"c":[{"CustomerId":"C1001","Title":"山路 久雄 様(架空)","CustomerType":"個人","CustomerStatus":"OB","SalesRep":"小川美咲","Area":"魚津市","LastContactOn":"2026-07-31"},{"CustomerId":"C1002","Title":"橘田 麻衣 様(架空)","CustomerType":"個人","CustomerStatus":"OB","SalesRep":"田村誠","Area":"魚津市","LastContactOn":"2026-03-27"},{"CustomerId":"C1003","Title":"緒方沢 俊樹 様(架空)","CustomerType":"個人","CustomerStatus":"商談中","SalesRep":"佐藤一郎","Area":"魚津市","LastContactOn":"2026-08-24"},{"CustomerId":"C1004","Title":"灘波 恵子 様(架空)","CustomerType":"個人","CustomerStatus":"OB","SalesRep":"小川美咲","Area":"魚津市","LastContactOn":"2026-06-26"},{"CustomerId":"C1005","Title":"株式会社みなと食品(架空)","CustomerType":"法人","CustomerStatus":"見込み","SalesRep":"森本健太","Area":"魚津市","LastContactOn":"2026-11-10"},{"CustomerId":"C1006","Title":"桐生野 正 様(架空)","CustomerType":"個人","CustomerStatus":"OB","SalesRep":"鈴木花子","Area":"魚津市","LastContactOn":"2025-10-30"},{"CustomerId":"C1007","Title":"梅田原 敏子 様(架空)","CustomerType":"個人","CustomerStatus":"OB","SalesRep":"佐藤一郎","Area":"魚津市","LastContactOn":"2026-10-30"},{"CustomerId":"C1008","Title":"岩渕田 浩二 様(架空)","CustomerType":"個人","CustomerStatus":"見込み","SalesRep":"小川美咲","Area":"魚津市","LastContactOn":"2026-10-18"},{"CustomerId":"C1009","Title":"椎葉野 美代 様(架空)","CustomerType":"個人","CustomerStatus":"小口のみ","SalesRep":"田村誠","Area":"魚津市","LastContactOn":"2026-10-07"},{"CustomerId":"C1010","Title":"戸出浦 健 様(架空)","CustomerType":"個人","CustomerStatus":"OB","SalesRep":"森本健太","Area":"黒部市","LastContactOn":"2026-08-28"},{"CustomerId":"C1011","Title":"蓮見沢 彩 様(架空)","CustomerType":"個人","CustomerStatus":"商談中","SalesRep":"鈴木花子","Area":"黒部市","LastContactOn":"2026-09-14"},{"CustomerId":"C1012","Title":"大栗 雅彦 様(架空)","CustomerType":"個人","CustomerStatus":"OB","SalesRep":"佐藤一郎","Area":"黒部市","LastContactOn":"2026-08-07"},{"CustomerId":"C1013","Title":"柏木沢 修 様(架空)","CustomerType":"個人","CustomerStatus":"商談中","SalesRep":"小川美咲","Area":"黒部市","LastContactOn":"2026-07-06"},{"CustomerId":"C1014","Title":"株式会社つばさ住建(架空)","CustomerType":"法人","CustomerStatus":"OB","SalesRep":"田村誠","Area":"黒部市","LastContactOn":"2026-05-29"},{"CustomerId":"C1015","Title":"笹倉 弘子 様(架空)","CustomerType":"個人","CustomerStatus":"OB","SalesRep":"森本健太","Area":"下新川郡入善町","LastContactOn":"2026-01-30"},{"CustomerId":"C1016","Title":"水無月 隼 様(架空)","CustomerType":"個人","CustomerStatus":"商談中","SalesRep":"佐藤一郎","Area":"下新川郡入善町","LastContactOn":"2026-10-05"},{"CustomerId":"C1017","Title":"唐沢田 照子 様(架空)","CustomerType":"個人","CustomerStatus":"小口のみ","SalesRep":"鈴木花子","Area":"下新川郡入善町","LastContactOn":"2026-11-12"},{"CustomerId":"C1018","Title":"星合 拓海 様(架空)","CustomerType":"個人","CustomerStatus":"見込み","SalesRep":"小川美咲","Area":"下新川郡入善町","LastContactOn":"2026-10-13"},{"CustomerId":"C1019","Title":"森戸 沙織 様(架空)","CustomerType":"個人","CustomerStatus":"OB","SalesRep":"田村誠","Area":"滑川市","LastContactOn":"2025-09-26"},{"CustomerId":"C1020","Title":"浅葉 慎一 様(架空)","CustomerType":"個人","CustomerStatus":"OB","SalesRep":"森本健太","Area":"滑川市","LastContactOn":"2026-10-16"},{"CustomerId":"C1021","Title":"株式会社あすなろ商事(架空)","CustomerType":"法人","CustomerStatus":"OB","SalesRep":"佐藤一郎","Area":"滑川市","LastContactOn":"2026-08-21"},{"CustomerId":"C1022","Title":"小笠野 光男 様(架空)","CustomerType":"個人","CustomerStatus":"商談中","SalesRep":"鈴木花子","Area":"滑川市","LastContactOn":"2026-11-02"},{"CustomerId":"C1023","Title":"日下部川 莉子 様(架空)","CustomerType":"個人","CustomerStatus":"OB","SalesRep":"小川美咲","Area":"射水市","LastContactOn":"2026-09-25"},{"CustomerId":"C1024","Title":"磯貝野 満 様(架空)","CustomerType":"個人","CustomerStatus":"商談中","SalesRep":"田村誠","Area":"射水市","LastContactOn":"2026-10-19"},{"CustomerId":"C1025","Title":"結城坂 美穂 様(架空)","CustomerType":"個人","CustomerStatus":"OB","SalesRep":"森本健太","Area":"中新川郡立山町","LastContactOn":"2026-06-12"},{"CustomerId":"C1026","Title":"三輪野 大地 様(架空)","CustomerType":"個人","CustomerStatus":"見込み","SalesRep":"鈴木花子","Area":"中新川郡立山町","LastContactOn":"2026-10-21"},{"CustomerId":"C1027","Title":"平松原 由紀 様(架空)","CustomerType":"個人","CustomerStatus":"OB","SalesRep":"佐藤一郎","Area":"富山市","LastContactOn":"2026-03-13"},{"CustomerId":"C1028","Title":"雨宮野 亮 様(架空)","CustomerType":"個人","CustomerStatus":"商談中","SalesRep":"小川美咲","Area":"富山市","LastContactOn":"2026-08-31"},{"CustomerId":"C1029","Title":"株式会社さくら不動産(架空)","CustomerType":"法人","CustomerStatus":"OB","SalesRep":"田村誠","Area":"東京都目黒区","LastContactOn":"2026-04-24"},{"CustomerId":"C1030","Title":"宇都木 千恵 様(架空)","CustomerType":"個人","CustomerStatus":"見込み","SalesRep":"森本健太","Area":"下新川郡朝日町","LastContactOn":"2026-10-10"}],"p":[{"PropertyId":"B0001","PropertyName":"山路邸(架空)","CustomerCode":"C1001","City":"魚津市","BuildingType":"戸建"},{"PropertyId":"B0002","PropertyName":"橘田邸(架空)","CustomerCode":"C1002","City":"魚津市","BuildingType":"戸建"},{"PropertyId":"B0003","PropertyName":"緒方沢邸(架空)","CustomerCode":"C1003","City":"魚津市","BuildingType":"戸建"},{"PropertyId":"B0004","PropertyName":"灘波邸(架空)","CustomerCode":"C1004","City":"魚津市","BuildingType":"戸建"},{"PropertyId":"B0005","PropertyName":"みなと食品物件(架空)","CustomerCode":"C1005","City":"魚津市","BuildingType":"店舗"},{"PropertyId":"B0006","PropertyName":"桐生野邸(架空)","CustomerCode":"C1006","City":"魚津市","BuildingType":"戸建"},{"PropertyId":"B0007","PropertyName":"梅田原邸(架空)","CustomerCode":"C1007","City":"魚津市","BuildingType":"戸建"},{"PropertyId":"B0008","PropertyName":"岩渕田邸(架空)","CustomerCode":"C1008","City":"魚津市","BuildingType":"戸建"},{"PropertyId":"B0009","PropertyName":"椎葉野邸(架空)","CustomerCode":"C1009","City":"魚津市","BuildingType":"戸建"},{"PropertyId":"B0010","PropertyName":"戸出浦邸(架空)","CustomerCode":"C1010","City":"黒部市","BuildingType":"戸建"},{"PropertyId":"B0011","PropertyName":"蓮見沢邸(架空)","CustomerCode":"C1011","City":"黒部市","BuildingType":"戸建"},{"PropertyId":"B0012","PropertyName":"大栗邸(架空)","CustomerCode":"C1012","City":"黒部市","BuildingType":"戸建"},{"PropertyId":"B0013","PropertyName":"柏木沢邸(架空)","CustomerCode":"C1013","City":"黒部市","BuildingType":"戸建"},{"PropertyId":"B0014","PropertyName":"つばさ住建物件(架空)","CustomerCode":"C1014","City":"黒部市","BuildingType":"アパート"},{"PropertyId":"B0015","PropertyName":"笹倉邸(架空)","CustomerCode":"C1015","City":"下新川郡入善町","BuildingType":"戸建"},{"PropertyId":"B0016","PropertyName":"水無月邸(架空)","CustomerCode":"C1016","City":"下新川郡入善町","BuildingType":"戸建"},{"PropertyId":"B0017","PropertyName":"唐沢田邸(架空)","CustomerCode":"C1017","City":"下新川郡入善町","BuildingType":"戸建"},{"PropertyId":"B0018","PropertyName":"星合邸(架空)","CustomerCode":"C1018","City":"下新川郡入善町","BuildingType":"戸建"},{"PropertyId":"B0019","PropertyName":"森戸邸(架空)","CustomerCode":"C1019","City":"滑川市","BuildingType":"戸建"},{"PropertyId":"B0020","PropertyName":"浅葉邸(架空)","CustomerCode":"C1020","City":"滑川市","BuildingType":"戸建"},{"PropertyId":"B0021","PropertyName":"あすなろ商事物件(架空)","CustomerCode":"C1021","City":"滑川市","BuildingType":"事務所"},{"PropertyId":"B0022","PropertyName":"小笠野邸(架空)","CustomerCode":"C1022","City":"滑川市","BuildingType":"戸建"},{"PropertyId":"B0023","PropertyName":"日下部川邸(架空)","CustomerCode":"C1023","City":"射水市","BuildingType":"戸建"},{"PropertyId":"B0024","PropertyName":"磯貝野邸(架空)","CustomerCode":"C1024","City":"射水市","BuildingType":"戸建"},{"PropertyId":"B0025","PropertyName":"結城坂邸(架空)","CustomerCode":"C1025","City":"中新川郡立山町","BuildingType":"戸建"},{"PropertyId":"B0026","PropertyName":"三輪野邸(架空)","CustomerCode":"C1026","City":"中新川郡立山町","BuildingType":"戸建"},{"PropertyId":"B0027","PropertyName":"平松原邸(架空)","CustomerCode":"C1027","City":"富山市","BuildingType":"戸建"},{"PropertyId":"B0028","PropertyName":"雨宮野邸(架空)","CustomerCode":"C1028","City":"富山市","BuildingType":"戸建"},{"PropertyId":"B0029","PropertyName":"さくら不動産物件(架空)","CustomerCode":"C1029","City":"東京都目黒区","BuildingType":"マンション"},{"PropertyId":"B0030","PropertyName":"宇都木邸(架空)","CustomerCode":"C1030","City":"下新川郡朝日町","BuildingType":"戸建"}],"w":[{"WorkId":"W00001","Title":"新築工事(架空)","CustomerCode":"C1001","WorkType":"新築","StartDate":"2026-01-20","CompletedOn":"2026-07-31","WorkStatus":"引き渡し","AssignedTo":"小川美咲","SalesAmountMillionYen":30},{"WorkId":"W00002","Title":"新築工事(架空)","CustomerCode":"C1002","WorkType":"新築","StartDate":"2025-09-10","CompletedOn":"2026-03-27","WorkStatus":"引き渡し","AssignedTo":"田村誠","SalesAmountMillionYen":28},{"WorkId":"W00003","Title":"新築工事(架空)","CustomerCode":"C1003","WorkType":"新築","StartDate":"2026-08-24","CompletedOn":"","WorkStatus":"大工完了","AssignedTo":"佐藤一郎","SalesAmountMillionYen":null},{"WorkId":"W00004","Title":"平屋新築(架空)","CustomerCode":"C1004","WorkType":"平屋新築","StartDate":"2025-12-01","CompletedOn":"2026-06-26","WorkStatus":"引き渡し","AssignedTo":"小川美咲","SalesAmountMillionYen":25},{"WorkId":"W00005","Title":"店舗新築(架空)","CustomerCode":"C1005","WorkType":"店舗新築","StartDate":"2027-02-15","CompletedOn":"","WorkStatus":"発注会完了","AssignedTo":"森本健太","SalesAmountMillionYen":null},{"WorkId":"W00006","Title":"新築工事(架空)","CustomerCode":"C1006","WorkType":"新築","StartDate":"2025-05-12","CompletedOn":"2025-10-30","WorkStatus":"引き渡し","AssignedTo":"鈴木花子","SalesAmountMillionYen":27},{"WorkId":"W00007","Title":"外壁改修(架空)","CustomerCode":"C1007","WorkType":"外壁・屋根","StartDate":"2026-09-01","CompletedOn":"2026-10-30","WorkStatus":"引き渡し","AssignedTo":"佐藤一郎","SalesAmountMillionYen":5},{"WorkId":"W00008","Title":"新築工事(架空)","CustomerCode":"C1008","WorkType":"新築","StartDate":"2027-01-18","CompletedOn":"","WorkStatus":"デザイナー打合せ完了","AssignedTo":"小川美咲","SalesAmountMillionYen":null},{"WorkId":"W00009","Title":"エコキュート交換(架空)","CustomerCode":"C1009","WorkType":"設備","StartDate":"2026-10-05","CompletedOn":"2026-10-07","WorkStatus":"引き渡し","AssignedTo":"田村誠","SalesAmountMillionYen":1},{"WorkId":"W00010","Title":"新築工事(架空)","CustomerCode":"C1010","WorkType":"新築","StartDate":"2026-02-02","CompletedOn":"2026-08-28","WorkStatus":"引き渡し","AssignedTo":"森本健太","SalesAmountMillionYen":32},{"WorkId":"W00011","Title":"新築工事(架空)","CustomerCode":"C1011","WorkType":"新築","StartDate":"2026-09-14","CompletedOn":"","WorkStatus":"着工","AssignedTo":"鈴木花子","SalesAmountMillionYen":null},{"WorkId":"W00012","Title":"屋根改修(架空)","CustomerCode":"C1012","WorkType":"外壁・屋根","StartDate":"2026-06-15","CompletedOn":"2026-08-07","WorkStatus":"引き渡し","AssignedTo":"佐藤一郎","SalesAmountMillionYen":4},{"WorkId":"W00013","Title":"建替え工事(架空)","CustomerCode":"C1013","WorkType":"建替え","StartDate":"2026-07-06","CompletedOn":"","WorkStatus":"上棟","AssignedTo":"小川美咲","SalesAmountMillionYen":null},{"WorkId":"W00014","Title":"共同住宅改修(架空)","CustomerCode":"C1014","WorkType":"改修","StartDate":"2026-03-09","CompletedOn":"2026-05-29","WorkStatus":"引き渡し","AssignedTo":"田村誠","SalesAmountMillionYen":6},{"WorkId":"W00015","Title":"新築工事(架空)","CustomerCode":"C1015","WorkType":"新築","StartDate":"2025-07-14","CompletedOn":"2026-01-30","WorkStatus":"引き渡し","AssignedTo":"森本健太","SalesAmountMillionYen":29},{"WorkId":"W00016","Title":"新築工事(架空)","CustomerCode":"C1016","WorkType":"新築","StartDate":"2026-10-05","CompletedOn":"","WorkStatus":"大工完了","AssignedTo":"佐藤一郎","SalesAmountMillionYen":null},{"WorkId":"W00017","Title":"水栓交換(架空)","CustomerCode":"C1017","WorkType":"設備","StartDate":"2026-11-10","CompletedOn":"2026-11-12","WorkStatus":"引き渡し","AssignedTo":"鈴木花子","SalesAmountMillionYen":1},{"WorkId":"W00018","Title":"新築工事(架空)","CustomerCode":"C1018","WorkType":"新築","StartDate":"2027-03-01","CompletedOn":"","WorkStatus":"発注会完了","AssignedTo":"小川美咲","SalesAmountMillionYen":null},{"WorkId":"W00019","Title":"新築工事(架空)","CustomerCode":"C1019","WorkType":"新築","StartDate":"2025-03-03","CompletedOn":"2025-09-26","WorkStatus":"引き渡し","AssignedTo":"田村誠","SalesAmountMillionYen":27},{"WorkId":"W00020","Title":"新築工事(架空)","CustomerCode":"C1020","WorkType":"新築","StartDate":"2026-04-13","CompletedOn":"2026-10-16","WorkStatus":"引き渡し","AssignedTo":"森本健太","SalesAmountMillionYen":31},{"WorkId":"W00021","Title":"事務所改修(架空)","CustomerCode":"C1021","WorkType":"改修","StartDate":"2026-05-18","CompletedOn":"2026-08-21","WorkStatus":"引き渡し","AssignedTo":"佐藤一郎","SalesAmountMillionYen":8},{"WorkId":"W00022","Title":"外壁改修(架空)","CustomerCode":"C1022","WorkType":"外壁・屋根","StartDate":"2026-11-02","CompletedOn":"","WorkStatus":"上棟","AssignedTo":"鈴木花子","SalesAmountMillionYen":null},{"WorkId":"W00023","Title":"新築工事(架空)","CustomerCode":"C1023","WorkType":"新築","StartDate":"2026-03-23","CompletedOn":"2026-09-25","WorkStatus":"引き渡し","AssignedTo":"小川美咲","SalesAmountMillionYen":30},{"WorkId":"W00024","Title":"新築工事(架空)","CustomerCode":"C1024","WorkType":"新築","StartDate":"2026-10-19","CompletedOn":"","WorkStatus":"着工","AssignedTo":"田村誠","SalesAmountMillionYen":null},{"WorkId":"W00025","Title":"新築工事(架空)","CustomerCode":"C1025","WorkType":"新築","StartDate":"2025-11-05","CompletedOn":"2026-06-12","WorkStatus":"引き渡し","AssignedTo":"森本健太","SalesAmountMillionYen":28},{"WorkId":"W00026","Title":"新築工事(架空)","CustomerCode":"C1026","WorkType":"新築","StartDate":"2027-02-01","CompletedOn":"","WorkStatus":"発注会完了","AssignedTo":"鈴木花子","SalesAmountMillionYen":null},{"WorkId":"W00027","Title":"新築工事(架空)","CustomerCode":"C1027","WorkType":"新築","StartDate":"2025-08-18","CompletedOn":"2026-03-13","WorkStatus":"引き渡し","AssignedTo":"佐藤一郎","SalesAmountMillionYen":35},{"WorkId":"W00028","Title":"新築工事(架空)","CustomerCode":"C1028","WorkType":"新築","StartDate":"2026-08-31","CompletedOn":"","WorkStatus":"大工完了","AssignedTo":"小川美咲","SalesAmountMillionYen":null},{"WorkId":"W00029","Title":"専有部改修(架空)","CustomerCode":"C1029","WorkType":"改修","StartDate":"2026-01-26","CompletedOn":"2026-04-24","WorkStatus":"引き渡し","AssignedTo":"田村誠","SalesAmountMillionYen":7},{"WorkId":"W00030","Title":"給湯器交換(架空)","CustomerCode":"C1030","WorkType":"設備","StartDate":"2026-12-10","CompletedOn":"","WorkStatus":"発注会完了","AssignedTo":"森本健太","SalesAmountMillionYen":null}]};
-var TODAY=new Date('2026-11-23');
-var mode='now';
-function pick(){return mode==='demo'?DEMO:NOW}
-function cnt(a,k,order){var m={};order.forEach(function(o){m[o]=0});a.forEach(function(r){m[r[k]]=(m[r[k]]||0)+1});return order.map(function(o){return [o,m[o]]})}
-function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
-function pill(v){return '<span class="pill p-'+esc(v)+'">'+esc(v)+'</span>'}
-function bars(rows){var mx=Math.max.apply(null,rows.map(function(r){return r[1]}).concat([1]));
-  return rows.map(function(r){return '<div class="bar"><span class="n">'+esc(r[0])+'</span><span class="t"><i style="width:'+(r[1]/mx*100)+'%"></i></span><span class="v">'+r[1]+'</span></div>'}).join('')}
-function tag(t){return '<span class="tag '+(t==='live'?'live':'man')+'">'+(t==='live'?'リストWebパーツ（自動反映）':'手入力（静的）')+'</span>'}
-function custName(d,id){var r=d.c.filter(function(x){return x.CustomerId===id})[0];return r?r.Title:id}
-function d2(s){return s||'—'}
-function tbl(head,rows,empty){
-  if(!rows.length)return '<div class="empty">'+empty+'</div>';
-  return '<div class="tw"><table><thead><tr>'+head.map(function(h){return '<th>'+h+'</th>'}).join('')+'</tr></thead><tbody>'+rows.map(function(r){return '<tr>'+r.map(function(c){return '<td>'+c+'</td>'}).join('')+'</tr>'}).join('')+'</tbody></table></div>'}
-function render(){
-  var d=pick(),h='';
-  var st=cnt(d.c,'CustomerStatus',['OB','商談中','見込み','小口のみ']), ws=cnt(d.w,'WorkStatus',['図面確定','建築確認申請許可済み','デザイナー打合せ完了','発注会完了','着工','上棟','大工完了','引き渡し']);
-  var inprog=d.w.filter(function(r){return r.WorkStatus!=='引き渡し'}).sort(function(a,b){return a.StartDate<b.StartDate?-1:1});
-  var done=d.w.filter(function(r){return r.CompletedOn}).sort(function(a,b){return a.CompletedOn<b.CompletedOn?1:-1}).slice(0,8);
-  var recent=d.w.filter(function(r){return r.CompletedOn&&(TODAY-new Date(r.CompletedOn))/864e5<=365}).length;
-  var bt=cnt(d.p,'BuildingType',['戸建','マンション','アパート','店舗','事務所','工場・倉庫','その他']).filter(function(r){return r[1]>0});
-  var reps=Object.keys(d.c.reduce(function(m,r){m[r.SalesRep]=1;return m},{})).sort();
-  var rep=cnt(d.c,'SalesRep',reps);
-  var stale=d.c.filter(function(r){return (TODAY-new Date(r.LastContactOn))/864e5>180}).sort(function(a,b){return a.LastContactOn<b.LastContactOn?-1:1});
-  h+='<div class="grid">'
-   +'<div class="card c3">'+tag('man')+'<h2>顧客</h2><div><span class="big">'+d.c.length+'</span><span class="unit">社・名</span></div><div class="note">名寄せ状態＝通常</div></div>'
-   +'<div class="card c3">'+tag('man')+'<h2>物件</h2><div><span class="big">'+d.p.length+'</span><span class="unit">件</span></div><div class="note">顧客に紐づく物件</div></div>'
-   +'<div class="card c3">'+tag('man')+'<h2>進行中の工事</h2><div><span class="big">'+inprog.length+'</span><span class="unit">件</span></div><div class="note">引き渡し以外の7フェーズ</div></div>'
-   +'<div class="card c3">'+tag('man')+'<h2>直近1年の完成</h2><div><span class="big">'+recent+'</span><span class="unit">件</span></div><div class="note">完成引渡日が1年以内</div></div>'
-   +'</div>';
-  h+='<div class="grid">'
-   +'<div class="card c6">'+tag('man')+'<h2>顧客ステータス別</h2>'+bars(st)+'<div class="note">クイックチャートの棒グラフ想定。リストが変わっても自動では変わりません。</div></div>'
-   +'<div class="card c6">'+tag('man')+'<h2>工事の状況別</h2>'+bars(ws)+'<div class="note">8フェーズ(図面確定〜引き渡し)別。</div></div>'
-   +'</div>';
-  h+='<div class="grid">'
-   +'<div class="card c8">'+tag('live')+'<h2>進行中の工事（ビュー「進行中の工事」）</h2>'
-   +tbl(['工事ID','工事名','顧客','状況','着工日'],inprog.map(function(r){return ['<span class="lnk">'+esc(r.WorkId)+'</span>',esc(r.Title),esc(custName(d,r.CustomerCode)),pill(r.WorkStatus),d2(r.StartDate)]}),'進行中の工事はありません')+'</div>'
-   +'<div class="card c4">'+tag('live')+'<h2>担当営業別の顧客数（ビュー「担当営業別」）</h2>'+bars(rep)+'</div>'
-   +'</div>';
-  h+='<div class="grid">'
-   +'<div class="card c8">'+tag('live')+'<h2>最近完成した工事（ビュー「直近1年の完成」・新しい順）</h2>'
-   +tbl(['工事ID','工事名','顧客','工種','完成引渡日','売上計上額(百万円・架空)'],done.map(function(r){return ['<span class="lnk">'+esc(r.WorkId)+'</span>',esc(r.Title),esc(custName(d,r.CustomerCode)),esc(r.WorkType),d2(r.CompletedOn),r.SalesAmountMillionYen==null?'—':String(r.SalesAmountMillionYen)]}),'完成した工事はありません')+'</div>'
-   +'<div class="card c4">'+tag('man')+'<h2>物件の建物種別</h2>'+bars(bt)+'</div>'
-   +'</div>';
-  h+='<div class="grid">'
-   +'<div class="card c8">'+tag('live')+'<h2>最終接点から半年超の顧客（案・追加ビューが必要）</h2>'
-   +tbl(['顧客ID','顧客名','状況','担当','最終接点'],stale.slice(0,5).map(function(r){return ['<span class="lnk">'+esc(r.CustomerId)+'</span>',esc(r.Title),pill(r.CustomerStatus),esc(r.SalesRep),d2(r.LastContactOn)]}),'該当なし')+'</div>'
-   +'<div class="card c4 legacy"><h2>売上（旧Excel＝別系統）</h2><div class="note" style="margin-top:0">年度別売上・個人別実績は、旧Listsを元にした『売上ダッシュボードv2（Excel）』が正本です。このページの新Listsでは集計していません。</div><p class="note">リンクの置き方はPO決定事項（案書 §7）。</p></div>'
-   +'</div>';
-  h+='<div class="grid"><div class="card c12"><h2>クイックリンク</h2><div class="links"><span class="lnk">顧客カルテ（検証用）</span><span class="lnk">顧客V1（一覧）</span><span class="lnk">物件（一覧）</span><span class="lnk">工事履歴（一覧）</span></div><div class="note">モックのためリンクは動作しません。</div></div></div>';
-  document.getElementById('app').innerHTML=h;
-  var hide=document.getElementById('tag').checked;
-  Array.prototype.forEach.call(document.querySelectorAll('.tag'),function(e){e.style.display=hide?'none':''});
+ <head>
+  <meta charset="utf-8"/>
+  <meta content="width=device-width,initial-scale=1" name="viewport"/>
+  <title>
+   3役割＋管理者ダッシュボード案（ローカルモック）
+  </title>
+  <style>
+   :root {
+  color-scheme:light;
+  --ink:#242424;
+  --muted:#515151;
+  --line:#d1d1d1;
+  --blue:#075a9c;
+  --pale:#f4f7fa;
+  --red:#8f1d1d
 }
-function setMode(m){mode=m;document.getElementById('b-now').setAttribute('aria-pressed',m==='now');document.getElementById('b-demo').setAttribute('aria-pressed',m==='demo');render()}
-document.getElementById('b-now').onclick=function(){setMode('now')};
-document.getElementById('b-demo').onclick=function(){setMode('demo')};
-document.getElementById('tag').onchange=render;
-render();
-</script>
-</body>
+* {
+  box-sizing:border-box
+}
+body {
+  margin:0;
+  background:#f7f7f7;
+  color:var(--ink);
+  font:16px/1.55 "Segoe UI","Yu Gothic UI",Meiryo,sans-serif
+}
+.top {
+  background:#075a9c;
+  color:#fff;
+  padding:12px max(16px,calc((100% - 1100px)/2))
+}
+.top nav {
+  display:flex;
+  gap:14px;
+  flex-wrap:wrap
+}
+.top a {
+  color:#fff
+}
+.notice {
+  padding:10px 16px;
+  background:#fff4ce;
+  border-bottom:1px solid #b89b39;
+  color:#3d3000
+}
+main {
+  max-width:1100px;
+  margin:auto;
+  padding:20px 16px
+}
+h1 {
+  font-size:26px;
+  margin:4px 0
+}
+h2 {
+  font-size:19px;
+  margin:0 0 8px
+}
+h3 {
+  font-size:16px;
+  margin:0 0 6px
+}
+.muted,footer {
+  color:var(--muted);
+  font-size:14px
+}
+.grid {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+  gap:12px;
+  margin:14px 0
+}
+.card {
+  background:#fff;
+  border:1px solid var(--line);
+  padding:14px;
+  border-radius:4px
+}
+.value {
+  font-size:30px;
+  font-weight:700
+}
+.tag {
+  font-size:13px;
+  color:#333
+}
+.board {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(135px,1fr));
+  gap:8px;
+  margin:12px 0
+}
+.stage {
+  background:#fff;
+  border:1px solid var(--line);
+  padding:10px;
+  border-top:4px solid #075a9c
+}
+.stage b {
+  display:block;
+  font-size:22px
+}
+.tablewrap {
+  overflow-x:auto
+}
+table {
+  width:100%;
+  border-collapse:collapse;
+  background:#fff
+}
+th,td {
+  text-align:left;
+  border:1px solid var(--line);
+  padding:8px
+}
+th {
+  background:#eaf1f7
+}
+a {
+  color:#064f87
+}
+footer {
+  padding:18px 0
+}
+.alert {
+  color:var(--red);
+  font-weight:700
+}
+.actions {
+  display:flex;
+  gap:10px;
+  flex-wrap:wrap
+}
+.actions a {
+  display:inline-block;
+  padding:8px 12px;
+  background:#eaf1f7;
+  border:1px solid #075a9c;
+  border-radius:3px
+}
+@media(max-width:600px) {
+  main {
+    padding:14px 10px
+  }
+  th,td {
+    padding:6px;
+    font-size:14px
+  }
+}
+  </style>
+ </head>
+ <body>
+  <header class="top">
+   <nav aria-label="役割別ダッシュボード">
+    <a aria-current="page" href="index.html">
+     一覧
+    </a>
+    <a href="dashboard_sales.html">
+     営業
+    </a>
+    <a href="dashboard_work.html">
+     工事
+    </a>
+    <a href="dashboard_design.html">
+     設計
+    </a>
+    <a href="dashboard_admin_payments.html">
+     管理者（経理）
+    </a>
+    <a href="pipeline_afterservice_poc.html">
+     商談・アフター PoC
+    </a>
+   </nav>
+  </header>
+  <script>
+   var NOW={"c":[{"CustomerId":"C1001","Title":"株式会社ＡＢＣ住建(架空)","CustomerType":"法人","CustomerStatus":"OB","SalesRep":"小川美咲","Area":"草加市","LastContactOn":"2026-07-19"},{"CustomerId":"C1002","Title":"株式会社ｱｵﾊﾞ住建(架空)","CustomerType":"法人","CustomerStatus":"見込み","SalesRep":"谷口和夫","Area":"川越市","LastContactOn":"2025-11-13"}],"p":[{"PropertyId":"B0001","CustomerCode":"C1001","City":"草加市","BuildingType":"その他"},{"PropertyId":"B0002","CustomerCode":"C1002","City":"川越市","BuildingType":"マンション"}],"w":[{"WorkId":"W00001","Title":"浴室改修(架空)","CustomerCode":"C1001","WorkType":"水回り","StartDate":"2026-05-19","CompletedOn":"2026-07-19","WorkStatus":"引き渡し","AssignedTo":"小川美咲"},{"WorkId":"W00002","Title":"設備更新(架空)","CustomerCode":"C1001","WorkType":"設備","StartDate":"2026-12-01","CompletedOn":"","WorkStatus":"図面確定","AssignedTo":"小川美咲"}]};
+var DEMO={"c":[{"CustomerId":"C1001","Title":"山路 久雄 様(架空)","CustomerType":"個人","CustomerStatus":"OB","SalesRep":"小川美咲","Area":"魚津市","LastContactOn":"2026-07-31"},{"CustomerId":"C1002","Title":"橘田 麻衣 様(架空)","CustomerType":"個人","CustomerStatus":"OB","SalesRep":"田村誠","Area":"魚津市","LastContactOn":"2026-03-27"},{"CustomerId":"C1003","Title":"緒方沢 俊樹 様(架空)","CustomerType":"個人","CustomerStatus":"商談中","SalesRep":"佐藤一郎","Area":"魚津市","LastContactOn":"2026-08-24"},{"CustomerId":"C1004","Title":"灘波 恵子 様(架空)","CustomerType":"個人","CustomerStatus":"OB","SalesRep":"小川美咲","Area":"魚津市","LastContactOn":"2026-06-26"},{"CustomerId":"C1005","Title":"株式会社みなと食品(架空)","CustomerType":"法人","CustomerStatus":"見込み","SalesRep":"森本健太","Area":"魚津市","LastContactOn":"2026-11-10"},{"CustomerId":"C1006","Title":"桐生野 正 様(架空)","CustomerType":"個人","CustomerStatus":"OB","SalesRep":"鈴木花子","Area":"魚津市","LastContactOn":"2025-10-30"},{"CustomerId":"C1007","Title":"梅田原 敏子 様(架空)","CustomerType":"個人","CustomerStatus":"OB","SalesRep":"佐藤一郎","Area":"魚津市","LastContactOn":"2026-10-30"},{"CustomerId":"C1008","Title":"岩渕田 浩二 様(架空)","CustomerType":"個人","CustomerStatus":"見込み","SalesRep":"小川美咲","Area":"魚津市","LastContactOn":"2026-10-18"},{"CustomerId":"C1009","Title":"椎葉野 美代 様(架空)","CustomerType":"個人","CustomerStatus":"小口のみ","SalesRep":"田村誠","Area":"魚津市","LastContactOn":"2026-10-07"},{"CustomerId":"C1010","Title":"戸出浦 健 様(架空)","CustomerType":"個人","CustomerStatus":"OB","SalesRep":"森本健太","Area":"黒部市","LastContactOn":"2026-08-28"},{"CustomerId":"C1011","Title":"蓮見沢 彩 様(架空)","CustomerType":"個人","CustomerStatus":"商談中","SalesRep":"鈴木花子","Area":"黒部市","LastContactOn":"2026-09-14"},{"CustomerId":"C1012","Title":"大栗 雅彦 様(架空)","CustomerType":"個人","CustomerStatus":"OB","SalesRep":"佐藤一郎","Area":"黒部市","LastContactOn":"2026-08-07"},{"CustomerId":"C1013","Title":"柏木沢 修 様(架空)","CustomerType":"個人","CustomerStatus":"商談中","SalesRep":"小川美咲","Area":"黒部市","LastContactOn":"2026-07-06"},{"CustomerId":"C1014","Title":"株式会社つばさ住建(架空)","CustomerType":"法人","CustomerStatus":"OB","SalesRep":"田村誠","Area":"黒部市","LastContactOn":"2026-05-29"},{"CustomerId":"C1015","Title":"笹倉 弘子 様(架空)","CustomerType":"個人","CustomerStatus":"OB","SalesRep":"森本健太","Area":"下新川郡入善町","LastContactOn":"2026-01-30"},{"CustomerId":"C1016","Title":"水無月 隼 様(架空)","CustomerType":"個人","CustomerStatus":"商談中","SalesRep":"佐藤一郎","Area":"下新川郡入善町","LastContactOn":"2026-10-05"},{"CustomerId":"C1017","Title":"唐沢田 照子 様(架空)","CustomerType":"個人","CustomerStatus":"小口のみ","SalesRep":"鈴木花子","Area":"下新川郡入善町","LastContactOn":"2026-11-12"},{"CustomerId":"C1018","Title":"星合 拓海 様(架空)","CustomerType":"個人","CustomerStatus":"見込み","SalesRep":"小川美咲","Area":"下新川郡入善町","LastContactOn":"2026-10-13"},{"CustomerId":"C1019","Title":"森戸 沙織 様(架空)","CustomerType":"個人","CustomerStatus":"OB","SalesRep":"田村誠","Area":"滑川市","LastContactOn":"2025-09-26"},{"CustomerId":"C1020","Title":"浅葉 慎一 様(架空)","CustomerType":"個人","CustomerStatus":"OB","SalesRep":"森本健太","Area":"滑川市","LastContactOn":"2026-10-16"},{"CustomerId":"C1021","Title":"株式会社あすなろ商事(架空)","CustomerType":"法人","CustomerStatus":"OB","SalesRep":"佐藤一郎","Area":"滑川市","LastContactOn":"2026-08-21"},{"CustomerId":"C1022","Title":"小笠野 光男 様(架空)","CustomerType":"個人","CustomerStatus":"商談中","SalesRep":"鈴木花子","Area":"滑川市","LastContactOn":"2026-11-02"},{"CustomerId":"C1023","Title":"日下部川 莉子 様(架空)","CustomerType":"個人","CustomerStatus":"OB","SalesRep":"小川美咲","Area":"射水市","LastContactOn":"2026-09-25"},{"CustomerId":"C1024","Title":"磯貝野 満 様(架空)","CustomerType":"個人","CustomerStatus":"商談中","SalesRep":"田村誠","Area":"射水市","LastContactOn":"2026-10-19"},{"CustomerId":"C1025","Title":"結城坂 美穂 様(架空)","CustomerType":"個人","CustomerStatus":"OB","SalesRep":"森本健太","Area":"中新川郡立山町","LastContactOn":"2026-06-12"},{"CustomerId":"C1026","Title":"三輪野 大地 様(架空)","CustomerType":"個人","CustomerStatus":"見込み","SalesRep":"鈴木花子","Area":"中新川郡立山町","LastContactOn":"2026-10-21"},{"CustomerId":"C1027","Title":"平松原 由紀 様(架空)","CustomerType":"個人","CustomerStatus":"OB","SalesRep":"佐藤一郎","Area":"富山市","LastContactOn":"2026-03-13"},{"CustomerId":"C1028","Title":"雨宮野 亮 様(架空)","CustomerType":"個人","CustomerStatus":"商談中","SalesRep":"小川美咲","Area":"富山市","LastContactOn":"2026-08-31"},{"CustomerId":"C1029","Title":"株式会社さくら不動産(架空)","CustomerType":"法人","CustomerStatus":"OB","SalesRep":"田村誠","Area":"東京都目黒区","LastContactOn":"2026-04-24"},{"CustomerId":"C1030","Title":"宇都木 千恵 様(架空)","CustomerType":"個人","CustomerStatus":"見込み","SalesRep":"森本健太","Area":"下新川郡朝日町","LastContactOn":"2026-10-10"}],"p":[{"PropertyId":"B0001","PropertyName":"山路邸(架空)","CustomerCode":"C1001","City":"魚津市","BuildingType":"戸建"},{"PropertyId":"B0002","PropertyName":"橘田邸(架空)","CustomerCode":"C1002","City":"魚津市","BuildingType":"戸建"},{"PropertyId":"B0003","PropertyName":"緒方沢邸(架空)","CustomerCode":"C1003","City":"魚津市","BuildingType":"戸建"},{"PropertyId":"B0004","PropertyName":"灘波邸(架空)","CustomerCode":"C1004","City":"魚津市","BuildingType":"戸建"},{"PropertyId":"B0005","PropertyName":"みなと食品物件(架空)","CustomerCode":"C1005","City":"魚津市","BuildingType":"店舗"},{"PropertyId":"B0006","PropertyName":"桐生野邸(架空)","CustomerCode":"C1006","City":"魚津市","BuildingType":"戸建"},{"PropertyId":"B0007","PropertyName":"梅田原邸(架空)","CustomerCode":"C1007","City":"魚津市","BuildingType":"戸建"},{"PropertyId":"B0008","PropertyName":"岩渕田邸(架空)","CustomerCode":"C1008","City":"魚津市","BuildingType":"戸建"},{"PropertyId":"B0009","PropertyName":"椎葉野邸(架空)","CustomerCode":"C1009","City":"魚津市","BuildingType":"戸建"},{"PropertyId":"B0010","PropertyName":"戸出浦邸(架空)","CustomerCode":"C1010","City":"黒部市","BuildingType":"戸建"},{"PropertyId":"B0011","PropertyName":"蓮見沢邸(架空)","CustomerCode":"C1011","City":"黒部市","BuildingType":"戸建"},{"PropertyId":"B0012","PropertyName":"大栗邸(架空)","CustomerCode":"C1012","City":"黒部市","BuildingType":"戸建"},{"PropertyId":"B0013","PropertyName":"柏木沢邸(架空)","CustomerCode":"C1013","City":"黒部市","BuildingType":"戸建"},{"PropertyId":"B0014","PropertyName":"つばさ住建物件(架空)","CustomerCode":"C1014","City":"黒部市","BuildingType":"アパート"},{"PropertyId":"B0015","PropertyName":"笹倉邸(架空)","CustomerCode":"C1015","City":"下新川郡入善町","BuildingType":"戸建"},{"PropertyId":"B0016","PropertyName":"水無月邸(架空)","CustomerCode":"C1016","City":"下新川郡入善町","BuildingType":"戸建"},{"PropertyId":"B0017","PropertyName":"唐沢田邸(架空)","CustomerCode":"C1017","City":"下新川郡入善町","BuildingType":"戸建"},{"PropertyId":"B0018","PropertyName":"星合邸(架空)","CustomerCode":"C1018","City":"下新川郡入善町","BuildingType":"戸建"},{"PropertyId":"B0019","PropertyName":"森戸邸(架空)","CustomerCode":"C1019","City":"滑川市","BuildingType":"戸建"},{"PropertyId":"B0020","PropertyName":"浅葉邸(架空)","CustomerCode":"C1020","City":"滑川市","BuildingType":"戸建"},{"PropertyId":"B0021","PropertyName":"あすなろ商事物件(架空)","CustomerCode":"C1021","City":"滑川市","BuildingType":"事務所"},{"PropertyId":"B0022","PropertyName":"小笠野邸(架空)","CustomerCode":"C1022","City":"滑川市","BuildingType":"戸建"},{"PropertyId":"B0023","PropertyName":"日下部川邸(架空)","CustomerCode":"C1023","City":"射水市","BuildingType":"戸建"},{"PropertyId":"B0024","PropertyName":"磯貝野邸(架空)","CustomerCode":"C1024","City":"射水市","BuildingType":"戸建"},{"PropertyId":"B0025","PropertyName":"結城坂邸(架空)","CustomerCode":"C1025","City":"中新川郡立山町","BuildingType":"戸建"},{"PropertyId":"B0026","PropertyName":"三輪野邸(架空)","CustomerCode":"C1026","City":"中新川郡立山町","BuildingType":"戸建"},{"PropertyId":"B0027","PropertyName":"平松原邸(架空)","CustomerCode":"C1027","City":"富山市","BuildingType":"戸建"},{"PropertyId":"B0028","PropertyName":"雨宮野邸(架空)","CustomerCode":"C1028","City":"富山市","BuildingType":"戸建"},{"PropertyId":"B0029","PropertyName":"さくら不動産物件(架空)","CustomerCode":"C1029","City":"東京都目黒区","BuildingType":"マンション"},{"PropertyId":"B0030","PropertyName":"宇都木邸(架空)","CustomerCode":"C1030","City":"下新川郡朝日町","BuildingType":"戸建"}],"w":[{"WorkId":"W00001","Title":"新築工事(架空)","CustomerCode":"C1001","WorkType":"新築","StartDate":"2026-01-20","CompletedOn":"2026-07-31","WorkStatus":"引き渡し","AssignedTo":"小川美咲","SalesAmountMillionYen":30},{"WorkId":"W00002","Title":"新築工事(架空)","CustomerCode":"C1002","WorkType":"新築","StartDate":"2025-09-10","CompletedOn":"2026-03-27","WorkStatus":"引き渡し","AssignedTo":"田村誠","SalesAmountMillionYen":28},{"WorkId":"W00003","Title":"新築工事(架空)","CustomerCode":"C1003","WorkType":"新築","StartDate":"2026-08-24","CompletedOn":"","WorkStatus":"大工完了","AssignedTo":"佐藤一郎","SalesAmountMillionYen":null},{"WorkId":"W00004","Title":"平屋新築(架空)","CustomerCode":"C1004","WorkType":"平屋新築","StartDate":"2025-12-01","CompletedOn":"2026-06-26","WorkStatus":"引き渡し","AssignedTo":"小川美咲","SalesAmountMillionYen":25},{"WorkId":"W00005","Title":"店舗新築(架空)","CustomerCode":"C1005","WorkType":"店舗新築","StartDate":"2027-02-15","CompletedOn":"","WorkStatus":"発注会完了","AssignedTo":"森本健太","SalesAmountMillionYen":null},{"WorkId":"W00006","Title":"新築工事(架空)","CustomerCode":"C1006","WorkType":"新築","StartDate":"2025-05-12","CompletedOn":"2025-10-30","WorkStatus":"引き渡し","AssignedTo":"鈴木花子","SalesAmountMillionYen":27},{"WorkId":"W00007","Title":"外壁改修(架空)","CustomerCode":"C1007","WorkType":"外壁・屋根","StartDate":"2026-09-01","CompletedOn":"2026-10-30","WorkStatus":"引き渡し","AssignedTo":"佐藤一郎","SalesAmountMillionYen":5},{"WorkId":"W00008","Title":"新築工事(架空)","CustomerCode":"C1008","WorkType":"新築","StartDate":"2027-01-18","CompletedOn":"","WorkStatus":"デザイナー打合せ完了","AssignedTo":"小川美咲","SalesAmountMillionYen":null},{"WorkId":"W00009","Title":"エコキュート交換(架空)","CustomerCode":"C1009","WorkType":"設備","StartDate":"2026-10-05","CompletedOn":"2026-10-07","WorkStatus":"引き渡し","AssignedTo":"田村誠","SalesAmountMillionYen":1},{"WorkId":"W00010","Title":"新築工事(架空)","CustomerCode":"C1010","WorkType":"新築","StartDate":"2026-02-02","CompletedOn":"2026-08-28","WorkStatus":"引き渡し","AssignedTo":"森本健太","SalesAmountMillionYen":32},{"WorkId":"W00011","Title":"新築工事(架空)","CustomerCode":"C1011","WorkType":"新築","StartDate":"2026-09-14","CompletedOn":"","WorkStatus":"着工","AssignedTo":"鈴木花子","SalesAmountMillionYen":null},{"WorkId":"W00012","Title":"屋根改修(架空)","CustomerCode":"C1012","WorkType":"外壁・屋根","StartDate":"2026-06-15","CompletedOn":"2026-08-07","WorkStatus":"引き渡し","AssignedTo":"佐藤一郎","SalesAmountMillionYen":4},{"WorkId":"W00013","Title":"建替え工事(架空)","CustomerCode":"C1013","WorkType":"建替え","StartDate":"2026-07-06","CompletedOn":"","WorkStatus":"上棟","AssignedTo":"小川美咲","SalesAmountMillionYen":null},{"WorkId":"W00014","Title":"共同住宅改修(架空)","CustomerCode":"C1014","WorkType":"改修","StartDate":"2026-03-09","CompletedOn":"2026-05-29","WorkStatus":"引き渡し","AssignedTo":"田村誠","SalesAmountMillionYen":6},{"WorkId":"W00015","Title":"新築工事(架空)","CustomerCode":"C1015","WorkType":"新築","StartDate":"2025-07-14","CompletedOn":"2026-01-30","WorkStatus":"引き渡し","AssignedTo":"森本健太","SalesAmountMillionYen":29},{"WorkId":"W00016","Title":"新築工事(架空)","CustomerCode":"C1016","WorkType":"新築","StartDate":"2026-10-05","CompletedOn":"","WorkStatus":"大工完了","AssignedTo":"佐藤一郎","SalesAmountMillionYen":null},{"WorkId":"W00017","Title":"水栓交換(架空)","CustomerCode":"C1017","WorkType":"設備","StartDate":"2026-11-10","CompletedOn":"2026-11-12","WorkStatus":"引き渡し","AssignedTo":"鈴木花子","SalesAmountMillionYen":1},{"WorkId":"W00018","Title":"新築工事(架空)","CustomerCode":"C1018","WorkType":"新築","StartDate":"2027-03-01","CompletedOn":"","WorkStatus":"発注会完了","AssignedTo":"小川美咲","SalesAmountMillionYen":null},{"WorkId":"W00019","Title":"新築工事(架空)","CustomerCode":"C1019","WorkType":"新築","StartDate":"2025-03-03","CompletedOn":"2025-09-26","WorkStatus":"引き渡し","AssignedTo":"田村誠","SalesAmountMillionYen":27},{"WorkId":"W00020","Title":"新築工事(架空)","CustomerCode":"C1020","WorkType":"新築","StartDate":"2026-04-13","CompletedOn":"2026-10-16","WorkStatus":"引き渡し","AssignedTo":"森本健太","SalesAmountMillionYen":31},{"WorkId":"W00021","Title":"事務所改修(架空)","CustomerCode":"C1021","WorkType":"改修","StartDate":"2026-05-18","CompletedOn":"2026-08-21","WorkStatus":"引き渡し","AssignedTo":"佐藤一郎","SalesAmountMillionYen":8},{"WorkId":"W00022","Title":"外壁改修(架空)","CustomerCode":"C1022","WorkType":"外壁・屋根","StartDate":"2026-11-02","CompletedOn":"","WorkStatus":"上棟","AssignedTo":"鈴木花子","SalesAmountMillionYen":null},{"WorkId":"W00023","Title":"新築工事(架空)","CustomerCode":"C1023","WorkType":"新築","StartDate":"2026-03-23","CompletedOn":"2026-09-25","WorkStatus":"引き渡し","AssignedTo":"小川美咲","SalesAmountMillionYen":30},{"WorkId":"W00024","Title":"新築工事(架空)","CustomerCode":"C1024","WorkType":"新築","StartDate":"2026-10-19","CompletedOn":"","WorkStatus":"着工","AssignedTo":"田村誠","SalesAmountMillionYen":null},{"WorkId":"W00025","Title":"新築工事(架空)","CustomerCode":"C1025","WorkType":"新築","StartDate":"2025-11-05","CompletedOn":"2026-06-12","WorkStatus":"引き渡し","AssignedTo":"森本健太","SalesAmountMillionYen":28},{"WorkId":"W00026","Title":"新築工事(架空)","CustomerCode":"C1026","WorkType":"新築","StartDate":"2027-02-01","CompletedOn":"","WorkStatus":"発注会完了","AssignedTo":"鈴木花子","SalesAmountMillionYen":null},{"WorkId":"W00027","Title":"新築工事(架空)","CustomerCode":"C1027","WorkType":"新築","StartDate":"2025-08-18","CompletedOn":"2026-03-13","WorkStatus":"引き渡し","AssignedTo":"佐藤一郎","SalesAmountMillionYen":35},{"WorkId":"W00028","Title":"新築工事(架空)","CustomerCode":"C1028","WorkType":"新築","StartDate":"2026-08-31","CompletedOn":"","WorkStatus":"大工完了","AssignedTo":"小川美咲","SalesAmountMillionYen":null},{"WorkId":"W00029","Title":"専有部改修(架空)","CustomerCode":"C1029","WorkType":"改修","StartDate":"2026-01-26","CompletedOn":"2026-04-24","WorkStatus":"引き渡し","AssignedTo":"田村誠","SalesAmountMillionYen":7},{"WorkId":"W00030","Title":"給湯器交換(架空)","CustomerCode":"C1030","WorkType":"設備","StartDate":"2026-12-10","CompletedOn":"","WorkStatus":"発注会完了","AssignedTo":"森本健太","SalesAmountMillionYen":null}]};
+  </script>
+  <div class="notice">
+   架空の合成データのみを使用するローカル確認用モックです。実システム・売上正本ではありません。
+  </div>
+  <main>
+   <h1>
+    3役割＋管理者ダッシュボード案
+   </h1>
+   <p class="muted">
+    権限境界のブラウザ確認用 / 基準日 2026-12-07 / 表示値はすべて検証用の架空値
+   </p>
+   <h2>
+    ローカル確認用ダッシュボード
+   </h2>
+   <p>
+    PR #222 の役割別ダッシュボード v3 と PR #224 / #228 の Payments 権限・統合仕様に沿った画面モックです。
+   </p>
+   <div class="grid">
+    <article class="card">
+     <h3>
+      <a href="dashboard_sales.html">
+       営業ダッシュボード v3
+      </a>
+     </h3>
+     <p>
+      Payments Read。7段階商談、見込金額注記、入金サマリのみ。
+     </p>
+    </article>
+    <article class="card">
+     <h3>
+      <a href="dashboard_work.html">
+       工事担当ダッシュボード v3
+      </a>
+     </h3>
+     <p>
+      Payments Read。進捗ボード、アフター対応、入金サマリ。
+     </p>
+    </article>
+    <article class="card">
+     <h3>
+      <a href="dashboard_design.html">
+       設計担当ダッシュボード v3
+      </a>
+     </h3>
+     <p>
+      Payments 権限なし。入金・Payments 項目は非表示。
+     </p>
+    </article>
+    <article class="card">
+     <h3>
+      <a href="dashboard_admin_payments.html">
+       管理者（経理）Payments ダッシュボード
+      </a>
+     </h3>
+     <p>
+      Payments Full。要補完、期日超過、未収残高、月次締め確認。
+     </p>
+    </article>
+    <article class="card">
+     <h3>
+      <a href="pipeline_afterservice_poc.html">
+       商談フェーズ・アフター対応 PoC
+      </a>
+     </h3>
+     <p>
+      既存のローカル専用 PoC を確認。
+     </p>
+    </article>
+   </div>
+   <h2>
+    権限マトリクス
+   </h2>
+   <div class="tablewrap">
+    <table>
+     <caption>
+      役割別 Payments 権限マトリクス
+     </caption>
+     <thead>
+      <tr>
+       <th scope="col">
+        役割
+       </th>
+       <th scope="col">
+        Payments権限
+       </th>
+       <th scope="col">
+        モック表示
+       </th>
+      </tr>
+     </thead>
+     <tbody>
+      <tr>
+       <td>
+        営業
+       </td>
+       <td>
+        Read
+       </td>
+       <td>
+        入金状況サマリのみ。編集・補完・請求状態変更なし。
+       </td>
+      </tr>
+      <tr>
+       <td>
+        工事
+       </td>
+       <td>
+        Read
+       </td>
+       <td>
+        入金状況サマリのみ。編集・補完・請求状態変更なし。
+       </td>
+      </tr>
+      <tr>
+       <td>
+        設計
+       </td>
+       <td>
+        なし
+       </td>
+       <td>
+        Payments セクション・金額操作・リンクなし。
+       </td>
+      </tr>
+      <tr>
+       <td>
+        管理者（経理）
+       </td>
+       <td>
+        Full
+       </td>
+       <td>
+        専用ページに全社入金・未収・締め確認を表示。
+       </td>
+      </tr>
+     </tbody>
+    </table>
+   </div>
+   <p>
+    すべて架空の合成値です。Payments は入金進捗参照用で、売上の正本ではありません。
+   </p>
+  </main>
+  <footer>
+   この画面は導線・情報設計の確認用です。SharePoint/M365 への接続・更新操作はありません。
+  </footer>
+ </body>
 </html>

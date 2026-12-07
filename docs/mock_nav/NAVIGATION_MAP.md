@@ -11,9 +11,9 @@
 
 ### ランディング/一次遷移(ホップ 1)
 
-- `dashboard/mock/dashboard_design.html` → `dashboard/mock/dashboard_sales.html`, `dashboard/mock/dashboard_work.html`, `dashboard/mock/index.html`
-- `dashboard/mock/dashboard_sales.html` → `dashboard/mock/dashboard_design.html`, `dashboard/mock/dashboard_work.html`, `dashboard/mock/index.html`
-- `dashboard/mock/dashboard_work.html` → `dashboard/mock/dashboard_design.html`, `dashboard/mock/dashboard_sales.html`, `dashboard/mock/index.html`
+- `dashboard/mock/dashboard_design.html` → `dashboard/mock/dashboard_sales.html`, `dashboard/mock/dashboard_work.html`, `dashboard/mock/index.html`, `dashboard/mock/pipeline_afterservice_poc.html`
+- `dashboard/mock/dashboard_sales.html` → `dashboard/mock/dashboard_design.html`, `dashboard/mock/dashboard_work.html`, `dashboard/mock/index.html`, `dashboard/mock/pipeline_afterservice_poc.html`
+- `dashboard/mock/dashboard_work.html` → `dashboard/mock/dashboard_design.html`, `dashboard/mock/dashboard_sales.html`, `dashboard/mock/index.html`, `dashboard/mock/pipeline_afterservice_poc.html`
 - `dashboard/mocks/dash_area.html` → `dashboard/mock/dashboard_design.html`, `dashboard/mock/dashboard_sales.html`, `dashboard/mock/dashboard_work.html`, `dashboard/mocks/dash_company.html`, `dashboard/mocks/dash_monthly.html`
 - `dashboard/mocks/dash_company.html` → `dashboard/mock/dashboard_design.html`, `dashboard/mock/dashboard_sales.html`, `dashboard/mock/dashboard_work.html`, `dashboard/mocks/dash_area.html`, `dashboard/mocks/dash_monthly.html`
 - `dashboard/mocks/dash_monthly.html` → `dashboard/mock/dashboard_design.html`, `dashboard/mock/dashboard_sales.html`, `dashboard/mock/dashboard_work.html`, `dashboard/mocks/dash_area.html`, `dashboard/mocks/dash_company.html`
@@ -24,8 +24,13 @@
 
 ### 詳細/二次遷移(ホップ 2)
 
-- `dashboard/mock/index.html`
+- `dashboard/mock/index.html` → `dashboard/mock/dashboard_admin_payments.html`, `dashboard/mock/dashboard_design.html`, `dashboard/mock/dashboard_sales.html`, `dashboard/mock/dashboard_work.html`, `dashboard/mock/pipeline_afterservice_poc.html`
+- `dashboard/mock/pipeline_afterservice_poc.html`
 - `karte/mocks/karte_mvp_workaround.html` → `karte/mocks/karte_v2_proposal.html`
+
+### 3次遷移(ホップ 3)
+
+- `dashboard/mock/dashboard_admin_payments.html` → `dashboard/mock/dashboard_design.html`, `dashboard/mock/dashboard_sales.html`, `dashboard/mock/dashboard_work.html`, `dashboard/mock/index.html`, `dashboard/mock/pipeline_afterservice_poc.html`
 
 ### 起点から到達できないモック
 
@@ -59,7 +64,6 @@
 - `dashboard/live-v2/dash_live_v2_sales.html`
 - `dashboard/live-v2/dash_live_v2_work.html`
 - `dashboard/live-v2/src/shell.html`
-- `dashboard/mock/pipeline_afterservice_poc.html`
 - `home/mocks/home_v2_mobile.html`
 - `home/mocks/home_v3.html`
 - `home/mocks/home_v3_mobile.html`
@@ -117,6 +121,7 @@ graph LR
   n_docs_dashboard_live_v2_dash_live_v2_sales_html["dashboard/live-v2/dash_live_v2_sales.html"]
   n_docs_dashboard_live_v2_dash_live_v2_work_html["dashboard/live-v2/dash_live_v2_work.html"]
   n_docs_dashboard_live_v2_src_shell_html["dashboard/live-v2/src/shell.html"]
+  n_docs_dashboard_mock_dashboard_admin_payments_html["dashboard/mock/dashboard_admin_payments.html"]
   n_docs_dashboard_mock_dashboard_design_html["dashboard/mock/dashboard_design.html"]
   n_docs_dashboard_mock_dashboard_sales_html["dashboard/mock/dashboard_sales.html"]
   n_docs_dashboard_mock_dashboard_work_html["dashboard/mock/dashboard_work.html"]
@@ -191,15 +196,28 @@ graph LR
   n_docs_dashboard_live_dash_live_sales_html --> n_docs_dashboard_live_dash_live_work_html
   n_docs_dashboard_live_dash_live_work_html --> n_docs_dashboard_live_dash_live_company_html
   n_docs_dashboard_live_dash_live_work_html --> n_docs_dashboard_live_dash_live_sales_html
+  n_docs_dashboard_mock_dashboard_admin_payments_html --> n_docs_dashboard_mock_dashboard_design_html
+  n_docs_dashboard_mock_dashboard_admin_payments_html --> n_docs_dashboard_mock_dashboard_sales_html
+  n_docs_dashboard_mock_dashboard_admin_payments_html --> n_docs_dashboard_mock_dashboard_work_html
+  n_docs_dashboard_mock_dashboard_admin_payments_html --> n_docs_dashboard_mock_index_html
+  n_docs_dashboard_mock_dashboard_admin_payments_html --> n_docs_dashboard_mock_pipeline_afterservice_poc_html
   n_docs_dashboard_mock_dashboard_design_html --> n_docs_dashboard_mock_dashboard_sales_html
   n_docs_dashboard_mock_dashboard_design_html --> n_docs_dashboard_mock_dashboard_work_html
   n_docs_dashboard_mock_dashboard_design_html --> n_docs_dashboard_mock_index_html
+  n_docs_dashboard_mock_dashboard_design_html --> n_docs_dashboard_mock_pipeline_afterservice_poc_html
   n_docs_dashboard_mock_dashboard_sales_html --> n_docs_dashboard_mock_dashboard_design_html
   n_docs_dashboard_mock_dashboard_sales_html --> n_docs_dashboard_mock_dashboard_work_html
   n_docs_dashboard_mock_dashboard_sales_html --> n_docs_dashboard_mock_index_html
+  n_docs_dashboard_mock_dashboard_sales_html --> n_docs_dashboard_mock_pipeline_afterservice_poc_html
   n_docs_dashboard_mock_dashboard_work_html --> n_docs_dashboard_mock_dashboard_design_html
   n_docs_dashboard_mock_dashboard_work_html --> n_docs_dashboard_mock_dashboard_sales_html
   n_docs_dashboard_mock_dashboard_work_html --> n_docs_dashboard_mock_index_html
+  n_docs_dashboard_mock_dashboard_work_html --> n_docs_dashboard_mock_pipeline_afterservice_poc_html
+  n_docs_dashboard_mock_index_html --> n_docs_dashboard_mock_dashboard_admin_payments_html
+  n_docs_dashboard_mock_index_html --> n_docs_dashboard_mock_dashboard_design_html
+  n_docs_dashboard_mock_index_html --> n_docs_dashboard_mock_dashboard_sales_html
+  n_docs_dashboard_mock_index_html --> n_docs_dashboard_mock_dashboard_work_html
+  n_docs_dashboard_mock_index_html --> n_docs_dashboard_mock_pipeline_afterservice_poc_html
   n_docs_dashboard_mocks_dash_area_html --> n_docs_dashboard_mock_dashboard_design_html
   n_docs_dashboard_mocks_dash_area_html --> n_docs_dashboard_mock_dashboard_sales_html
   n_docs_dashboard_mocks_dash_area_html --> n_docs_dashboard_mock_dashboard_work_html
