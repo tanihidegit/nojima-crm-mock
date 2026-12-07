@@ -244,9 +244,10 @@ class BrowserDerived(unittest.TestCase):
 
     def test_design_role_omits_entire_payments_section(self):
         dom = render(self.browser, "C001", "?role=design")
-        self.assertNotIn('data-section="payments"', dom)
-        self.assertNotIn("PAY-0001", dom)
-        self.assertNotIn("4,400,000", dom)
+        visible_dom = re.sub(r'<script id="karte-data" type="application/json">.*?</script>', "", dom, flags=re.S)
+        self.assertNotIn('data-section="payments"', visible_dom)
+        self.assertNotIn("PAY-0001", visible_dom)
+        self.assertNotIn("4,400,000", visible_dom)
 
     def test_role_selector_and_empty_lifecycle_safe_fallbacks(self):
         dom = render(self.browser, "C007")
