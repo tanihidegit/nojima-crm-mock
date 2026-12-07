@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="協力業者の工種別割当を確認・入力するローカル専用モック">
+  <title>協力業者の入力 | 野島建設 CRM モック</title>
+  <style>
+    :root { color-scheme: light; --ink:#202b3c; --muted:#687588; --line:#dce3eb; --paper:#f4f7fb; --blue:#215fba; --blue-dark:#184b94; --soft:#eaf2ff; --green:#147a55; --red:#b42318; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--paper); color:var(--ink); font:15px/1.55 "Yu Gothic UI", "Meiryo", system-ui, sans-serif; }
+    button,input,select,textarea { font:inherit; }
+    button { cursor:pointer; }
+    .top { background:#17365d; color:white; padding:14px max(20px, calc((100% - 1180px)/2)); display:flex; align-items:center; justify-content:space-between; gap:16px; }
+    .brand { font-weight:700; letter-spacing:.02em; }.badge { border:1px solid #aac8ef; border-radius:999px; padding:4px 10px; color:#e7f1ff; font-size:12px; white-space:nowrap; }
+    main { max-width:1180px; margin:28px auto 64px; padding:0 20px; }
+    .crumb { color:var(--muted); font-size:13px; margin-bottom:12px; }
+    h1 { font-size:clamp(25px, 4vw, 34px); line-height:1.25; margin:0 0 8px; }.lead { color:var(--muted); margin:0 0 22px; }
+    .notice { border:1px solid #b9d2f3; background:#edf5ff; border-radius:10px; padding:12px 15px; margin:18px 0 22px; color:#23466f; font-size:13px; }
+    .card { background:white; border:1px solid var(--line); border-radius:14px; box-shadow:0 4px 16px #2538580b; margin-bottom:18px; overflow:hidden; }
+    .card-head { padding:17px 20px 13px; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; align-items:center; gap:12px; }
+    h2 { font-size:18px; margin:0; }.sub { font-size:13px; color:var(--muted); margin:3px 0 0; }
+    .form-grid { padding:18px 20px 20px; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }
+    label { display:block; font-size:13px; font-weight:650; margin-bottom:6px; } .required { color:var(--red); }
+    input,select,textarea { width:100%; border:1px solid #bdc8d6; border-radius:8px; background:white; padding:10px 11px; color:var(--ink); }
+    input:focus,select:focus,textarea:focus,button:focus-visible { outline:3px solid #8db8f5; outline-offset:2px; }
+    input[readonly] { background:#f1f4f8; color:#536174; }
+    .field-hint { font-size:12px; color:var(--muted); margin:5px 0 0; }.span-2 { grid-column:span 2; }.span-3 { grid-column:1/-1; }
+    .rows { padding:0 20px 12px; }.row { border:1px solid var(--line); border-radius:10px; padding:14px; margin:12px 0; background:#fcfdff; }
+    .row-head { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; }.row-title { font-weight:700; }.row-id { color:var(--muted); font-size:12px; }
+    .row-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:13px; }.row-grid .wide { grid-column:span 2; }
+    .toolbar { display:flex; flex-wrap:wrap; gap:10px; padding:0 20px 18px; }
+    .btn { border:1px solid #b8c6d7; background:white; border-radius:8px; padding:9px 14px; color:var(--ink); font-weight:650; }
+    .btn:hover { background:#f4f7fb; }.btn-primary { border-color:var(--blue); background:var(--blue); color:white; }.btn-primary:hover { background:var(--blue-dark); }
+    .btn-danger { color:var(--red); border-color:#e6c5c3; }.btn-small { padding:5px 10px; font-size:13px; }
+    .review { padding:17px 20px 20px; }.review-empty { color:var(--muted); }.review-list { display:grid; gap:10px; }.review-item { padding:12px; border-radius:8px; background:#f4f7fb; display:grid; grid-template-columns:1fr 1fr; gap:4px 16px; }.review-item strong { grid-column:1/-1; }
+    .review-meta { border-top:1px solid var(--line); margin-top:14px; padding-top:12px; color:var(--muted); font-size:13px; }
+    .actions { display:flex; justify-content:flex-end; gap:10px; padding:16px 20px; border-top:1px solid var(--line); background:#fbfcfe; }
+    #status { min-height:1.5em; color:var(--green); font-weight:650; padding:0 20px 12px; }
+    .footnote { color:var(--muted); font-size:12px; margin:14px 2px; }
+    @media(max-width:760px) { main {margin-top:20px}.form-grid {grid-template-columns:1fr 1fr}.row-grid {grid-template-columns:1fr 1fr}.span-3 {grid-column:1/-1}.row-grid .wide {grid-column:1/-1} }
+    @media(max-width:480px) { .top {padding:12px 16px; align-items:flex-start; flex-direction:column; gap:6px}.form-grid,.row-grid {grid-template-columns:1fr}.span-2,.span-3,.row-grid .wide {grid-column:auto}.card-head {align-items:flex-start; flex-direction:column}.review-item {grid-template-columns:1fr}.review-item strong {grid-column:auto}.actions {flex-direction:column-reverse}.actions button {width:100%} }
+  </style>
+</head>
+<body>
+  <header class="top"><div class="brand">野島建設 CRM モック</div><span class="badge">ローカル合成データ専用</span></header>
+  <main>
+    <div class="crumb">ホーム　›　工事履歴　›　協力業者入力</div>
+    <h1>協力業者の入力</h1>
+    <p class="lead">工事に紐づく業者割当を工種ごとに登録します。内容を見直してから、このブラウザー内のモック状態へ保存できます。</p>
+    <div class="notice"><strong>モック環境</strong>　入力と保存はこの画面内だけで完結します。SharePoint、Salesforce、外部サービスへの接続や書き込みは行いません。表示中のデータはすべて架空です。</div>
+
+    <section class="card" aria-labelledby="work-title">
+      <div class="card-head"><div><h2 id="work-title">対象工事</h2><p class="sub">工事履歴にある工事を選んだ想定の画面です。</p></div></div>
+      <div class="form-grid">
+        <div><label for="work-code">工事コード</label><input id="work-code" value="W-SAMPLE-001" readonly></div>
+        <div><label for="property-code">物件コード</label><input id="property-code" value="P-SAMPLE-001" readonly></div>
+        <div><label for="customer-code">顧客コード</label><input id="customer-code" value="C-SAMPLE-001" readonly></div>
+        <div class="span-2"><label for="work-name">工事名</label><input id="work-name" value="（架空）青葉台モデル工事" readonly></div>
+        <div><label for="work-status">工事状況</label><input id="work-status" value="施工中" readonly></div>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="assign-title">
+      <div class="card-head"><div><h2 id="assign-title">工種別の協力業者</h2><p class="sub">1行につき1工種×1業者の割当です。同じ工種に複数業者を登録できます。</p></div><span id="row-count" class="badge" style="color:#23466f;border-color:#c8d7e9">0 行</span></div>
+      <div id="rows" class="rows" aria-live="polite"></div>
+      <div class="toolbar"><button class="btn" id="add-row" type="button">＋ 工種行を追加</button></div>
+    </section>
+
+    <section class="card" aria-labelledby="review-title">
+      <div class="card-head"><div><h2 id="review-title">保存前の見直し</h2><p class="sub">必須項目と割当内容を確認してください。</p></div></div>
+      <div id="review" class="review"><p class="review-empty">工種行を入力すると、ここに確認内容が表示されます。</p></div>
+      <div id="status" role="status" aria-live="polite"></div>
+      <div class="actions"><button class="btn" id="reset" type="button">初期データに戻す</button><button class="btn btn-primary" id="save" type="button">内容を確認して保存</button></div>
+    </section>
+    <p class="footnote">設計用語・工種は <code>SubcontractId / PropertyCode / WorkCode / CustomerCode / TradeCategory / VendorName / VendorCode / SpecSummary / WarrantyNote / AssignedOn</code> の案に合わせています。連絡先はこのモックの入力体験用項目です。</p>
+  </main>
+  <template id="row-template">
+    <article class="row">
+      <div class="row-head"><div><span class="row-title">工種割当</span> <span class="row-id"></span></div><button type="button" class="btn btn-danger btn-small remove">削除</button></div>
+      <div class="row-grid">
+        <div><label>工種 <span class="required">*</span></label><select data-key="trade" required><option value="">選択してください</option><option>基礎</option><option>大工</option><option>屋根</option><option>外壁</option><option>クロス</option><option>断熱</option><option>換気</option><option>設備・電気</option><option>エアコン</option><option>FRP</option><option>太陽光</option><option>外構</option><option>カーポート</option><option>その他</option></select></div>
+        <div><label>業者名 <span class="required">*</span></label><input data-key="vendor" required maxlength="100" placeholder="例：（架空）青葉設備" autocomplete="off"></div>
+        <div><label>業者コード</label><input data-key="vendorCode" maxlength="50" placeholder="任意"></div>
+        <div><label>担当者名</label><input data-key="contact" maxlength="80" placeholder="任意" autocomplete="off"></div>
+        <div><label>電話番号</label><input data-key="phone" type="tel" maxlength="30" placeholder="例：076-000-0000" autocomplete="off"></div>
+        <div><label>メールアドレス</label><input data-key="email" type="email" maxlength="254" placeholder="任意" autocomplete="off"></div>
+        <div><label>割当日</label><input data-key="date" type="date"></div>
+        <div class="wide"><label>仕様概要</label><input data-key="spec" maxlength="200" placeholder="任意・工種の仕様メモ"></div>
+        <div class="wide"><label>保証メモ</label><input data-key="warranty" maxlength="200" placeholder="任意"></div>
+      </div>
+    </article>
+  </template>
+  <script>
+    (() => {
+      const trades = ["基礎", "大工", "屋根", "外壁", "クロス", "断熱", "換気", "設備・電気", "エアコン", "FRP", "太陽光", "外構", "カーポート", "その他"];
+      const seed = [
+        { trade:"設備・電気", vendor:"（架空）青葉設備", vendorCode:"V-SAMPLE-01", contact:"山田（架空）", phone:"076-000-0101", email:"", date:"2026-12-01", spec:"給排水・設備工事", warranty:"施工保証は契約書を確認" },
+        { trade:"クロス", vendor:"（架空）北風内装", vendorCode:"V-SAMPLE-02", contact:"佐藤（架空）", phone:"076-000-0202", email:"", date:"2026-12-02", spec:"居室クロス貼替", warranty:"" }
+      ];
+      const rows = document.querySelector("#rows"), review = document.querySelector("#review"), status = document.querySelector("#status"), count = document.querySelector("#row-count"), template = document.querySelector("#row-template");
+      const storageKey = "nojima-subcontractor-input-synthetic-v1";
+      const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+      const readRows = () => [...rows.querySelectorAll(".row")].map(row => Object.fromEntries([...row.querySelectorAll("[data-key]")].map(el => [el.dataset.key, el.value.trim()])));
+      function addRow(data = {}) {
+        const node = template.content.firstElementChild.cloneNode(true), index = rows.children.length + 1;
+        node.querySelector(".row-title").textContent = `割当 ${index}`;
+        node.querySelector(".row-id").textContent = `SubcontractId: SC-SAMPLE-${String(index).padStart(3,"0")}`;
+        for (const [key, value] of Object.entries(data)) { const input = node.querySelector(`[data-key="${key}"]`); if (input) input.value = value; }
+        node.querySelector(".remove").addEventListener("click", () => { node.remove(); renumber(); refresh(); });
+        node.addEventListener("input", refresh); node.addEventListener("change", refresh);
+        rows.append(node); renumber(); refresh();
+      }
+      function renumber() { [...rows.children].forEach((row, i) => { row.querySelector(".row-title").textContent = `割当 ${i+1}`; row.querySelector(".row-id").textContent = `SubcontractId: SC-SAMPLE-${String(i+1).padStart(3,"0")}`; }); }
+      function refresh() {
+        const data = readRows().filter(row => Object.values(row).some(Boolean)); count.textContent = `${rows.children.length} 行`;
+        if (!data.length) { review.innerHTML = '<p class="review-empty">工種行を入力すると、ここに確認内容が表示されます。</p>'; return; }
+        review.innerHTML = `<div class="review-list">${data.map((r,i)=>`<div class="review-item"><strong>${i+1}. ${escapeHtml(r.trade || "工種未選択")} — ${escapeHtml(r.vendor || "業者名未入力")}</strong><span>業者コード: ${escapeHtml(r.vendorCode || "未入力")}</span><span>担当者: ${escapeHtml(r.contact || "未入力")}</span><span>電話: ${escapeHtml(r.phone || "未入力")}</span><span>メール: ${escapeHtml(r.email || "未入力")}</span><span>割当日: ${escapeHtml(r.date || "未入力")}</span><span>仕様: ${escapeHtml(r.spec || "未入力")}</span><span>保証: ${escapeHtml(r.warranty || "未入力")}</span></div>`).join("")}</div><div class="review-meta">対象工事 W-SAMPLE-001 ／ ${data.length} 件の割当。合成データ上の確認表示です。</div>`;
+      }
+      document.querySelector("#add-row").addEventListener("click", () => { status.textContent = ""; addRow(); });
+      document.querySelector("#reset").addEventListener("click", () => { localStorage.removeItem(storageKey); rows.replaceChildren(); status.textContent = "初期の合成データに戻しました。"; seed.forEach(addRow); });
+      document.querySelector("#save").addEventListener("click", () => {
+        const records = readRows();
+        const invalid = [...rows.children].find(row => !row.querySelector('[data-key="trade"]').value || !row.querySelector('[data-key="vendor"]').value.trim());
+        if (!records.length) { status.textContent = "保存する工種行がありません。1行以上入力してください。"; return; }
+        if (invalid) { invalid.querySelector('[data-key="trade"]').focus(); status.textContent = "工種と業者名を入力してください。"; return; }
+        const duplicate = records.find((r,i) => records.findIndex(other => other.trade === r.trade && other.vendor === r.vendor) !== i);
+        if (duplicate) { status.textContent = "同じ工種・業者名の行があります。意図した複数割当か確認してください。"; return; }
+        localStorage.setItem(storageKey, JSON.stringify(records));
+        status.textContent = `${records.length} 件をこのブラウザーのローカル合成データとして保存しました。外部サービスへの書き込みはありません。`;
+      });
+      let initialRows = seed;
+      try { const stored = JSON.parse(localStorage.getItem(storageKey) || "null"); if (Array.isArray(stored) && stored.every(r => r && typeof r === "object" && trades.includes(r.trade) && typeof r.vendor === "string")) initialRows = stored; } catch { localStorage.removeItem(storageKey); }
+      initialRows.forEach(addRow);
+    })();
+  </script>
+</body>
+</html>
