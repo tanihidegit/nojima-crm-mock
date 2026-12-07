@@ -55,6 +55,7 @@ SUITES = [
     Suite(name="customer_excel_dry_run", path="tools/customer_import/tests/test_excel_dry_run.py"),
     Suite(name="customer_enriched_dry_run", path="tools/customer_import/tests/test_enriched_dry_run.py"),
     Suite(name="customer_sp_staged_apply", path="tools/customer_import/tests/test_sp_staged_apply.py", min_tests=36),
+    Suite(name="customer_sp_enriched_apply", path="tools/customer_import/tests/test_sp_enriched_apply.py", min_tests=30),
     Suite(name="legacy_link", path="tools/legacy_link/test_legacy_panel_builder.py"),
     Suite(name="verify", path="tools/verify/test_audit_verifier.py"),
     Suite(name="schema_diff", path="tools/schema_diff/tests/test_schema_diff.py"),
