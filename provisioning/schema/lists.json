@@ -2149,6 +2149,135 @@
           "rowLimit": 100
         }
       ]
+    },
+    {
+      "name": "月次入金スナップショット",
+      "internalName": "MonthlyPaymentsSnapshot",
+      "template": "genericList",
+      "fields": [
+        {
+          "internalName": "SnapshotId",
+          "displayName": "スナップショットID",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": true,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "PeriodYearMonth",
+          "displayName": "対象年月",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": true,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "SnapshotDate",
+          "displayName": "スナップショット作成日時",
+          "type": "DateTime",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "TotalScheduledAmount",
+          "displayName": "当月請求予定総額",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "TotalBilledAmount",
+          "displayName": "当月請求済み総額",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "TotalReceivedAmount",
+          "displayName": "当月入金済み総額",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "OutstandingAmount",
+          "displayName": "当月未回収額",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "PaymentCount",
+          "displayName": "対象Payments件数",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "OverduePaymentCount",
+          "displayName": "期日超過件数",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "GeneratedBy",
+          "displayName": "生成実行者",
+          "type": "User",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Notes",
+          "displayName": "備考",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        }
+      ],
+      "views": []
     }
   ]
 }
