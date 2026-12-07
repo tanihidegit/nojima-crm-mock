@@ -66,8 +66,7 @@ class LifecycleSections(unittest.TestCase):
         self.assertIn("textContent", HTML)
         self.assertNotRegex(HTML, r"innerHTML\s*=")
         self.assertIn("NextActionNote", HTML)
-        hostile = {"Title": "<img src=x onerror=alert(1)>"}
-        self.assertEqual(json.loads(json.dumps(hostile))["Title"], hostile["Title"])
+        self.assertIn('textContent=attrs[k]', HTML)
 
     def test_javascript_syntax(self):
         node = shutil.which("node")

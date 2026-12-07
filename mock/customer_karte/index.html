@@ -845,7 +845,7 @@ function normalizeQuery(s){return (s||"").normalize("NFKC").toLowerCase().trim()
 function el(tag,attrs,kids){var e=document.createElement(tag);
  if(attrs){for(var k in attrs){if(k==="text")e.textContent=attrs[k];else e.setAttribute(k,attrs[k]);}}
  (kids||[]).forEach(function(c){e.appendChild(typeof c==="string"?document.createTextNode(c):c);});return e;}
-function badge(kind){var m={impl:["実装済み","b-impl"],mock:["モック","b-mock"],none:["未実装","b-none"]}[kind];
+function badge(kind){var m={impl:["実装済み","b-impl"],mock:["合成モック","b-mock"],none:["未接続・未実装","b-none"]}[kind];
  return el("span",{"class":"badge "+m[1],"data-label":kind,text:m[0]});}
 
 var currentFilter="";
@@ -1029,7 +1029,7 @@ function render(cid){
  m.appendChild(g3);
 
  var ev=[];
- d.deals.forEach(function(x){ev.push([x.due,"商談","受注予定日: "+x.name+"（"+x.phase+"）"]);});
+ d.deals.forEach(function(x){ev.push([x.ExpectedCloseOn||"","商談","受注予定日: "+x.name+"（"+x.phase+"）"]);});
  d.contracts.forEach(function(k){ev.push([k.date,"契約","契約 "+k.id+" "+yen(k.base+k.chg)]);});
  d.projects.forEach(function(p){ev.push([p.start,"工事","着工: "+p.name]);if(p.end)ev.push([p.end,"工事","完成引渡: "+p.name]);});
  d.smalls.forEach(function(s){ev.push([s.recv,"小口","受付: "+s.what]);if(s.done)ev.push([s.done,"小口","完了: "+s.what]);});

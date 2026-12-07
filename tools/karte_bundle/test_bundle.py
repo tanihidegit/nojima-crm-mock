@@ -3,7 +3,7 @@
 
 検証項目:
 1. 決定論的ビルド検証 (2回ビルドして同一バイト・同一SHA-256)
-2. バンドルHTMLに対する全テストの完全通過 (karte 31 tests + sp_rest 17 tests)
+2. バンドルHTMLに対する全テストの完全通過 (karte 35 tests + sp_rest 17 tests)
 3. 変異テスト: 書込み動詞 (fetch POST, PUT, DELETE, PATCH, MERGE, X-HTTP-Method) 注入時のビルド拒否
 4. 変異テスト: 未承認絶対URL (外部CDNや別テナント等) 注入時のビルド拒否
 """
@@ -81,7 +81,7 @@ class KarteBundleTests(unittest.TestCase):
         self.assertIn("Ran 17 tests", r_sp.stderr)
         self.assertIn("OK", r_sp.stderr)
 
-        # 2. karte tests (31 tests)
+        # 2. karte tests (35 tests)
         r_karte = subprocess.run(
             [sys.executable, "-I", str(TEST_KARTE_PY)],
             capture_output=True, encoding="utf-8", errors="replace", env=test_env
@@ -90,7 +90,7 @@ class KarteBundleTests(unittest.TestCase):
             r_karte.returncode, 0,
             f"test_karte.py failed against bundled HTML:\nSTDOUT:\n{r_karte.stdout}\nSTDERR:\n{r_karte.stderr}"
         )
-        self.assertIn("Ran 31 tests", r_karte.stderr)
+        self.assertIn("Ran 35 tests", r_karte.stderr)
         self.assertIn("OK", r_karte.stderr)
 
     def test_mutation_inject_write_verb_refuses_build(self):

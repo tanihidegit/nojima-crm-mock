@@ -262,6 +262,54 @@ class BrowserDerived(unittest.TestCase):
         earlier_close = visible_dom.index("OPP-0002")
         self.assertLess(later_close, earlier_close)
 
+    def test_progress_opportunity_precedes_newer_won_opportunity(self):
+        import copy
+        data = copy.deepcopy(self.D)
+        data["opportunities"] = [
+            {"id": "OPP-9001", "name": "進行中の商談", "cid": "C004", "phase": "5.プラン提示", "outcome": "進行中", "ExpectedCloseOn": "2026-01-01", "WorkCategory": "リフォーム工事(100万円以上)"},
+            {"id": "OPP-9002", "name": "成約済み商談", "cid": "C004", "phase": "7.契約", "outcome": "成約", "ExpectedCloseOn": "2027-01-01", "WorkCategory": "リフォーム工事(100万円以上)"},
+        ]
+        dom = render_with_data(self.browser, data, "C004")
+        visible_dom = re.sub(r'<script id="karte-data" type="application/json">.*?</script>', "", dom, flags=re.S)
+        self.assertLess(visible_dom.index("OPP-9001"), visible_dom.index("OPP-9002"))
+
+    def test_timeline_uses_normalized_opportunity_close_date(self):
+        dom = render(self.browser, "C004")
+        visible_dom = re.sub(r'<script id="karte-data" type="application/json">.*?</script>', "", dom, flags=re.S)
+        timeline = re.search(r'<section[^>]*id="sec-timeline"[^>]*>(.*?)</section>', visible_dom, re.S)
+        self.assertTrue(timeline, "timeline section found")
+        self.assertRegex(timeline.group(1), r'data-future="1"><span class="d">2026-12-20</span><span class="k">商談</span>[^<]*受注予定日: 西村邸 リフォーム')
+
+    def test_afters_are_sorted_by_received_date_descending(self):
+        import copy
+        data = copy.deepcopy(self.D)
+        data["afters"] = [
+            {"id": "AF901", "cid": "C001", "pid": "P001", "sid": "", "recv": "2026-12-01", "what": "新しい受付", "state": "受付", "cost": "要判定", "propertyCode": "B001"},
+            {"id": "AF902", "cid": "C001", "pid": "P001", "sid": "", "recv": "2026-10-01", "what": "古い受付", "state": "完了", "cost": "保証内", "propertyCode": "B001"},
+            next(a for a in data["afters"] if a["id"] == "AF001"),
+        ]
+        dom = render_with_data(self.browser, data, "C001")
+        visible_dom = re.sub(r'<script id="karte-data" type="application/json">.*?</script>', "", dom, flags=re.S)
+        section = re.search(r'<section[^>]*id="sec-afters"[^>]*>(.*?)</section>', visible_dom, re.S)
+        self.assertTrue(section, "afters section found")
+        rows = section.group(1)
+        self.assertLess(rows.index("AF901"), rows.index("AF001"))
+        self.assertLess(rows.index("AF001"), rows.index("AF902"))
+
+    def test_lifecycle_values_are_not_promoted_to_dom_elements(self):
+        import copy
+        data = copy.deepcopy(self.D)
+        hostile = "<img src=x onerror=alert(1)>"
+        data["opportunities"] = [{"id": "OPP-9901", "name": hostile, "cid": "C001", "phase": "5.プラン提示", "outcome": "進行中", "ExpectedCloseOn": "2026-12-01", "WorkCategory": "リフォーム工事(100万円以上)"}]
+        payment = next(p for p in data["payments"] if p["cid"] == "C001")
+        payment["title"] = hostile
+        after = next(a for a in data["afters"] if a["cid"] == "C001")
+        after["what"] = hostile
+        dom = render_with_data(self.browser, data, "C001")
+        visible_dom = re.sub(r'<script id="karte-data" type="application/json">.*?</script>', "", dom, flags=re.S)
+        self.assertNotRegex(visible_dom, r"<img(?:\s|>)")
+        self.assertGreaterEqual(visible_dom.count("&lt;img"), 3)
+
     def test_search_partial_match(self):
         # 顧客名での部分一致
         dom = render(self.browser, "search=" + urllib.parse.quote("みどり"))
