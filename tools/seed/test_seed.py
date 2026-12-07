@@ -39,7 +39,7 @@ class SchemaTests(unittest.TestCase):
     def test_top_level(self):
         self.assertEqual(set(SCHEMA_DOC), {"schemaVersion", "lists"})
         self.assertEqual(SCHEMA_DOC["schemaVersion"], 1)
-        self.assertEqual({l["name"] for l in SCHEMA_DOC["lists"]}, {"顧客V1(検証用)", "物件", "工事履歴", "活動履歴", "商談", "アフター管理", "業者マスタ", "協力業者割当", "入金管理", "月次入金スナップショット", "月次入金スナップショット明細"})
+        self.assertEqual({l["name"] for l in SCHEMA_DOC["lists"]}, {"顧客V1(検証用)", "物件", "工事履歴", "活動履歴", "商談", "アフター管理", "業者マスタ", "協力業者割当", "入金管理", "月次入金スナップショット", "月次入金スナップショット明細", "顧客インポート照合台帳"})
 
     def test_lists_and_fields(self):
         self.assertEqual(len(LISTS), len(SCHEMA_DOC["lists"]), "list internalNames unique")
@@ -53,7 +53,7 @@ class SchemaTests(unittest.TestCase):
             for f in l["fields"]:
                 self.assertIn(set(f) - LIMIT_KEYS, (FIELD_KEYS, FIELD_KEYS | {"default"}), f["internalName"])
                 if set(f) & LIMIT_KEYS:
-                    self.assertIn(l["internalName"], ("ActivityLogs", "Opportunities"), "limits are new-list only (existing columns are untouched)")
+                    self.assertIn(l["internalName"], ("ActivityLogs", "Opportunities", "CustomerImportLedger"), "limits are new-list only (existing columns are untouched)")
                 self.assertRegex(f["internalName"], NAME_RE)
                 self.assertTrue(f["internalName"].isascii() and len(f["internalName"]) <= 32)
                 self.assertIn(f["type"], TYPES)

@@ -11,6 +11,8 @@ from datetime import date, datetime
 import unicodedata
 from typing import Any, Iterable, Mapping
 
+from tools.contract import contract as contract
+
 
 CHOICES = {
     "CustomerType": {"個人", "法人"},
@@ -101,6 +103,13 @@ class ImportHarness:
         self.ledger: dict[tuple[str, str], LedgerEntry] = {}
         self.backups: dict[tuple[str, str], dict[str, Any] | None] = {}
 
+    def _validate_ledger_pairs(self) -> None:
+        """Apply the same application-level pair check used at the REST write boundary."""
+        contract.validate_ledger_pair_uniqueness(
+            [{"SourceRowKey": entry.source_row_key, "SourceRunId": entry.source_run_id}
+             for entry in self.ledger.values()]
+        )
+
     @staticmethod
     def _validate_run_id(run_id: str) -> None:
         if not isinstance(run_id, str) or not run_id.strip():
@@ -146,6 +155,7 @@ class ImportHarness:
     def plan(self, rows: Iterable[Mapping[str, Any]], run_id: str) -> dict[str, Any]:
         """Create a PII-free dry-run plan; never mutates the customer store."""
         self._validate_run_id(run_id)
+        self._validate_ledger_pairs()
         plans, quarantined = [], []
         seen: set[str] = set()
         seen_customer_ids: set[str] = set()
@@ -164,6 +174,9 @@ class ImportHarness:
             key = (row.source_row_key, run_id)
             existing, _ = self.store.read(row.customer_id)
             pair = self.ledger.get(key)
+            if pair is not None and pair.target_customer_id != row.customer_id:
+                quarantined.append({"row": index, "error_code": "LEDGER_DESTINATION_CHANGED"})
+                continue
             action = "skip" if pair and pair.action == "applied" else ("更新" if existing else "新規")
             if pair is None:
                 pair = LedgerEntry(row.source_row_key, run_id, row.customer_id, action)
@@ -178,9 +191,12 @@ class ImportHarness:
 
     def apply(self, raw: Mapping[str, Any], run_id: str, *, interrupt_after_customer_write: bool = False) -> LedgerEntry:
         self._validate_run_id(run_id)
+        self._validate_ledger_pairs()
         row = self.normalize(raw)
         key = (row.source_row_key, run_id)
         entry = self.ledger.get(key)
+        if entry is not None and entry.target_customer_id != row.customer_id:
+            raise ValidationError("LEDGER_DESTINATION_CHANGED")
         if entry is None:
             entry = LedgerEntry(row.source_row_key, run_id, row.customer_id)
             self.ledger[key] = entry

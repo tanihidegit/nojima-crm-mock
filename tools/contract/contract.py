@@ -27,13 +27,13 @@ KEY_PATTERN = {"CustomersV1": r"C[0-9]{4,}", "Properties": r"B[0-9]{4,}", "WorkH
                "AfterService": r"AS-[0-9]{4,}",
                "Vendors": r"V[0-9]{4,}",
                "SubcontractAssignments": r"SA-[0-9]{4,}",
-               "Payments": r"PAY-[0-9]{4,}",
+               "Payments": r"PAY-[0-9]{4,}", "CustomerImportLedger": r"CIL-[0-9A-F]{32}",
                "MonthlyPaymentsSnapshot": r"[0-9]{6}-[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
                "MonthlyPaymentsSnapshotLine": r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"}
 KEY_FIELD = {"CustomersV1": "CustomerId", "Properties": "PropertyId", "WorkHistory": "WorkId", "ActivityLogs": "Id",
              "Opportunities": "OpportunityId", "AfterService": "AfterServiceId", "Vendors": "VendorId",
              "SubcontractAssignments": "AssignmentId", "Payments": "PaymentId",
-             "MonthlyPaymentsSnapshot": "SnapshotId", "MonthlyPaymentsSnapshotLine": "SnapshotLineId"}
+             "MonthlyPaymentsSnapshot": "SnapshotId", "MonthlyPaymentsSnapshotLine": "SnapshotLineId", "CustomerImportLedger": "LedgerId"}
 DEFAULT_TOP, MAX_TOP, MAX_PAGES, MAX_SEARCH_LEN, MAX_TEXT = 50, 100, 50, 60, 2000
 MAX_NOTE = 20000                 # multi-line Note column (CustomersV1.LastContactNote); generous, still bounded
 LIST_URL = "Lists/%s"            # list URL name = internalName; confirm with the first real snapshot (docs/contract)
@@ -173,6 +173,93 @@ def validate_item(name, item, strict_choices=True):
     return dto
 
 
+def validate_ledger_pair_uniqueness(items):
+    """Reject duplicate (SourceRowKey, SourceRunId) pairs across a fully collected ledger result.
+
+    The SharePoint schema contract models uniqueness per field only. Call this after collecting every
+    page for the relevant ledger scope and before applying/updating rows.
+    """
+    seen = set()
+    for item in items:
+        if (type(item) is not dict or type(item.get("SourceRowKey")) is not str or not item["SourceRowKey"]
+                or type(item.get("SourceRunId")) is not str or not item["SourceRunId"]):
+            raise ContractError("LEDGER_PAIR_SHAPE")
+        pair = (item["SourceRowKey"], item["SourceRunId"])
+        if pair in seen:
+            raise ContractError("LEDGER_PAIR_DUPLICATE")
+        seen.add(pair)
+    return items
+
+
+def validate_ledger_destination_unchanged(existing, updated):
+    """Reject an update that reroutes an existing ledger pair to another customer."""
+    old = existing.get("TargetCustomerId") if type(existing) is dict else None
+    new = updated.get("TargetCustomerId") if type(updated) is dict else None
+    if (type(old) is not dict or type(new) is not dict or type(old.get("key")) is not str
+            or type(new.get("key")) is not str):
+        raise ContractError("LEDGER_DESTINATION_SHAPE")
+    if old["key"] != new["key"]:
+        raise ContractError("LEDGER_DESTINATION_CHANGED")
+    return updated
+
+
+def collect_ledger_pages(fetch_page, top=DEFAULT_TOP):
+    """Fetch and validate every CustomerImportLedger page before a uniqueness decision.
+
+    `fetch_page` is an adapter that accepts the validated relative next link (or None for
+    the initial request) and returns the REST response body. This function performs no I/O.
+    """
+    _clamp_top(top)
+    items, seen_links = [], set()
+    link = None
+    pages = 0
+    while True:
+        if link is not None:
+            if link in seen_links:
+                raise ContractError("LEDGER_PAGING_LOOP")
+            seen_links.add(link)
+        if pages >= MAX_PAGES:
+            raise ContractError("LEDGER_PAGE_LIMIT")
+        page = parse_page("CustomerImportLedger", fetch_page(link), top=top)
+        items.extend(page["items"])
+        pages += 1
+        link = page["next"]
+        if link is None:
+            break
+    validate_ledger_pair_uniqueness(items)
+    return items
+
+
+def write_ledger_item(candidate, fetch_page, create, update, pair_lock, top=DEFAULT_TOP):
+    """Guard the ledger create/update boundary with full paging and pair-scoped exclusion.
+
+    The adapter must supply an exclusive lock for the exact `(SourceRowKey, SourceRunId)`
+    pair and callbacks for persistence. The lock spans enumeration and the write so two
+    writers cannot both pass the check and create the same pair. `create` receives a
+    validated candidate DTO; `update` receives `(existing DTO, candidate DTO)`.
+    """
+    if type(candidate) is not dict:
+        raise ContractError("ITEM_NOT_OBJECT")
+    candidate_input = dict(candidate)
+    candidate_input.setdefault("Id", 1)  # SharePoint assigns this on POST; validation still checks the row shape.
+    candidate_dto = validate_item("CustomerImportLedger", candidate_input)
+    candidate_dto.pop("Id", None)
+    pair = (candidate_dto["SourceRowKey"], candidate_dto["SourceRunId"])
+    if not callable(pair_lock) or not callable(fetch_page) or not callable(create) or not callable(update):
+        raise ContractError("LEDGER_ADAPTER")
+    with pair_lock(*pair):
+        items = collect_ledger_pages(fetch_page, top=top)
+        existing_rows = [item for item in items
+                         if item["SourceRowKey"] == pair[0] and item["SourceRunId"] == pair[1]]
+        if not existing_rows:
+            return create(candidate_dto)
+        existing = existing_rows[0]
+        if existing["LedgerId"] != candidate_dto["LedgerId"]:
+            raise ContractError("LEDGER_ID_CHANGED")
+        validate_ledger_destination_unchanged(existing, candidate_dto)
+        return update(existing, candidate_dto)
+
+
 # ------------------------------------------------------------------ query builders
 def _indexed(name, col):
     if col == "Id":
@@ -226,6 +313,11 @@ def customer_by_id(customer_id):
 
 def customers_page(top=DEFAULT_TOP):
     return _build("CustomersV1", "", "NameNormalized,Id", top)
+
+
+def ledger_items_page(top=DEFAULT_TOP):
+    """Initial indexed page for the complete CustomerImportLedger pair check."""
+    return _build("CustomerImportLedger", "", "SourceRunId,SourceRowKey,LedgerId", top)
 
 
 def _by_customer(name, customer_id, order, top):

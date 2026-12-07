@@ -24,7 +24,7 @@
 **PR #263 実装補足（本節の旧一般案より優先）**: CustomerImportLedger の TargetCustomerId は PR #260 の必須 Lookup であり、Graph では TargetCustomerIdLookupId に数値 item.id を設定する。新規顧客は先に CustomersV1 へ作成し、その後に Lookup を含む pending 台帳を作る。作成間のクラッシュは同じ CustomerId と RunId で再開する。既存顧客更新は pending 記録を先行する。どの処理でも pending の409や期待Priorのままの状態を自動で failed に戻さず、同時実行との区別ができない場合は停止する。stale 再開時の期待版は現行 CustomersV1.ImportVersion から再計算し、PATCH 後は最新 ETag を再取得する。conflict と未解決 pending は自動再利用しない。ロールバックは pending/conflict が残る RunId で停止し、既存顧客を個別復元する。新規顧客の一括自動削除はしない。
 
 1. 原本の更新日時・シート名・ファイル版を確認し、承認された入力場所から読み取り専用で取得する。見出しと行数だけを承認済み契約に照合する。仕様外変更があれば停止。
-2. 管理者がdry-runを実行し、Excel入力件数、作成/更新/スキップ/要確認/削除候補/エラー件数を集計する。照合台帳が正式化済みなら各行にSourceRunId・SourceRowKey・TargetCustomerId・PlannedActionを記録し、`Action=dry-run` とする。出力に個人値がないことを確認する。
+2. 管理者がdry-runを実行し、Excel入力件数、作成/更新/スキップ/要確認/削除候補/エラー件数を集計する。現行リポジトリに永続台帳adapterはなく、この処理は未実装である。複数runner間のpair lockとretry時のTargetCustomerId固定も実行時には保証されない。adapter/分散排他の別HIGH統合後は、必須のSourceRunId・SourceRowKey・TargetCustomerId・PlannedActionを記録し、作成/更新境界で全ページのペア照合と宛先不変性検査を行う。出力に個人値がないことを確認する。
 3. データオーナーが対象件数、差分分類、隔離エラー、更新列、削除候補（削除せず候補扱いであること）を承認する。重複候補は個別に人が判断する。件数差や不明値があれば修正後に最初からdry-runする。
 4. 適用開始前に、前回の未完了SourceRunIdについてCustomerImportLedgerの`pending`行を全件読み、保存済み`ExpectedPriorImportVersion`/`ExpectedNextImportVersion`、現在のCustomersV1.ImportVersionとRunIdを照合する。現在版=ExpectedNextかつCustomersV1.RunId=SourceRunIdなら台帳更新だけ失敗したクラッシュ窓なので、台帳を`applied`へ補正し`TargetImportVersion=ExpectedNext`にする。現在版=ExpectedPriorで未反映が確定なら`failed`として同ペアを再試行する。現在版>ExpectedNextなら`stale`として最新値を読み直し、新しい期待版で台帳を更新してから再試行する。版がExpectedNextでもRunIdが異なる等、矛盾する状態は`conflict`として停止し、手動照合する。
 5. バックアップ復元可能性、承認済みRunId、入力ファイル指紋、Listの直前状態を再確認する。承認された同一入力版・同一差分のみ適用する。中断したRunIdは同じRunIdで再開するか、影響を照合の上で破棄し、新しいRunIdを発行する。
@@ -44,5 +44,6 @@
 - 実行はSharePoint/M365管理者のみ。最小権限の管理者アカウントを用い、本人ID、対象環境/List、RunId、開始/終了時刻、操作件数、承認記録を監査する。
 - 一時ファイル、エクスポート、差分詳細は指定保管領域に限定し、承認済み保持期限後に安全に消去する。PR/Issue/チャットや一般ログには実顧客値を記載しない。
 - schemaに `CUSTOMER_IMPORT_*` 用ActivityLogsイベント契約はない。既存選択肢にない値を直接書かない。監査方式は実装前に別途承認された方式に従う。
- CustomerImportLedgerの列契約はPR #260で定義済み。保持期間と権限は運用ガバナンスで確定し、実リスト作成後に適用する。案は最低1年間保持し、その後月次でアクセス制限付き領域へ退避・照合してから削除、管理者Full・他役割Readとする。ActivityLogs流用は必要列を満たす場合の暫定策に限る。
+- CustomerImportLedgerのschema/contractはPR #260で確定済み。保持期間と権限は運用ガバナンスで確定し、実リストへ適用する。案は最低1年間保持し、その後月次でアクセス制限付き領域へ退避・照合してから削除、管理者Full・他役割Readとする。
+- 既存の `customer_import` ハーネスは永続adapterに結線されていない。PR #263の `sp_staged_apply.py` は別のゲート付きGraph CLIであり、本runbookの汎用手順だけで実環境への接続・適用を許可しない。新規顧客の必須Lookupを満たす作成順、未解決pendingの停止、ETag・宛先確認は本節冒頭のPR #263補足を適用し、古い一般手順より優先する。複数の独立runnerをまたぐ分散排他方式、台帳の保持・アーカイブ・権限実設定は別途確認・承認する。ActivityLogsを照合台帳の代用にしない。
 - この設計は本番実行・テナント権限変更・削除/統合・個人情報の新規保存を承認するものではない。
