@@ -13,7 +13,7 @@ class EnrichedDryRunTests(unittest.TestCase):
             report=dry.transform(path); output=dry.render(report)
         self.assertEqual(report["customers"]["total_rows"],1)
         self.assertEqual(report["properties"]["numeric"]["UaValue"]["parsed"],1)
-        self.assertEqual(report["vendors"]["assignment_estimate"],72)
+        self.assertEqual(report["vendors"]["assignment_estimate"],76)
         self.assertEqual(sum(report["equipment"]["by_category"][k]["planned"] for k in dry.EQUIPMENT),7)
         for secret in ("架空顧客X","架空住所X","秘密備考X","架空業者X","架空メーカーX","架空仕様X"):
             self.assertNotIn(secret,output)

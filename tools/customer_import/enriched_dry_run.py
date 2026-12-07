@@ -34,12 +34,13 @@ def _headers(rows):
     out={i: (ALIASES_HEADERS.get(_norm(v), "") or _trade(v) or "") for i,v in bynum[3].items()}
     # Equipment headings are merged over manufacturer/spec pairs on row 2.
     equipment_alias={"キッチン":0,"UB":1,"トイレ":2,"洗面台":3,"エコキュート":4,"エアコン":5,"その他":6}
-    for i,v in list(bynum.get(2,{}).items())+list(bynum.get(3,{}).items()):
-        label=_norm(v)
-        category=next((k for k in equipment_alias if unicodedata.normalize("NFKC",k) in label),None)
-        if category and i < 78:
-            out[i]="equipment:"+category+":manufacturer"
-            out[i+1]="equipment:"+category+":spec"
+    for rownum in (2,3):
+        for i,v in bynum.get(rownum,{}).items():
+            label=_norm(v)
+            category=next((k for k in equipment_alias if (unicodedata.normalize("NFKC",k) == label if rownum == 3 else unicodedata.normalize("NFKC",k) in label)),None)
+            if category and i < 78:
+                out[i]="equipment:"+category+":manufacturer"
+                out[i+1]="equipment:"+category+":spec"
     return out
 def transform(path):
     rows=_read_rows(path); hdr=_headers(rows); data=[v for rn,v in rows if rn>3 and any(_norm(x) for x in v.values())]
