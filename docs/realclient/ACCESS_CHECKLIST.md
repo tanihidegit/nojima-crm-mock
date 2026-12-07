@@ -27,13 +27,29 @@
 - [ ] 承認参照（上記）を `--approval` に渡す。サイトは allowlist（コミット済み。#51）に載っていること。
 
 運用上の注意（独立レビューの指摘への対応）:
-- **同時に実行するのは1人だけ**。コードが使う canonical path は `tools/sandbox_client/.sandbox_run.lock` で、checkout 内に固定されている。Git 管理外/ignore 対象だが、リポジトリ外のパスではない。Issue #57 の初回 live 制約はリポジトリ/共有フォルダー外の操作者専用ディレクトリを要求しており、現行実装との不一致は未解消である。**この不一致が解消されるまで、このロックを outside-repository 制約に適合していると扱わず、段階 B (`load --execute`) は進めない**。解消には外部の操作者専用パスを使う実装変更と HIGH 独立レビューが必要。
 
-  現行ロックの実装形式（説明であり、制約を満たすものではない）: ロックは**ディレクトリ**で、中には**ランダムな nonce 名のファイル1つ**があり、その中身が**開始した PID と UTC 時刻**。先に私有ディレクトリ `.sandbox_run.lock.new.<nonce>` を作り、nonce ファイルを書いてから、**1回の `rename` でロックのパスへ公開**する（途中状態のロックは現れず、通常のロックディレクトリは空にならない）。パスに既に何か（ファイル・ディレクトリ・ダングリングを含むリンク）があれば `RUN_LOCKED`。解放時は**自分の nonce ファイルだけ**を unlink してから `rmdir` する（他人のロックは消さない。リンクは辿らない）。通常の終了/失敗ではロックは自動で消える。強制終了などで残った場合の**手動復旧**（**単独実行が前提**）:
-  - ① ロックディレクトリの中の nonce ファイルを開き、PID と UTC 時刻を読む。② その PID のプロセスが**動いていない**ことを確認する（Windows: `tasklist /FI "PID eq <pid>"`、POSIX: `ps -p <pid>`）。③ 他の運用者が seed を実行していないことを確認する。④ そのうえでロック**ディレクトリごと**削除する。動いているプロセスが見つかったら削除しない。`RUN_LOCKED` の表示（標準エラー）にも同じ手順が出る。
-  - **PID 情報のない空のロックディレクトリ**が残ることがある（解放中に nonce ファイルを消した直後、`rmdir` の前に異常終了した場合。PID 情報が無いため②は使えない）。この場合は、**単独実行であること**（自分以外に seed/`load --execute` を動かしている人・端末・ジョブが無いこと）を確認し、ディレクトリが**本当に空**であること（`dir /a .sandbox_run.lock` / `ls -A .sandbox_run.lock` で中身が無い）を確かめてから、`rmdir`（空の場合のみ成功するコマンド。Windows: `rmdir .sandbox_run.lock`、POSIX: `rmdir .sandbox_run.lock`）で削除する。中身がある場合は上の ①〜④ に従う。迷ったら削除せず Issue #57 で相談する。
-  - 公開前に異常終了した場合は、私有ディレクトリ `.sandbox_run.lock.new.<nonce>`（Git 管理外）が残ることがある。これはロックではなく実行を妨げない。単独実行を確認のうえ手で削除してよい。
-  - コード側の改善（空ディレクトリの自動回復など）は HIGH 領域のため、Issue #57 で『HIGH・要独立レビュー』として扱う。
+Windows で専用 lock directory を新規作成し、current-user owner と継承可能な owner-only DACL を設定する例（PowerShell。専用の新規空ディレクトリに限る）:
+
+```powershell
+$lockDir = Join-Path $env:LOCALAPPDATA ("NojimaSandboxOperatorLock-" + [guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Path $lockDir | Out-Null
+$currentSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+& icacls.exe $lockDir /setowner "*$currentSid"
+if ($LASTEXITCODE -ne 0) { throw "icacls /setowner failed" }
+& icacls.exe $lockDir /inheritance:r
+if ($LASTEXITCODE -ne 0) { throw "icacls /inheritance:r failed" }
+& icacls.exe $lockDir /grant:r "*${currentSid}:(OI)(CI)F"
+if ($LASTEXITCODE -ne 0) { throw "icacls /grant:r failed" }
+& icacls.exe $lockDir
+if ($LASTEXITCODE -ne 0) { throw "icacls verification failed" }
+$env:CRM_SANDBOX_LOCK_PATH = Join-Path $lockDir "run.lock"
+```
+
+数値 SID は `*` を先頭に付け、`/grant:r` の権限文字列は `SID:(OI)(CI)F` の形で渡す。`/inheritance:r` は継承 ACE を除去し、`(OI)(CI)` は作成されるファイルとサブディレクトリへの継承を指定する。例は新規ディレクトリのみに使うこと。既存ディレクトリでは明示 ACE が残る場合があるため実行せず、`icacls` の表示で owner と全 ACE が current-user のみであることを確認する。追加のユーザー、グループ、deny ACE が表示された場合は使用せず、管理者として無理に変更しない。管理者 token で起動した場合も owner はプロセスの current-user SID と一致する必要がある。構文は [Microsoft の icacls リファレンス](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/icacls)に従う。
+
+  `discover` または `load --execute` の前に `CRM_SANDBOX_LOCK_PATH` を、checkout/共有領域の外にある操作者専用の**既存ディレクトリ内**の `.sandbox_run.lock` 絶対パスに設定する。Windows では `C:\...` のような明示 drive-letter path が必要で、`\rooted` のような drive-less rooted path は拒否される。ディレクトリは事前に current user が所有し、DACL は明示的な current-user ACE だけを許可する状態にする（このコードはディレクトリ ACL を変更しない）。ACE はロックファイルへ継承できるよう `(OI)(CI)` を付ける。管理者として起動した Windows プロセスでは既定 owner SID が Administrators になり得るため、設定ディレクトリの owner を実行トークンの current user に設定すること。取得時に作るロックファイルは owner を current user に設定してから owner/DACL を検証する。実装は Windows の `DRIVE_FIXED` と判定される固定ローカル NTFS のみ許可し、UNC、ネットワーク/リムーバブル/非 NTFS、経路上の reparse point、owner/DACL 検証に失敗した場合はロック取得を拒否する。Windows が固定ドライブ (`DRIVE_FIXED`) と判定した USB/VHD もこのポリシーでは許可される（NTFS かつローカル固定ドライブであることが条件）。親ディレクトリハンドルは delete sharing なしで保持し、ロックファイルを `CREATE_NEW` で原子的に取得し、取得した同一ハンドルへの disposition で解放する。設定がない場合も段階 B は fail closed。dry-run は引き続き既定でロックを使用しない。
+
+  ロックは nonce/PID/UTC を含む1ファイルで、`CREATE_NEW` による排他的な作成が原子的な取得点になる。書込が途中で失敗した場合も作成済みの同じファイルハンドルへの disposition で片付ける。既存/stale lock は `RUN_LOCKED`、path/volume/owner/DACL のポリシー不適合は `LOCK_POLICY_INVALID` として fail closed にする。既存のロックや未確認の stale lock は自動削除しない。終了時は保持中の同一ファイルハンドルから nonce/PID を読み戻して照合し、`SetFileInformationByHandle` の disposition で削除するため、パスを再解決して他人のファイルを削除しない。実行後に解放だけが失敗した場合は `RUN_COMPLETED_LOCK_CLEANUP_FAILED` と表示する。これは書込み完了を示し、再実行してはならない。stale lock は後続実行をブロックするため、操作者が他の実行がないことと記録 PID が終了済みであること（Windows: `tasklist /FI "PID eq <pid>"`）を確認してから、そのファイルだけを手動削除する。PID が稼働中、または判定不能なら削除せず `RUN_LOCKED` のままにする。nonce は同じロックファイルを所有しているかの確認であり、単調増加する fencing token ではない。Issue #57 は単一実行の排他と nonce による安全な解放を求めており、書き込み先に fencing token を渡す分散ロック機能は要求していない。
 - **pin ファイルは改行を LF に固定**する（autocrlf 等で改行が変わると SHA-256 が一致せず拒否される。リポジトリ側では `-text` 指定を推奨）。pin ファイルに**重複キー**があると拒否される（後勝ちでは読まない）。
 - キー列（`CustomerId`/`PropertyId`/`WorkId`）の**インデックスと一意値の強制**が実機で有効か（#27 D7）を、段階 A の後に確認してから段階 B を行う。クライアントは `Prefer: HonorNonIndexedQueriesWarningMayFailRandomly` を**送らない**（インデックスの無い列での絞り込みは、黙って部分結果を返さず、エラーで止まる）。**未検証**: Graph がインデックスの無い列の `$filter` をどう扱うか。
 - 接続の問題（タイムアウト等）は `TRANSPORT_ERROR` と表示される（設定不備の `CONFIG_INVALID` とは別）。
