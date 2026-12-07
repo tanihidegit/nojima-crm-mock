@@ -1,12 +1,12 @@
 # 顧客データ.xlsx → CustomersV1 バッチインポート設計
 
-**状態:** 設計案（LOW、docsのみ）。実データの取込、Excel原本の複製・出力、SharePoint接続/書込、schema変更を許可しない。
+**状態:** 設計案（LOW、docsのみ）。PR #253でCustomersV1.ImportVersionをschemaへ追加済み。実データの取込、Excel原本の複製・出力、SharePoint接続/書込は許可しない。
 **基準:** `origin/main` `e0baac3f9aae7ef55e7846febd0d9213c042db5a` (2026-12-06取得)。
 **対象:** オーナー管理の `C:\Users\tanih\デスクトップ\顧客データ.xlsx`。本書はその実ファイルをこの作業で開かず、既存のヘッダー確認記録だけを参照する。既存記録では `令和5年度` 1シート、627行、78列、見出し行2–3とされる。顧客データ行・個人情報はPRに含めない。
 
 ## 1. 前提と対応可能範囲
 
-`CustomersV1` は検証用リストであり、必須の一意キー `CustomerId`、標準の `Title` のほか、CustomerType、CustomerStatus、SalesRep、Area、RegisteredOn、LastContactOn、NameNormalized、DedupState、MergedIntoId、RunId、LastContactNote を持つ。照合台帳は新規SharePointリスト `CustomerImportLedger` を推奨する。これは提案のみで、正式な列定義・choice・権限は将来の別HIGH schema PRで設計/レビュー/承認する。このPRでは `provisioning/schema/lists.json` を変更しない。顧客側の `ImportVersion` も同じく別HIGH schema PRで追加する。
+`CustomersV1` は検証用リストであり、必須の一意キー `CustomerId`、標準の `Title` のほか、CustomerType、CustomerStatus、SalesRep、Area、RegisteredOn、LastContactOn、NameNormalized、DedupState、MergedIntoId、RunId、LastContactNoteを持つ。顧客側の `ImportVersion` (Number, Required=false) はPR #253でschemaへ追加済み。照合台帳は新規SharePointリスト `CustomerImportLedger` を推奨する。これは提案のみで、正式な列定義・choice・権限は将来の別HIGH schema PRで設計/レビュー/承認する。この設計文書自体では `provisioning/schema/lists.json` を変更しない。
 
 既存のヘッダー評価では列C「氏名」は `Title` の候補だが、行の顧客性と個人/法人の命名規則は未確認である。住所・郵便番号・電話・携帯、契約/工事情報、担当の意味・粒度等も未決またはスキーマに未表現であり、機械的に転記しない。したがって、初回の書込対象・必須列・選択肢の対応はデータ責任者/POの承認済みクロスウォークがそろうまで **ゼロ列（dry-runのみ）** とする。列名や値域は原本・承認済み見出し定義と突合し、推定で列を割り当てない。
 
@@ -53,10 +53,10 @@
 | 承認済み登録/最終接点日 | `RegisteredOn` / `LastContactOn` | 日付意味・粒度を確認後。Excel日付シリアルを曖昧に解釈しない。 |
 | 承認済み接点要約 | `LastContactNote` | 最新接点メモと確認できる場合のみ。一般備考を流用しない。 |
 | `RunId` | `RunId` | 全レコードへ同一の一意なバッチIDを記録。 |
-| 別HIGH schema PRで追加 | `ImportVersion` (Number) | 新規作成時1、既存顧客の承認済み更新ごとに+1。`RunId` は最後に反映したSourceRunIdと同時更新する。 |
+| PR #253で追加済み | `ImportVersion` (Number, Required=false) | 新規作成時1、既存顧客の承認済み更新ごとに+1。初回書込時のNULLから1への初期化を含む。`RunId` は最後に反映したSourceRunIdと同時更新する。 |
 | 連絡先、契約金額、工事、仕様、業者等 | — | 現行CustomersV1の対象外。新列/List/別マッピングは別設計と承認。 |
 
-`Title`はSharePointの標準列であり、上表は追加フィールドだけの列挙ではない。実装者は最新`lists.json`から内部名・型・選択肢を再照合する。schema変更はこのPRに含めない。
+`Title`はSharePointの標準列であり、上表は追加フィールドだけの列挙ではない。実装者は最新`lists.json`から内部名・型・選択肢を再照合する。PR #253ではCustomersV1.ImportVersionを追加済みであり、本設計文書はschemaを変更しない。
 
 ## 6. 差分適用、削除候補、監査
 
@@ -86,7 +86,7 @@
 - `SourceRunId` は1回の取込実行を識別し、開始時にUUIDまたは日時+操作者で発行する。台帳レコードの一意キーは `(SourceRowKey, SourceRunId)` ペアであり、`SourceRowKey` 単独では一意ではない。SharePointの複合一意制約が使えない場合は、RunId単位の排他実行と作成前のペア照合で二重登録を防ぐ。
 - 冪等性の対象は同一 `(SourceRowKey, SourceRunId)` の再試行のみ。同じペアの `Action=applied` はスキップする。同じSourceRowKeyでも異なるSourceRunIdなら新しい履歴行を作り、最新の承認済み差分を更新として適用できる（過去RunId横断の永久スキップは禁止）。中断した同一RunIdを再開するときだけ、そのRunIdで完了済みの行をスキップする。
 - 同一ペアには台帳行を1つだけ持つ。pending/failed/conflict/staleから再開する場合は既存行を再利用し、新しいPrior/Nextを永続化してからActionをpendingに戻す（appliedは変更しない）。再試行ごとの履歴が必要ならAttempt履歴を別設計する。
-- CustomersV1に `ImportVersion` (Number) を導入する案。初回作成は1、更新ごとに現行値から+1。CustomersV1への更新は `ImportVersion` と `RunId=SourceRunId` を同じ更新要求で保存する。成功した台帳の `applied` 行には `TargetImportVersion` として適用後版を記録し、どのRunIdがどの版を適用したか照合する。`ImportVersion`/追加台帳列は別HIGH schema PR対象。
+- CustomersV1.ImportVersion (Number, Required=false) はPR #253で追加済み。初回作成はNULLから1、以降の更新ごとに現行値から+1とし、呼び出し側で初期値を扱う。CustomersV1への更新は `ImportVersion` と `RunId=SourceRunId` を同じ更新要求で保存する。成功した台帳の `applied` 行には `TargetImportVersion` として適用後版を記録し、どのRunIdがどの版を適用したか照合する。CustomerImportLedgerの追加列は別HIGH schema PR対象。
 - 実行手順はRunIdごとにdry-runを確認し、その承認後に同じRunIdを本番適用へ進める。中断RunIdは次回開始時に全件照合して再開または破棄/取消しを選ぶ。破棄する場合は影響のないpending台帳行を削除してから再実行し、新しいRunIdを発行する。
 - 二段階書込は台帳pending記録→CustomersV1更新→台帳applied確定の順とする。pending作成前にCustomersV1の現行ImportVersionを読取り、`ExpectedPriorImportVersion=current`、`ExpectedNextImportVersion=current+1`、`TargetImportVersion=NULL`を台帳へ永続化する。これら期待値はCustomersV1更新より先に書き、適用後にのみTargetImportVersionへ実値を入れる。
 - CustomersV1更新は読取時のSharePoint item ETagを `If-Match` ヘッダーに付ける楽観的ロックとする。`ImportVersion`がPriorのままであることを条件にNextへ進め、`RunId=SourceRunId`も同じ更新で保存する。競合更新はHTTP 412となり、台帳を`conflict`にして中断し、自動で古い値を上書きしない。
