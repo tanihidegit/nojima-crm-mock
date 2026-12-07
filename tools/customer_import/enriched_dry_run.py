@@ -62,14 +62,15 @@ def transform(path):
             cnt["vendor_cells_before_split"]+=1; cnt["vendor_cells_after_split"]+=len(pieces)
             for piece in pieces:
                 cnt["assignment_estimate"]+=1; vendors.add(_norm(piece)); trades[hdr[i]]+=1
+        row_equipment=set()
         for i,x in row.items():
             marker=hdr.get(i,"")
             if marker.startswith("equipment:"):
                 _,category,kind=marker.split(":")
+                if _norm(x): row_equipment.add(category)
                 if _norm(x) and kind=="manufacturer": makers.add(_norm(x)); equipment_m[category]+=1
                 if _norm(x) and kind=="spec": equipment_s[category]+=1
-        for category in EQUIPMENT:
-            if equipment_m[category] or equipment_s[category]: equipment[category]+=1
+        for category in row_equipment: equipment[category]+=1
     return {"customers":{"total_rows":len(data),"convertible":cnt["customers_convertible"],"quarantined":cnt["customers_quarantined"],"contacts":contact},"properties":{"planned_records":len(data),"numeric":{k:dict(v) for k,v in nums.items()},"text_present":prop},"vendors":{"unique_candidates":len(vendors),"cells_before_split":cnt["vendor_cells_before_split"],"cells_after_split":cnt["vendor_cells_after_split"],"assignment_estimate":cnt["assignment_estimate"],"by_category":{k:sum(n for t,n in trades.items() if TRADE_CAT[t]==k) for k in CATEGORIES},"by_trade":{k:trades[k] for k in TRADES}},"equipment":{"by_category":{k:{"planned":equipment[k],"manufacturer_present":equipment_m[k],"spec_present":equipment_s[k],"both_present":min(equipment_m[k],equipment_s[k])} for k in EQUIPMENT},"unique_manufacturer_candidates":len(makers)}}
 def render(report):
     out=json.dumps(report,ensure_ascii=False,sort_keys=True,indent=2)
