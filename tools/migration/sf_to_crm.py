@@ -240,7 +240,8 @@ def convert(rows, schema, value_map=None, run_id="SF-DRYRUN-001"):
             ("CustomerStatus", ""), ("SalesRep", first.get("Account.Owner", "")), ("Area", area),
             ("RegisteredOn", reg), ("LastContactOn", last_on), ("NameNormalized", normalize_name(acc["name"])),
             ("DedupState", dedup), ("MergedIntoId", ""), ("RunId", run_id), ("LastContactNote", last_note),
-            ("ImportVersion", ""),
+            ("ImportVersion", ""), ("PostalCode", ""), ("Address", ""), ("Phone", ""), ("MobilePhone", ""),
+            ("CustomerNotes", ""), ("ContractedFlag", ""), ("ReferredByCustomerId", ""),
         ]))
 
         if area:
@@ -251,6 +252,9 @@ def convert(rows, schema, value_map=None, run_id="SF-DRYRUN-001"):
                 ("CustomerCode", cid), ("City", area), ("BuildingType", ""), ("BuiltYear", ""), ("RunId", run_id),
                 ("BuiltAgeBand", ""),  # BuiltYear 未設定のため空欄（推測で埋めない）
                 ("PostalCode", ""), ("StreetAddress", ""), ("AddressNormalized", ""), ("BuildingName", ""),
+                ("EntranceDirection", ""), ("TotalFloorAreaTsubo", ""), ("ConstructionMethod", ""),
+                ("UaValue", ""), ("QValue", ""), ("AcConversionValue", ""), ("SrUnitCount", ""),
+                ("InsuranceInfo", ""), ("PropertyNotes", ""),
             ]))
         else:
             issue(first_i, "PROPERTY_CITY_MISSING", "City", ref=aid)

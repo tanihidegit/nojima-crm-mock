@@ -51,9 +51,11 @@ DELIVERED = "引き渡し"
 
 HEADERS = {
     "customers": ["Title", "CustomerId", "CustomerType", "CustomerStatus", "SalesRep", "Area",
-                  "RegisteredOn", "LastContactOn", "NameNormalized", "DedupState", "MergedIntoId", "RunId", "LastContactNote"],
+                  "RegisteredOn", "LastContactOn", "NameNormalized", "DedupState", "MergedIntoId", "RunId", "LastContactNote",
+                  "PostalCode", "Address", "Phone", "MobilePhone", "CustomerNotes", "ContractedFlag", "ReferredByCustomerId"],
     "properties": ["Title", "PropertyId", "Customer", "CustomerCode", "City", "BuildingType", "BuiltYear", "RunId", "BuiltAgeBand",
-                   "PostalCode", "StreetAddress", "AddressNormalized", "BuildingName"],
+                   "PostalCode", "StreetAddress", "AddressNormalized", "BuildingName", "EntranceDirection", "TotalFloorAreaTsubo",
+                   "ConstructionMethod", "UaValue", "QValue", "AcConversionValue", "SrUnitCount", "InsuranceInfo", "PropertyNotes"],
     "work_history": ["Title", "WorkId", "Customer", "CustomerCode", "Property", "PropertyCode", "ContractCode",
                      "WorkClass", "WorkType", "StartDate", "CompletedOn", "WorkStatus", "Amount",
                      "AssignedTo", "Source", "SalesRecordedOn", "RunId",
@@ -265,6 +267,17 @@ def generate(count=1000, seed=SEED):
         properties.append({"Title": "%s 物件1(架空)" % dup["CustomerId"], "PropertyId": "B%04d" % pid,
                            "Customer": dup["CustomerId"], "CustomerCode": dup["CustomerId"],
                            "City": dup["Area"], "BuildingType": "戸建", "BuiltYear": r.randint(1965, 2022)})
+    # Additive schema columns have no synthetic source values; emit explicit blanks so every
+    # generated row has the same shape as the CSV headers and optional fields remain unset.
+    customer_extensions = ("PostalCode", "Address", "Phone", "MobilePhone", "CustomerNotes", "ContractedFlag", "ReferredByCustomerId")
+    property_extensions = ("EntranceDirection", "TotalFloorAreaTsubo", "ConstructionMethod", "UaValue", "QValue",
+                           "AcConversionValue", "SrUnitCount", "InsuranceInfo", "PropertyNotes")
+    for customer in customers:
+        for field in customer_extensions:
+            customer.setdefault(field, "")
+    for prop in properties:
+        for field in property_extensions:
+            prop.setdefault(field, "")
     return {"customers": customers, "properties": properties, "work_history": works}
 
 

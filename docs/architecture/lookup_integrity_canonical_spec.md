@@ -61,10 +61,12 @@ Lookup 列名は `Customer`（Properties / WorkHistory / AfterService）、`Cust
 | Payments | `CustomerId` | CustomersV1（`CustomerId`） | `CustomerCode` | ○ | 任意（G6） | L | 工事の顧客と一致させる（`WORK_CUSTOMER_MISMATCH`・L）。顧客を直接変えて工事とずらさない |
 | Payments | `Opportunity` | Opportunities（`OpportunityId`） | `OpportunityCode` | 任意 | 任意 | — | 自動生成予定行の冪等キー。旧行・手動行は空を許容 |
 | CustomerImportLedger | `TargetCustomerId` | CustomersV1（`CustomerId`） | — | ○ | — | C | 台帳行の適用先顧客。Lookup自体を宛先の正本とし、別コード列を持たない |
+| PropertyEquipment | `Property` | Properties（`PropertyId`） | `PropertyCode` | ○ | ○ | — | 設備仕様は必ず物件に紐づく |
+| PropertyEquipment | `Vendor` | Vendors（`VendorId`） | `VendorCode` | 任意 | 任意 | — | メーカーの業者マスタ登録がある場合に紐づける |
 
-**集計**: Lookup 19 本 = 対あり 15 本＋Code なし 4 本。Lookup 先は `CustomersV1`・`Properties`・`WorkHistory`・`Opportunities`・`Vendors` の 5 リスト。各先リストの業務キー（`CustomerId` / `PropertyId` / `WorkId` / `OpportunityId` / `VendorId`）は `unique=true`・索引付き【現行】。
+**集計**: Lookup 21 本 = 対あり 17 本＋Code なし 4 本。Lookup 先は `CustomersV1`・`Properties`・`WorkHistory`・`Opportunities`・`Vendors` の 5 リスト。各先リストの業務キー（`CustomerId` / `PropertyId` / `WorkId` / `OpportunityId` / `VendorId`）は `unique=true`・索引付き【現行】。
 
-**検証主体が「—」の組（現行コードに値一致の検査がない）**: `SubcontractAssignments` の 3 組、`Payments.Opportunity`、`AfterService.RelatedWork`（D は存在確認が中心で値一致は部分的）。これらは §4 の保証が**実装未確認**であり、§7（テスト）で穴として扱う。
+**検証主体が「—」の組（現行コードに値一致の検査がない）**: `SubcontractAssignments` の 3 組、`Payments.Opportunity`、`AfterService.RelatedWork`、`PropertyEquipment.Property`、`PropertyEquipment.Vendor`（D は存在確認が中心で値一致は部分的）。これらは §4 の保証が**実装未確認**であり、§7（テスト）で穴として扱う。
 
 ## 3. A-3. 整合性チェック仕様
 

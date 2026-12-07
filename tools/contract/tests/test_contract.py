@@ -439,8 +439,117 @@ class QueryTests(unittest.TestCase):
         self.assertTrue(C.SCHEMA["CustomersV1"]["fields"]["NameNormalized"]["indexed"])
         self.assertTrue(C.SCHEMA["WorkHistory"]["fields"]["CompletedOn"]["indexed"])
 
+    def test_high_schema_extensions_and_limits(self):
+        schema = json.loads(C.SCHEMA_PATH.read_text(encoding="utf-8-sig"))
+        by_name = {item["internalName"]: item for item in schema["lists"]}
+        self.assertEqual(len(by_name["CustomersV1"]["fields"]), 20)
+        self.assertEqual(len(by_name["Properties"]["fields"]), 21)  # 9 additive fields; index limit applies to indexed columns
+        expected_trades = ["解体", "地質調査", "仮設", "基礎", "電気", "配管", "大工", "屋根", "サッシ", "住設", "外壁", "塗装", "内装", "外構", "造園", "太陽光", "その他"]
+        assignments = {field["internalName"]: field for field in by_name["SubcontractAssignments"]["fields"]}
+        self.assertEqual(assignments["TradeCategory"]["choices"], expected_trades + ["FRP", "断熱", "換気", "建材"])
+        self.assertEqual(len(assignments["TradeSubcategory"]["choices"]), 39)
+        expected_extensions = {
+            "CustomersV1": {"PostalCode": ("Text", False), "Address": ("Text", False), "Phone": ("Text", False),
+                             "MobilePhone": ("Text", False), "CustomerNotes": ("Note", False),
+                             "ContractedFlag": ("Choice", True), "ReferredByCustomerId": ("Text", False)},
+            "Properties": {"EntranceDirection": ("Text", False), "TotalFloorAreaTsubo": ("Number", False),
+                           "ConstructionMethod": ("Text", False), "UaValue": ("Number", False), "QValue": ("Number", False),
+                           "AcConversionValue": ("Number", False), "SrUnitCount": ("Number", False),
+                           "InsuranceInfo": ("Text", False), "PropertyNotes": ("Note", False)},
+            "Vendors": {"VendorRole": ("Choice", True), "MainTrades": ("Note", False), "ContactPerson": ("Text", False),
+                        "Phone": ("Text", False), "Email": ("Text", False), "Notes": ("Note", False)},
+            "SubcontractAssignments": {"TradeSubcategory": ("Choice", True), "CustomerCode": ("Text", True),
+                                       "WarrantyNote": ("Note", False), "RunId": ("Text", True)},
+        }
+        for list_name, fields in expected_extensions.items():
+            actual = {field["internalName"]: field for field in by_name[list_name]["fields"]}
+            for field_name, (field_type, indexed) in fields.items():
+                field = actual[field_name]
+                self.assertEqual((field_type, False, indexed, False),
+                                 (field["type"], field["required"], field["indexed"], field["unique"]),
+                                 f"{list_name}.{field_name}")
+        self.assertEqual(["契約済", "未契約"], {field["internalName"]: field for field in by_name["CustomersV1"]["fields"]}["ContractedFlag"]["choices"])
+        self.assertEqual(["協力業者", "設備メーカー", "建材・商社", "その他"],
+                         {field["internalName"]: field for field in by_name["Vendors"]["fields"]}["VendorRole"]["choices"])
+        self.assertTrue({field["internalName"]: field for field in by_name["Vendors"]["fields"]}["VendorType"]["required"])
+        equipment = by_name["PropertyEquipment"]
+        self.assertEqual(len(equipment["fields"]), 12)
+        eq_fields = {field["internalName"]: field for field in equipment["fields"]}
+        self.assertEqual(eq_fields["Property"]["lookupList"], "Properties")
+        self.assertEqual(eq_fields["Vendor"]["lookupList"], "Vendors")
+        self.assertTrue(eq_fields["EquipmentId"]["required"] and eq_fields["EquipmentId"]["unique"])
+        for item in schema["lists"]:
+            self.assertLessEqual(sum(field["indexed"] for field in item["fields"]), 20, item["internalName"])
+            lookup_names = {field["internalName"] for field in item["fields"] if field["type"] in ("Lookup", "User")}
+            self.assertTrue(all(sum(name in lookup_names for name in view.get("fields", [])) <= 12 for view in item.get("views", [])), item["internalName"])
+        self.assertEqual(by_name["CustomersV1"]["fields"][4]["internalName"], "Area")
+        self.assertEqual(C.KEY_FIELD["PropertyEquipment"], "EquipmentId")
+        self.assertTrue(C.is_key("PropertyEquipment", "EQ1-A"))
+        self.assertFalse(C.is_key("PropertyEquipment", "EQ_bad"))
+
     def test_next_link_accepts_the_encoded_quote_form(self):
         C.validate_next_link("Properties", "/_api/web/lists/getbyurl(%27Lists/Properties%27)/items?$skiptoken=Paged%3dTRUE")
+
+
+class HighSchemaRuntimeContractTests(unittest.TestCase):
+    def equipment(self, **over):
+        row = {
+            "Id": 1, "Title": "設備仕様(合成)", "EquipmentId": "EQ-0001",
+            "Property": {"Id": 3, "PropertyId": "B0001"}, "PropertyCode": "B0001",
+            "CustomerCode": None, "WorkCode": None, "EquipmentCategory": "キッチン",
+            "Manufacturer": "合成メーカー", "Vendor": None, "VendorCode": None,
+            "ModelSpec": None, "WarrantyNote": None, "RunId": None,
+        }
+        row.update(over)
+        return row
+
+    def test_property_equipment_validate_item_success_and_optional_omission(self):
+        self.assertEqual("EQ-0001", C.validate_item("PropertyEquipment", self.equipment())["EquipmentId"])
+        optional_omitted = self.equipment()
+        for name in ("CustomerCode", "WorkCode", "Manufacturer", "Vendor", "VendorCode", "ModelSpec", "WarrantyNote", "RunId"):
+            optional_omitted.pop(name)
+        self.assertEqual("EQ-0001", C.validate_item("PropertyEquipment", optional_omitted)["EquipmentId"])
+        with self.assertRaises(CE) as cm:
+            C.validate_item("PropertyEquipment", self.equipment(PropertyCode="B0002"))
+        self.assertEqual("LOOKUP_INCONSISTENT", str(cm.exception))
+        with self.assertRaises(CE) as cm:
+            C.validate_item("PropertyEquipment", self.equipment(Vendor={"Id": 4, "VendorId": "V0001"}, VendorCode="V0002"))
+        self.assertEqual("LOOKUP_INCONSISTENT", str(cm.exception))
+        with self.assertRaises(CE) as cm:
+            C.validate_item("PropertyEquipment", self.equipment(EquipmentId=None))
+        self.assertEqual("REQUIRED_MISSING", str(cm.exception))
+        with self.assertRaises(CE) as cm:
+            C.validate_item("PropertyEquipment", self.equipment(EquipmentCategory="架空区分"))
+        self.assertEqual("CHOICE_UNKNOWN", str(cm.exception))
+
+    def test_property_equipment_key_pattern_accepts_standard_and_migration_keys(self):
+        for key in ("EQ-0001", "EQW1-DE8396A6B1447122C44F"):
+            self.assertTrue(C.is_key("PropertyEquipment", key), key)
+        for key in ("EQ-", "EQ---"):
+            self.assertFalse(C.is_key("PropertyEquipment", key), key)
+
+    def test_added_column_types_are_validated_at_runtime(self):
+        rows = {
+            "CustomersV1": (customer(), {"PostalCode": "340-0011", "Address": "埼玉県草加市(合成)", "Phone": "03-0000-0000", "MobilePhone": "090-0000-0000", "CustomerNotes": "合成メモ", "ContractedFlag": "契約済", "ReferredByCustomerId": "C1002"}),
+            "Properties": (prop(), {"EntranceDirection": "南", "TotalFloorAreaTsubo": 32.5, "ConstructionMethod": "木造", "UaValue": 0.46, "QValue": 1.2, "AcConversionValue": 6, "SrUnitCount": 2, "InsuranceInfo": "合成保険", "PropertyNotes": "合成メモ"}),
+            "Vendors": ({"Id": 1, "Title": "業者(合成)", "VendorId": "V0001", "VendorName": "業者", "VendorNameNormalized": "ぎょうしゃ", "VendorType": valid_choice("Vendors", "VendorType"), "Status": valid_choice("Vendors", "Status")}, {"VendorRole": "設備メーカー", "MainTrades": "合成工種", "ContactPerson": "担当A", "Phone": "03-0000-0000", "Email": "vendor@example.test", "Notes": "合成メモ"}),
+            "SubcontractAssignments": ({"Id": 1, "Title": "割当(合成)", "AssignmentId": "SA-0001", "Property": {"Id": 3, "PropertyId": "B0001"}, "PropertyCode": "B0001", "Work": {"Id": 5, "WorkId": "W0001"}, "WorkCode": "W0001", "TradeCategory": "大工", "Vendor": {"Id": 8, "VendorId": "V0001"}, "VendorCode": "V0001"}, {"TradeSubcategory": "プレカット", "CustomerCode": "C1001", "WarrantyNote": "合成保証", "RunId": "run-001"}),
+        }
+        for name, (row, added) in rows.items():
+            with self.subTest(list=name):
+                C.validate_item(name, dict(row, **added))
+        bad_values = (
+            ("CustomersV1", customer(), {"CustomerNotes": 5}, "FIELD_TYPE"),
+            ("CustomersV1", customer(), {"ContractedFlag": "仮契約"}, "CHOICE_UNKNOWN"),
+            ("Properties", prop(), {"TotalFloorAreaTsubo": "32.5"}, "FIELD_TYPE"),
+            ("Vendors", rows["Vendors"][0], {"VendorRole": "架空区分", "VendorType": valid_choice("Vendors", "VendorType"), "Status": valid_choice("Vendors", "Status")}, "CHOICE_UNKNOWN"),
+            ("SubcontractAssignments", rows["SubcontractAssignments"][0], {"TradeSubcategory": "架空工種"}, "CHOICE_UNKNOWN"),
+            ("SubcontractAssignments", rows["SubcontractAssignments"][0], {"WarrantyNote": 5}, "FIELD_TYPE"),
+        )
+        for name, row, change, code in bad_values:
+            with self.subTest(list=name, change=change), self.assertRaises(CE) as cm:
+                C.validate_item(name, dict(row, **change))
+            self.assertEqual(code, str(cm.exception))
 
 
 class ContractFileTests(unittest.TestCase):
@@ -456,7 +565,11 @@ class ContractFileTests(unittest.TestCase):
     def test_contract_agrees_with_the_loader_fixture_schema_names(self):
         loader = json.loads((C.ROOT / "tools" / "loader" / "tests" / "fixtures" / "lists.json").read_text(encoding="utf-8"))
         for l in loader["lists"]:
-            self.assertEqual({f["internalName"] for f in l["fields"]}, set(C.SCHEMA[l["internalName"]]["fields"]))
+            fixture_fields = {f["internalName"]: f for f in l["fields"]}
+            schema_fields = C.SCHEMA[l["internalName"]]["fields"]
+            self.assertEqual(set(fixture_fields), set(schema_fields), l["internalName"])
+            for name, field in fixture_fields.items():
+                self.assertEqual(field, schema_fields[name], (l["internalName"], name))
 
 
 # Issue #95 phase 1 (Salesforce retirement): add-only schema extension. Existing columns are pinned by fingerprint.
@@ -520,7 +633,7 @@ class SalesforceRetirePhase1SchemaTests(unittest.TestCase):
             self.assertFalse(x["required"] or x["unique"], col)          # optional: blank is allowed
             self.assertNotIn("default", x, col)                          # blank by default (no implicit default)
             self.assertIsNone(x["lookupList"])
-        self.assertEqual(len(ADDED_COLUMNS) + len(LINKAGE_COLUMNS) + 7, sum(len(l["fields"]) - EXISTING_COLUMNS[l["internalName"]][1] for l in self.doc["lists"]
+        self.assertEqual(len(ADDED_COLUMNS) + len(LINKAGE_COLUMNS) + 7 + 7 + 9, sum(len(l["fields"]) - EXISTING_COLUMNS[l["internalName"]][1] for l in self.doc["lists"]
                                                   if l["internalName"] in EXISTING_COLUMNS))
 
     def test_views_are_unchanged(self):
@@ -614,15 +727,15 @@ class ActivityLogsTests(unittest.TestCase):
 
     def test_existing_lists_are_untouched(self):
         doc = json.loads(C.SCHEMA_PATH.read_text(encoding="utf-8-sig"))
-        self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService", "Vendors", "SubcontractAssignments", "Payments", "MonthlyPaymentsSnapshot", "MonthlyPaymentsSnapshotLine", "CustomerImportLedger"], [l["internalName"] for l in doc["lists"]])
+        self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService", "Vendors", "SubcontractAssignments", "Payments", "MonthlyPaymentsSnapshot", "MonthlyPaymentsSnapshotLine", "CustomerImportLedger", "PropertyEquipment"], [l["internalName"] for l in doc["lists"]])
         by = {l["internalName"]: l for l in doc["lists"]}
-        self.assertEqual({"CustomersV1": 13, "Properties": 12, "WorkHistory": 29, "ActivityLogs": 11,
-                          "Opportunities": 24, "AfterService": 19, "Vendors": 5, "SubcontractAssignments": 10, "Payments": 20,
-                          "MonthlyPaymentsSnapshot": 11, "MonthlyPaymentsSnapshotLine": 12, "CustomerImportLedger": 11},
+        self.assertEqual({"CustomersV1": 20, "Properties": 21, "WorkHistory": 29, "ActivityLogs": 11,
+                          "Opportunities": 24, "AfterService": 19, "Vendors": 11, "SubcontractAssignments": 14, "Payments": 20,
+                          "MonthlyPaymentsSnapshot": 11, "MonthlyPaymentsSnapshotLine": 12, "CustomerImportLedger": 11, "PropertyEquipment": 12},
                          {name: len(lst["fields"]) for name, lst in by.items()})
         for name, (_digest, n) in EXISTING_COLUMNS.items():
             self.assertEqual(n + sum(1 for c in ADDED_COLUMNS + LINKAGE_COLUMNS if c[0] == name) +
-                             {"Properties": 4, "WorkHistory": 3, "Opportunities": 1, "AfterService": 2}.get(name, 0),
+                             {"CustomersV1": 7, "Properties": 13, "WorkHistory": 3, "Opportunities": 1, "AfterService": 2}.get(name, 0),
                              len(by[name]["fields"]), name)
             for fld in by[name]["fields"]:
                 for k in ("min", "max", "maxLength"):
