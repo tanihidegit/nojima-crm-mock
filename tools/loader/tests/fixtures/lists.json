@@ -161,6 +161,86 @@
           "choices": [],
           "lookupList": null,
           "lookupField": null
+        },
+        {
+          "internalName": "PostalCode",
+          "displayName": "郵便番号",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Address",
+          "displayName": "住所",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Phone",
+          "displayName": "電話番号",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "MobilePhone",
+          "displayName": "携帯番号",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "CustomerNotes",
+          "displayName": "備考",
+          "type": "Note",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "ContractedFlag",
+          "displayName": "契約済フラグ",
+          "type": "Choice",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "契約済",
+            "未契約"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "ReferredByCustomerId",
+          "displayName": "紹介元顧客ID",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
         }
       ],
       "views": [
@@ -334,6 +414,105 @@
           "internalName": "BuildingName",
           "displayName": "建物識別名",
           "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "EntranceDirection",
+          "displayName": "玄関向",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "TotalFloorAreaTsubo",
+          "displayName": "延面積(坪)",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "ConstructionMethod",
+          "displayName": "工法",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "UaValue",
+          "displayName": "UA値",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "QValue",
+          "displayName": "q値",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "AcConversionValue",
+          "displayName": "AC換算値",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "SrUnitCount",
+          "displayName": "SR台数",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "InsuranceInfo",
+          "displayName": "保険",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "PropertyNotes",
+          "displayName": "特記事項",
+          "type": "Note",
           "required": false,
           "indexed": false,
           "unique": false,

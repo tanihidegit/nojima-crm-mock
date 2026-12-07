@@ -39,7 +39,7 @@ class SchemaTests(unittest.TestCase):
     def test_top_level(self):
         self.assertEqual(set(SCHEMA_DOC), {"schemaVersion", "lists"})
         self.assertEqual(SCHEMA_DOC["schemaVersion"], 1)
-        self.assertEqual({l["name"] for l in SCHEMA_DOC["lists"]}, {"顧客V1(検証用)", "物件", "工事履歴", "活動履歴", "商談", "アフター管理", "業者マスタ", "協力業者割当", "入金管理", "月次入金スナップショット", "月次入金スナップショット明細", "顧客インポート照合台帳"})
+        self.assertEqual({l["name"] for l in SCHEMA_DOC["lists"]}, {"顧客V1(検証用)", "物件", "工事履歴", "活動履歴", "商談", "アフター管理", "業者マスタ", "協力業者割当", "入金管理", "月次入金スナップショット", "月次入金スナップショット明細", "顧客インポート照合台帳", "設備メーカー仕様"})
 
     def test_lists_and_fields(self):
         self.assertEqual(len(LISTS), len(SCHEMA_DOC["lists"]), "list internalNames unique")
@@ -106,6 +106,8 @@ class SchemaTests(unittest.TestCase):
                         code_col = {"Customer": "CustomerCode", "Property": "PropertyCode", "RelatedWork": "RelatedWorkCode"}[f["internalName"]]
                         self.assertEqual(f["internalName"] == "RelatedWork", f["indexed"], "AfterService lookup indexing is explicit")
                         self.assertTrue(by_name[code_col]["indexed"], code_col + " must be indexed")
+                    elif l["internalName"] == "PropertyEquipment" and f["internalName"] == "Vendor":
+                        self.assertFalse(f["indexed"], "optional equipment vendor lookup is intentionally unindexed")
                     else:
                         self.assertTrue(f["indexed"], "lookup columns are indexed")
                 else:
@@ -161,7 +163,7 @@ class SeedTests(unittest.TestCase):
         self.assertGreaterEqual(len(first["work_history"]), 500)
         digest = hashlib.sha256(
             repr(first).encode("utf-8")).hexdigest()
-        self.assertEqual(digest, "93c50571023f2fe2b52e9d8e492caa86ea62ff28cd1733da68cc12ef4c06f2c5")
+        self.assertEqual(digest, "d970db037be73fcad5c01c2be798dcaf7ccd041db0573352f490ae49fbb5c218")
 
     def test_counts(self):
         self.assertGreaterEqual(len(DATA["customers"]), 1000)
