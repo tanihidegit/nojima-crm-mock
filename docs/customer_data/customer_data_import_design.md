@@ -1,6 +1,6 @@
 # 顧客データ.xlsx → CustomersV1 バッチインポート設計
 
-**状態:** 顧客取込と実環境連携は設計段階。CustomersV1.ImportVersionはPR #253でmainへ反映済み、CustomerImportLedger schema/contractは本HIGH schema PRで定義済み。合成fixtureによるオフライン検証のみ実施し、実データの取込、Excel原本の複製・出力、SharePoint接続/書込は行わない。
+**状態:** 顧客取込と実環境連携は設計段階。CustomersV1.ImportVersionはPR #253でmainへ反映済み、CustomerImportLedger schema/contractはPR #260で定義済み。ただしCustomerImportLedgerを永続化するSharePoint adapterはなく、現行のcustomer importフローはledgerのページ取得・作成/更新処理から契約helperを呼び出していないため、ペア一意性・宛先不変性は実取込境界で未強制。特に複数runner間のpair lockも、再試行時のTargetCustomerId固定も実行時には保証しない。永続adapter・分散排他方式の調査設計と統合は別HIGH変更で行い、その実装と合成回帰テストが完了するまで取込適用を許可しない。合成fixtureによるオフライン検証のみ実施し、実データの取込、Excel原本の複製・出力、SharePoint接続/書込は行わない。
 **基準:** `origin/main` `f5dfebab9d6ed97c2bf51ea5174c00ccebb50c76` (2026-12-07取得)。
 **対象:** オーナー管理の `C:\Users\tanih\デスクトップ\顧客データ.xlsx`。本書はその実ファイルをこの作業で開かず、既存のヘッダー確認記録だけを参照する。既存記録では `令和5年度` 1シート、627行、78列、見出し行2–3とされる。顧客データ行・個人情報はPRに含めない。
 
@@ -60,10 +60,10 @@
 
 ## 6. 差分適用、削除候補、監査
 
-1. 取込元行を安定キーで `CustomerImportLedger` とCustomersV1へ照合し、`新規`、`更新`、`スキップ`、`要確認`、`削除候補`へ分類する。氏名だけで既存行を上書きしない。
+1. 取込元行を安定キーで `CustomerImportLedger` とCustomersV1へ照合し、`新規`、`更新`、`スキップ`、`要確認`、`削除候補`へ分類する。氏名だけで既存行を上書きしない。現行コードは永続台帳lookupを行わないため、この手順はadapter統合後に実装・検証する。
 2. 更新は承認済みクロスウォークの列に限定し、空欄で既存値を消さない（明示的クリアは個別承認）。CRM側で人が更新した項目とソース更新の優先順位を事前合意する。
 3. ソースに見当たらない顧客は削除候補としてレポートするだけ。CustomersV1に削除フラグ列はないため、削除・無効化・Choice状態への代用をしない。候補を管理者が照合し、必要な無効化方式は別途決定する。
-4. 既定はdry-runで、CustomersV1には一切書き込まない。schema/contractで定義済みの`CustomerImportLedger`を利用する実装では、作成/更新入口で全ページを読み、ペア重複と宛先不変性を検証した後にのみ`Action=dry-run`等を記録する。SharePoint実装・実リスト作成・本番適用はこの設計文書やschema PRの範囲に含まれず、独立レビュー、運用承認、バックアップ、同一ファイル指紋の再確認後に別途実施する。出力/台帳はRunId、SourceRowKey、対象CustomerId、処理区分、匿名化エラーコード、件数に限り、氏名/住所/電話/自由記述を含めない。
+4. 既定はdry-runで、CustomersV1には一切書き込まない。契約helperは全ページ照合・ペア排他・宛先不変性のコールバック境界を定義するが、現行customer import処理から未接続であり、SharePoint永続adapterも存在しない。現時点では複数runner間のpair lockも、同一(SourceRowKey, SourceRunId)のretryでTargetCustomerIdを変更できないことも実行時に保証されない。永続adapterと分散排他方式の調査・設計・統合は別HIGH変更として行い、作成/更新入口からhelperを呼ぶ統合テストが完了するまではCustomerImportLedgerを使うdry-run/適用を稼働済みとみなさない。実リスト作成・本番適用は独立レビュー、運用承認、バックアップ、同一ファイル指紋の再確認後に別途実施する。出力/台帳はRunId、SourceRowKey、対象CustomerId、処理区分、匿名化エラーコード、件数に限り、氏名/住所/電話/自由記述を含めない。
 5. `Action` は記録の実行状態 (`dry-run` / `applied`)、`PlannedAction` は行の処理区分 (`新規` / `更新` / `スキップ` / `削除候補`) とし、同じ列に混在させない。dry-runで作られた台帳行を本番適用成功時に更新する。適用失敗は `dry-run` のまま残し、失敗理由コードを個人情報なしで記録して再実行対象とする。
 
 ### 照合台帳仕様（HIGH schema contract）
@@ -84,8 +84,8 @@
 | `Notes` | Note | 合成データ/匿名化された処理メモ。自由記述の個人情報を含めない。 |
 
 - `SourceRowKey` は同一論理Excel行を識別し、複数回の取込でも同じ値を使う。顧客IDがある場合はそのID、複数行を顧客に対応させる場合は顧客ID+安定した行内連番を用いる。行番号だけを使う場合は並替え/行挿入が識別子を変えるため、都度全件照合する。
-- `SourceRunId` は1回の取込実行を識別し、開始時にUUIDまたは日時+操作者で発行する。冪等性キーは `(SourceRowKey, SourceRunId)` ペアであり、`SourceRowKey` 単独では一意ではない。contract.pyは単一列uniqueのみ表現するためSharePoint行キーには必須・一意の`LedgerId`を使う。`write_ledger_item`はペア単位の排他ロック内で全ページを取得し、既存ペアを検査した後にのみcreateまたはupdate callbackを呼ぶ。RunId全体の排他は重複防止の代替にならない。
-- `TargetCustomerId` は必須Lookupであり、台帳行作成前に承認済みの宛先へ解決する。宛先未確定なら作成を拒否する。`write_ledger_item`は再試行時の既存DTOと更新候補を比較し、宛先変更を拒否したうえで既存LedgerIdの行のみ更新する。オフライン取込ハーネスも同一ペアを別CustomerIdへ向ける計画/適用を拒否する。
+- `SourceRunId` は1回の取込実行を識別し、開始時にUUIDまたは日時+操作者で発行する。冪等性キーは `(SourceRowKey, SourceRunId)` ペアであり、`SourceRowKey` 単独では一意ではない。contract.pyは単一列uniqueのみ表現するためSharePoint行キーには必須・一意の`LedgerId`を使う。`write_ledger_item` helperはadapter提供のlock callback内で全ページ取得・重複検査後にcreate/update callbackを呼ぶ契約を表すが、永続adapter/lock実装やcustomer importフローへの接続は未実装である。したがって複数runner間のpair lockは実行時保証ではなく、別HIGH adapter統合で保証方式を設計・検証する。RunId全体の排他は重複防止の代替にならない。
+- `TargetCustomerId` は必須Lookupであり、台帳行作成前に承認済みの宛先へ解決する。宛先未確定なら作成を拒否する。`write_ledger_item` helperは再試行候補の宛先変更を拒否する契約を表すが、実取込フローに未接続であるため現時点では実行時保証ではない。オフライン取込ハーネスの同一ペア宛先変更拒否も合成状態機械のテストであり、永続台帳や複数runnerの挙動を検証するものではない。
 - 冪等性の対象は同一 `(SourceRowKey, SourceRunId)` の再試行のみ。同じペアの `Action=applied` はスキップする。同じSourceRowKeyでも異なるSourceRunIdなら新しい履歴行を作り、最新の承認済み差分を更新として適用できる（過去RunId横断の永久スキップは禁止）。中断した同一RunIdを再開するときだけ、そのRunIdで完了済みの行をスキップする。
 - 同一ペアには台帳行を1つだけ持つ。pending/failed/conflict/staleから再開する場合は既存行を再利用し、新しいPrior/Nextを永続化してからActionをpendingに戻す（appliedは変更しない）。再試行ごとの履歴が必要ならAttempt履歴を別設計する。
 - CustomersV1.ImportVersion (Number, Required=false) はPR #253で追加済み。初回作成はNULLから1、以降の更新ごとに現行値から+1とし、呼び出し側で初期値を扱う。CustomersV1への更新は `ImportVersion` と `RunId=SourceRunId` を同じ更新要求で保存する。成功した台帳の `applied` 行には `TargetImportVersion` として適用後版を記録し、どのRunIdがどの版を適用したか照合する。
