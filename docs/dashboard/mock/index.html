@@ -1,1 +1,318 @@
-<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>3役割＋管理者ダッシュボード案（ローカルモック）</title><style>:root{color-scheme:light;--ink:#242424;--muted:#515151;--line:#d1d1d1;--blue:#075a9c;--pale:#f4f7fa;--red:#8f1d1d}*{box-sizing:border-box}body{margin:0;background:#f7f7f7;color:var(--ink);font:16px/1.55 "Segoe UI","Yu Gothic UI",Meiryo,sans-serif}.top{background:#075a9c;color:#fff;padding:12px max(16px,calc((100% - 1100px)/2))}.top nav{display:flex;gap:14px;flex-wrap:wrap}.top a{color:#fff}.notice{padding:10px 16px;background:#fff4ce;border-bottom:1px solid #b89b39;color:#3d3000}main{max-width:1100px;margin:auto;padding:20px 16px}h1{font-size:26px;margin:4px 0}h2{font-size:19px;margin:0 0 8px}h3{font-size:16px;margin:0 0 6px}.muted,footer{color:var(--muted);font-size:14px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:14px 0}.card{background:#fff;border:1px solid var(--line);padding:14px;border-radius:4px}.value{font-size:30px;font-weight:700}.tag{font-size:13px;color:#333}.board{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px;margin:12px 0}.stage{background:#fff;border:1px solid var(--line);padding:10px;border-top:4px solid #075a9c}.stage b{display:block;font-size:22px}.tablewrap{overflow-x:auto}table{width:100%;border-collapse:collapse;background:#fff}th,td{text-align:left;border:1px solid var(--line);padding:8px}th{background:#eaf1f7}a{color:#064f87}footer{padding:18px 0}.alert{color:var(--red);font-weight:700}.actions{display:flex;gap:10px;flex-wrap:wrap}.actions a{display:inline-block;padding:8px 12px;background:#eaf1f7;border:1px solid #075a9c;border-radius:3px}@media(max-width:600px){main{padding:14px 10px}th,td{padding:6px;font-size:14px}}</style></head><body><header class="top"><nav aria-label="役割別ダッシュボード"><a href="index.html">一覧</a><a href="dashboard_sales.html">営業</a><a href="dashboard_work.html">工事</a><a href="dashboard_design.html">設計</a><a href="dashboard_admin_payments.html">管理者（経理）</a><a href="pipeline_afterservice_poc.html">商談・アフター PoC</a></nav></header><div class="notice">架空の合成データのみを使用するローカル確認用モックです。実システム・売上正本ではありません。</div><main><h1>3役割＋管理者ダッシュボード案</h1><p class="muted">権限境界のブラウザ確認用 / 基準日 2026-12-07 / 表示値はすべて検証用の架空値</p><h2>ローカル確認用ダッシュボード</h2><p>PR #222 の役割別ダッシュボード v3 と PR #224 / #228 の Payments 権限・統合仕様に沿った画面モックです。</p><div class="grid"><article class="card"><h3><a href="dashboard_sales.html">営業ダッシュボード v3</a></h3><p>Payments Read。7段階商談、見込金額注記、入金サマリのみ。</p></article><article class="card"><h3><a href="dashboard_work.html">工事担当ダッシュボード v3</a></h3><p>Payments Read。進捗ボード、アフター対応、入金サマリ。</p></article><article class="card"><h3><a href="dashboard_design.html">設計担当ダッシュボード v3</a></h3><p>Payments 権限なし。入金・Payments 項目は非表示。</p></article><article class="card"><h3><a href="dashboard_admin_payments.html">管理者（経理）Payments ダッシュボード</a></h3><p>Payments Full。要補完、期日超過、未収残高、月次締め確認。</p></article><article class="card"><h3><a href="pipeline_afterservice_poc.html">商談フェーズ・アフター対応 PoC</a></h3><p>既存のローカル専用 PoC を確認。</p></article></div><h2>権限マトリクス</h2><div class="tablewrap"><table><thead><tr><th>役割</th><th>Payments権限</th><th>モック表示</th></tr></thead><tbody><tr><td>営業</td><td>Read</td><td>入金状況サマリのみ。編集・補完・請求状態変更なし。</td></tr><tr><td>工事</td><td>Read</td><td>入金状況サマリのみ。編集・補完・請求状態変更なし。</td></tr><tr><td>設計</td><td>なし</td><td>Payments セクション・金額操作・リンクなし。</td></tr><tr><td>管理者（経理）</td><td>Full</td><td>専用ページに全社入金・未収・締め確認を表示。</td></tr></tbody></table></div><p>すべて架空の合成値です。Payments は入金進捗参照用で、売上の正本ではありません。</p><footer>この画面は導線・情報設計の確認用です。SharePoint/M365 への接続・更新操作はありません。</footer></main></body></html>
+<!DOCTYPE html>
+<html lang="ja">
+ <head>
+  <meta charset="utf-8"/>
+  <meta content="width=device-width,initial-scale=1" name="viewport"/>
+  <title>
+   3役割＋管理者ダッシュボード案（ローカルモック）
+  </title>
+  <style>
+   :root {
+  color-scheme:light;
+  --ink:#242424;
+  --muted:#515151;
+  --line:#d1d1d1;
+  --blue:#075a9c;
+  --pale:#f4f7fa;
+  --red:#8f1d1d
+}
+* {
+  box-sizing:border-box
+}
+body {
+  margin:0;
+  background:#f7f7f7;
+  color:var(--ink);
+  font:16px/1.55 "Segoe UI","Yu Gothic UI",Meiryo,sans-serif
+}
+.top {
+  background:#075a9c;
+  color:#fff;
+  padding:12px max(16px,calc((100% - 1100px)/2))
+}
+.top nav {
+  display:flex;
+  gap:14px;
+  flex-wrap:wrap
+}
+.top a {
+  color:#fff
+}
+.notice {
+  padding:10px 16px;
+  background:#fff4ce;
+  border-bottom:1px solid #b89b39;
+  color:#3d3000
+}
+main {
+  max-width:1100px;
+  margin:auto;
+  padding:20px 16px
+}
+h1 {
+  font-size:26px;
+  margin:4px 0
+}
+h2 {
+  font-size:19px;
+  margin:0 0 8px
+}
+h3 {
+  font-size:16px;
+  margin:0 0 6px
+}
+.muted,footer {
+  color:var(--muted);
+  font-size:14px
+}
+.grid {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+  gap:12px;
+  margin:14px 0
+}
+.card {
+  background:#fff;
+  border:1px solid var(--line);
+  padding:14px;
+  border-radius:4px
+}
+.value {
+  font-size:30px;
+  font-weight:700
+}
+.tag {
+  font-size:13px;
+  color:#333
+}
+.board {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(135px,1fr));
+  gap:8px;
+  margin:12px 0
+}
+.stage {
+  background:#fff;
+  border:1px solid var(--line);
+  padding:10px;
+  border-top:4px solid #075a9c
+}
+.stage b {
+  display:block;
+  font-size:22px
+}
+.tablewrap {
+  overflow-x:auto
+}
+table {
+  width:100%;
+  border-collapse:collapse;
+  background:#fff
+}
+th,td {
+  text-align:left;
+  border:1px solid var(--line);
+  padding:8px
+}
+th {
+  background:#eaf1f7
+}
+a {
+  color:#064f87
+}
+footer {
+  padding:18px 0
+}
+.alert {
+  color:var(--red);
+  font-weight:700
+}
+.actions {
+  display:flex;
+  gap:10px;
+  flex-wrap:wrap
+}
+.actions a {
+  display:inline-block;
+  padding:8px 12px;
+  background:#eaf1f7;
+  border:1px solid #075a9c;
+  border-radius:3px
+}
+@media(max-width:600px) {
+  main {
+    padding:14px 10px
+  }
+  th,td {
+    padding:6px;
+    font-size:14px
+  }
+}
+  </style>
+ </head>
+ <body>
+  <header class="top">
+   <nav aria-label="役割別ダッシュボード">
+    <a href="index.html">
+     一覧
+    </a>
+    <a href="dashboard_sales.html">
+     営業
+    </a>
+    <a href="dashboard_work.html">
+     工事
+    </a>
+    <a href="dashboard_design.html">
+     設計
+    </a>
+    <a href="dashboard_admin_payments.html">
+     管理者（経理）
+    </a>
+    <a href="pipeline_afterservice_poc.html">
+     商談・アフター PoC
+    </a>
+   </nav>
+  </header>
+  <div class="notice">
+   架空の合成データのみを使用するローカル確認用モックです。実システム・売上正本ではありません。
+  </div>
+  <main>
+   <h1>
+    3役割＋管理者ダッシュボード案
+   </h1>
+   <p class="muted">
+    権限境界のブラウザ確認用 / 基準日 2026-12-07 / 表示値はすべて検証用の架空値
+   </p>
+   <h2>
+    ローカル確認用ダッシュボード
+   </h2>
+   <p>
+    PR #222 の役割別ダッシュボード v3 と PR #224 / #228 の Payments 権限・統合仕様に沿った画面モックです。
+   </p>
+   <div class="grid">
+    <article class="card">
+     <h3>
+      <a href="dashboard_sales.html">
+       営業ダッシュボード v3
+      </a>
+     </h3>
+     <p>
+      Payments Read。7段階商談、見込金額注記、入金サマリのみ。
+     </p>
+    </article>
+    <article class="card">
+     <h3>
+      <a href="dashboard_work.html">
+       工事担当ダッシュボード v3
+      </a>
+     </h3>
+     <p>
+      Payments Read。進捗ボード、アフター対応、入金サマリ。
+     </p>
+    </article>
+    <article class="card">
+     <h3>
+      <a href="dashboard_design.html">
+       設計担当ダッシュボード v3
+      </a>
+     </h3>
+     <p>
+      Payments 権限なし。入金・Payments 項目は非表示。
+     </p>
+    </article>
+    <article class="card">
+     <h3>
+      <a href="dashboard_admin_payments.html">
+       管理者（経理）Payments ダッシュボード
+      </a>
+     </h3>
+     <p>
+      Payments Full。要補完、期日超過、未収残高、月次締め確認。
+     </p>
+    </article>
+    <article class="card">
+     <h3>
+      <a href="pipeline_afterservice_poc.html">
+       商談フェーズ・アフター対応 PoC
+      </a>
+     </h3>
+     <p>
+      既存のローカル専用 PoC を確認。
+     </p>
+    </article>
+   </div>
+   <h2>
+    権限マトリクス
+   </h2>
+   <div class="tablewrap">
+    <table>
+     <thead>
+      <tr>
+       <th>
+        役割
+       </th>
+       <th>
+        Payments権限
+       </th>
+       <th>
+        モック表示
+       </th>
+      </tr>
+     </thead>
+     <tbody>
+      <tr>
+       <td>
+        営業
+       </td>
+       <td>
+        Read
+       </td>
+       <td>
+        入金状況サマリのみ。編集・補完・請求状態変更なし。
+       </td>
+      </tr>
+      <tr>
+       <td>
+        工事
+       </td>
+       <td>
+        Read
+       </td>
+       <td>
+        入金状況サマリのみ。編集・補完・請求状態変更なし。
+       </td>
+      </tr>
+      <tr>
+       <td>
+        設計
+       </td>
+       <td>
+        なし
+       </td>
+       <td>
+        Payments セクション・金額操作・リンクなし。
+       </td>
+      </tr>
+      <tr>
+       <td>
+        管理者（経理）
+       </td>
+       <td>
+        Full
+       </td>
+       <td>
+        専用ページに全社入金・未収・締め確認を表示。
+       </td>
+      </tr>
+     </tbody>
+    </table>
+   </div>
+   <p>
+    すべて架空の合成値です。Payments は入金進捗参照用で、売上の正本ではありません。
+   </p>
+   <footer>
+    この画面は導線・情報設計の確認用です。SharePoint/M365 への接続・更新操作はありません。
+   </footer>
+  </main>
+ </body>
+</html>

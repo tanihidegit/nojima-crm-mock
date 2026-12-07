@@ -11,7 +11,7 @@
 
 ### ランディング/一次遷移(ホップ 1)
 
-- `dashboard/mock/dashboard_design.html` → `dashboard/mock/dashboard_admin_payments.html`, `dashboard/mock/dashboard_sales.html`, `dashboard/mock/dashboard_work.html`, `dashboard/mock/index.html`, `dashboard/mock/pipeline_afterservice_poc.html`
+- `dashboard/mock/dashboard_design.html` → `dashboard/mock/dashboard_sales.html`, `dashboard/mock/dashboard_work.html`, `dashboard/mock/index.html`, `dashboard/mock/pipeline_afterservice_poc.html`
 - `dashboard/mock/dashboard_sales.html` → `dashboard/mock/dashboard_admin_payments.html`, `dashboard/mock/dashboard_design.html`, `dashboard/mock/dashboard_work.html`, `dashboard/mock/index.html`, `dashboard/mock/pipeline_afterservice_poc.html`
 - `dashboard/mock/dashboard_work.html` → `dashboard/mock/dashboard_admin_payments.html`, `dashboard/mock/dashboard_design.html`, `dashboard/mock/dashboard_sales.html`, `dashboard/mock/index.html`, `dashboard/mock/pipeline_afterservice_poc.html`
 - `dashboard/mocks/dash_area.html` → `dashboard/mock/dashboard_design.html`, `dashboard/mock/dashboard_sales.html`, `dashboard/mock/dashboard_work.html`, `dashboard/mocks/dash_company.html`, `dashboard/mocks/dash_monthly.html`
@@ -198,7 +198,6 @@ graph LR
   n_docs_dashboard_mock_dashboard_admin_payments_html --> n_docs_dashboard_mock_dashboard_work_html
   n_docs_dashboard_mock_dashboard_admin_payments_html --> n_docs_dashboard_mock_index_html
   n_docs_dashboard_mock_dashboard_admin_payments_html --> n_docs_dashboard_mock_pipeline_afterservice_poc_html
-  n_docs_dashboard_mock_dashboard_design_html --> n_docs_dashboard_mock_dashboard_admin_payments_html
   n_docs_dashboard_mock_dashboard_design_html --> n_docs_dashboard_mock_dashboard_sales_html
   n_docs_dashboard_mock_dashboard_design_html --> n_docs_dashboard_mock_dashboard_work_html
   n_docs_dashboard_mock_dashboard_design_html --> n_docs_dashboard_mock_index_html

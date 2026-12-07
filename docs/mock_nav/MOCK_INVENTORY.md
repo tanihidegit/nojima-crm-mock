@@ -4,8 +4,8 @@
 > 実通信なし・架空データのモック群の相互リンク一覧(HTML→HTML の相対リンクのみ)。
 
 - HTML ファイル数: 67
-- HTML→HTML リンク(重複除く): 156
-- 検証した相対リンク: 260 / 対象外(外部・絶対・動的): 34
+- HTML→HTML リンク(重複除く): 155
+- 検証した相対リンク: 259 / 対象外(外部・絶対・動的): 34
 - エラー: 0 / 既知リンク切れ(baseline): 0 / 警告(未参照): 33
 
 ## 一覧
@@ -42,8 +42,8 @@
 | `dashboard/live-v2/dash_live_v2_sales.html` | 0 | 0 | — |
 | `dashboard/live-v2/dash_live_v2_work.html` | 0 | 0 | — |
 | `dashboard/live-v2/src/shell.html` | 0 | 0 | — |
-| `dashboard/mock/dashboard_admin_payments.html` | 4 | 5 | `dashboard/mock/dashboard_design.html`<br>`dashboard/mock/dashboard_sales.html`<br>`dashboard/mock/dashboard_work.html`<br>`dashboard/mock/index.html`<br>`dashboard/mock/pipeline_afterservice_poc.html` |
-| `dashboard/mock/dashboard_design.html` | 14 | 5 | `dashboard/mock/dashboard_admin_payments.html`<br>`dashboard/mock/dashboard_sales.html`<br>`dashboard/mock/dashboard_work.html`<br>`dashboard/mock/index.html`<br>`dashboard/mock/pipeline_afterservice_poc.html` |
+| `dashboard/mock/dashboard_admin_payments.html` | 3 | 5 | `dashboard/mock/dashboard_design.html`<br>`dashboard/mock/dashboard_sales.html`<br>`dashboard/mock/dashboard_work.html`<br>`dashboard/mock/index.html`<br>`dashboard/mock/pipeline_afterservice_poc.html` |
+| `dashboard/mock/dashboard_design.html` | 14 | 4 | `dashboard/mock/dashboard_sales.html`<br>`dashboard/mock/dashboard_work.html`<br>`dashboard/mock/index.html`<br>`dashboard/mock/pipeline_afterservice_poc.html` |
 | `dashboard/mock/dashboard_sales.html` | 14 | 5 | `dashboard/mock/dashboard_admin_payments.html`<br>`dashboard/mock/dashboard_design.html`<br>`dashboard/mock/dashboard_work.html`<br>`dashboard/mock/index.html`<br>`dashboard/mock/pipeline_afterservice_poc.html` |
 | `dashboard/mock/dashboard_work.html` | 14 | 5 | `dashboard/mock/dashboard_admin_payments.html`<br>`dashboard/mock/dashboard_design.html`<br>`dashboard/mock/dashboard_sales.html`<br>`dashboard/mock/index.html`<br>`dashboard/mock/pipeline_afterservice_poc.html` |
 | `dashboard/mock/index.html` | 4 | 5 | `dashboard/mock/dashboard_admin_payments.html`<br>`dashboard/mock/dashboard_design.html`<br>`dashboard/mock/dashboard_sales.html`<br>`dashboard/mock/dashboard_work.html`<br>`dashboard/mock/pipeline_afterservice_poc.html` |
