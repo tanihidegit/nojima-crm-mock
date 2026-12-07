@@ -64,3 +64,9 @@
 `python -m tools.customer_import.enriched_dry_run --workbook <path>` は読み取り専用で、標準出力へ集計JSONのみを出す。氏名・住所・金額・備考・業者名・メーカー名・仕様・セル値を出力せず、失敗時も固定エラーコードのみ。集計項目は顧客総行/変換可能/隔離/連絡先非空数、物件性能の数値成功/要確認と文字列非空数、業者候補数/分割件数/割当見積/21分類・38詳細別件数、設備カテゴリ別予定数とメーカー/仕様有無、ユニークメーカー候補数。
 
 `ContractedFlag` はChoiceの定義値のみを許容し、実データdry-runでは値を出力しない。JSON生成後にキー・値が許可スキーマ/カテゴリ/整数だけであることを検査する。合成78列のテストのみで変換、正規化、隔離、分割、設備抽出と漏えい防止を検証する。外部接続、SharePoint/M365/Graph、書き込み・出力ファイル保存は行わない。
+
+## 段階投入ツール `sp_enriched_apply.py`
+
+`plan` はオフラインで入力ハッシュ、件数、不透明キーのみを表示し、PIIを出力しない。例: `python -m tools.customer_import.sp_enriched_apply plan --workbook <xlsx> --run-id <run-id> --limit 5`。業者の法人格が明示されない場合は既定で `vendor_type_review` に隔離される。`--default-vendor-type "法人"` または `--default-vendor-type "個人事業主"` を明示した計画だけ登録候補に含める。住所から市区町村を抽出できない顧客は物件作成を隔離し、推測したCityを設定しない。
+
+バックアップは指定サイト・7つのList GUIDを渡し、外部NTFSロック、承認、固定pin、トークン等の全ガードを通した上で実行する: `python -m tools.customer_import.sp_enriched_apply backup --execute --pin <pin.json> --pin-sha256 <sha256> --approval PO-APPROVED:<ref> --backup-file <private-backup.json> --customers-list-id <guid> --properties-list-id <guid> --history-list-id <guid> --ledger-list-id <guid> --vendors-list-id <guid> --assignments-list-id <guid> --equipment-list-id <guid>`。投入時は同じpin/リストGUIDと、作成済みバックアップの`--backup-sha256`、`plan`で得た`--input-sha256`、`--workbook`、`--run-id`を`apply --execute`へ渡す。段階投入は `--limit 5` のように顧客件数で制限する。すべての更新はETag必須で、XW1/PRW1/VN1/SCW1/EQW1以外の既存レコードは更新・削除対象にしない。
