@@ -484,10 +484,11 @@ class ActivityLogsTests(unittest.TestCase):
 
     def test_existing_lists_are_untouched(self):
         doc = json.loads(C.SCHEMA_PATH.read_text(encoding="utf-8-sig"))
-        self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService", "Vendors", "SubcontractAssignments", "Payments"], [l["internalName"] for l in doc["lists"]])
+        self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService", "Vendors", "SubcontractAssignments", "Payments", "MonthlyPaymentsSnapshot", "MonthlyPaymentsSnapshotLine"], [l["internalName"] for l in doc["lists"]])
         by = {l["internalName"]: l for l in doc["lists"]}
         self.assertEqual({"CustomersV1": 13, "Properties": 12, "WorkHistory": 29, "ActivityLogs": 11,
-                          "Opportunities": 24, "AfterService": 19, "Vendors": 5, "SubcontractAssignments": 10, "Payments": 20},
+                          "Opportunities": 24, "AfterService": 19, "Vendors": 5, "SubcontractAssignments": 10, "Payments": 20,
+                          "MonthlyPaymentsSnapshot": 11, "MonthlyPaymentsSnapshotLine": 12},
                          {name: len(lst["fields"]) for name, lst in by.items()})
         for name, (_digest, n) in EXISTING_COLUMNS.items():
             self.assertEqual(n + sum(1 for c in ADDED_COLUMNS + LINKAGE_COLUMNS if c[0] == name) +
@@ -1116,6 +1117,17 @@ class PaymentsContractTests(unittest.TestCase):
     def test_empty_amount_is_valid_for_a_scheduled_row(self):
         dto = C.validate_item("Payments", self._item(Amount=None, ReceivedAmount=None, PaymentStatus="請求前"))
         self.assertIsNone(dto["Amount"])
+
+
+class MonthlyPaymentsSnapshotContractTests(unittest.TestCase):
+    def test_period_guid_key(self):
+        self.assertTrue(C.is_key("MonthlyPaymentsSnapshot", "202612-123e4567-e89b-12d3-a456-426614174000"))
+        self.assertFalse(C.is_key("MonthlyPaymentsSnapshot", "2026-12-123e4567-e89b-12d3-a456-426614174000"))
+        self.assertFalse(C.is_key("MonthlyPaymentsSnapshot", "202612-not-a-guid"))
+
+    def test_detail_guid_key(self):
+        self.assertTrue(C.is_key("MonthlyPaymentsSnapshotLine", "123e4567-e89b-12d3-a456-426614174000"))
+        self.assertFalse(C.is_key("MonthlyPaymentsSnapshotLine", "not-a-guid"))
 
 
 if __name__ == "__main__":

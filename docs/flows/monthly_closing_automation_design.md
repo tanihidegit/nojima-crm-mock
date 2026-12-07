@@ -54,7 +54,9 @@
 
 - **時点定義**: `MonthEndSnapshotDate` の月末日 23:59:59（JST）時点の Payments 状態を固定する。締め処理はこの時点の値で月次スナップショットを作成する。
 - **固定項目**: `PaymentId`, `WorkCode`, `CustomerCode`, `Amount`, `ReceivedAmount`, `PaymentStatus`, `DueDate`, `InvoiceDate`, `ReceivedDate`（いずれもスナップショット作成時の値）および `MonthEndSnapshotDate`（YYYY-MM-末）。月末締め処理と同時に保存し、翌営業日以降に元 Payments が更新されてもスナップショットの値を変更しない。したがって、元 Payments の後日の状態に依存せず、固定スナップショットから締め時点の対象行と残高を再現できること。
-- **保存先候補**: 別 SharePoint リスト `MonthlyPaymentsSnapshot`（schema 追加は別 HIGH schema PR）または Excel v3 の月次シート（PR #226 の拡張として別 LOW PR）。保存先の選定と実装は本PRの範囲外とし、別PRで行う。本書では保存先を2案併記し、どちらを採用しても上記項目と不変性を満たす。
+- **保存先**: HIGH schema PR #254 で、集計サマリ `MonthlyPaymentsSnapshot` と明細 `MonthlyPaymentsSnapshotLine` を定義する。明細には `SnapshotLineId`、親 `SnapshotId`、および上記10項目を保存する。`SnapshotLineId` は `contract.py` が単一行を検証する primary key とする。
+- **ペア一意性と冪等性**: `(SnapshotId, PaymentId)` の組み合わせ一意性は `contract.py` の契約ではなく、application / Power Automate 層で保証する。snapshot 作成フローは冪等に実行し、同一 `(SnapshotId, PaymentId)` ペアの明細を重複挿入しないこと。再実行時は既存ペアを重複追加せず照合し、保存済みの締め時点値を変更しない。
+- **複合キー契約の将来対応**: `contract.py` の複合キー表現への拡張は本PRの範囲外とし、後続 HIGH PR で対応する。`CustomerImportLedger` の `(SourceRowKey, SourceRunId)` と合わせて実施予定（Item #159 相当）。
 - **営業日実行との整合**: 月末が休日で処理を次営業日に行う場合も、スナップショットは月末 23:59:59（JST）の値でなければならない。次営業日までに Payments が更新されうるため、月末時点で候補を保存するか、月末時点の値を取得できる履歴機構を別途用意する。後日の現行値だけから月末値を推測しない。
 - **計算式と KPI**: KPI-R1 の対象は `PaymentStatus IN ('請求中', '未入金', '一部入金') AND (ReceivedAmount < Amount OR ReceivedAmount IS NULL)` であり、DueDate は問わない。KPI-R2 は `DueDate <= MonthEndSnapshotDate AND PaymentStatus IN ('請求中', '未入金', '一部入金')`。いずれも残額は `Σ max(Amount - COALESCE(ReceivedAmount, 0), 0)` で再計算する。一部入金は差額、過入金は 0 として扱う。
 
