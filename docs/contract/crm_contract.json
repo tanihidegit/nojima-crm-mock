@@ -1760,6 +1760,141 @@
           "lookupField": null
         }
       ]
+    },
+    "CustomerImportLedger": {
+      "urlName": "Lists/CustomerImportLedger",
+      "keyField": "LedgerId",
+      "keyPattern": "^CIL-[0-9A-F]{32}$",
+      "select": "Id,Title,LedgerId,SourceRowKey,SourceRunId,TargetCustomerId/Id,TargetCustomerId/CustomerId,PlannedAction,Action,ExpectedPriorImportVersion,ExpectedNextImportVersion,TargetImportVersion,ImportedAt,Notes",
+      "expand": "TargetCustomerId",
+      "fields": [
+        {
+          "name": "LedgerId",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": true,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "SourceRowKey",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "SourceRunId",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "TargetCustomerId",
+          "type": "Lookup",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "CustomersV1",
+          "lookupField": "CustomerId"
+        },
+        {
+          "name": "PlannedAction",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "新規",
+            "更新",
+            "スキップ",
+            "削除候補"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "Action",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "dry-run",
+            "pending",
+            "applied",
+            "failed",
+            "conflict",
+            "stale",
+            "rolled_back"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "ExpectedPriorImportVersion",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 0
+        },
+        {
+          "name": "ExpectedNextImportVersion",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 1
+        },
+        {
+          "name": "TargetImportVersion",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 1
+        },
+        {
+          "name": "ImportedAt",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "Notes",
+          "type": "Note",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        }
+      ]
     }
   }
 }

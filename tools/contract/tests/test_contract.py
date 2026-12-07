@@ -71,6 +71,16 @@ def payment(i=1, **over):
     return d
 
 
+def ledger(i=1, row_key="row-001", run_id="run-001", target="C1001", **over):
+    d = {"Id": i, "Title": "取込行(合成)", "LedgerId": "CIL-%032X" % i,
+         "SourceRowKey": row_key, "SourceRunId": run_id,
+         "TargetCustomerId": {"Id": 7, "CustomerId": target}, "PlannedAction": "更新", "Action": "dry-run",
+         "ExpectedPriorImportVersion": 0, "ExpectedNextImportVersion": 1, "TargetImportVersion": None,
+         "ImportedAt": "2026-12-07T00:00:00Z", "Notes": None}
+    d.update(over)
+    return d
+
+
 def assert_payment_references(payment_item, works, customers):
     """Check the current cross-list contract using synthetic REST rows only."""
     dto = C.validate_item("Payments", payment_item)
@@ -115,6 +125,36 @@ class DtoTests(unittest.TestCase):
         w = C.validate_item("WorkHistory", work())
         self.assertEqual(w["Property"], {"id": 3, "key": "B0001"})
         self.assertIsNone(w["CompletedOn"])
+        l = C.validate_item("CustomerImportLedger", ledger())
+        self.assertEqual(l["TargetCustomerId"], {"id": 7, "key": "C1001"})
+        self.assertEqual(l["LedgerId"], "CIL-%032X" % 1)
+
+    def test_ledger_pair_uniqueness_is_application_enforced(self):
+        first = C.validate_item("CustomerImportLedger", ledger(i=1))
+        distinct_run = C.validate_item("CustomerImportLedger", ledger(i=2, run_id="run-002"))
+        distinct_row = C.validate_item("CustomerImportLedger", ledger(i=3, row_key="row-002"))
+        C.validate_ledger_pair_uniqueness([first, distinct_run, distinct_row])
+        duplicate_pair = C.validate_item("CustomerImportLedger", ledger(i=4))
+        with self.assertRaises(CE) as cm:
+            C.validate_ledger_pair_uniqueness([first, duplicate_pair])
+        self.assertEqual(str(cm.exception), "LEDGER_PAIR_DUPLICATE")
+
+    def test_ledger_destination_is_a_required_customer_lookup(self):
+        with self.assertRaises(CE) as cm:
+            C.validate_item("CustomerImportLedger", ledger(TargetCustomerId=None))
+        self.assertEqual(str(cm.exception), "REQUIRED_MISSING")
+        with self.assertRaises(CE) as cm:
+            C.validate_item("CustomerImportLedger", ledger(TargetCustomerId={"Id": 7, "CustomerId": "X1001"}))
+        self.assertEqual(str(cm.exception), "LOOKUP_KEY")
+
+    def test_ledger_retry_cannot_change_approved_destination(self):
+        existing = C.validate_item("CustomerImportLedger", ledger())
+        same_destination = C.validate_item("CustomerImportLedger", ledger(Action="pending"))
+        C.validate_ledger_destination_unchanged(existing, same_destination)
+        changed_destination = C.validate_item("CustomerImportLedger", ledger(target="C1002", Action="pending"))
+        with self.assertRaises(CE) as cm:
+            C.validate_ledger_destination_unchanged(existing, changed_destination)
+        self.assertEqual(str(cm.exception), "LEDGER_DESTINATION_CHANGED")
 
     def test_payments_references_and_code_mirrors_across_current_lists(self):
         synthetic_work = work()
@@ -484,10 +524,11 @@ class ActivityLogsTests(unittest.TestCase):
 
     def test_existing_lists_are_untouched(self):
         doc = json.loads(C.SCHEMA_PATH.read_text(encoding="utf-8-sig"))
-        self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService", "Vendors", "SubcontractAssignments", "Payments"], [l["internalName"] for l in doc["lists"]])
+        self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService", "Vendors", "SubcontractAssignments", "Payments", "CustomerImportLedger"], [l["internalName"] for l in doc["lists"]])
         by = {l["internalName"]: l for l in doc["lists"]}
         self.assertEqual({"CustomersV1": 13, "Properties": 12, "WorkHistory": 29, "ActivityLogs": 11,
-                          "Opportunities": 24, "AfterService": 19, "Vendors": 5, "SubcontractAssignments": 10, "Payments": 20},
+                          "Opportunities": 24, "AfterService": 19, "Vendors": 5, "SubcontractAssignments": 10, "Payments": 20,
+                          "CustomerImportLedger": 11},
                          {name: len(lst["fields"]) for name, lst in by.items()})
         for name, (_digest, n) in EXISTING_COLUMNS.items():
             self.assertEqual(n + sum(1 for c in ADDED_COLUMNS + LINKAGE_COLUMNS if c[0] == name) +

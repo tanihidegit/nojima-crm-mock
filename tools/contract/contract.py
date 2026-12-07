@@ -27,10 +27,10 @@ KEY_PATTERN = {"CustomersV1": r"C[0-9]{4,}", "Properties": r"B[0-9]{4,}", "WorkH
                "AfterService": r"AS-[0-9]{4,}",
                "Vendors": r"V[0-9]{4,}",
                "SubcontractAssignments": r"SA-[0-9]{4,}",
-               "Payments": r"PAY-[0-9]{4,}"}
+               "Payments": r"PAY-[0-9]{4,}", "CustomerImportLedger": r"CIL-[0-9A-F]{32}"}
 KEY_FIELD = {"CustomersV1": "CustomerId", "Properties": "PropertyId", "WorkHistory": "WorkId", "ActivityLogs": "Id",
              "Opportunities": "OpportunityId", "AfterService": "AfterServiceId", "Vendors": "VendorId",
-             "SubcontractAssignments": "AssignmentId", "Payments": "PaymentId"}
+             "SubcontractAssignments": "AssignmentId", "Payments": "PaymentId", "CustomerImportLedger": "LedgerId"}
 DEFAULT_TOP, MAX_TOP, MAX_PAGES, MAX_SEARCH_LEN, MAX_TEXT = 50, 100, 50, 60, 2000
 MAX_NOTE = 20000                 # multi-line Note column (CustomersV1.LastContactNote); generous, still bounded
 LIST_URL = "Lists/%s"            # list URL name = internalName; confirm with the first real snapshot (docs/contract)
@@ -168,6 +168,36 @@ def validate_item(name, item, strict_choices=True):
     if not is_key(name, dto[key_field(name)]):
         raise ContractError("KEY_FORMAT")
     return dto
+
+
+def validate_ledger_pair_uniqueness(items):
+    """Reject duplicate (SourceRowKey, SourceRunId) pairs across a fully collected ledger result.
+
+    The SharePoint schema contract models uniqueness per field only. Call this after collecting every
+    page for the relevant ledger scope and before applying/updating rows.
+    """
+    seen = set()
+    for item in items:
+        if (type(item) is not dict or type(item.get("SourceRowKey")) is not str or not item["SourceRowKey"]
+                or type(item.get("SourceRunId")) is not str or not item["SourceRunId"]):
+            raise ContractError("LEDGER_PAIR_SHAPE")
+        pair = (item["SourceRowKey"], item["SourceRunId"])
+        if pair in seen:
+            raise ContractError("LEDGER_PAIR_DUPLICATE")
+        seen.add(pair)
+    return items
+
+
+def validate_ledger_destination_unchanged(existing, updated):
+    """Reject an update that reroutes an existing ledger pair to another customer."""
+    old = existing.get("TargetCustomerId") if type(existing) is dict else None
+    new = updated.get("TargetCustomerId") if type(updated) is dict else None
+    if (type(old) is not dict or type(new) is not dict or type(old.get("key")) is not str
+            or type(new.get("key")) is not str):
+        raise ContractError("LEDGER_DESTINATION_SHAPE")
+    if old["key"] != new["key"]:
+        raise ContractError("LEDGER_DESTINATION_CHANGED")
+    return updated
 
 
 # ------------------------------------------------------------------ query builders

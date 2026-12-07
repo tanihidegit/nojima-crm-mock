@@ -12,6 +12,7 @@ CODE_EXCEPTIONS = {
     ("ActivityLogs", "CustomerId"),
     ("ActivityLogs", "WorkId"),
     ("Opportunities", "WorkId"),
+    ("CustomerImportLedger", "TargetCustomerId"),  # destination is carried by the required Lookup itself
 }
 
 

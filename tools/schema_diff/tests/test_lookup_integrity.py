@@ -16,8 +16,8 @@ class LookupIntegrityTests(unittest.TestCase):
         cls.spec = checks.SPEC.read_text(encoding="utf-8")
 
     def test_un1_all_nonexception_lookups_have_text_code_mirror(self):
-        self.assertEqual(len(checks.lookup_columns(self.lists)), 18)
-        self.assertEqual(len(checks.CODE_EXCEPTIONS), 3)
+        self.assertEqual(len(checks.lookup_columns(self.lists)), 19)
+        self.assertEqual(len(checks.CODE_EXCEPTIONS), 4)
         self.assertEqual(checks.code_column_errors(self.lists), [])
 
     def test_un1_rejects_missing_code_outside_allowlist(self):
@@ -41,7 +41,7 @@ class LookupIntegrityTests(unittest.TestCase):
 
     def test_un3_matrix_matches_all_schema_lookup_properties(self):
         self.assertEqual(checks.matrix_errors(self.lists, self.spec), [])
-        self.assertEqual(len(checks.parse_matrix(self.spec)), 18)
+        self.assertEqual(len(checks.parse_matrix(self.spec)), 19)
 
     def test_un3_rejects_matrix_row_drift(self):
         altered = self.spec.replace("| Properties | `Customer` | CustomersV1（`CustomerId`）",

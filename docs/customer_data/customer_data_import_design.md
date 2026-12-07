@@ -1,12 +1,12 @@
 # 顧客データ.xlsx → CustomersV1 バッチインポート設計
 
-**状態:** 設計案（LOW、docsのみ）。PR #253でCustomersV1.ImportVersionをschemaへ追加済み。実データの取込、Excel原本の複製・出力、SharePoint接続/書込は許可しない。
-**基準:** `origin/main` `e0baac3f9aae7ef55e7846febd0d9213c042db5a` (2026-12-06取得)。
+**状態:** 設計文書。CustomersV1.ImportVersionはPR #253でmainへ反映済み。本HIGH schema PRでCustomerImportLedgerを定義する。実データの取込、Excel原本の複製・出力、SharePoint接続/書込は許可しない。
+**基準:** `origin/main` `47e0924521bdda4754fd5780afdb1d53286b369a` (2026-12-07取得)。
 **対象:** オーナー管理の `C:\Users\tanih\デスクトップ\顧客データ.xlsx`。本書はその実ファイルをこの作業で開かず、既存のヘッダー確認記録だけを参照する。既存記録では `令和5年度` 1シート、627行、78列、見出し行2–3とされる。顧客データ行・個人情報はPRに含めない。
 
 ## 1. 前提と対応可能範囲
 
-`CustomersV1` は検証用リストであり、必須の一意キー `CustomerId`、標準の `Title` のほか、CustomerType、CustomerStatus、SalesRep、Area、RegisteredOn、LastContactOn、NameNormalized、DedupState、MergedIntoId、RunId、LastContactNoteを持つ。顧客側の `ImportVersion` (Number, Required=false) はPR #253でschemaへ追加済み。照合台帳は新規SharePointリスト `CustomerImportLedger` を推奨する。これは提案のみで、正式な列定義・choice・権限は将来の別HIGH schema PRで設計/レビュー/承認する。この設計文書自体では `provisioning/schema/lists.json` を変更しない。
+`CustomersV1` は検証用リストであり、必須の一意キー `CustomerId`、標準の `Title` のほか、CustomerType、CustomerStatus、SalesRep、Area、RegisteredOn、LastContactOn、NameNormalized、DedupState、MergedIntoId、RunId、LastContactNoteを持つ。顧客側の `ImportVersion` (Number, Required=false) はPR #253でmainへ反映済み。`CustomerImportLedger` は本HIGH schema PRで定義し、独立レビュー・承認後のschema適用まではSharePointリスト作成・権限設定を行わない。
 
 既存のヘッダー評価では列C「氏名」は `Title` の候補だが、行の顧客性と個人/法人の命名規則は未確認である。住所・郵便番号・電話・携帯、契約/工事情報、担当の意味・粒度等も未決またはスキーマに未表現であり、機械的に転記しない。したがって、初回の書込対象・必須列・選択肢の対応はデータ責任者/POの承認済みクロスウォークがそろうまで **ゼロ列（dry-runのみ）** とする。列名や値域は原本・承認済み見出し定義と突合し、推定で列を割り当てない。
 
@@ -63,30 +63,32 @@
 1. 取込元行を安定キーで `CustomerImportLedger` とCustomersV1へ照合し、`新規`、`更新`、`スキップ`、`要確認`、`削除候補`へ分類する。氏名だけで既存行を上書きしない。
 2. 更新は承認済みクロスウォークの列に限定し、空欄で既存値を消さない（明示的クリアは個別承認）。CRM側で人が更新した項目とソース更新の優先順位を事前合意する。
 3. ソースに見当たらない顧客は削除候補としてレポートするだけ。CustomersV1に削除フラグ列はないため、削除・無効化・Choice状態への代用をしない。候補を管理者が照合し、必要な無効化方式は別途決定する。
-4. 既定はdry-runで、CustomersV1には一切書き込まない。照合台帳が別HIGH schema PRで実装・承認済みの場合だけ各行を `Action=dry-run` で記録し、本番承認後の成功時に同じ行を `Action=applied` へ更新する。出力/台帳はRunId、SourceRowKey、対象CustomerId、処理区分、匿名化エラーコード、件数に限り、氏名/住所/電話/自由記述を含めない。dry-run差分の承認後、バックアップ、書込承認、同一ファイル指紋の再確認を経て適用する。
+4. 既定はdry-runで、CustomersV1には一切書き込まない。`CustomerImportLedger` schemaが独立レビュー・承認後に実リストへ正式適用された場合だけ各行を `Action=dry-run` で記録し、本番承認後の成功時に同じ行を `Action=applied` へ更新する。出力/台帳はRunId、SourceRowKey、対象CustomerId、処理区分、匿名化エラーコード、件数に限り、氏名/住所/電話/自由記述を含めない。dry-run差分の承認後、バックアップ、書込承認、同一ファイル指紋の再確認を経て適用する。
 5. `Action` は記録の実行状態 (`dry-run` / `applied`)、`PlannedAction` は行の処理区分 (`新規` / `更新` / `スキップ` / `削除候補`) とし、同じ列に混在させない。dry-runで作られた台帳行を本番適用成功時に更新する。適用失敗は `dry-run` のまま残し、失敗理由コードを個人情報なしで記録して再実行対象とする。
 
-### 照合台帳仕様（将来の別HIGH schema PR対象）
+### 照合台帳仕様（HIGH schema contract）
 
 | 列 | 型/意味 | ルール |
 |---|---|---|
 | `Id` | SharePoint標準の自動採番item ID | リスト組込列を使用。業務上の顧客キーには使わない。 |
+| `LedgerId` | Text、必須・一意・索引済み台帳キー | `CIL-` + 32桁大文字16進。ペア一意制約が使えない環境のSharePoint行キー。 |
 | `SourceRowKey` | Text、Excel行の一意識別子 | 顧客ID + 連番等の承認済み安定規則。行の並べ替えで変わらない。 |
 | `SourceRunId` | Text、取込実行ID | 1回の実行で発行したUUIDまたは `日時+操作者` の一意値。全行で共通。 |
-| `TargetCustomerId` | Lookup → `CustomersV1.CustomerId` | 対象が未確定の新規行では空を許容する案。実際の必須/任意はschema PRで定義。 |
+| `TargetCustomerId` | 必須 Lookup → `CustomersV1.CustomerId` | 台帳行の送信先を固定する。宛先顧客が確定しない行は台帳行を作成しない。 |
 | `ExpectedPriorImportVersion` | Number | CustomersV1を書き込む前に読み取った期待版。更新の直前に必ず台帳へ永続化する。 |
 | `ExpectedNextImportVersion` | Number | `ExpectedPriorImportVersion + 1`。pendingレコード作成時に計算して保存し、reconciliationの判定値にする。 |
 | `TargetImportVersion` | Number | CustomersV1へ反映した版。applied確定時に保存し、CustomersV1.ImportVersionとの照合に使う。 |
-| `PlannedAction` | Choice: 新規/更新/スキップ/削除候補 | 行に対する予定処理。候補値は本書の案で、schema PRで正式化。 |
-| `Action` | Choice案: dry-run/pending/applied/failed/conflict/stale/rolled_back | dry-run差分記録後、本番処理開始前に`pending`、CustomersV1更新後に`applied`。ETag 412は`conflict`、より新しい版を検知した未確定行は`stale`、復旧は`rolled_back`。正式choiceはschema PRで確定。 |
-| `ImportedAt` | DateTime | 台帳行を初回記録した時刻。dry-run記録時刻を保持し、適用時に上書きしない。適用時刻が必要なら`AppliedAt`を別列としてschema PRで検討。 |
-| `Operator` | Person | 実行者。管理者のEntra IDを記録。 |
+| `PlannedAction` | Choice: 新規/更新/スキップ/削除候補 | 行に対する予定処理。 |
+| `Action` | Choice: dry-run/pending/applied/failed/conflict/stale/rolled_back | dry-run差分記録後、本番処理開始前に`pending`、CustomersV1更新後に`applied`。ETag 412は`conflict`、より新しい版を検知した未確定行は`stale`、復旧は`rolled_back`。 |
+| `ImportedAt` | DateTime | 台帳行を初回記録した時刻。dry-run記録時刻を保持し、適用時に上書きしない。 |
+| `Notes` | Note | 合成データ/匿名化された処理メモ。自由記述の個人情報を含めない。 |
 
 - `SourceRowKey` は同一論理Excel行を識別し、複数回の取込でも同じ値を使う。顧客IDがある場合はそのID、複数行を顧客に対応させる場合は顧客ID+安定した行内連番を用いる。行番号だけを使う場合は並替え/行挿入が識別子を変えるため、都度全件照合する。
-- `SourceRunId` は1回の取込実行を識別し、開始時にUUIDまたは日時+操作者で発行する。台帳レコードの一意キーは `(SourceRowKey, SourceRunId)` ペアであり、`SourceRowKey` 単独では一意ではない。SharePointの複合一意制約が使えない場合は、RunId単位の排他実行と作成前のペア照合で二重登録を防ぐ。
+- `SourceRunId` は1回の取込実行を識別し、開始時にUUIDまたは日時+操作者で発行する。台帳レコードの一意キーは `(SourceRowKey, SourceRunId)` ペアであり、`SourceRowKey` 単独では一意ではない。契約スキーマは単一列の一意制約のみ表現できるため、SharePoint側は必須かつ一意な`LedgerId`で行を識別し、アプリケーションは全ページを収集したペア照合とRunId単位の排他実行で同一ペアの重複を拒否する。作成前照合だけに依存せず、作成/更新入口で`validate_ledger_pair_uniqueness`を適用する。
+- `TargetCustomerId` は台帳行作成前に承認済みの宛先へ解決する。対象Lookupが必須なため未確定の宛先では台帳行を作らない。同じペアの再試行では既存`TargetCustomerId`を保持し、`validate_ledger_destination_unchanged`が別顧客への変更を拒否する。
 - 冪等性の対象は同一 `(SourceRowKey, SourceRunId)` の再試行のみ。同じペアの `Action=applied` はスキップする。同じSourceRowKeyでも異なるSourceRunIdなら新しい履歴行を作り、最新の承認済み差分を更新として適用できる（過去RunId横断の永久スキップは禁止）。中断した同一RunIdを再開するときだけ、そのRunIdで完了済みの行をスキップする。
 - 同一ペアには台帳行を1つだけ持つ。pending/failed/conflict/staleから再開する場合は既存行を再利用し、新しいPrior/Nextを永続化してからActionをpendingに戻す（appliedは変更しない）。再試行ごとの履歴が必要ならAttempt履歴を別設計する。
-- CustomersV1.ImportVersion (Number, Required=false) はPR #253で追加済み。初回作成はNULLから1、以降の更新ごとに現行値から+1とし、呼び出し側で初期値を扱う。CustomersV1への更新は `ImportVersion` と `RunId=SourceRunId` を同じ更新要求で保存する。成功した台帳の `applied` 行には `TargetImportVersion` として適用後版を記録し、どのRunIdがどの版を適用したか照合する。CustomerImportLedgerの追加列は別HIGH schema PR対象。
+- CustomersV1.ImportVersion (Number, Required=false) はPR #253で追加済み。初回作成はNULLから1、以降の更新ごとに現行値から+1とし、呼び出し側で初期値を扱う。CustomersV1への更新は `ImportVersion` と `RunId=SourceRunId` を同じ更新要求で保存する。成功した台帳の `applied` 行には `TargetImportVersion` として適用後版を記録し、どのRunIdがどの版を適用したか照合する。
 - 実行手順はRunIdごとにdry-runを確認し、その承認後に同じRunIdを本番適用へ進める。中断RunIdは次回開始時に全件照合して再開または破棄/取消しを選ぶ。破棄する場合は影響のないpending台帳行を削除してから再実行し、新しいRunIdを発行する。
 - 二段階書込は台帳pending記録→CustomersV1更新→台帳applied確定の順とする。pending作成前にCustomersV1の現行ImportVersionを読取り、`ExpectedPriorImportVersion=current`、`ExpectedNextImportVersion=current+1`、`TargetImportVersion=NULL`を台帳へ永続化する。これら期待値はCustomersV1更新より先に書き、適用後にのみTargetImportVersionへ実値を入れる。
 - CustomersV1更新は読取時のSharePoint item ETagを `If-Match` ヘッダーに付ける楽観的ロックとする。`ImportVersion`がPriorのままであることを条件にNextへ進め、`RunId=SourceRunId`も同じ更新で保存する。競合更新はHTTP 412となり、台帳を`conflict`にして中断し、自動で古い値を上書きしない。
