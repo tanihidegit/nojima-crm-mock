@@ -79,6 +79,7 @@ SUITES = [
     Suite(name="backup_export", path="tools/backup/tests/test_export.py"),
     Suite(name="after_service", path="tools/after_service/tests/test_after_service.py", min_tests=49),
     Suite(name="mock_nav", path="tools/mock_nav/tests/test_validate_links.py"),
+    Suite(name="subcontractor_ui_status", path="mock/subcontractor_input/test_status.py"),
     Suite(name="ci_self",     path="tools/ci/test_run_all_tests.py"),
     Suite(name="a11y_check", path="tools/a11y/tests/test_a11y.py"),
     Suite(name="excel_v3_contract", path="tools/kpi/tests/test_excel_v3_contract.py", min_tests=22),

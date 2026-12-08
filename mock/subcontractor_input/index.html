@@ -184,7 +184,7 @@
         });
       };
       function statusHtml(row) {
-        const missing = row.type === "trade" ? !row.spec : !row.vendor && !row.maker && !row.spec;
+        const missing = row.type === "trade" ? !row.spec : !row.vendor || !row.maker || !row.spec;
         return missing ? '<span class="status missing">未入力あり</span>' : '<span class="status">登録あり</span>';
       }
       function rowHtml(row) {
