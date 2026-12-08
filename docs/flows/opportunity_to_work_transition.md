@@ -1,6 +1,7 @@
 # 商談 → 工事 遷移フロー仕様（成約時の WorkHistory 自動作成）
 
 > 状態: **設計**。Item #69 PO承認済み（2026-12-02）。関連する列・選択肢は `provisioning/schema/lists.json` に反映済み。Power Automate フロー実体と監視ビューは未実装で、独立レビュー・両OS CI確認後に別途実装する。Refs #60 #45 #95 #203
+> 画面表示IDとタイトル表記の共通正本は [業務ID採番・タイトル表記ルール](../conventions/business_id_naming.md)。本書の工事履歴タイトル規則は同正本に引用している。
 > 本書は仕様のみ。Power Automate フロー実体・本番テナントへの適用は含まない（別PR・PO承認後）。
 > 関連: `docs/migration/SALESFORCE_ALIGNMENT_1129.md`（SF準拠: Phase 7段階 / Outcome 4値）、[Power Automate 実装設計書](opportunity_to_work_power_automate_design.md)、`docs/flows/opportunity_to_work_test_plan.md`、`docs/flows/opportunity_to_work_rollback.md`、`docs/ui/opportunity_work_linkage.md`
 

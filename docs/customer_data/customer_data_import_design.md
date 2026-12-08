@@ -6,7 +6,7 @@
 
 ## 1. 前提と対応可能範囲
 
-`CustomersV1` は検証用リストであり、必須の一意キー `CustomerId`、標準の `Title` のほか、CustomerType、CustomerStatus、SalesRep、Area、RegisteredOn、LastContactOn、NameNormalized、DedupState、MergedIntoId、RunId、LastContactNoteを持つ。顧客側の `ImportVersion` (Number, Required=false) はPR #253でmainへ反映済み。`CustomerImportLedger` のHIGH schema/contractはPR #260で確定済み。SharePointへの実リスト作成・権限設定・実データ書込を本設計だけで許可しない。
+`CustomersV1` は検証用リストであり、必須の一意キー `CustomerId`、標準の `Title` のほか、CustomerType、CustomerStatus、SalesRep、Area、RegisteredOn、LastContactOn、NameNormalized、DedupState、MergedIntoId、RunId、LastContactNoteを持つ。顧客側の `ImportVersion` (Number, Required=false) はPR #253でmainへ反映済み。`CustomerImportLedger` のHIGH schema/contractはPR #260で確定済み。画面表示IDとSourceRunId等の照合値の責務分離は [業務ID採番・タイトル表記ルール](../conventions/business_id_naming.md) に従う。SharePointへの実リスト作成・権限設定・実データ書込を本設計だけで許可しない。
 
 **既存取込フローとPR #263の範囲**: 既存の `tools/customer_import/harness.py` は永続SharePoint台帳adapterへ結線されていない。PR #263の `sp_staged_apply.py` は別個の段階投入CLIとしてGraph transport、lookup整合確認、ETag、オペレーターロックを実装するが、既存ハーネスの状態機械を置き換えるものではなく、本書単独で実環境の利用を承認するものでもない。現行CLIは新規顧客を作成してLookup先のitem IDを得た後、`TargetCustomerIdLookupId` を含むpending台帳行を作る。作成後・台帳作成前の中断は同じCustomerId/SourceRunIdで照合し、曖昧なら停止する。既存顧客の更新はpending記録を先行し、409で別runnerのpendingを引き継がず停止する。
 
