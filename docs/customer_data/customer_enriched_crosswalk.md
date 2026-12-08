@@ -31,7 +31,7 @@
 
 業務IDは `contract.py` のキー契約に合わせ、顧客 `C{:04d}`、物件 `B{:04d}`、業者 `V{:04d}`、協力業者割当 `SA-{:04d}`、設備 `EQ-{:04d}` を使う。各リストの既存最大番号に1を加えて採番し、初期番号はそれぞれC1001、B0001、V0001、SA-0001、EQ-0001。顧客の元行照合キーは `excel_dry_run._convert_row()` が作る不透明な `XW1-<20HEX>` とし、`CustomerImportLedger.SourceRowKey` にだけ保持する。再実行ではSourceRowKeyと台帳のTargetCustomerIdLookupIdから同じ顧客を特定する。計画時にバックアップを指定すれば、そのスナップショットから既存最大番号と既存の複合キーを読み、適用時と同じIDを予定表示する。
 
-既存の `CustomersV1` / `Properties` でRunIdが空のベースライン行は保護対象とし、顧客は台帳の登録対象でもない限りPATCHを許可せず、物件はPATCH/DELETEを許可しない。新規採番IDが既存IDと衝突した場合も書き込み前に拒否する。物件は顧客コード、業者はVendorNameNormalized、割当は(PropertyCode, TradeSubcategory, VendorCode)、設備は(PropertyCode, EquipmentCategory)で再利用判定する。
+既存の `CustomersV1` / `Properties` でRunIdが空/Noneのベースライン行は、台帳の有無にかかわらず保護対象とし、PATCH/DELETEおよび既存IDを使う関連レコード作成を拒否する。台帳が指す顧客もRunIdが空なら書き込み前に拒否する。顧客の再実行照合は `CustomerImportLedger.SourceRowKey` と `TargetCustomerIdLookupId` を使い、failed/pending等の未解決行はfail-closedとする。新規採番IDが既存IDと衝突した場合も書き込み前に拒否する。物件は対象顧客コード、業者はVendorNameNormalized、割当は(PropertyCode, TradeSubcategory, VendorCode)、設備は(PropertyCode, EquipmentCategory)で再利用判定する。
 
 Titleは顧客名をそのまま保存する。物件は氏名末尾に「様邸」を付け、すでに「様」なら「邸」だけを補う。割当は「物件タイトル / 工種 / 業者名」、設備は「物件タイトル / 設備カテゴリ」とし、255文字を上限とする。これらのタイトル・氏名・住所・電話・業者名・メーカー名は計画、バックアップ要約、適用結果の標準出力には含めない。
 
@@ -73,6 +73,6 @@ Titleは顧客名をそのまま保存する。物件は氏名末尾に「様邸
 
 `plan` はオフラインで入力ハッシュ、件数、業務連番IDのみを表示し、PIIを出力しない。例: `python -m tools.customer_import.sp_enriched_apply plan --workbook <xlsx> --run-id <run-id> --limit 5 --backup-file <private-backup.json>`。`--backup-file` は任意で、省略時はC1001/B0001/V0001/SA-0001/EQ-0001から予定する。業者の法人格が明示されない場合は既定で `vendor_type_review` に隔離される。`--default-vendor-type "法人"` または `--default-vendor-type "個人事業主"` を明示した計画だけ登録候補に含める。住所から市区町村を抽出できない顧客は物件作成を隔離し、推測したCityを設定しない。
 
-バックアップは指定サイト・7つのList GUIDを渡し、外部NTFSロック、承認、固定pin、トークン等の全ガードを通した上で実行する: `python -m tools.customer_import.sp_enriched_apply backup --execute --pin <pin.json> --pin-sha256 <sha256> --approval PO-APPROVED:<ref> --backup-file <private-backup.json> --customers-list-id <guid> --properties-list-id <guid> --history-list-id <guid> --ledger-list-id <guid> --vendors-list-id <guid> --assignments-list-id <guid> --equipment-list-id <guid>`。投入時は同じpin/リストGUIDと、作成済みバックアップの`--backup-sha256`、`plan`で得た`--input-sha256`、`--workbook`、`--run-id`を`apply --execute`へ渡す。段階投入は `--limit 5` のように顧客件数で制限する。すべての更新はETag必須で、XW1/PRW1/VN1/SCW1/EQW1以外の既存レコードは更新・削除対象にしない。
+バックアップは指定サイト・7つのList GUIDを渡し、外部NTFSロック、承認、固定pin、トークン等の全ガードを通した上で実行する: `python -m tools.customer_import.sp_enriched_apply backup --execute --pin <pin.json> --pin-sha256 <sha256> --approval PO-APPROVED:<ref> --backup-file <private-backup.json> --customers-list-id <guid> --properties-list-id <guid> --history-list-id <guid> --ledger-list-id <guid> --vendors-list-id <guid> --assignments-list-id <guid> --equipment-list-id <guid>`。投入時は同じpin/リストGUIDと、作成済みバックアップの`--backup-sha256`、`plan`で得た`--input-sha256`、`--workbook`、`--run-id`を`apply --execute`へ渡す。段階投入は `--limit 5` のように顧客件数で制限する。すべての更新はETag必須である。RunIdが空/Noneの既存顧客・物件はベースライン保護対象であり、台帳・複合キーによる再利用は管理対象行の照合に限る。業務連番IDの既存行をプレフィックスだけで管理対象と判断しない。
 
 同じ`run-id`で再実行する場合、台帳が`applied`の顧客は`--limit`の対象から除外し、次の未処理顧客へ段階を進める。別`run-id`ではSourceRowKeyで台帳管理下の既存顧客を特定し、連絡先に差分がある場合だけETag付きPATCHを行う。必須`Properties.City`を推測できない住所空欄顧客は物件作成を`city_missing_review`に隔離し、法人格を明示できず`--default-vendor-type`もない業者は`vendor_type_review`に隔離する。
