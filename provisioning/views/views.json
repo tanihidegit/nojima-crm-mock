@@ -2,7 +2,7 @@
   "generator": "tools/views_gen/generate.py",
   "status": "unverified: not applied to or checked against any SharePoint tenant",
   "schemaSha256": "8ac2af87a36c08d9242ff2f03a387a0370289d6f2749d0e10afe3d97403352c5",
-  "specSha256": "c2941d04b0512ba5d089217260a04c97d469176a91b6443537e11d4bad52bb31",
+  "specSha256": "290c6fa1a56754a9da47e6dc33c5acc91002ea4ed8653bbc1336318fc04c162a",
   "lists": [
     {
       "list": "CustomersV1",
@@ -270,6 +270,100 @@
           "viewType": "board",
           "isPublic": true,
           "viewFormatting": "view_formatting/CustomersV1.StatusBoard.board.json"
+        },
+        {
+          "name": "実データ一覧",
+          "isDefaultCandidate": false,
+          "fields": [
+            "CustomerId",
+            "Title",
+            "SalesRep",
+            "Area",
+            "PostalCode",
+            "Address",
+            "Phone",
+            "MobilePhone",
+            "ContractedFlag",
+            "CustomerStatus",
+            "CustomerNotes"
+          ],
+          "filters": [
+            {
+              "field": "RunId",
+              "op": "IsNotNull"
+            }
+          ],
+          "groupBy": null,
+          "orderBy": [
+            {
+              "field": "CustomerId",
+              "ascending": true
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<Where><IsNotNull><FieldRef Name=\"RunId\"/></IsNotNull></Where><OrderBy><FieldRef Name=\"CustomerId\"/></OrderBy>",
+          "specStatus": "PROPOSED",
+          "safety": {
+            "firstFilterField": "RunId",
+            "firstFilterIndexed": true,
+            "firstFilterOpIndexable": false,
+            "orderByIndexed": {
+              "CustomerId": true
+            },
+            "groupByIndexed": null,
+            "lookupColumnsInView": 0,
+            "lookupColumnLimit": 12,
+            "notes": [
+              "IsNotNull may not use an index in SharePoint even when the field is indexed; threshold behaviour is unverified"
+            ],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant"
+        },
+        {
+          "name": "全顧客一覧(連絡先付)",
+          "isDefaultCandidate": false,
+          "fields": [
+            "CustomerId",
+            "Title",
+            "CustomerType",
+            "CustomerStatus",
+            "SalesRep",
+            "Area",
+            "PostalCode",
+            "Address",
+            "Phone",
+            "MobilePhone",
+            "ContractedFlag",
+            "RunId"
+          ],
+          "filters": [],
+          "groupBy": null,
+          "orderBy": [
+            {
+              "field": "CustomerId",
+              "ascending": true
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<OrderBy><FieldRef Name=\"CustomerId\"/></OrderBy>",
+          "specStatus": "PROPOSED",
+          "safety": {
+            "firstFilterField": null,
+            "firstFilterIndexed": null,
+            "firstFilterOpIndexable": null,
+            "orderByIndexed": {
+              "CustomerId": true
+            },
+            "groupByIndexed": null,
+            "lookupColumnsInView": 0,
+            "lookupColumnLimit": 12,
+            "notes": [
+              "no static filter: opening this view unfiltered relies on the row limit; above the list view threshold it must be narrowed by a URL filter on an indexed column (unverified)"
+            ],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant"
         }
       ]
     },
@@ -402,6 +496,104 @@
           "status": "unverified: not applied to or checked against any SharePoint tenant",
           "viewType": "board",
           "isPublic": true
+        },
+        {
+          "name": "実データ物件一覧",
+          "isDefaultCandidate": false,
+          "fields": [
+            "PropertyId",
+            "Title",
+            "Customer",
+            "CustomerCode",
+            "City",
+            "StreetAddress",
+            "EntranceDirection",
+            "TotalFloorAreaTsubo",
+            "ConstructionMethod",
+            "UaValue",
+            "QValue",
+            "AcConversionValue",
+            "SrUnitCount",
+            "InsuranceInfo"
+          ],
+          "filters": [
+            {
+              "field": "RunId",
+              "op": "IsNotNull"
+            }
+          ],
+          "groupBy": null,
+          "orderBy": [
+            {
+              "field": "PropertyId",
+              "ascending": true
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<Where><IsNotNull><FieldRef Name=\"RunId\"/></IsNotNull></Where><OrderBy><FieldRef Name=\"PropertyId\"/></OrderBy>",
+          "specStatus": "PROPOSED",
+          "safety": {
+            "firstFilterField": "RunId",
+            "firstFilterIndexed": true,
+            "firstFilterOpIndexable": false,
+            "orderByIndexed": {
+              "PropertyId": true
+            },
+            "groupByIndexed": null,
+            "lookupColumnsInView": 1,
+            "lookupColumnLimit": 12,
+            "notes": [
+              "IsNotNull may not use an index in SharePoint even when the field is indexed; threshold behaviour is unverified"
+            ],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant"
+        },
+        {
+          "name": "物件性能・仕様一覧",
+          "isDefaultCandidate": false,
+          "fields": [
+            "PropertyId",
+            "Title",
+            "Customer",
+            "CustomerCode",
+            "City",
+            "BuildingType",
+            "BuiltYear",
+            "TotalFloorAreaTsubo",
+            "ConstructionMethod",
+            "UaValue",
+            "QValue",
+            "AcConversionValue",
+            "SrUnitCount"
+          ],
+          "filters": [],
+          "groupBy": null,
+          "orderBy": [
+            {
+              "field": "PropertyId",
+              "ascending": true
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<OrderBy><FieldRef Name=\"PropertyId\"/></OrderBy>",
+          "specStatus": "PROPOSED",
+          "safety": {
+            "firstFilterField": null,
+            "firstFilterIndexed": null,
+            "firstFilterOpIndexable": null,
+            "orderByIndexed": {
+              "PropertyId": true
+            },
+            "groupByIndexed": null,
+            "lookupColumnsInView": 1,
+            "lookupColumnLimit": 12,
+            "notes": [
+              "no static filter: opening this view unfiltered relies on the row limit; above the list view threshold it must be narrowed by a URL filter on an indexed column (unverified)"
+            ],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant"
         }
       ]
     },
@@ -1428,6 +1620,364 @@
             "lookupColumnLimit": 12,
             "notes": [
               "Or filter: index use for Or queries is unverified"
+            ],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant"
+        }
+      ]
+    },
+    {
+      "list": "Vendors",
+      "views": [
+        {
+          "name": "業者一覧",
+          "isDefaultCandidate": true,
+          "fields": [
+            "VendorId",
+            "Title",
+            "VendorName",
+            "VendorType",
+            "Status",
+            "VendorRole",
+            "MainTrades",
+            "ContactPerson",
+            "Phone"
+          ],
+          "filters": [],
+          "groupBy": null,
+          "orderBy": [
+            {
+              "field": "VendorId",
+              "ascending": true
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<OrderBy><FieldRef Name=\"VendorId\"/></OrderBy>",
+          "specStatus": "PROPOSED",
+          "safety": {
+            "firstFilterField": null,
+            "firstFilterIndexed": null,
+            "firstFilterOpIndexable": null,
+            "orderByIndexed": {
+              "VendorId": true
+            },
+            "groupByIndexed": null,
+            "lookupColumnsInView": 0,
+            "lookupColumnLimit": 12,
+            "notes": [
+              "no static filter: opening this view unfiltered relies on the row limit; above the list view threshold it must be narrowed by a URL filter on an indexed column (unverified)"
+            ],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant"
+        },
+        {
+          "name": "有効業者一覧",
+          "isDefaultCandidate": false,
+          "fields": [
+            "VendorId",
+            "Title",
+            "VendorName",
+            "VendorType",
+            "Status",
+            "VendorRole",
+            "MainTrades",
+            "ContactPerson",
+            "Phone"
+          ],
+          "filters": [
+            {
+              "field": "Status",
+              "op": "Eq",
+              "value": "有効"
+            }
+          ],
+          "groupBy": null,
+          "orderBy": [
+            {
+              "field": "VendorId",
+              "ascending": true
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<Where><Eq><FieldRef Name=\"Status\"/><Value Type=\"Text\">有効</Value></Eq></Where><OrderBy><FieldRef Name=\"VendorId\"/></OrderBy>",
+          "specStatus": "PROPOSED",
+          "safety": {
+            "firstFilterField": "Status",
+            "firstFilterIndexed": true,
+            "firstFilterOpIndexable": true,
+            "orderByIndexed": {
+              "VendorId": true
+            },
+            "groupByIndexed": null,
+            "lookupColumnsInView": 0,
+            "lookupColumnLimit": 12,
+            "notes": [],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant"
+        },
+        {
+          "name": "業者区分別",
+          "isDefaultCandidate": false,
+          "fields": [
+            "VendorId",
+            "Title",
+            "VendorName",
+            "VendorType",
+            "Status",
+            "VendorRole",
+            "MainTrades"
+          ],
+          "filters": [],
+          "groupBy": "VendorType",
+          "orderBy": [
+            {
+              "field": "VendorId",
+              "ascending": true
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<GroupBy Collapse=\"TRUE\" GroupLimit=\"30\"><FieldRef Name=\"VendorType\"/></GroupBy><OrderBy><FieldRef Name=\"VendorId\"/></OrderBy>",
+          "specStatus": "PROPOSED",
+          "safety": {
+            "firstFilterField": null,
+            "firstFilterIndexed": null,
+            "firstFilterOpIndexable": null,
+            "orderByIndexed": {
+              "VendorId": true
+            },
+            "groupByIndexed": true,
+            "lookupColumnsInView": 0,
+            "lookupColumnLimit": 12,
+            "notes": [
+              "no static filter: opening this view unfiltered relies on the row limit; above the list view threshold it must be narrowed by a URL filter on an indexed column (unverified)"
+            ],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant"
+        }
+      ]
+    },
+    {
+      "list": "SubcontractAssignments",
+      "views": [
+        {
+          "name": "協力業者割当一覧",
+          "isDefaultCandidate": true,
+          "fields": [
+            "AssignmentId",
+            "Title",
+            "Property",
+            "PropertyCode",
+            "CustomerCode",
+            "TradeCategory",
+            "TradeSubcategory",
+            "Vendor",
+            "VendorCode",
+            "SpecSummary"
+          ],
+          "filters": [],
+          "groupBy": null,
+          "orderBy": [
+            {
+              "field": "AssignmentId",
+              "ascending": true
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<OrderBy><FieldRef Name=\"AssignmentId\"/></OrderBy>",
+          "specStatus": "PROPOSED",
+          "safety": {
+            "firstFilterField": null,
+            "firstFilterIndexed": null,
+            "firstFilterOpIndexable": null,
+            "orderByIndexed": {
+              "AssignmentId": true
+            },
+            "groupByIndexed": null,
+            "lookupColumnsInView": 2,
+            "lookupColumnLimit": 12,
+            "notes": [
+              "no static filter: opening this view unfiltered relies on the row limit; above the list view threshold it must be narrowed by a URL filter on an indexed column (unverified)"
+            ],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant"
+        },
+        {
+          "name": "工種別割当",
+          "isDefaultCandidate": false,
+          "fields": [
+            "AssignmentId",
+            "Title",
+            "PropertyCode",
+            "CustomerCode",
+            "TradeCategory",
+            "TradeSubcategory",
+            "Vendor",
+            "VendorCode",
+            "SpecSummary"
+          ],
+          "filters": [],
+          "groupBy": "TradeCategory",
+          "orderBy": [
+            {
+              "field": "AssignmentId",
+              "ascending": true
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<GroupBy Collapse=\"TRUE\" GroupLimit=\"30\"><FieldRef Name=\"TradeCategory\"/></GroupBy><OrderBy><FieldRef Name=\"AssignmentId\"/></OrderBy>",
+          "specStatus": "PROPOSED",
+          "safety": {
+            "firstFilterField": null,
+            "firstFilterIndexed": null,
+            "firstFilterOpIndexable": null,
+            "orderByIndexed": {
+              "AssignmentId": true
+            },
+            "groupByIndexed": true,
+            "lookupColumnsInView": 1,
+            "lookupColumnLimit": 12,
+            "notes": [
+              "no static filter: opening this view unfiltered relies on the row limit; above the list view threshold it must be narrowed by a URL filter on an indexed column (unverified)"
+            ],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant"
+        },
+        {
+          "name": "物件別割当",
+          "isDefaultCandidate": false,
+          "fields": [
+            "AssignmentId",
+            "Title",
+            "Property",
+            "PropertyCode",
+            "CustomerCode",
+            "TradeCategory",
+            "TradeSubcategory",
+            "Vendor",
+            "VendorCode",
+            "SpecSummary"
+          ],
+          "filters": [],
+          "groupBy": null,
+          "orderBy": [
+            {
+              "field": "PropertyCode",
+              "ascending": true
+            },
+            {
+              "field": "AssignmentId",
+              "ascending": true
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<OrderBy><FieldRef Name=\"PropertyCode\"/><FieldRef Name=\"AssignmentId\"/></OrderBy>",
+          "specStatus": "PROPOSED",
+          "safety": {
+            "firstFilterField": null,
+            "firstFilterIndexed": null,
+            "firstFilterOpIndexable": null,
+            "orderByIndexed": {
+              "PropertyCode": true,
+              "AssignmentId": true
+            },
+            "groupByIndexed": null,
+            "lookupColumnsInView": 2,
+            "lookupColumnLimit": 12,
+            "notes": [
+              "no static filter: opening this view unfiltered relies on the row limit; above the list view threshold it must be narrowed by a URL filter on an indexed column (unverified)"
+            ],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant"
+        }
+      ]
+    },
+    {
+      "list": "PropertyEquipment",
+      "views": [
+        {
+          "name": "設備メーカー仕様一覧",
+          "isDefaultCandidate": true,
+          "fields": [
+            "EquipmentId",
+            "Title",
+            "Property",
+            "PropertyCode",
+            "CustomerCode",
+            "EquipmentCategory",
+            "Manufacturer",
+            "ModelSpec",
+            "WarrantyNote"
+          ],
+          "filters": [],
+          "groupBy": null,
+          "orderBy": [
+            {
+              "field": "EquipmentId",
+              "ascending": true
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<OrderBy><FieldRef Name=\"EquipmentId\"/></OrderBy>",
+          "specStatus": "PROPOSED",
+          "safety": {
+            "firstFilterField": null,
+            "firstFilterIndexed": null,
+            "firstFilterOpIndexable": null,
+            "orderByIndexed": {
+              "EquipmentId": true
+            },
+            "groupByIndexed": null,
+            "lookupColumnsInView": 1,
+            "lookupColumnLimit": 12,
+            "notes": [
+              "no static filter: opening this view unfiltered relies on the row limit; above the list view threshold it must be narrowed by a URL filter on an indexed column (unverified)"
+            ],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant"
+        },
+        {
+          "name": "設備区分別",
+          "isDefaultCandidate": false,
+          "fields": [
+            "EquipmentId",
+            "Title",
+            "PropertyCode",
+            "CustomerCode",
+            "EquipmentCategory",
+            "Manufacturer",
+            "ModelSpec"
+          ],
+          "filters": [],
+          "groupBy": "EquipmentCategory",
+          "orderBy": [
+            {
+              "field": "EquipmentId",
+              "ascending": true
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<GroupBy Collapse=\"TRUE\" GroupLimit=\"30\"><FieldRef Name=\"EquipmentCategory\"/></GroupBy><OrderBy><FieldRef Name=\"EquipmentId\"/></OrderBy>",
+          "specStatus": "PROPOSED",
+          "safety": {
+            "firstFilterField": null,
+            "firstFilterIndexed": null,
+            "firstFilterOpIndexable": null,
+            "orderByIndexed": {
+              "EquipmentId": true
+            },
+            "groupByIndexed": true,
+            "lookupColumnsInView": 0,
+            "lookupColumnLimit": 12,
+            "notes": [
+              "no static filter: opening this view unfiltered relies on the row limit; above the list view threshold it must be narrowed by a URL filter on an indexed column (unverified)"
             ],
             "threshold": "unverified"
           },

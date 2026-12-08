@@ -237,7 +237,7 @@ class GeneratorTests(Base):
 
     def test_views_cover_six_lists_with_default_sort_filter_group(self):
         by = {e["list"]: e["views"] for e in self.views["lists"]}
-        self.assertEqual({"CustomersV1", "Properties", "WorkHistory", "Opportunities", "AfterService", "Payments"}, set(by))
+        self.assertEqual({"CustomersV1", "Properties", "WorkHistory", "Opportunities", "AfterService", "Payments", "Vendors", "SubcontractAssignments", "PropertyEquipment"}, set(by))
         search = by["CustomersV1"][0]
         self.assertTrue(search["isDefaultCandidate"])
         self.assertEqual("DedupState", search["safety"]["firstFilterField"])
@@ -281,6 +281,31 @@ class GeneratorTests(Base):
         self.assertTrue(ongoing["caml"].startswith("<Where><Or>"))
         recent = next(v for v in wh if any(isinstance(f.get("value"), dict) for f in v["filters"]))
         self.assertIn('<Today OffsetDays="-365"/>', recent["caml"])
+
+    def test_new_lists_and_real_data_views(self):
+        by = {e["list"]: e["views"] for e in self.views["lists"]}
+        expected = {
+            "Vendors": ["業者一覧", "有効業者一覧", "業者区分別"],
+            "SubcontractAssignments": ["協力業者割当一覧", "工種別割当", "物件別割当"],
+            "PropertyEquipment": ["設備メーカー仕様一覧", "設備区分別"],
+        }
+        for lname, names in expected.items():
+            self.assertEqual(names, [v["name"] for v in by[lname]])
+            self.assertTrue(by[lname][0]["isDefaultCandidate"])
+        customers = {v["name"]: v for v in by["CustomersV1"]}
+        properties = {v["name"]: v for v in by["Properties"]}
+        for v in (customers["実データ一覧"], properties["実データ物件一覧"]):
+            self.assertEqual([{"field": "RunId", "op": "IsNotNull"}], v["filters"])
+            self.assertIn('<IsNotNull><FieldRef Name="RunId"/></IsNotNull>', v["caml"])
+            self.assertFalse(v["safety"]["firstFilterOpIndexable"])
+            self.assertIn("may not use an index", " ".join(v["safety"]["notes"]))
+        self.assertEqual([], self.errs_views(self.views))
+
+    def test_is_not_null_filter_value_rules(self):
+        doc = copy.deepcopy(self.views)
+        view = next(v for e in doc["lists"] if e["list"] == "CustomersV1" for v in e["views"] if v["name"] == "実データ一覧")
+        view["filters"][0]["value"] = "unexpected"
+        self.assertTrue(any("IsNotNull must omit value" in e for e in self.errs_views(doc)))
 
     def test_threshold_notes_flag_non_indexed_sort(self):
         notes = " ".join(n for e in self.views["lists"] for v in e["views"] for n in v["safety"]["notes"])

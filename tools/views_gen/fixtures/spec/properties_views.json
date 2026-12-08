@@ -6,19 +6,48 @@
       "name": "顧客別物件",
       "status": "EXISTS_IN_25",
       "purpose": "顧客ID(文字列)でまとめて見る。URLフィルターで1顧客に絞る前提。",
-      "fields": ["PropertyId", "Title", "Customer", "CustomerCode", "City", "BuildingType", "BuiltYear"],
+      "fields": [
+        "PropertyId",
+        "Title",
+        "Customer",
+        "CustomerCode",
+        "City",
+        "BuildingType",
+        "BuiltYear"
+      ],
       "filters": [],
-      "orderBy": [{"field": "CustomerCode", "ascending": true}, {"field": "PropertyId", "ascending": true}],
+      "orderBy": [
+        {
+          "field": "CustomerCode",
+          "ascending": true
+        },
+        {
+          "field": "PropertyId",
+          "ascending": true
+        }
+      ],
       "rowLimit": 100
     },
     {
       "name": "建物種別別",
       "status": "PROPOSED",
       "purpose": "建物種別でグループ化。BuildingTypeは非インデックスのため、グループ化のみで絞り込みには使わない(絞り込みはCityのインデックス列で行う)。",
-      "fields": ["PropertyId", "Title", "Customer", "City", "BuildingType", "BuiltYear"],
+      "fields": [
+        "PropertyId",
+        "Title",
+        "Customer",
+        "City",
+        "BuildingType",
+        "BuiltYear"
+      ],
       "filters": [],
       "groupBy": "BuildingType",
-      "orderBy": [{"field": "PropertyId", "ascending": true}],
+      "orderBy": [
+        {
+          "field": "PropertyId",
+          "ascending": true
+        }
+      ],
       "rowLimit": 100
     },
     {
@@ -27,10 +56,84 @@
       "viewType": "board",
       "isPublic": true,
       "purpose": "築年帯(BuiltAgeBand)でグループ化する非既定パブリックボードビュー(フィルタなし)。2026年基準・age=2026-BuiltYear。",
-      "fields": ["PropertyId", "Title", "Customer", "CustomerCode", "City", "BuiltYear", "BuiltAgeBand"],
+      "fields": [
+        "PropertyId",
+        "Title",
+        "Customer",
+        "CustomerCode",
+        "City",
+        "BuiltYear",
+        "BuiltAgeBand"
+      ],
       "filters": [],
       "groupBy": "BuiltAgeBand",
-      "orderBy": [{"field": "PropertyId", "ascending": true}],
+      "orderBy": [
+        {
+          "field": "PropertyId",
+          "ascending": true
+        }
+      ],
+      "rowLimit": 100
+    },
+    {
+      "name": "実データ物件一覧",
+      "status": "PROPOSED",
+      "purpose": "RunId が空でない移行物件を表示し、既存仮データは非破壊で除外する。",
+      "fields": [
+        "PropertyId",
+        "Title",
+        "Customer",
+        "CustomerCode",
+        "City",
+        "StreetAddress",
+        "EntranceDirection",
+        "TotalFloorAreaTsubo",
+        "ConstructionMethod",
+        "UaValue",
+        "QValue",
+        "AcConversionValue",
+        "SrUnitCount",
+        "InsuranceInfo"
+      ],
+      "filters": [
+        {
+          "field": "RunId",
+          "op": "IsNotNull"
+        }
+      ],
+      "orderBy": [
+        {
+          "field": "PropertyId",
+          "ascending": true
+        }
+      ],
+      "rowLimit": 100
+    },
+    {
+      "name": "物件性能・仕様一覧",
+      "status": "PROPOSED",
+      "fields": [
+        "PropertyId",
+        "Title",
+        "Customer",
+        "CustomerCode",
+        "City",
+        "BuildingType",
+        "BuiltYear",
+        "TotalFloorAreaTsubo",
+        "ConstructionMethod",
+        "UaValue",
+        "QValue",
+        "AcConversionValue",
+        "SrUnitCount"
+      ],
+      "filters": [],
+      "orderBy": [
+        {
+          "field": "PropertyId",
+          "ascending": true
+        }
+      ],
       "rowLimit": 100
     }
   ]

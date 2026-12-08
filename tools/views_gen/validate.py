@@ -120,6 +120,8 @@ def validate_views(doc, lists):
                 val = f.get("value")
                 if ftype == "Choice" and f["op"] in ("Eq", "Neq") and val not in fields[f["field"]].get("choices", []):
                     errs.append(where + ": filter %d value is not one of the column's choices" % (i + 1))
+                if f["op"] in ("IsNull", "IsNotNull") and "value" in f:
+                    errs.append(where + ": filter %d op %s must omit value" % (i + 1, f["op"]))
                 if f["op"] not in ("IsNull", "IsNotNull") and val is None:
                     errs.append(where + ": filter %d has no value" % (i + 1))
                 if i > 0 and f.get("join", "And") not in ("And", "Or"):
@@ -128,7 +130,7 @@ def validate_views(doc, lists):
                 first = flts[0]
                 if not fields.get(first["field"], {}).get("indexed"):
                     errs.append(where + ": first filter column %s is not indexed" % first["field"])
-                if first.get("op") in NON_INDEXABLE_FIRST:
+                if first.get("op") in NON_INDEXABLE_FIRST and first.get("op") != "IsNotNull":
                     errs.append(where + ": first filter op %s cannot use an index" % first["op"])
             for o in v.get("orderBy", []) or []:
                 if not isinstance(o, dict) or o.get("field") not in known:

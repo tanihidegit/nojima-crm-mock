@@ -2488,6 +2488,575 @@
           "rowLimit": 100
         }
       ]
+    },
+    {
+      "name": "月次入金スナップショット",
+      "internalName": "MonthlyPaymentsSnapshot",
+      "template": "genericList",
+      "fields": [
+        {
+          "internalName": "SnapshotId",
+          "displayName": "スナップショットID",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": true,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "PeriodYearMonth",
+          "displayName": "対象年月",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": true,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "SnapshotDate",
+          "displayName": "スナップショット作成日時",
+          "type": "DateTime",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "TotalScheduledAmount",
+          "displayName": "当月請求予定総額",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "TotalBilledAmount",
+          "displayName": "当月請求済み総額",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "TotalReceivedAmount",
+          "displayName": "当月入金済み総額",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "OutstandingAmount",
+          "displayName": "当月未回収額",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "PaymentCount",
+          "displayName": "対象Payments件数",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "OverduePaymentCount",
+          "displayName": "期日超過件数",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "GeneratedBy",
+          "displayName": "生成実行者",
+          "type": "User",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Notes",
+          "displayName": "備考",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        }
+      ],
+      "views": []
+    },
+    {
+      "name": "月次入金スナップショット明細",
+      "internalName": "MonthlyPaymentsSnapshotLine",
+      "template": "genericList",
+      "fields": [
+        {
+          "internalName": "SnapshotLineId",
+          "displayName": "スナップショット明細ID",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": true,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "SnapshotId",
+          "displayName": "月次スナップショットID",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "PaymentId",
+          "displayName": "入金ID",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "WorkCode",
+          "displayName": "工事ID(文字列)",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "CustomerCode",
+          "displayName": "顧客ID(文字列)",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Amount",
+          "displayName": "請求額",
+          "type": "Currency",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "ReceivedAmount",
+          "displayName": "入金済額",
+          "type": "Currency",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "PaymentStatus",
+          "displayName": "入金状態",
+          "type": "Choice",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "請求前",
+            "請求中",
+            "入金済",
+            "一部入金",
+            "未入金",
+            "取消"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "DueDate",
+          "displayName": "支払期日",
+          "type": "DateTime",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "InvoiceDate",
+          "displayName": "請求日",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "ReceivedDate",
+          "displayName": "入金日",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "MonthEndSnapshotDate",
+          "displayName": "月末スナップショット日時",
+          "type": "DateTime",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        }
+      ],
+      "views": []
+    },
+    {
+      "name": "顧客インポート照合台帳",
+      "internalName": "CustomerImportLedger",
+      "template": "genericList",
+      "fields": [
+        {
+          "internalName": "LedgerId",
+          "displayName": "台帳ID",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": true,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "SourceRowKey",
+          "displayName": "ソース行キー",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "SourceRunId",
+          "displayName": "ソース実行ID",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "TargetCustomerId",
+          "displayName": "対象顧客",
+          "type": "Lookup",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "CustomersV1",
+          "lookupField": "CustomerId"
+        },
+        {
+          "internalName": "PlannedAction",
+          "displayName": "予定処理",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "新規",
+            "更新",
+            "スキップ",
+            "削除候補"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Action",
+          "displayName": "処理状態",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "dry-run",
+            "pending",
+            "applied",
+            "failed",
+            "conflict",
+            "stale",
+            "rolled_back"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "ExpectedPriorImportVersion",
+          "displayName": "書込前期待版",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 0
+        },
+        {
+          "internalName": "ExpectedNextImportVersion",
+          "displayName": "書込後期待版",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 1
+        },
+        {
+          "internalName": "TargetImportVersion",
+          "displayName": "対象インポート版",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 1
+        },
+        {
+          "internalName": "ImportedAt",
+          "displayName": "記録日時",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Notes",
+          "displayName": "備考",
+          "type": "Note",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        }
+      ],
+      "views": []
+    },
+    {
+      "name": "設備メーカー仕様",
+      "internalName": "PropertyEquipment",
+      "template": "genericList",
+      "fields": [
+        {
+          "internalName": "EquipmentId",
+          "displayName": "設備ID",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": true,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Property",
+          "displayName": "物件",
+          "type": "Lookup",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "Properties",
+          "lookupField": "PropertyId"
+        },
+        {
+          "internalName": "PropertyCode",
+          "displayName": "物件ID(文字列)",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "CustomerCode",
+          "displayName": "顧客ID(文字列)",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "WorkCode",
+          "displayName": "工事ID(文字列)",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "EquipmentCategory",
+          "displayName": "設備区分",
+          "type": "Choice",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "キッチン",
+            "UB",
+            "トイレ",
+            "洗面台",
+            "エコキュート",
+            "エアコン",
+            "その他"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Manufacturer",
+          "displayName": "メーカー",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Vendor",
+          "displayName": "メーカーマスタ",
+          "type": "Lookup",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": "Vendors",
+          "lookupField": "VendorId"
+        },
+        {
+          "internalName": "VendorCode",
+          "displayName": "業者ID(文字列)",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "ModelSpec",
+          "displayName": "仕様・型番",
+          "type": "Note",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "WarrantyNote",
+          "displayName": "保証メモ",
+          "type": "Note",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "RunId",
+          "displayName": "実行ID",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        }
+      ],
+      "views": []
     }
   ]
 }
