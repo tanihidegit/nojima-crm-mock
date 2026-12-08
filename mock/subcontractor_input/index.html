@@ -266,7 +266,7 @@
         const property = prop(selectedProperty), workCode = editType === "trade" ? $("#f-work").value.trim() : (old?.WorkCode || "");
         let next;
         if (editType === "trade") next = { ...old, AssignmentId:id, Title:`${property.Title} / ${category} / ${vendorName(vendorCode)}`, Property:selectedProperty, PropertyCode:selectedProperty, Work:workCode || "", WorkCode:workCode, TradeCategory:category, TradeSubcategory:$("#f-subcategory").value, Vendor:vendorCode, VendorCode:vendorCode, AssignedOn:$("#f-date").value, SpecSummary:$("#f-spec").value, WarrantyNote:$("#f-warranty").value };
-        else next = { ...old, EquipmentId:id, Title:`${property.Title} / ${category}`, Property:selectedProperty, PropertyCode:selectedProperty, CustomerCode:property.CustomerCode, WorkCode, EquipmentCategory:category, Vendor:vendorCode, VendorCode:vendorCode, Manufacturer:$("#f-maker").value, ModelSpec:$("#f-spec").value, WarrantyNote:$("#f-warranty").value };
+        else next = { ...old, EquipmentId:id, Title:`${property.Title} / ${category}`, Property:selectedProperty, PropertyCode:selectedProperty, CustomerCode:property.CustomerCode, WorkCode:workCode, EquipmentCategory:category, Vendor:vendorCode, VendorCode:vendorCode, Manufacturer:$("#f-maker").value, ModelSpec:$("#f-spec").value, WarrantyNote:$("#f-warranty").value };
         if (editId) { const i = existing.findIndex(row => row[editType === "trade" ? "AssignmentId" : "EquipmentId"] === editId); existing[i] = next; } else existing.push(next);
         persist(); closeEditor(); renderInventory();
       }
