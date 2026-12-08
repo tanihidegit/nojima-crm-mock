@@ -9,6 +9,8 @@
 
 ## 1. 対象
 
+画面表示ID・タイトル表記の共通正本は [業務ID採番・タイトル表記ルール](../conventions/business_id_naming.md) を参照する。
+
 - Salesforce 実データのアフター管理 **1,183 件**（棚卸し item #35）。
 - 前提として、`Opportunities`（商談）・`Contracts`（契約）の schema（Sprint 2）と、`WorkHistory.WorkStatus` 8 フェーズ（PR #177）が先行して整備されていること。
 

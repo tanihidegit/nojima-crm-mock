@@ -8,6 +8,8 @@
 
 ## 1. 目的と設計判断
 
+業者・割当の画面表示IDと協力業者割当タイトルは [業務ID採番・タイトル表記ルール](../conventions/business_id_naming.md) を正本とする。本書中の採番例（`SC` 等）は現行決定に置き換える。
+
 Salesforce の `ContractedCustomer__c` は、物件ごとに FRP、エアコン、カーポート、クロス、基礎、大工、屋根、外構、太陽光、断熱、換気などの協力業者 Lookup が横に並ぶ構造である。これをそのまま SharePoint Lists に写すとビューに Lookup 列が集中し、SharePoint の**1ビューあたり Lookup 系列 12 列上限**に抵触する。Person 列も同じ制限枠に数えられるため、担当者列を足すほど余裕が減る。
 
 `Subcontractors` は「1物件×1工種×1業者・仕様」を1レコードにする縦持ちリストとし、Lookup は 0〜1 列に抑える。結合と抽出の正本は不変テキストキーとし、SharePoint Lookup は必要な場合に画面上の参照用としてだけ持つ。既存リストや `provisioning/schema/lists.json` の変更はこの設計タスクに含めない。
