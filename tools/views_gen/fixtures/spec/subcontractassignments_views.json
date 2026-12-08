@@ -1,0 +1,82 @@
+{
+  "$comment": "Proposed standard list views. No tenant data.",
+  "list": "SubcontractAssignments",
+  "views": [
+    {
+      "name": "協力業者割当一覧",
+      "status": "PROPOSED",
+      "fields": [
+        "AssignmentId",
+        "Title",
+        "Property",
+        "PropertyCode",
+        "CustomerCode",
+        "TradeCategory",
+        "TradeSubcategory",
+        "Vendor",
+        "VendorCode",
+        "SpecSummary"
+      ],
+      "filters": [],
+      "orderBy": [
+        {
+          "field": "AssignmentId",
+          "ascending": true
+        }
+      ],
+      "rowLimit": 100
+    },
+    {
+      "name": "工種別割当",
+      "status": "PROPOSED",
+      "fields": [
+        "AssignmentId",
+        "Title",
+        "PropertyCode",
+        "CustomerCode",
+        "TradeCategory",
+        "TradeSubcategory",
+        "Vendor",
+        "VendorCode",
+        "SpecSummary"
+      ],
+      "filters": [],
+      "groupBy": "TradeCategory",
+      "orderBy": [
+        {
+          "field": "AssignmentId",
+          "ascending": true
+        }
+      ],
+      "rowLimit": 100
+    },
+    {
+      "name": "物件別割当",
+      "status": "PROPOSED",
+      "fields": [
+        "AssignmentId",
+        "Title",
+        "Property",
+        "PropertyCode",
+        "CustomerCode",
+        "TradeCategory",
+        "TradeSubcategory",
+        "Vendor",
+        "VendorCode",
+        "SpecSummary"
+      ],
+      "filters": [],
+      "orderBy": [
+        {
+          "field": "PropertyCode",
+          "ascending": true
+        },
+        {
+          "field": "AssignmentId",
+          "ascending": true
+        }
+      ],
+      "rowLimit": 100
+    }
+  ]
+}

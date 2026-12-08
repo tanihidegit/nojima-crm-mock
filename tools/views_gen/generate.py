@@ -21,8 +21,8 @@ ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_SCHEMA = ROOT / "provisioning" / "schema" / "lists.json"
 DEFAULT_SPEC = ROOT / "docs" / "impl" / "views"
 DEFAULT_OUT = ROOT / "provisioning" / "views"
-SPEC_FILES = ("customers_views.json", "properties_views.json", "workhistory_views.json", "opportunities_views.json", "afterservice_views.json", "payments_views.json")
-LIST_ORDER = ("CustomersV1", "Properties", "WorkHistory", "Opportunities", "AfterService", "Payments")
+SPEC_FILES = ("customers_views.json", "properties_views.json", "workhistory_views.json", "opportunities_views.json", "afterservice_views.json", "payments_views.json", "vendors_views.json", "subcontractassignments_views.json", "propertyequipment_views.json")
+LIST_ORDER = ("CustomersV1", "Properties", "WorkHistory", "Opportunities", "AfterService", "Payments", "Vendors", "SubcontractAssignments", "PropertyEquipment")
 SCHEMA_URL = "https://developer.microsoft.com/json-schemas/sp/v2/column-formatting.schema.json"
 BOARD_SCHEMA_URL = "https://developer.microsoft.com/json-schemas/sp/v2/board-formatting.schema.json"
 BUILTIN = ("Title", "ID", "Created", "Modified", "Author", "Editor", "LinkTitle", "Attachments")
@@ -116,6 +116,8 @@ def _safety(view, fields):
     if not flt:
         notes.append("no static filter: opening this view unfiltered relies on the row limit; above the list view "
                      "threshold it must be narrowed by a URL filter on an indexed column (unverified)")
+    if first and first.get("op") == "IsNotNull":
+        notes.append("IsNotNull may not use an index in SharePoint even when the field is indexed; threshold behaviour is unverified")
     if len([f for f in flt if f.get("join") == "Or"]):
         notes.append("Or filter: index use for Or queries is unverified")
     lookups = [n for n in view["fields"] if fields.get(n, {}).get("type") in ("Lookup", "User")]

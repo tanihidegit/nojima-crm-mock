@@ -167,6 +167,63 @@
         }
       ],
       "rowLimit": 100
+    },
+    {
+      "name": "実データ一覧",
+      "status": "PROPOSED",
+      "purpose": "RunId が空でない移行行を表示する。仮データはLookup参照保護のため削除せず、非破壊で除外する。",
+      "fields": [
+        "CustomerId",
+        "Title",
+        "SalesRep",
+        "Area",
+        "PostalCode",
+        "Address",
+        "Phone",
+        "MobilePhone",
+        "ContractedFlag",
+        "CustomerStatus",
+        "CustomerNotes"
+      ],
+      "filters": [
+        {
+          "field": "RunId",
+          "op": "IsNotNull"
+        }
+      ],
+      "orderBy": [
+        {
+          "field": "CustomerId",
+          "ascending": true
+        }
+      ],
+      "rowLimit": 100
+    },
+    {
+      "name": "全顧客一覧(連絡先付)",
+      "status": "PROPOSED",
+      "fields": [
+        "CustomerId",
+        "Title",
+        "CustomerType",
+        "CustomerStatus",
+        "SalesRep",
+        "Area",
+        "PostalCode",
+        "Address",
+        "Phone",
+        "MobilePhone",
+        "ContractedFlag",
+        "RunId"
+      ],
+      "filters": [],
+      "orderBy": [
+        {
+          "field": "CustomerId",
+          "ascending": true
+        }
+      ],
+      "rowLimit": 100
     }
   ]
 }

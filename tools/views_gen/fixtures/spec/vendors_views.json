@@ -1,0 +1,80 @@
+{
+  "$comment": "Proposed standard list views. No tenant data.",
+  "list": "Vendors",
+  "views": [
+    {
+      "name": "業者一覧",
+      "status": "PROPOSED",
+      "fields": [
+        "VendorId",
+        "Title",
+        "VendorName",
+        "VendorType",
+        "Status",
+        "VendorRole",
+        "MainTrades",
+        "ContactPerson",
+        "Phone"
+      ],
+      "filters": [],
+      "orderBy": [
+        {
+          "field": "VendorId",
+          "ascending": true
+        }
+      ],
+      "rowLimit": 100
+    },
+    {
+      "name": "有効業者一覧",
+      "status": "PROPOSED",
+      "fields": [
+        "VendorId",
+        "Title",
+        "VendorName",
+        "VendorType",
+        "Status",
+        "VendorRole",
+        "MainTrades",
+        "ContactPerson",
+        "Phone"
+      ],
+      "filters": [
+        {
+          "field": "Status",
+          "op": "Eq",
+          "value": "有効"
+        }
+      ],
+      "orderBy": [
+        {
+          "field": "VendorId",
+          "ascending": true
+        }
+      ],
+      "rowLimit": 100
+    },
+    {
+      "name": "業者区分別",
+      "status": "PROPOSED",
+      "fields": [
+        "VendorId",
+        "Title",
+        "VendorName",
+        "VendorType",
+        "Status",
+        "VendorRole",
+        "MainTrades"
+      ],
+      "filters": [],
+      "groupBy": "VendorType",
+      "orderBy": [
+        {
+          "field": "VendorId",
+          "ascending": true
+        }
+      ],
+      "rowLimit": 100
+    }
+  ]
+}
