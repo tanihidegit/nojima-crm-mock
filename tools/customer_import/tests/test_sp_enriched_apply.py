@@ -11,7 +11,7 @@ from tools.customer_import import sp_enriched_apply as app
 from tools.customer_import.sp_staged_apply import SafeError
 
 
-def synthetic_xlsx(path, people=1, blank_area=False, vendor="株式会社架空工務店", equipment=True):
+def synthetic_xlsx(path, people=1, blank_area=False, vendor="株式会社架空工務店", equipment=True, name_prefix="架空顧客"):
     ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
     rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
     pkg = 'http://schemas.openxmlformats.org/package/2006/relationships'
@@ -34,7 +34,7 @@ def synthetic_xlsx(path, people=1, blank_area=False, vendor="株式会社架空�
             '<row r="3">%s</row>' % ''.join(cell(col_name(i), 3, v) for i,v in headers.items())]
     for n in range(people):
         row = n + 4
-        data = {0: '架空顧客%03d' % n, 1: '' if blank_area else '富山市1-2-3', 2: '000-000-0000',
+        data = {0: '%s%03d' % (name_prefix, n), 1: '' if blank_area else '富山市1-2-3', 2: '000-000-0000',
                 3: '090-0000-0000', 4: '9300000', 5: '架空メモ', 6: '担当架空', 7: '30.5坪', 8: '0.46',
                 9: '2.1', 10: '4', 11: '1', 12: '南', 13: '木造', 14: '架空保険', 15: '仕様架空', 18: vendor}
         if equipment: data.update({60: '架空メーカー', 61: '架空型番'})
@@ -145,6 +145,20 @@ class EnrichedApplyTests(unittest.TestCase):
         result=app.apply_plan(t,second,'second')
         self.assertEqual(0,result['vendor_type_review'])
         self.assertEqual(1,len(t.items['Vendors']))
+
+    def test_existing_unincorporated_vendor_and_new_corporate_vendor_preflight(self):
+        synthetic_xlsx(self.book, people=1, vendor='一人親方架空')
+        t=FakeTransport()
+        first=app.build_plan(self.book,'first',default_vendor_type='個人事業主')
+        app.apply_plan(t,first,'first','個人事業主')
+        synthetic_xlsx(self.book, people=1, vendor='一人親方架空/株式会社新規法人', name_prefix='新規顧客')
+        second=app.build_plan(self.book,'second',existing_lists=t.items)
+        self.assertEqual(['V0001','V0002'],second['vendor_keys'])
+        self.assertEqual(['SA-0002','SA-0003'],second['assignment_keys'])
+        result=app.apply_plan(t,second,'second')
+        self.assertEqual(1,result['customers_created'])
+        self.assertEqual(1,result['vendors_created'])
+        self.assertEqual(2,result['assignments_created'])
 
     def test_unresolved_vendor_count_is_distinct_names(self):
         synthetic_xlsx(self.book, vendor='架空A/架空B/架空C')

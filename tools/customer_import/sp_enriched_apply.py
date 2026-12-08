@@ -200,7 +200,6 @@ def build_plan(workbook, run_id, limit=None, default_vendor_type=None, existing_
             if previous_code is not None and previous_code != target_code:
                 raise SafeError("LEDGER_TARGET_CONFLICT")
             ledger_by_source[fields["SourceRowKey"]] = target_code
-    cseq = _next_seq(existing_lists["CustomersV1"], "CustomerId", "C", 1001)
     bseq = _next_seq(existing_lists["Properties"], "PropertyId", "B", 1)
     vseq = _next_seq(existing_lists["Vendors"], "VendorId", "V", 1)
     aseq = _next_seq(existing_lists["SubcontractAssignments"], "AssignmentId", "SA-", 1)
@@ -599,11 +598,12 @@ def apply_plan(transport, plan, run_id, default_vendor_type=None, limit=None):
                 if vitem and _fields(vitem).get("VendorNameNormalized") != norm:
                     raise SafeError("PROTECTED_EXISTING_RECORD")
             for assignment in detail["assignment_rows"]:
-                assignment_vendor = next((info for info in detail["vendors"].values()
+                assignment_vendor = next(((norm, info) for norm, info in detail["vendors"].items()
                                           if info["VendorId"] == assignment["VendorCode"]), None)
                 if assignment_vendor is None:
                     raise SafeError("PROTECTED_EXISTING_RECORD")
-                if not _vendor_status(assignment_vendor["name"], default_vendor_type):
+                norm, info = assignment_vendor
+                if not vendor_by_norm.get(norm) and not _vendor_status(info["name"], default_vendor_type):
                     continue
                 natural = (assignment["PropertyCode"], assignment["TradeSubcategory"], assignment["VendorCode"])
                 if natural not in assigned_assignments:
