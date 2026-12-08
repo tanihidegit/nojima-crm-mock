@@ -1,0 +1,51 @@
+{
+  "$comment": "Proposed standard list views. No tenant data.",
+  "list": "PropertyEquipment",
+  "views": [
+    {
+      "name": "設備メーカー仕様一覧",
+      "status": "PROPOSED",
+      "fields": [
+        "EquipmentId",
+        "Title",
+        "Property",
+        "PropertyCode",
+        "CustomerCode",
+        "EquipmentCategory",
+        "Manufacturer",
+        "ModelSpec",
+        "WarrantyNote"
+      ],
+      "filters": [],
+      "orderBy": [
+        {
+          "field": "EquipmentId",
+          "ascending": true
+        }
+      ],
+      "rowLimit": 100
+    },
+    {
+      "name": "設備区分別",
+      "status": "PROPOSED",
+      "fields": [
+        "EquipmentId",
+        "Title",
+        "PropertyCode",
+        "CustomerCode",
+        "EquipmentCategory",
+        "Manufacturer",
+        "ModelSpec"
+      ],
+      "filters": [],
+      "groupBy": "EquipmentCategory",
+      "orderBy": [
+        {
+          "field": "EquipmentId",
+          "ascending": true
+        }
+      ],
+      "rowLimit": 100
+    }
+  ]
+}
