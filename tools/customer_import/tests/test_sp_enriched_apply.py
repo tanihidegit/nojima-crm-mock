@@ -11,7 +11,7 @@ from tools.customer_import import sp_enriched_apply as app
 from tools.customer_import.sp_staged_apply import SafeError
 
 
-def synthetic_xlsx(path, people=1, blank_area=False, vendor="株式会社架空工務店", equipment=True):
+def synthetic_xlsx(path, people=1, blank_area=False, vendor="株式会社架空工務店", equipment=True, name_prefix="架空顧客"):
     ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
     rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
     pkg = 'http://schemas.openxmlformats.org/package/2006/relationships'
@@ -34,7 +34,7 @@ def synthetic_xlsx(path, people=1, blank_area=False, vendor="株式会社架空�
             '<row r="3">%s</row>' % ''.join(cell(col_name(i), 3, v) for i,v in headers.items())]
     for n in range(people):
         row = n + 4
-        data = {0: '架空顧客%03d' % n, 1: '' if blank_area else '富山市1-2-3', 2: '000-000-0000',
+        data = {0: '%s%03d' % (name_prefix, n), 1: '' if blank_area else '富山市1-2-3', 2: '000-000-0000',
                 3: '090-0000-0000', 4: '9300000', 5: '架空メモ', 6: '担当架空', 7: '30.5坪', 8: '0.46',
                 9: '2.1', 10: '4', 11: '1', 12: '南', 13: '木造', 14: '架空保険', 15: '仕様架空', 18: vendor}
         if equipment: data.update({60: '架空メーカー', 61: '架空型番'})
@@ -78,14 +78,177 @@ class EnrichedApplyTests(unittest.TestCase):
         for secret in ('架空顧客', '000-000-0000', '富山市1-2-3', '架空工務店', '架空メーカー', '架空型番'):
             self.assertNotIn(secret, output)
 
+    def test_japanese_title_helpers_normalize_suffixes_and_truncate(self):
+        self.assertEqual('山田 太郎様邸', app.format_residence_title('  山田　太郎様  '))
+        self.assertEqual('山田 太郎様邸', app.format_residence_title('山田 太郎様邸'))
+        self.assertEqual('山田 太郎様邸', app.format_residence_title('山田 太郎'))
+        self.assertEqual('', app.format_residence_title('   '))
+        self.assertEqual(255, len(app.format_residence_title('あ' * 300)))
+        self.assertTrue(app.format_residence_title('あ' * 300).endswith('様邸'))
+        long_residence = '様邸' + ('あ' * 300)
+        self.assertEqual(255, len(app.format_assignment_title(long_residence, '大工', '業者')))
+        self.assertEqual(255, len(app.format_equipment_title(long_residence, 'キッチン')))
+        self.assertEqual('様邸 / キッチン', app.format_equipment_title('様邸', 'キッチン'))
+
+    def test_business_id_sequence_uses_existing_maxima_and_plan_matches_apply(self):
+        existing = {name: [] for name in app.LISTS}
+        existing['CustomersV1'] = [{'id':str(i),'fields':{'CustomerId':f'C{i}'}} for i in range(1001,1031)]
+        existing['Properties'] = [{'id':str(i),'fields':{'PropertyId':f'B{i:04d}','CustomerCode':f'C{1000+i}'}} for i in range(1,31)]
+        existing['Vendors'] = [{'id':'1','fields':{'VendorId':'V0007','VendorNameNormalized':'other'}}]
+        existing['SubcontractAssignments'] = [{'id':'1','fields':{'AssignmentId':'SA-0008','PropertyCode':'B0001','TradeSubcategory':'other','VendorCode':'V0007'}}]
+        existing['PropertyEquipment'] = [{'id':'1','fields':{'EquipmentId':'EQ-0009','PropertyCode':'B0001','EquipmentCategory':'other'}}]
+        plan = app.build_plan(self.book, 'seq', default_vendor_type='個人事業主', existing_lists=existing)
+        self.assertEqual(['C1031'], plan['customer_keys'])
+        self.assertEqual(['B0031'], plan['property_keys'])
+        self.assertEqual(['V0008'], plan['vendor_keys'])
+        self.assertEqual(['SA-0009'], plan['assignment_keys'])
+        self.assertEqual(['EQ-0010'], plan['equipment_keys'])
+        self.assertEqual('C1031', plan['plan_rows'][0]['customer']['CustomerId'])
+        t=FakeTransport(); t.items={name:list(items) for name,items in existing.items()}
+        app.apply_plan(t,plan,'seq','個人事業主')
+        self.assertEqual(plan['customer_keys'], sorted(x['fields']['CustomerId'] for x in t.items['CustomersV1'] if x['fields'].get('CustomerId')=='C1031'))
+        self.assertEqual(plan['property_keys'], sorted(x['fields']['PropertyId'] for x in t.items['Properties'] if x['fields'].get('PropertyId')=='B0031'))
+        self.assertEqual(plan['vendor_keys'], sorted(x['fields']['VendorId'] for x in t.items['Vendors'] if x['fields'].get('VendorId')=='V0008'))
+        self.assertEqual(plan['assignment_keys'], sorted(x['fields']['AssignmentId'] for x in t.items['SubcontractAssignments'] if x['fields'].get('AssignmentId')=='SA-0009'))
+        self.assertEqual(plan['equipment_keys'], sorted(x['fields']['EquipmentId'] for x in t.items['PropertyEquipment'] if x['fields'].get('EquipmentId')=='EQ-0010'))
+
+    def test_customer_source_row_key_ledger_reuses_customer_across_runs(self):
+        t=FakeTransport(); app.apply_plan(t,self.plan,'run-1','個人事業主')
+        customer=t.items['CustomersV1'][0]
+        source=self.plan['plan_rows'][0]['customer']['SourceRowKey']
+        self.assertTrue(any(x['fields']['SourceRowKey']==source and x['fields']['Action']=='applied' for x in t.items['CustomerImportLedger']))
+        second=app.build_plan(self.book,'run-2',default_vendor_type='個人事業主',existing_lists=t.items)
+        self.assertEqual('C1001',second['customer_keys'][0])
+        result=app.apply_plan(t,second,'run-2','個人事業主')
+        self.assertEqual(1,len(t.items['CustomersV1']))
+        self.assertEqual(customer['id'],str(t.items['CustomerImportLedger'][-1]['fields']['TargetCustomerIdLookupId']))
+        self.assertEqual(1,result['skipped'])
+
+    def test_multiple_vendors_get_consistent_plan_and_apply_ids(self):
+        synthetic_xlsx(self.book, vendor='株式会社架空A/株式会社架空B')
+        plan=app.build_plan(self.book,'multi',default_vendor_type='法人')
+        self.assertEqual(['V0001','V0002'],plan['vendor_keys'])
+        self.assertEqual(['SA-0001','SA-0002'],plan['assignment_keys'])
+        rows=plan['plan_rows'][0]
+        self.assertTrue(all(row['Title'].endswith(('株式会社架空A','株式会社架空B')) for row in rows['assignment_rows']))
+        t=FakeTransport(); app.apply_plan(t,plan,'multi','法人')
+        self.assertEqual(plan['vendor_keys'],sorted(i['fields']['VendorId'] for i in t.items['Vendors']))
+        self.assertEqual(plan['assignment_keys'],sorted(i['fields']['AssignmentId'] for i in t.items['SubcontractAssignments']))
+
+    def test_existing_vendor_is_reused_without_default_type_on_second_run(self):
+        synthetic_xlsx(self.book, vendor='一人親方架空')
+        t=FakeTransport()
+        first=app.build_plan(self.book,'first',default_vendor_type='個人事業主')
+        app.apply_plan(t,first,'first','個人事業主')
+        second=app.build_plan(self.book,'second',existing_lists=t.items)
+        self.assertEqual(1,second['assignments'])
+        result=app.apply_plan(t,second,'second')
+        self.assertEqual(0,result['vendor_type_review'])
+        self.assertEqual(1,len(t.items['Vendors']))
+
+    def test_existing_unincorporated_vendor_and_new_corporate_vendor_preflight(self):
+        synthetic_xlsx(self.book, people=1, vendor='一人親方架空')
+        t=FakeTransport()
+        first=app.build_plan(self.book,'first',default_vendor_type='個人事業主')
+        app.apply_plan(t,first,'first','個人事業主')
+        synthetic_xlsx(self.book, people=1, vendor='一人親方架空/株式会社新規法人', name_prefix='新規顧客')
+        second=app.build_plan(self.book,'second',existing_lists=t.items)
+        self.assertEqual(['V0001','V0002'],second['vendor_keys'])
+        self.assertEqual(['SA-0002','SA-0003'],second['assignment_keys'])
+        result=app.apply_plan(t,second,'second')
+        self.assertEqual(1,result['customers_created'])
+        self.assertEqual(1,result['vendors_created'])
+        self.assertEqual(2,result['assignments_created'])
+
+    def test_unresolved_vendor_count_is_distinct_names(self):
+        synthetic_xlsx(self.book, vendor='架空A/架空B/架空C')
+        plan=app.build_plan(self.book,'unknown')
+        self.assertEqual(3,plan['vendor_type_review'])
+        result=app.apply_plan(FakeTransport(),plan,'unknown')
+        self.assertEqual(3,result['vendor_type_review'])
+
+    def test_unrelated_customer_with_multiple_properties_does_not_block_plan_or_apply(self):
+        existing={name:[] for name in app.LISTS}
+        existing['CustomersV1'].append({'id':'4','fields':{'CustomerId':'C1004','RunId':None}})
+        existing['Properties'].extend([
+            {'id':'4','fields':{'PropertyId':'B0004','CustomerCode':'C1004','RunId':None}},
+            {'id':'5','fields':{'PropertyId':'B0005','CustomerCode':'C1004','RunId':None}}])
+        plan=app.build_plan(self.book,'unrelated',default_vendor_type='個人事業主',existing_lists=existing)
+        t=FakeTransport(); t.items={n:list(items) for n,items in existing.items()}
+        app.apply_plan(t,plan,'unrelated','個人事業主')
+        self.assertEqual({'B0004','B0005','B0006'},{item['fields']['PropertyId'] for item in t.items['Properties']})
+
+    def test_failed_ledger_row_is_rejected_before_any_write(self):
+        t=FakeTransport()
+        key=self.plan['plan_rows'][0]['customer']['SourceRowKey']
+        t.items['CustomerImportLedger'].append({'id':'9','fields':{'LedgerId':'CIL-'+'A'*32,'SourceRowKey':key,'Action':'failed'}})
+        with self.assertRaisesRegex(SafeError,'LEDGER_FAILED_UNRESOLVED'):
+            app.build_plan(self.book,'run-1',default_vendor_type='個人事業主',existing_lists=t.items)
+        with self.assertRaisesRegex(SafeError,'LEDGER_FAILED_UNRESOLVED'):
+            app.apply_plan(t,self.plan,'run-1','個人事業主')
+        self.assertFalse(any(call[0] in ('POST','PATCH','DELETE') for call in t.calls))
+
+    def test_ledger_cannot_authorize_baseline_customer_without_run_id(self):
+        c=self.plan['plan_rows'][0]['customer']; t=FakeTransport()
+        t.items['CustomersV1'].append({'id':'1','etag':'e1','fields':{'CustomerId':c['CustomerId'],'Title':c['Title'],'ImportVersion':1,'RunId':None}})
+        t.items['CustomerImportLedger'].append({'id':'1','fields':{'LedgerId':app.ledger_id(c['SourceRowKey'],'old'),
+            'SourceRowKey':c['SourceRowKey'],'SourceRunId':'old','TargetCustomerIdLookupId':'1','Action':'applied'}})
+        with self.assertRaisesRegex(SafeError,'PROTECTED_EXISTING_RECORD'):
+            app.apply_plan(t,self.plan,'new','個人事業主')
+        self.assertFalse(any(call[0] in ('POST','PATCH','DELETE') for call in t.calls))
+
+    def test_title_validation_requires_nonempty_and_at_most_255_chars(self):
+        with self.assertRaises(SafeError): app._validate_payload('Vendors',{'Title':''})
+        with self.assertRaises(SafeError): app._validate_payload('Vendors',{'Title':'あ'*256})
+
+    def test_plan_limit_matches_next_apply_batch_with_backup(self):
+        synthetic_xlsx(self.book, people=10)
+        existing={name:[] for name in app.LISTS}
+        existing['CustomersV1']=[{'id':str(i),'fields':{'CustomerId':f'C{i}','RunId':None}} for i in range(1001,1031)]
+        existing['Properties']=[{'id':str(i),'fields':{'PropertyId':f'B{i:04d}','CustomerCode':f'C{1000+i}','RunId':None}} for i in range(1,31)]
+        t=FakeTransport(); t.items={n:list(items) for n,items in existing.items()}
+        first=app.build_plan(self.book,'batch',limit=5,default_vendor_type='個人事業主',existing_lists=t.items)
+        app.apply_plan(t,first,'batch','個人事業主',limit=5)
+        second=app.build_plan(self.book,'batch',limit=5,default_vendor_type='個人事業主',existing_lists=t.items)
+        self.assertEqual(['C1036','C1037','C1038','C1039','C1040'],second['customer_keys'])
+        self.assertEqual(second['customer_keys'],[row['customer']['CustomerId'] for row in second['plan_rows']])
+        app.apply_plan(t,second,'batch','個人事業主',limit=5)
+        self.assertTrue(set(second['customer_keys']).issubset({x['fields']['CustomerId'] for x in t.items['CustomersV1']}))
+
+    def test_baseline_customer_and_property_id_collisions_fail_closed_before_writes(self):
+        t=FakeTransport()
+        t.items['CustomersV1'].append({'id':'1','etag':'e1','fields':{'CustomerId':'C1001','RunId':None,'ImportVersion':1}})
+        plan=dict(self.plan); plan['plan_rows']=[dict(self.plan['plan_rows'][0],customer=dict(self.plan['plan_rows'][0]['customer'],CustomerId='C1001'))]
+        with self.assertRaisesRegex(SafeError,'PROTECTED_EXISTING_RECORD'):
+            app.apply_plan(t,plan,'r','個人事業主')
+        self.assertEqual([],t.calls)
+
+    def test_baseline_property_for_target_customer_is_rejected_in_plan(self):
+        existing={name:[] for name in app.LISTS}
+        existing['Properties'].append({'id':'1','fields':{'PropertyId':'B0099','CustomerCode':'C1001','RunId':None}})
+        with self.assertRaisesRegex(SafeError,'PROTECTED_EXISTING_RECORD'):
+            app.build_plan(self.book,'protected',default_vendor_type='個人事業主',existing_lists=existing)
+        t=FakeTransport()
+        t.items['Properties'].append({'id':'1','fields':{'PropertyId':'B0001','CustomerCode':'C9999','RunId':None}})
+        plan=dict(self.plan); row=dict(self.plan['plan_rows'][0]); row['property']=dict(row['property'],PropertyId='B0001'); plan['plan_rows']=[row]
+        with self.assertRaisesRegex(SafeError,'PROTECTED_EXISTING_RECORD'):
+            app.apply_plan(t,plan,'r','個人事業主')
+        self.assertEqual([],t.calls)
+
+    def test_rendered_plan_never_contains_residence_title(self):
+        output=app.render(self.plan)
+        self.assertNotIn('様邸',output)
+        self.assertNotIn('架空顧客000',output)
+
     def test_customer_key_matches_crosswalk_algorithm(self):
         row = app.xw._convert_row(next((v for n,v in app.xw._read_rows(self.book) if n == 4)), app.xw._headers(app.xw._read_rows(self.book)))
-        self.assertEqual(self.plan['customer_keys'][0], row['CustomerId'])
+        self.assertEqual('C1001', self.plan['customer_keys'][0])
+        self.assertEqual(row['CustomerId'], self.plan['plan_rows'][0]['customer']['SourceRowKey'])
 
-    def test_plan_exposes_only_opaque_key_prefixes(self):
+    def test_plan_exposes_only_business_id_patterns(self):
         report = json.loads(app.render(self.plan))
-        self.assertTrue(report['customer_keys'][0].startswith('XW1-'))
-        self.assertTrue(report['property_keys'][0].startswith('PRW1-'))
+        self.assertEqual('C1001', report['customer_keys'][0])
+        self.assertEqual('B0001', report['property_keys'][0])
 
     def test_limit_selects_customers(self):
         synthetic_xlsx(self.book, people=5)
@@ -103,6 +266,10 @@ class EnrichedApplyTests(unittest.TestCase):
         self.assertEqual(1, result['assignments_created'])
         self.assertEqual(1, result['equipment_created'])
         self.assertEqual('1', t.items['Properties'][0]['fields']['CustomerLookupId'].__str__())
+        self.assertEqual('架空顧客000様邸',t.items['Properties'][0]['fields']['Title'])
+        self.assertEqual('架空顧客000',t.items['CustomersV1'][0]['fields']['Title'])
+        self.assertEqual(self.plan['plan_rows'][0]['assignment_rows'][0]['Title'],t.items['SubcontractAssignments'][0]['fields']['Title'])
+        self.assertEqual('架空顧客000様邸 / キッチン',t.items['PropertyEquipment'][0]['fields']['Title'])
 
     def test_customer_post_and_patch_include_all_contacts_and_no_inferred_fields(self):
         synthetic_xlsx(self.book, people=1)
@@ -114,7 +281,9 @@ class EnrichedApplyTests(unittest.TestCase):
         post = next(call[2] for call in t.calls if call[:2] == ('POST', 'CustomersV1'))
         self.assertTrue(contacts.issubset(post)); self.assertTrue(forbidden.isdisjoint(post))
         t = FakeTransport(); c = plan['plan_rows'][0]['customer']
-        t.items['CustomersV1'].append({'id':'1','etag':'v1','fields':{'CustomerId':c['CustomerId'],'Title':c['Title'],'ImportVersion':1}})
+        t.items['CustomersV1'].append({'id':'1','etag':'v1','fields':{'CustomerId':c['CustomerId'],'Title':c['Title'],'ImportVersion':1,'RunId':'old'}})
+        t.items['CustomerImportLedger'].append({'id':'1','etag':'l1','fields':{'LedgerId':app.ledger_id(c['SourceRowKey'],'old'),
+            'SourceRowKey':c['SourceRowKey'],'SourceRunId':'old','TargetCustomerIdLookupId':'1','Action':'applied'}})
         app.apply_plan(t, plan, 'r', '個人事業主')
         patch_call = next(call for call in t.calls if call[:2] == ('PATCH', 'CustomersV1'))
         self.assertTrue(contacts.issubset(patch_call[3])); self.assertTrue(forbidden.isdisjoint(patch_call[3]))
@@ -130,23 +299,29 @@ class EnrichedApplyTests(unittest.TestCase):
                 'ImportVersion': 1, 'RunId': 'prior', '@odata.etag':'sys-etag','id':str(i),
                 'ContentType':'Item','Modified':'2025-01-01T00:00:00Z','Created':'2024-01-01T00:00:00Z',
                 'AuthorLookupId':9,'EditorLookupId':9,'_UIVersionString':'1.0','Attachments':False}})
+            t.items['CustomerImportLedger'].append({'id':str(i),'etag':'le1','fields':{'LedgerId':app.ledger_id(c['SourceRowKey'],'prior'),
+                'SourceRowKey':c['SourceRowKey'],'SourceRunId':'prior','TargetCustomerIdLookupId':str(i),'Action':'applied'}})
         result = app.apply_plan(t, plan, 'run-5', '個人事業主')
         self.assertEqual(5, result['customers_updated'])
         patches = [call for call in t.calls if call[0] == 'PATCH' and call[1] == 'CustomersV1']
         self.assertEqual(5, len(patches)); self.assertTrue(all(call[4] == 'e1' for call in patches))
-        self.assertEqual(['更新'] * 5, [_fields['fields']['PlannedAction'] for _fields in t.items['CustomerImportLedger']])
-        self.assertEqual([(1, 2)] * 5, [(_fields['fields']['ExpectedPriorImportVersion'], _fields['fields']['ExpectedNextImportVersion']) for _fields in t.items['CustomerImportLedger']])
+        current_ledger=[x['fields'] for x in t.items['CustomerImportLedger'] if x['fields'].get('SourceRunId')=='run-5']
+        self.assertEqual(['更新'] * 5, [f['PlannedAction'] for f in current_ledger])
+        self.assertEqual([(1, 2)] * 5, [(f['ExpectedPriorImportVersion'], f['ExpectedNextImportVersion']) for f in current_ledger])
 
     def test_patch_payload_validation_precedes_write_ahead_ledger(self):
         c=self.plan['plan_rows'][0]['customer']; t=FakeTransport()
-        t.items['CustomersV1'].append({'id':'1','etag':'e1','fields':{'CustomerId':c['CustomerId'],'Title':c['Title'],'ImportVersion':1}})
+        t.items['CustomersV1'].append({'id':'1','etag':'e1','fields':{'CustomerId':c['CustomerId'],'Title':c['Title'],'ImportVersion':1,'RunId':'old'}})
+        t.items['CustomerImportLedger'].append({'id':'1','etag':'le1','fields':{'LedgerId':app.ledger_id(c['SourceRowKey'],'old'),
+            'SourceRowKey':c['SourceRowKey'],'SourceRunId':'old','TargetCustomerIdLookupId':'1','Action':'applied'}})
         original=app._validate_payload
         def reject_patch(list_name,payload,partial=False):
             if partial: raise SafeError('PAYLOAD_TYPE_INVALID')
             return original(list_name,payload,partial)
         with patch.object(app,'_validate_payload',side_effect=reject_patch):
             with self.assertRaises(SafeError): app.apply_plan(t,self.plan,'run-1','個人事業主')
-        self.assertEqual([],t.items['CustomerImportLedger'])
+        self.assertEqual(1,len(t.items['CustomerImportLedger']))
+        self.assertEqual('applied',t.items['CustomerImportLedger'][0]['fields']['Action'])
 
     def test_apply_is_idempotent_on_same_run(self):
         t = FakeTransport(); app.apply_plan(t, self.plan, 'run-1', '個人事業主')
@@ -192,17 +367,20 @@ class EnrichedApplyTests(unittest.TestCase):
             def create(self,name,fields):
                 if name == 'Vendors': return 409,{},{}
                 return super().create(name,fields)
-        t=ExistingConflict(); norm='name'; key=app.vendor_id(norm)
+        t=ExistingConflict(); norm='name'; key='V0001'
         existing_item={'id':'81','etag':'e1','fields':{'VendorId':key,'VendorNameNormalized':norm,'VendorName':'架空業者'}}
         t.items['Vendors'].append(existing_item)
-        payload={'Title':key,'VendorId':key,'VendorName':'架空業者','VendorNameNormalized':norm,
+        payload={'Title':'架空業者','VendorId':key,'VendorName':'架空業者','VendorNameNormalized':norm,
                  'VendorType':'法人','Status':'有効'}
-        action,item=app._upsert(t,'Vendors','VendorId',payload,[],'VN1-')
+        action,item=app._upsert(t,'Vendors','VendorId',payload,[])
         self.assertEqual('skipped',action); self.assertEqual('81',item['id'])
 
     def test_existing_customer_patch_requires_etag(self):
         key = self.plan['customer_keys'][0]
         t = FakeTransport(); t.items['CustomersV1'].append({'id':'1','fields':{'CustomerId':key,'ImportVersion':1},'etag':None})
+        c=self.plan['plan_rows'][0]['customer']
+        t.items['CustomerImportLedger'].append({'id':'1','fields':{'LedgerId':app.ledger_id(c['SourceRowKey'],'old'),
+            'SourceRowKey':c['SourceRowKey'],'SourceRunId':'old','TargetCustomerIdLookupId':'1','Action':'applied'}})
         with self.assertRaises(SafeError): app.apply_plan(t, self.plan, 'run-1', '法人')
 
     def test_vendor_type_unknown_is_reviewed(self):
@@ -214,7 +392,7 @@ class EnrichedApplyTests(unittest.TestCase):
 
     def test_vendor_type_explicit_default_allows_unknown_vendor(self):
         synthetic_xlsx(self.book, vendor='一人親方架空')
-        t = FakeTransport(); app.apply_plan(t, app.build_plan(self.book, 'r'), 'r', '個人事業主')
+        t = FakeTransport(); app.apply_plan(t, app.build_plan(self.book, 'r', default_vendor_type='個人事業主'), 'r', '個人事業主')
         self.assertEqual('個人事業主', t.items['Vendors'][0]['fields']['VendorType'])
 
     def test_existing_virtual_customer_is_never_patched(self):
@@ -223,10 +401,9 @@ class EnrichedApplyTests(unittest.TestCase):
         self.plan['plan_rows'][0]['customer']['CustomerId'] = 'C1001'
         with self.assertRaises(SafeError): app.apply_plan(t, self.plan, 'r', '法人')
 
-    def test_opaque_hash_deterministic(self): self.assertEqual(app.opaque('PRW1-', 'k'), app.opaque('PRW1-', 'k'))
-    def test_opaque_hash_changes_by_input(self): self.assertNotEqual(app.opaque('PRW1-', 'a'), app.opaque('PRW1-', 'b'))
-    def test_unknown_prefix_rejected(self):
-        with self.assertRaises(SafeError): app.opaque('bad', 'x')
+    def test_source_row_key_remains_opaque_ledger_key(self):
+        key=self.plan['plan_rows'][0]['customer']['SourceRowKey']
+        self.assertRegex(key,r'^XW1-[0-9A-F]{20}$')
     def test_output_guard_rejects_extra_field(self):
         with self.assertRaises(SafeError): app.render({**{k:v for k,v in app._safe_public(self.plan).items()}, 'name':'PII'})
     def test_output_guard_rejects_pii_as_id(self):
@@ -238,6 +415,21 @@ class EnrichedApplyTests(unittest.TestCase):
         t = FakeTransport()
         self.assertEqual(0, app.main(['plan','--workbook',str(self.book),'--run-id','r'], lambda *a: t))
         self.assertEqual([], t.calls)
+
+    def test_plan_cli_reads_existing_maxima_from_backup_file(self):
+        t=FakeTransport()
+        t.items['CustomersV1']=[{'id':str(i),'fields':{'CustomerId':f'C{i}'}} for i in range(1001,1031)]
+        t.items['Properties']=[{'id':str(i),'fields':{'PropertyId':f'B{i:04d}','CustomerCode':f'C{1000+i}'}} for i in range(1,31)]
+        backup=Path(self.tmp.name)/'synthetic-backup.json'; backup.write_text('{}',encoding='utf-8')
+        import io
+        out=io.StringIO()
+        with patch.object(app,'validate_enriched_backup',return_value={'lists':t.items}) as validate, patch('sys.stdout',out):
+            self.assertEqual(0,app.main(['plan','--workbook',str(self.book),'--run-id','r','--backup-file',str(backup),'--backup-sha256','c'*64]))
+        validate.assert_called_once_with(str(backup),'c'*64)
+        result=json.loads(out.getvalue())
+        self.assertEqual(['C1031'],result['customer_keys'])
+        self.assertEqual(['B0031'],result['property_keys'])
+        self.assertNotIn('様邸',out.getvalue())
     def test_execute_flag_required_for_backup(self):
         self.assertEqual(2, app.main(['backup']))
     def test_ci_environment_blocks_execute(self):
@@ -260,9 +452,9 @@ class EnrichedApplyTests(unittest.TestCase):
             with self.assertRaises(SafeError): app.render(candidate)
         bad = dict(base); bad['customers'] = True
         with self.assertRaises(SafeError): app.render(bad)
-        bad = dict(base); bad['vendor_keys'] = {'VN1-00000000000000000000'}
+        bad = dict(base); bad['vendor_keys'] = {'V0001'}
         with self.assertRaises(SafeError): app.render(bad)
-        bad = dict(base); bad['vendor_keys'] = {'VN1-00000000000000000000':'LEAKED_PII'}
+        bad = dict(base); bad['vendor_keys'] = {'V0001':'LEAKED_PII'}
         with self.assertRaises(SafeError): app.render(bad)
         bad = dict(base); bad['property_keys'] = ['XW1-' + 'A' * 20]
         with self.assertRaises(SafeError): app.render(bad)
@@ -270,8 +462,8 @@ class EnrichedApplyTests(unittest.TestCase):
     def test_plan_and_apply_keys_match_after_real_apply(self):
         t = FakeTransport(); app.apply_plan(t, self.plan, 'run-1', '個人事業主')
         actual = {
-            'property_keys': sorted(x['fields']['PropertyId'] for x in t.items['Properties'] if x['fields'].get('PropertyId','').startswith('PRW1-')),
-            'vendor_keys': sorted(x['fields']['VendorId'] for x in t.items['Vendors'] if x['fields'].get('VendorId','').startswith('VN1-')),
+            'property_keys': sorted(x['fields']['PropertyId'] for x in t.items['Properties']),
+            'vendor_keys': sorted(x['fields']['VendorId'] for x in t.items['Vendors']),
             'assignment_keys': sorted(x['fields']['AssignmentId'] for x in t.items['SubcontractAssignments']),
             'equipment_keys': sorted(x['fields']['EquipmentId'] for x in t.items['PropertyEquipment'])}
         for key in actual: self.assertEqual(self.plan[key], actual[key])
@@ -290,7 +482,7 @@ class EnrichedApplyTests(unittest.TestCase):
             with self.assertRaises(SafeError): app._version({'ImportVersion':value})
 
     def test_payload_validation_enforces_lookup_suffix_and_finite_numbers(self):
-        valid={'Title':'p','PropertyId':'PRW1-'+'A'*20,'CustomerLookupId':1,'CustomerCode':'XW1-'+'A'*20,'City':'市'}
+        valid={'Title':'p','PropertyId':'B0001','CustomerLookupId':1,'CustomerCode':'C1001','City':'市'}
         app._validate_payload('Properties',valid)
         with self.assertRaises(SafeError): app._validate_payload('Properties',{**valid,'RunIdLookupId':1})
         with self.assertRaises(SafeError): app._validate_payload('Properties',{**valid,'TotalFloorAreaTsubo':float('inf')})
@@ -335,15 +527,23 @@ class EnrichedApplyTests(unittest.TestCase):
         class NoId(FakeTransport):
             def create(self, name, fields): self.calls.append(('POST',name,fields)); return 201, {}, {}
         with self.assertRaises(SafeError): app._upsert(NoId(), 'Vendors', 'VendorId',
-            {'Title':'VN1-'+'A'*20,'VendorId':'VN1-'+'A'*20,'VendorName':'x','VendorNameNormalized':'x',
-             'VendorType':'法人','Status':'有効'}, [], 'VN1-')
+            {'Title':'x','VendorId':'V0001','VendorName':'x','VendorNameNormalized':'x',
+            'VendorType':'法人','Status':'有効'}, [])
 
     def test_conflict_without_reconciled_record_fails_closed(self):
         class Conflict(FakeTransport):
             def create(self, name, fields): return 409, {}, {}
-        key='VN1-'+'A'*20
+        key='V0001'
         with self.assertRaises(SafeError): app._upsert(Conflict(), 'Vendors', 'VendorId',
-            {'Title':key,'VendorId':key,'VendorName':'x','VendorNameNormalized':'x','VendorType':'法人','Status':'有効'}, [], 'VN1-')
+            {'Title':'x','VendorId':key,'VendorName':'x','VendorNameNormalized':'x','VendorType':'法人','Status':'有効'}, [])
+
+    def test_customer_409_cannot_adopt_unledgered_record(self):
+        class Conflict(FakeTransport):
+            def create(self, name, fields):
+                if name == 'CustomersV1': return 409, {}, {}
+                return super().create(name, fields)
+        with self.assertRaisesRegex(SafeError,'CREATE_CONFLICT_UNRESOLVED'):
+            app._upsert(Conflict(),'CustomersV1','CustomerId',{'CustomerId':'C1001','Title':'synthetic'},[])
 
     def test_backup_snapshot_requires_all_seven_lists_and_baseline(self):
         empty = FakeTransport()
@@ -361,7 +561,7 @@ class EnrichedApplyTests(unittest.TestCase):
             t=FakeTransport()
             t.items['CustomersV1'].extend({'id':str(i),'fields':{'CustomerId':'C%04d'%i}} for i in range(1001,1031))
             t.items['Properties'].extend({'id':str(i),'fields':{'PropertyId':'B%04d'%i,'CustomerLookupId':'1001','City':'未確定'}} for i in range(1,31))
-            t.items['Vendors'].append({'id':'70','fields':{'VendorId':'VN1-'+'A'*20}})
+            t.items['Vendors'].append({'id':'70','fields':{'VendorId':'V0070'}})
             t.items['WorkHistory'].append({'id':'50','fields':{'CustomerLookupId':'1001'}})
             t.items['SubcontractAssignments'].append({'id':'80','fields':{
                 'PropertyLookupId':'1','VendorLookupId':'70','WorkLookupId':str(work_id)}})
@@ -431,7 +631,7 @@ class EnrichedApplyTests(unittest.TestCase):
         out=io.StringIO()
         with patch.dict(os.environ, {'CRM_SANDBOX_LIVE':'I_UNDERSTAND_THIS_CONTACTS_THE_SANDBOX','CRM_GRAPH_TOKEN':'synthetic-token'}, clear=False), \
              patch.object(app, 'execute_gate', return_value=(contextlib.nullcontext(), {'url':'https://example.invalid','site_guid':'11111111-1111-1111-1111-111111111111','web_guid':'22222222-2222-2222-2222-222222222222'})), \
-             patch.object(app, 'validate_enriched_backup', return_value={}), patch.object(t,'verify_site_and_lists',create=True), patch('sys.stdout',out):
+             patch.object(app, 'validate_enriched_backup', return_value={'lists':t.items}), patch.object(t,'verify_site_and_lists',create=True), patch('sys.stdout',out):
             self.assertEqual(0,app.main(args,lambda *unused:t),out.getvalue())
         result=json.loads(out.getvalue())
         self.assertEqual('completed',result['status']); self.assertNotIn('架空顧客',out.getvalue())
