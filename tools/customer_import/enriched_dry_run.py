@@ -90,9 +90,11 @@ def _headers(rows):
                 out[i+1]="equipment:"+category+":spec"
     return out
 
-def transform(path):
+def transform(path, vendor_policy=None):
+    if vendor_policy not in (None, "unconfirmed"):
+        raise WorkbookError("VENDOR_POLICY_INVALID")
     rows=_read_rows(path); hdr=_headers(rows); data=[v for rn,v in rows if rn>3 and any(_norm(x) for x in v.values())]
-    cnt=Counter(); trades=Counter(); vendors=set(); makers=set(); equipment=Counter(); equipment_m=Counter(); equipment_s=Counter()
+    cnt=Counter(); trades=Counter(); vendors=set(); unconfirmed=set(); makers=set(); equipment=Counter(); equipment_m=Counter(); equipment_s=Counter()
     contact={k:0 for k in ("postal_code","address","phone","mobile_phone","customer_notes")}
     mapping={"postal":"postal_code","address":"address","phone":"phone","mobile":"mobile_phone","notes":"customer_notes"}
     prop={k:0 for k in ("entrance","method","insurance","property_notes")}; nums={k:Counter() for k in NUMERIC}
@@ -110,6 +112,8 @@ def transform(path):
             cnt["vendor_cells_before_split"]+=1; cnt["vendor_cells_after_split"]+=len(pieces)
             for piece in pieces:
                 cnt["assignment_estimate"]+=1; vendors.add(_norm(piece)); trades[hdr[i]]+=1
+                if vendor_policy == "unconfirmed" and not re.search(r"(株式会社|有限会社|合同会社|合名会社|合資会社|\(株\)|\(有\)|㈱|㈲)", unicodedata.normalize("NFKC", piece)):
+                    unconfirmed.add(_norm(piece))
         row_equipment=set(); row_makers=set(); row_specs=set()
         for i,x in row.items():
             marker=hdr.get(i,"")
@@ -120,7 +124,7 @@ def transform(path):
                 if _norm(x) and kind=="spec": equipment_s[category]+=1; row_specs.add(category)
         for category in row_equipment: equipment[category]+=1
         for category in row_makers & row_specs: cnt["equipment_both:"+category]+=1
-    return {"customers":{"total_rows":len(data),"convertible":cnt["customers_convertible"],"quarantined":cnt["customers_quarantined"],"contacts":contact},"properties":{"planned_records":len(data),"numeric":{k:dict(v) for k,v in nums.items()},"text_present":prop},"vendors":{"unique_candidates":len(vendors),"cells_before_split":cnt["vendor_cells_before_split"],"cells_after_split":cnt["vendor_cells_after_split"],"assignment_estimate":cnt["assignment_estimate"],"by_category":{k:sum(n for t,n in trades.items() if TRADE_CAT[t]==k) for k in CATEGORIES},"by_trade":{k:trades[k] for k in TRADES}},"equipment":{"by_category":{k:{"planned":equipment[k],"manufacturer_present":equipment_m[k],"spec_present":equipment_s[k],"both_present":cnt["equipment_both:"+k]} for k in EQUIPMENT},"unique_manufacturer_candidates":len(makers)}}
+    return {"customers":{"total_rows":len(data),"convertible":cnt["customers_convertible"],"quarantined":cnt["customers_quarantined"],"contacts":contact},"properties":{"planned_records":len(data),"numeric":{k:dict(v) for k,v in nums.items()},"text_present":prop},"vendors":{"unique_candidates":len(vendors),"unconfirmed_candidates":len(unconfirmed),"cells_before_split":cnt["vendor_cells_before_split"],"cells_after_split":cnt["vendor_cells_after_split"],"assignment_estimate":cnt["assignment_estimate"],"by_category":{k:sum(n for t,n in trades.items() if TRADE_CAT[t]==k) for k in CATEGORIES},"by_trade":{k:trades[k] for k in TRADES}},"equipment":{"by_category":{k:{"planned":equipment[k],"manufacturer_present":equipment_m[k],"spec_present":equipment_s[k],"both_present":cnt["equipment_both:"+k]} for k in EQUIPMENT},"unique_manufacturer_candidates":len(makers)}}
 def render(report):
     out=json.dumps(report,ensure_ascii=False,sort_keys=True,indent=2)
     # JSON values are aggregate integers and allow-listed schema/category labels only.
@@ -141,8 +145,8 @@ def render(report):
         else: raise WorkbookError("OUTPUT_GUARD")
     walk(parsed); return out
 def main(argv=None):
-    ap=argparse.ArgumentParser(description=__doc__); ap.add_argument("--workbook",required=True,type=Path); a=ap.parse_args(argv)
-    try: output=render(transform(a.workbook))
+    ap=argparse.ArgumentParser(description=__doc__); ap.add_argument("--workbook",required=True,type=Path); ap.add_argument("--vendor-policy",choices=("unconfirmed",)); a=ap.parse_args(argv)
+    try: output=render(transform(a.workbook, a.vendor_policy))
     except WorkbookError as e: sys.stdout.write(json.dumps({"status":"failed_closed","error_codes":[str(e)]})+"\n"); return 2
     sys.stdout.write(output+"\n"); return 0
 if __name__=="__main__": raise SystemExit(main())

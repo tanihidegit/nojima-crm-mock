@@ -64,4 +64,16 @@ class EnrichedDryRunTests(unittest.TestCase):
         self.assertEqual(dry._trade("ﾄｯﾌﾟﾗｲﾄ"),"トップライト")
         self.assertEqual(len(dry.TRADES),38)
 
+    def test_unconfirmed_policy_counts_abbreviated_candidates_without_pii(self):
+        headers=["氏名"]+list(dry.TRADES)
+        vals=["架空顧客"]+["略称業者"]+[""]*37
+        with tempfile.TemporaryDirectory() as td:
+            path=Path(td)/"policy.xlsx"; make_xlsx(path,rows=[headers,vals])
+            report=dry.transform(path,"unconfirmed"); output=dry.render(report)
+            default=dry.transform(path)
+        self.assertEqual(report["vendors"]["unconfirmed_candidates"],1)
+        self.assertEqual(default["vendors"]["unconfirmed_candidates"],0)
+        self.assertNotIn("略称業者",output)
+        self.assertNotIn("架空顧客",output)
+
 if __name__=="__main__": unittest.main()
