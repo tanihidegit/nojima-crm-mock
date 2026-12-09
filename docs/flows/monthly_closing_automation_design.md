@@ -60,6 +60,8 @@
 - **営業日実行との整合**: 月末が休日で処理を次営業日に行う場合も、スナップショットは月末 23:59:59（JST）の値でなければならない。次営業日までに Payments が更新されうるため、月末時点で候補を保存するか、月末時点の値を取得できる履歴機構を別途用意する。後日の現行値だけから月末値を推測しない。
 - **計算式と KPI**: KPI-R1 の対象は `PaymentStatus IN ('請求中', '未入金', '一部入金') AND (ReceivedAmount < Amount OR ReceivedAmount IS NULL)` であり、DueDate は問わない。KPI-R2 は `DueDate <= MonthEndSnapshotDate AND PaymentStatus IN ('請求中', '未入金', '一部入金')`。いずれも残額は `Σ max(Amount - COALESCE(ReceivedAmount, 0), 0)` で再計算する。一部入金は差額、過入金は 0 として扱う。
 
+実施手順は [monthly_snapshot_runbook.md](monthly_snapshot_runbook.md) を参照。
+
 ## 6. 実装境界・未決事項
 
 - 本PRは文書仕様だけで、schema、SharePoint、フロー、ブック、レポートは変更しない。
