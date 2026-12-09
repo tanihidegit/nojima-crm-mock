@@ -1,7 +1,7 @@
 {
   "generator": "tools/views_gen/generate.py",
   "status": "unverified: not applied to or checked against any SharePoint tenant",
-  "schemaSha256": "87d6d85308c3d11a9980e7f490238f7150d1f0e9709809d589801e642c62c0ca",
+  "schemaSha256": "8ac2af87a36c08d9242ff2f03a387a0370289d6f2749d0e10afe3d97403352c5",
   "specSha256": "290c6fa1a56754a9da47e6dc33c5acc91002ea4ed8653bbc1336318fc04c162a",
   "lists": [
     {

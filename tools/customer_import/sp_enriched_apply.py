@@ -123,8 +123,8 @@ def _contact(rec, raw, logical):
     return result
 
 
-def _vendor_status(name, default_vendor_type):
-    return _vendor_type(name) or default_vendor_type
+def _vendor_status(name, default_vendor_type, vendor_policy=None):
+    return _vendor_type(name) or ("未確認" if vendor_policy == "unconfirmed" else default_vendor_type)
 
 
 def _keys_for_detail(detail, default_vendor_type=None):
@@ -139,8 +139,9 @@ def _keys_for_detail(detail, default_vendor_type=None):
             {detail["equipment_rows"][cat]["EquipmentId"] for cat in detail["equipment"]})
 
 
-def build_plan(workbook, run_id, limit=None, default_vendor_type=None, existing_lists=None):
+def build_plan(workbook, run_id, limit=None, default_vendor_type=None, existing_lists=None, vendor_policy=None):
     """Build an offline, aggregate-only staging plan from the 78-column workbook."""
+    if vendor_policy not in (None, "unconfirmed"): raise SafeError("VENDOR_POLICY_INVALID")
     rows = xw._read_rows(workbook)
     cols = xw._headers(rows)
     enriched_cols = enriched._headers(rows)
@@ -266,7 +267,7 @@ def build_plan(workbook, run_id, limit=None, default_vendor_type=None, existing_
             if number is not None: prop[field] = number
         for norm, info in vendors.items():
             prior_vendor = existing_vendors.get(norm)
-            if not rec.get("Area") or (not prior_vendor and not _vendor_status(info["name"], default_vendor_type)):
+            if not rec.get("Area") or (not prior_vendor and not _vendor_status(info["name"], default_vendor_type, vendor_policy)):
                 info["VendorId"] = ""
                 continue
             if prior_vendor:
@@ -314,7 +315,7 @@ def build_plan(workbook, run_id, limit=None, default_vendor_type=None, existing_
             for norm, info in detail["vendors"].items():
                 if existing_vendors.get(norm):
                     continue
-                vtype = _vendor_status(info["name"], default_vendor_type)
+                vtype = _vendor_status(info["name"], default_vendor_type, vendor_policy)
                 if not vtype: continue
                 vcode = info["VendorId"]
                 _validate_payload("Vendors", {"Title": info["name"], "VendorId": vcode, "VendorName": info["name"],
@@ -497,8 +498,12 @@ def _refetch(transport, list_name, key_field, key):
     return matches[0]
 
 
-def apply_plan(transport, plan, run_id, default_vendor_type=None, limit=None):
+def apply_plan(transport, plan, run_id, default_vendor_type=None, limit=None, vendor_policy=None):
     if default_vendor_type not in (None, "法人", "個人事業主"): raise SafeError("VENDOR_TYPE_INVALID")
+    if vendor_policy not in (None, "unconfirmed"): raise SafeError("VENDOR_POLICY_INVALID")
+    if vendor_policy == "unconfirmed":
+        choices = getattr(transport, "vendor_type_choices", None)
+        if not callable(choices) or "未確認" not in choices(): raise SafeError("VENDOR_TYPE_CHOICE_UNAVAILABLE")
     if limit is not None and (not isinstance(limit, int) or isinstance(limit, bool) or limit < 1): raise SafeError("LIMIT_INVALID")
     lists = {name: transport.list_all(name) for name in LISTS}
     customer_by_code = _unique_by(lists["CustomersV1"], "CustomerId")
@@ -582,7 +587,7 @@ def apply_plan(transport, plan, run_id, default_vendor_type=None, limit=None):
                 raise SafeError("PROTECTED_EXISTING_RECORD")
             for norm, info in detail["vendors"].items():
                 prior_vendor = vendor_by_norm.get(norm)
-                if not prior_vendor and not _vendor_status(info["name"], default_vendor_type):
+                if not prior_vendor and not _vendor_status(info["name"], default_vendor_type, vendor_policy):
                     continue
                 if prior_vendor:
                     if _fields(prior_vendor).get("VendorId") != info["VendorId"]:
@@ -603,7 +608,7 @@ def apply_plan(transport, plan, run_id, default_vendor_type=None, limit=None):
                 if assignment_vendor is None:
                     raise SafeError("PROTECTED_EXISTING_RECORD")
                 norm, info = assignment_vendor
-                if not vendor_by_norm.get(norm) and not _vendor_status(info["name"], default_vendor_type):
+                if not vendor_by_norm.get(norm) and not _vendor_status(info["name"], default_vendor_type, vendor_policy):
                     continue
                 natural = (assignment["PropertyCode"], assignment["TradeSubcategory"], assignment["VendorCode"])
                 if natural not in assigned_assignments:
@@ -724,7 +729,7 @@ def apply_plan(transport, plan, run_id, default_vendor_type=None, limit=None):
             if prop_action == "created": stats["properties_created"] += 1
             for norm, info in detail["vendors"].items():
                 vendor = vendor_by_norm.get(norm)
-                vtype = _vendor_status(info["name"], default_vendor_type)
+                vtype = _vendor_status(info["name"], default_vendor_type, vendor_policy)
                 if vendor:
                     _valid_item_id(vendor)
                 elif not vtype:
@@ -926,6 +931,19 @@ class EnrichedTransport(UrllibGraphTransport):
         super().__init__(token, site_id, {k: list_ids[k] for k in base_names})
         self.list_ids.update(list_ids)
 
+    def vendor_type_choices(self):
+        """Read the live Vendors choice metadata before any unconfirmed-policy writes."""
+        url = self._url("Vendors").rsplit("/items", 1)[0] + "/columns?$select=name,choice"
+        status, _, payload = self.request("GET", url)
+        if status != 200 or not isinstance(payload.get("value"), list):
+            raise SafeError("VENDOR_TYPE_CHOICE_UNAVAILABLE")
+        column = next((item for item in payload["value"] if isinstance(item, dict) and item.get("name") == "VendorType"), None)
+        choice = column.get("choice") if isinstance(column, dict) else None
+        choices = choice.get("choices") if isinstance(choice, dict) else None
+        if not isinstance(choices, list) or any(not isinstance(value, str) for value in choices):
+            raise SafeError("VENDOR_TYPE_CHOICE_UNAVAILABLE")
+        return choices
+
 
 def render(report):
     """Validate and encode the strict PII-free public report shape."""
@@ -969,6 +987,7 @@ def main(argv=None, transport_factory=EnrichedTransport):
         if command in ("plan", "apply"):
             p.add_argument("--workbook", type=Path); p.add_argument("--run-id"); p.add_argument("--limit", type=int)
             p.add_argument("--default-vendor-type", choices=("法人", "個人事業主"))
+            p.add_argument("--vendor-policy", choices=("unconfirmed",))
         if command == "apply": p.add_argument("--input-sha256")
     try:
         args = ap.parse_args(argv)
@@ -980,7 +999,7 @@ def main(argv=None, transport_factory=EnrichedTransport):
                 backup_bytes = Path(args.backup_file).read_bytes()
                 expected_sha = args.backup_sha256 or digest(backup_bytes)
                 existing_lists = validate_enriched_backup(args.backup_file, expected_sha)["lists"]
-            sys.stdout.write(render(build_plan(args.workbook, args.run_id, args.limit, args.default_vendor_type, existing_lists)) + "\n")
+            sys.stdout.write(render(build_plan(args.workbook, args.run_id, args.limit, args.default_vendor_type, existing_lists, args.vendor_policy)) + "\n")
             return 0
         if not args.execute: raise SafeError("EXECUTE_REQUIRED")
         if args.command == "apply" and (not args.workbook or not args.run_id or (args.limit is not None and args.limit < 1)):
@@ -1007,9 +1026,9 @@ def main(argv=None, transport_factory=EnrichedTransport):
                 snap = validate_enriched_backup(args.backup_file, args.backup_sha256)
                 if args.command == "apply":
                     plan = build_plan(args.workbook, args.run_id, limit=args.limit, default_vendor_type=args.default_vendor_type,
-                                      existing_lists=snap["lists"])
+                                      existing_lists=snap["lists"], vendor_policy=args.vendor_policy)
                     if not args.input_sha256 or plan["input_sha256"] != args.input_sha256.lower(): raise SafeError("INPUT_FINGERPRINT_MISMATCH")
-                    stats = apply_plan(transport, plan, args.run_id, args.default_vendor_type, args.limit)
+                    stats = apply_plan(transport, plan, args.run_id, args.default_vendor_type, args.limit, args.vendor_policy)
                     sys.stdout.write(render_apply_output(stats, plan["input_sha256"], args.run_id) + "\n"); return 0
             finally:
                 if hasattr(transport, "disconnect"): transport.disconnect()

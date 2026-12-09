@@ -49,6 +49,8 @@ class FakeTransport:
     def __init__(self):
         self.items = {name: [] for name in app.LISTS}
         self.calls = []
+        self.choices = ["法人", "個人事業主", "未確認"]
+    def vendor_type_choices(self): return list(self.choices)
     def list_all(self, name): return self.items[name]
     def create(self, name, fields):
         self.calls.append(('POST', name, fields))
@@ -394,6 +396,28 @@ class EnrichedApplyTests(unittest.TestCase):
         synthetic_xlsx(self.book, vendor='一人親方架空')
         t = FakeTransport(); app.apply_plan(t, app.build_plan(self.book, 'r', default_vendor_type='個人事業主'), 'r', '個人事業主')
         self.assertEqual('個人事業主', t.items['Vendors'][0]['fields']['VendorType'])
+
+    def test_unconfirmed_policy_imports_abbreviated_vendor_idempotently(self):
+        synthetic_xlsx(self.book, vendor='略称業者')
+        t=FakeTransport()
+        plan=app.build_plan(self.book,'unc',vendor_policy='unconfirmed')
+        self.assertEqual(['V0001'],plan['vendor_keys'])
+        self.assertEqual(['SA-0001'],plan['assignment_keys'])
+        app.apply_plan(t,plan,'unc',vendor_policy='unconfirmed')
+        self.assertEqual('未確認',t.items['Vendors'][0]['fields']['VendorType'])
+        self.assertEqual('有効',t.items['Vendors'][0]['fields']['Status'])
+        self.assertEqual('協力業者',t.items['Vendors'][0]['fields']['VendorRole'])
+        writes=sum(call[0] in ('POST','PATCH','DELETE') for call in t.calls)
+        result=app.apply_plan(t,plan,'unc',vendor_policy='unconfirmed')
+        self.assertEqual(0,result['vendors_created'])
+        self.assertEqual(0,result['assignments_created'])
+        self.assertEqual(writes,sum(call[0] in ('POST','PATCH','DELETE') for call in t.calls))
+
+    def test_unconfirmed_policy_fails_closed_before_writes_without_choice(self):
+        t=FakeTransport(); t.choices=['法人','個人事業主']
+        with self.assertRaisesRegex(SafeError,'VENDOR_TYPE_CHOICE_UNAVAILABLE'):
+            app.apply_plan(t,app.build_plan(self.book,'unc',vendor_policy='unconfirmed'),'unc',vendor_policy='unconfirmed')
+        self.assertFalse(any(call[0] in ('POST','PATCH','DELETE') for call in t.calls))
 
     def test_existing_virtual_customer_is_never_patched(self):
         synthetic_xlsx(self.book, people=1)

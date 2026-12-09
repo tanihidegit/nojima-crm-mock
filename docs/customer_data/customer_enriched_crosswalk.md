@@ -71,7 +71,7 @@ Titleは顧客名をそのまま保存する。物件は氏名末尾に「様邸
 
 ## 段階投入ツール `sp_enriched_apply.py`
 
-`plan` はオフラインで入力ハッシュ、件数、業務連番IDのみを表示し、PIIを出力しない。例: `python -m tools.customer_import.sp_enriched_apply plan --workbook <xlsx> --run-id <run-id> --limit 5 --backup-file <private-backup.json>`。`--backup-file` は任意で、省略時はC1001/B0001/V0001/SA-0001/EQ-0001から予定する。業者の法人格が明示されない場合は既定で `vendor_type_review` に隔離される。`--default-vendor-type "法人"` または `--default-vendor-type "個人事業主"` を明示した計画だけ登録候補に含める。住所から市区町村を抽出できない顧客は物件作成を隔離し、推測したCityを設定しない。
+`plan` はオフラインで入力ハッシュ、件数、業務連番IDのみを表示し、PIIを出力しない。例: `python -m tools.customer_import.sp_enriched_apply plan --workbook <xlsx> --run-id <run-id> --limit 5 --backup-file <private-backup.json>`。`--backup-file` は任意で、省略時はC1001/B0001/V0001/SA-0001/EQ-0001から予定する。業者の法人格が明示されない場合は既定で `vendor_type_review` に隔離される。`--default-vendor-type "法人"` または `--default-vendor-type "個人事業主"` を明示した計画だけ登録候補に含める。Item #172 方針を使う場合は `--vendor-policy unconfirmed` を明示し、法人格なし業者を `VendorType="未確認"` で取り込む。ライブ適用では Vendors の選択肢に「未確認」が存在することを事前確認する。住所から市区町村を抽出できない顧客は物件作成を隔離し、推測したCityを設定しない。
 
 バックアップは指定サイト・7つのList GUIDを渡し、外部NTFSロック、承認、固定pin、トークン等の全ガードを通した上で実行する: `python -m tools.customer_import.sp_enriched_apply backup --execute --pin <pin.json> --pin-sha256 <sha256> --approval PO-APPROVED:<ref> --backup-file <private-backup.json> --customers-list-id <guid> --properties-list-id <guid> --history-list-id <guid> --ledger-list-id <guid> --vendors-list-id <guid> --assignments-list-id <guid> --equipment-list-id <guid>`。投入時は同じpin/リストGUIDと、作成済みバックアップの`--backup-sha256`、`plan`で得た`--input-sha256`、`--workbook`、`--run-id`を`apply --execute`へ渡す。段階投入は `--limit 5` のように顧客件数で制限する。すべての更新はETag必須である。RunIdが空/Noneの既存顧客・物件はベースライン保護対象であり、台帳・複合キーによる再利用は管理対象行の照合に限る。業務連番IDの既存行をプレフィックスだけで管理対象と判断しない。
 

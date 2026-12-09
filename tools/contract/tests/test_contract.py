@@ -1249,7 +1249,7 @@ class VendorAssignmentContractTests(unittest.TestCase):
         lists = C.build_contract()["lists"]
         vendors = {f["name"]: f for f in lists["Vendors"]["fields"]}
         self.assertTrue(vendors["VendorNameNormalized"]["required"] and vendors["VendorNameNormalized"]["indexed"])
-        self.assertEqual(["法人", "個人事業主"], vendors["VendorType"]["choices"])
+        self.assertEqual(["法人", "個人事業主", "未確認"], vendors["VendorType"]["choices"])
         for list_name, field in (("WorkHistory", "AssignedToPerson"), ("Opportunities", "SalesOwnerPerson"), ("AfterService", "AssignedToPerson")):
             self.assertEqual("User", next(f["type"] for f in lists[list_name]["fields"] if f["name"] == field))
         with self.assertRaises(CE) as cm:

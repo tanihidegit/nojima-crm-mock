@@ -1855,7 +1855,8 @@
           "unique": false,
           "choices": [
             "法人",
-            "個人事業主"
+            "個人事業主",
+            "未確認"
           ],
           "lookupList": null,
           "lookupField": null
