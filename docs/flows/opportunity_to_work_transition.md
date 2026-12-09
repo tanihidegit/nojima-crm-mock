@@ -9,6 +9,7 @@
 
 商談フェーズ運用手順は [opportunity_phase_runbook.md](opportunity_phase_runbook.md) 参照。
 協力業者割当手順は [subcontract_assignment_runbook.md](subcontract_assignment_runbook.md) 参照。
+工事履歴の日常運用手順は [workhistory_runbook.md](workhistory_runbook.md) 参照。
 
 | 方向 | 列 | 型 | 備考 |
 |---|---|---|---|
