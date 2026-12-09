@@ -12,7 +12,7 @@
 2. `PeriodYearMonth` は西暦4桁＋月2桁のテキスト `YYYYMM` とする。例: 2026年12月は `202612`。
 3. `SnapshotId` は必須かつ unique。採番規則は未確定のため、承認済み規則をオーナーに確認する。内部 item ID や仮値で代用しない。
 4. `SnapshotDate` に作成日時を記録する。対象 `Payments` は設計書 §5.1 の月末時点の値を用い、各対象行の `PaymentId` を明細に保存する。
-5. `payment_management_design.md` §5 の定義に従い、当月の請求予定は `DueDate` 対象月の `Amount` 合計（`PaymentStatus=取消` を除外）、入金実績は `ReceivedDate` 対象月の `ReceivedAmount` 合計とする。期末未回収額・件数も同設計に従って確認し、売上額とは扱わない。
+5. 月次集計は `payment_management_design.md` §5 の定義に従う。請求予定額は Payment 作成月ごとの `Amount` 合計を基準とし、`取消` を除外する。入金実績は `ReceivedDate` 対象月ごとの `ReceivedAmount` 合計とする。期末未回収額・件数も同設計に従って確認し、売上額とは扱わない。
 6. 追加工事費も Payments の行として同じ条件で集計する。`WorkClass` 別計上の分類方法や税込／税抜はスキーマで定義されていないため、オーナー確認事項とし推測の区分を作らない。
 7. `PaymentCount`、`OverduePaymentCount`、各総額を確認し、必要に応じ `GeneratedBy` と `Notes` を記録する。Notes に機微情報を記載しない。
 
