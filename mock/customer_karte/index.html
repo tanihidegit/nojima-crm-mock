@@ -11,6 +11,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Yu Gothic UI"
 a,button{font:inherit}
 :focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 .banner{background:#1f2a37;color:#fff;padding:6px 16px;font-size:13px}
+.role-control{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:7px 16px;background:#fff;border-bottom:1px solid var(--line)}
 .banner strong{color:#ffd966}
 .layout{display:grid;grid-template-columns:230px 1fr;gap:12px;padding:12px 16px;max-width:1800px;margin:0 auto}
 nav.list{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px;align-self:start;position:sticky;top:8px}
@@ -37,6 +38,17 @@ main{min-width:0}
 .note{color:var(--sub);font-size:12px;margin:2px 0 6px}
 .head{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
 .head h1{font-size:20px;margin:0;overflow-wrap:anywhere;word-break:break-word}
+.actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-left:auto}
+.btn{border:1px solid #0b4f9e;background:#0b4f9e;color:#fff;border-radius:4px;padding:5px 9px;cursor:pointer;font-weight:700;font-size:13px}
+.btn:hover{background:#083f7e}.btn.secondary{background:#fff;color:#0b4f9e}.btn.secondary:hover{background:#eaf0f8}.btn.small{padding:2px 6px;font-size:12px}.btn:disabled{cursor:not-allowed;opacity:.55}
+.workflow-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0 0;padding:7px 9px;background:#eef5fd;border-left:4px solid var(--accent);font-size:13px}
+.workflow-bar .note{margin:0}
+dialog{border:0;border-radius:8px;box-shadow:0 12px 36px rgba(0,0,0,.28);padding:0;width:min(700px,calc(100vw - 24px);max-height:calc(100vh - 24px);color:var(--ink)}
+dialog::backdrop{background:rgba(20,30,45,.45)}
+.modal-head{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);background:#f7f9fc}.modal-head h2{font-size:16px;margin:0}.modal-body{padding:12px 14px}.modal-foot{display:flex;justify-content:flex-end;gap:8px;padding:10px 14px;border-top:1px solid var(--line);background:#f7f9fc}
+.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 12px}.form-grid .full{grid-column:1/-1}.form-grid label{display:grid;gap:3px;font-size:12px;font-weight:700}.form-grid input,.form-grid select{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:4px;background:#fff;color:var(--ink);font:inherit;font-size:13px}
+.picker{border:1px solid var(--line);border-radius:5px;padding:8px;max-height:150px;overflow:auto;background:#fff}.picker button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #edf0f4;background:#fff;padding:6px;cursor:pointer}.picker button:hover,.picker button[aria-pressed="true"]{background:#eaf0f8}.picker small{display:block;color:var(--sub)}
+.choice-row{display:flex;gap:14px;flex-wrap:wrap;margin:6px 0 10px}.choice-row label{font-size:13px;font-weight:700}.tablist{display:flex;gap:2px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin-bottom:10px}.tablist button{border:1px solid transparent;border-bottom:0;background:#eef2f7;color:var(--ink);padding:6px 9px;border-radius:4px 4px 0 0;cursor:pointer;font-size:13px}.tablist button[aria-selected="true"]{background:#fff;border-color:var(--line);margin-bottom:-1px;font-weight:700;color:var(--accent)}.tab-panel{min-height:160px}.detail-back{margin-bottom:8px}.toast{position:fixed;right:16px;bottom:16px;z-index:10;max-width:min(500px,calc(100vw - 32px));padding:10px 12px;background:#0b4d1a;color:#fff;border-radius:5px;box-shadow:0 4px 16px rgba(0,0,0,.22)}
 .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:4px 16px;margin:6px 0 0}
 .fields div{min-width:0}
 .fields dt{font-size:12px;color:var(--sub);display:inline}
@@ -67,12 +79,13 @@ h3.sub{font-size:13px;margin:8px 0 2px}
 <a class="skip" href="#karte">カルテ本文へ</a>
 <div class="banner" id="env-banner">
 <span class="badge b-mock" id="ds-badge" data-testid="datasource-badge" style="margin-right:8px;font-size:11px;">データソース: ローカルモック (LocalSynthetic)</span>
-<strong>ローカルモック</strong>：SharePointには接続していません。全データは架空の埋め込み配列です。基準日 <span id="asof"></span>。
+<strong>ローカルモック</strong>：SharePointには接続していません。全データは架空の埋め込み配列です（操作中の追加分もメモリ内のみ）。基準日 <span id="asof"></span>。
 </div>
 <div class="role-control">
 <label for="karte-role">表示ロール</label>
 <select id="karte-role" name="karte-role"><option value="sales">営業</option><option value="construction">工事</option><option value="design">設計</option><option value="admin">管理者</option></select>
 <span class="note">表示確認用ロール切替（既定: 営業）</span>
+<button type="button" class="btn" id="btn-start-opportunity">＋ 商談を開始</button>
 </div>
 <div class="layout">
 <nav class="list" aria-label="顧客一覧（架空）">
@@ -84,12 +97,28 @@ h3.sub{font-size:13px;margin:8px 0 2px}
 <span id="search-count">全7件</span>
 <span id="search-hint">Escでクリア</span>
 </div>
+
 </div>
 <div id="custlist" role="group" aria-label="顧客一覧"></div>
 <hr><div class="legend" aria-label="凡例"><span class="badge b-impl">実装済み</span><span class="badge b-mock">合成モック</span><span class="badge b-none">未接続・未実装</span></div>
 <p class="note">実装済み＝現行Listに列がある。合成モック＝この画面内の架空データ。未接続・未実装＝取得対象外または機能未実装で、0件を意味しません。</p></nav>
 <main id="karte" tabindex="-1"></main>
 </div>
+
+<dialog id="opportunity-dialog" aria-labelledby="opportunity-dialog-title">
+  <form method="dialog" id="opportunity-form">
+    <div class="modal-head"><h2 id="opportunity-dialog-title">商談を開始</h2><span class="badge b-mock">ローカル操作</span></div>
+    <div class="modal-body">
+      <p class="note">顧客を先に確定し、商談はその <strong>CustomersV1 相当の顧客ID</strong> に紐付けます。保存先はこの画面のメモリだけで、SharePoint には書き込みません。</p>
+      <fieldset style="border:0;padding:0;margin:0"><legend class="visually-hidden">顧客の選択方法</legend><div class="choice-row"><label><input type="radio" name="customer-mode" value="existing" checked> 既存顧客を検索</label><label><input type="radio" name="customer-mode" value="new"> 新規顧客を登録</label></div></fieldset>
+      <div id="existing-customer-pane"><label for="opportunity-customer-search" style="font-size:12px;font-weight:700">既存顧客を検索</label><input id="opportunity-customer-search" class="search-input" type="search" placeholder="名前・顧客ID・所在地で検索" autocomplete="off"><div id="opportunity-customer-results" class="picker" role="group" aria-label="商談に紐付ける既存顧客" style="margin-top:6px"></div><p class="note" id="opportunity-selected-customer" aria-live="polite">顧客を選択してください。</p></div>
+      <div id="new-customer-pane" hidden><div class="form-grid"><label>顧客名<input id="new-customer-name" maxlength="80" placeholder="例：山田 太郎（架空）"></label><label>顧客区分<select id="new-customer-type"><option>個人</option><option>法人</option></select></label><label>所在地<input id="new-customer-area" maxlength="60" placeholder="例：川越市（架空）"></label><label>担当営業<input id="new-customer-sales" maxlength="40" value="佐藤一郎"></label></div><p class="note">保存時に仮の CustomersV1 相当IDを発番し、同じIDを新規商談へ設定します。</p></div>
+      <hr><div class="form-grid"><label class="full">商談名<input id="new-opportunity-name" maxlength="100" required placeholder="例：山田邸 リフォーム"></label><label>工事区分<select id="new-opportunity-category"><option>リフォーム工事(100万円以上)</option><option>新築工事</option><option>増改築工事</option><option>大規模リノベーション</option><option>小口工事(100万円未満)</option></select></label><label>担当営業<input id="new-opportunity-owner" maxlength="40" value="佐藤一郎"></label><label>完了予定日<input id="new-opportunity-close" type="date"></label><label>見込金額（参考）<input id="new-opportunity-amount" type="number" min="0" step="1000" placeholder="例：5000000"></label><label class="full">次アクション・メモ<input id="new-opportunity-note" maxlength="160" placeholder="例：現地調査の日程を調整"></label></div>
+    </div><div class="modal-foot"><button class="btn secondary" type="button" data-close-dialog="opportunity-dialog">キャンセル</button><button class="btn" type="submit">顧客に紐付けて商談を作成</button></div>
+  </form>
+</dialog>
+<dialog id="contract-dialog" aria-labelledby="contract-dialog-title"><form method="dialog" id="contract-form"><div class="modal-head"><h2 id="contract-dialog-title">契約後の物件登録</h2><span class="badge b-mock">ローカル操作</span></div><div class="modal-body"><p class="note" id="contract-customer-summary"></p><p class="note">契約済みにしてから、この顧客配下に物件を1件作成します。商談→工事履歴の自動作成はこの画面では行いません。</p><div class="form-grid"><label>物件名<input id="new-property-name" maxlength="100" required placeholder="例：山田邸"></label><label>種別<select id="new-property-type"><option>戸建</option><option>集合住宅</option><option>RCビル</option><option>店舗</option><option>施設</option></select></label><label class="full">住所（架空）<input id="new-property-address" maxlength="100" required placeholder="例：川越市（架空番地）"></label></div></div><div class="modal-foot"><button class="btn secondary" type="button" data-close-dialog="contract-dialog">キャンセル</button><button class="btn" type="submit">契約・物件登録して詳細へ</button></div></form></dialog>
+<div id="live-message" class="toast" role="status" aria-live="polite" hidden></div>
 
 <section class="card" id="sec-selfcheck" aria-labelledby="h-selfcheck" style="margin:16px 20px;">
 <h2 id="h-selfcheck" style="font-size:16px;margin:0 0 6px;">実機疎通セルフチェック (E2E Smoke) <span class="badge b-impl">自己診断</span></h2>
@@ -850,6 +879,7 @@ function badge(kind){var m={impl:["実装済み","b-impl"],mock:["合成モッ�
 
 var currentFilter="";
 var currentCid="";
+var activePropertyId="";
 var MAX_LIST_DISPLAY=100;
 function renderCustomerList(filterText,selectedCid){
  var query=normalizeQuery(filterText);
@@ -925,7 +955,7 @@ function table(heads,rows,numCols){
  var t=el("table");var tr=el("tr");heads.forEach(function(h){tr.appendChild(el("th",{scope:"col",text:h}));});
  t.appendChild(el("thead",null,[tr]));var tb=el("tbody");
  rows.forEach(function(r){var row=el("tr");r.forEach(function(c,i){
-  var td=el("td",{text:String(c&&c.t!==undefined?c.t:c)});var cl=[];if(numCols&&numCols.indexOf(i)>=0)cl.push("num");if(c&&c.cls)cl.push(c.cls);if(cl.length)td.className=cl.join(" ");row.appendChild(td);});tb.appendChild(row);});
+  var td;if(c&&c.nodeType){td=el("td");td.appendChild(c);}else{td=el("td",{text:String(c&&c.t!==undefined?c.t:c)});}var cl=[];if(numCols&&numCols.indexOf(i)>=0)cl.push("num");if(c&&c.cls)cl.push(c.cls);if(cl.length)td.className=cl.join(" ");row.appendChild(td);});tb.appendChild(row);});
  t.appendChild(tb);return el("div",{"class":"tw"},[t]);}
 function section(id,title,kind,note,body,extra){
  var s=el("section",{"class":"card",id:"sec-"+id,"aria-labelledby":"h-"+id,"data-section":id,"data-label":kind});
@@ -934,6 +964,35 @@ function section(id,title,kind,note,body,extra){
  s.appendChild(body);return s;}
 function pname(pid){var p=one(D.projects,pid);return p?p.name:pid;}
 function bname(bid){var b=one(D.properties,bid);return b?b.name:"—";}
+
+var selectedOpportunityCustomerId="";
+var pendingContractOpportunityId="";
+var toastTimer=null;
+function showToast(message){var t=document.getElementById("live-message");if(!t)return;t.textContent=message;t.hidden=false;if(toastTimer)clearTimeout(toastTimer);toastTimer=setTimeout(function(){t.hidden=true;},5500);}
+function nextMockId(prefix,items){var max=0;(items||[]).forEach(function(x){var m=String(x.id||"").match(/(\d+)$/);if(m)max=Math.max(max,Number(m[1]));});return prefix+("0000"+(max+1)).slice(-4);}
+function todayMock(){return D.asof||"2026-11-17";}
+function propertyDetailButton(propertyId){var b=el("button",{type:"button","class":"btn secondary small",text:"詳細"});b.addEventListener("click",function(){showPropertyDetail(propertyId);});return b;}
+function contractButton(opportunityId){var b=el("button",{type:"button","class":"btn small",text:"契約後に物件登録"});b.addEventListener("click",function(){openContractDialog(opportunityId);});return b;}
+function showPropertyDetail(propertyId){
+ var b=one(D.properties,propertyId);if(!b)return;var c=one(D.customers,b.cid);var m=document.getElementById("karte");if(!m)return;
+ currentCid=b.cid;activePropertyId=propertyId;m.textContent="";m.setAttribute("data-property-id",propertyId);
+ var back=el("button",{type:"button","class":"btn secondary detail-back",text:"← 顧客カルテへ戻る"});back.addEventListener("click",function(){activePropertyId="";render(b.cid);});m.appendChild(back);
+ var head=el("section",{"class":"card","aria-labelledby":"h-property-detail"});
+ head.appendChild(el("div",{"class":"head"},[el("h1",{id:"h-property-detail",text:(b.name||"—")+"（"+b.id+"）"}),badge(spDs?"impl":"mock")]));
+ head.appendChild(el("p",{"class":"note",text:"物件詳細（ローカルモック）。想定本番は SharePoint をSSOT、Power Apps を日常入力窓口とし、この画面から実Listsへ書き込みません。"}));
+ var info=el("dl",{"class":"fields"});[["顧客",(c?c.name:"—")],["顧客ID",b.cid],["担当営業",c?c.sales:"—"],["所在地",b.addr||"—"],["物件種別",b.type||"—"]].forEach(function(x){info.appendChild(el("div",null,[el("dt",{text:x[0]+"："}),el("dd",{text:x[1]})]));});head.appendChild(info);m.appendChild(head);
+ var tabs=[["overview","概要"],["history","工事履歴/業者"],["equipment","設備"],["spec","性能・仕様"]];var tablist=el("div",{"class":"tablist",role:"tablist","aria-label":"物件詳細の表示区画"});var panel=el("section",{"class":"card tab-panel",id:"property-tab-panel"});
+ function renderTab(key){tablist.querySelectorAll("button").forEach(function(btn){btn.setAttribute("aria-selected",String(btn.getAttribute("data-tab")===key));});panel.textContent="";var projects=(D.projects||[]).filter(function(p){return p.bid===b.id;});var assigns=(D.assigns||[]).filter(function(a){return projects.some(function(p){return p.id===a.pid;});});if(key==="overview"){panel.appendChild(el("h2",{text:"概要"}));panel.appendChild(el("p",{"class":"note",text:"物件と顧客の紐付けは CustomerCode（CustomersV1 相当の顧客ID）で確認する想定です。"}));panel.appendChild(table(["物件ID","顧客ID","物件名","住所","種別"],[[b.id,b.cid,b.name||"—",b.addr||"—",b.type||"—"]]));}
+ else if(key==="history"){panel.appendChild(el("h2",{text:"工事履歴/業者"}));panel.appendChild(table(["工事ID","工事名","状態","着工","完成引渡"],projects.map(function(p){return[p.id,p.name||"—",p.state||"—",p.start||"—",p.end||"—"];})));panel.appendChild(el("h3",{"class":"sub",text:"施工業者"}));panel.appendChild(table(["協力業者","工種","期間"],assigns.map(function(a){var v=one(D.subs,a.vid);return[v?v.name:"—",a.trade||"—",a.period||"—"];})));}
+ else if(key==="equipment"){var eq=(D.propertyEquipment||[]).filter(function(x){return (x.bid||x.PropertyCode)===b.id;});panel.appendChild(el("h2",{text:"設備"}));panel.appendChild(el("p",{"class":"note",text:"設備は PropertyEquipment 相当の合成表示です。未登録は0件を意味せず、実機の入力・権限は Power Apps / SharePoint の運用に従います。"}));panel.appendChild(table(["設備ID","設備区分","メーカー/型番"],eq.map(function(x){return[x.id||"—",x.name||x.category||"—",x.model||"—"];})));}
+ else{var specs=b.specifications||[];panel.appendChild(el("h2",{text:"性能・仕様"}));panel.appendChild(el("p",{"class":"note",text:"性能・仕様の実データはこのローカルモックには持ち込みません。登録済みの場合のみ、物件に紐付く表示を想定します。"}));panel.appendChild(table(["項目","値"],specs.map(function(x){return[x.label||"—",x.value||"—"];})));}
+ }
+ tabs.forEach(function(t){var btn=el("button",{type:"button",role:"tab","data-tab":t[0],"aria-selected":"false",text:t[1]});btn.addEventListener("click",function(){renderTab(t[0]);});tablist.appendChild(btn);});m.appendChild(tablist);m.appendChild(panel);renderTab("overview");document.title="物件詳細 "+(b.name||b.id);
+}
+
+function renderOpportunityPicker(filterText){var root=document.getElementById("opportunity-customer-results");if(!root)return;var q=normalizeQuery(filterText);root.textContent="";var found=D.customers.filter(function(c){return !q||[c.id,c.name,c.addr,c.sales].map(normalizeQuery).join(" ").indexOf(q)>=0;});if(!found.length){root.appendChild(el("p",{"class":"empty",text:"一致する既存顧客がいません。新規顧客登録を選択してください。"}));return;}found.slice(0,30).forEach(function(c){var b=el("button",{type:"button","aria-pressed":String(c.id===selectedOpportunityCustomerId)},[document.createTextNode(c.name+"（"+c.id+"）"),el("small",{text:(c.addr||"所在地未登録")+" / 担当："+(c.sales||"—")})]);b.addEventListener("click",function(){selectedOpportunityCustomerId=c.id;var label=document.getElementById("opportunity-selected-customer");if(label)label.textContent="選択中："+c.name+"（顧客ID "+c.id+"）";renderOpportunityPicker(document.getElementById("opportunity-customer-search").value);});root.appendChild(b);});}
+function openOpportunityDialog(){if(spDs){showToast("SharePoint REST モードは読み取り専用です。ローカル操作は利用できません。");return;}var dialog=document.getElementById("opportunity-dialog");if(!dialog)return;selectedOpportunityCustomerId=currentCid||((D.customers[0]||{}).id||"");document.getElementById("opportunity-form").reset();document.getElementById("existing-customer-pane").hidden=false;document.getElementById("new-customer-pane").hidden=true;document.getElementById("opportunity-customer-search").value="";document.getElementById("new-opportunity-owner").value=(one(D.customers,selectedOpportunityCustomerId)||{}).sales||"佐藤一郎";var label=document.getElementById("opportunity-selected-customer");if(label)label.textContent=selectedOpportunityCustomerId?"選択中："+(one(D.customers,selectedOpportunityCustomerId)||{}).name+"（顧客ID "+selectedOpportunityCustomerId+"）":"顧客を選択してください。";renderOpportunityPicker("");dialog.showModal();}
+function openContractDialog(opportunityId){if(spDs){showToast("SharePoint REST モードは読み取り専用です。ローカル操作は利用できません。");return;}var o=one(D.opportunities,opportunityId),c=o&&one(D.customers,o.cid);if(!o||!c)return;pendingContractOpportunityId=opportunityId;document.getElementById("contract-form").reset();document.getElementById("new-property-name").value=o.name.replace(/\s*(リフォーム|新築|増築|改修|相談).*$/," ").trim()||o.name;document.getElementById("new-property-address").value=(c.addr||"")+"（架空番地）";document.getElementById("contract-customer-summary").textContent="対象商談："+o.name+" / 顧客："+c.name+"（CustomersV1相当ID："+c.id+"）";document.getElementById("contract-dialog").showModal();}
 
 function loadAndRender(cid){
  if(spDs){
@@ -969,6 +1028,8 @@ function render(cid){
  hd.appendChild(el("div",{"class":"head"},[el("h1",{id:"h-header",text:c.name||"—"}),el("span",{"class":"badge b-mock","data-testid":"status",text:"ステータス："+(c.status||"—")}),badge("impl")]));
  hd.appendChild(el("p",{"class":"note",text:"基本列（顧客ID・顧客区分・担当営業・所在地・登録日）は現行の顧客Listにある＝実装済み。顧客ステータス（OB/商談中/見込み/小口のみ）と最終接点日は列が未作成＝未実装で、ここでの表示はモック値（#15の新列案）。"}));
  hd.appendChild(f);m.appendChild(hd);
+ var flow=el("div",{"class":"workflow-bar","data-testid":"crm-policy"},[el("strong",{text:"業務方針"}),document.createTextNode(" SharePoint を永続化先（SSOT）、Power Apps を日常入力窓口とする想定です。"),el("span",{"class":"note",text:"このローカルモックの作成・登録はブラウザメモリ内だけです。"})]);
+ m.appendChild(flow);
 
  var K=[["物件","properties",n.properties+"件"],["工事","projects",n.projects+"件"],["うち施工中","projects_active",n.projects_active+"件"],["小口工事","smallworks",n.smallworks+"件"],
  ["協力業者（社数）","subs",n.subs+"社"],["未完了アフター","afters_open",n.afters_open+"件"],["未実施点検","insp_pending",n.insp_pending+"件"],["点検 期限超過","insp_overdue",n.insp_overdue+"件"],
@@ -979,8 +1040,8 @@ function render(cid){
  K.forEach(function(k){kp.appendChild(el("div",{"class":"kpi"},[el("b",{"data-count":k[1],"data-value":String(n[k[1]]),text:k[2]}),el("span",{text:k[0]})]));});
  m.appendChild(kp);
 
- m.appendChild(section("properties","建物・物件","none","物件Listは現状なし（#15 §4.2は仮定）。現行は顧客.所在地と工事名で代用。",
-  table(["物件ID","物件名","住所(架空)","種別","工事","小口"],d.props.map(function(b){return [b.id,b.name||"—",b.addr||"—",b.type||"—",d.projects.filter(function(p){return p.bid===b.id;}).length,d.smalls.filter(function(s){return s.bid===b.id;}).length];}),[4,5])));
+ m.appendChild(section("properties","建物・物件","none","物件を選ぶと、概要・工事履歴/業者・設備・性能/仕様のタブで確認できます。ローカル作成分はメモリ内のみです。",
+  table(["物件ID","物件名","住所(架空)","種別","工事","小口","操作"],d.props.map(function(b){return [b.id,b.name||"—",b.addr||"—",b.type||"—",d.projects.filter(function(p){return p.bid===b.id;}).length,d.smalls.filter(function(s){return s.bid===b.id;}).length,propertyDetailButton(b.id)];}),[4,5])));
 
  var opportunityPhases=["1.資料請求/問い合わせ","2.初回接客","3.資金計画","4.土地提案/決定","5.プラン申込/概算見積り","6.プラン修正/本見積り","7.契約"];
  var opportunityOutcomes=["進行中","成約","失注","契約解除"];
@@ -989,7 +1050,7 @@ function render(cid){
  function choiceDisplay(value,choices){return choices.indexOf(value)>=0?value:(value?"未定義（"+value+"）":"空欄");}
  var opportunityBody;
  if(!opportunities.length){opportunityBody=el("p",{"class":"empty",text:"この顧客に紐づく商談はありません（0件）"});}
- else{opportunityBody=table(["商談ID","商談名","Phase","Outcome","商談所有者","完了予定日","見込金額（参考）","工事区分","次アクション・メモ"],opportunities.map(function(x){return [x.id,x.name||"—",choiceDisplay(x.phase,opportunityPhases),choiceDisplay(x.outcome,opportunityOutcomes),x.owner||"—",x.ExpectedCloseOn||"—",yen(x.EstimatedAmount),x.WorkCategory||"—",x.next||"—"];}),[6]);}
+ else{opportunityBody=table(["商談ID","商談名","Phase","Outcome","商談所有者","完了予定日","見込金額（参考）","工事区分","次アクション・メモ","操作"],opportunities.map(function(x){var action=x.PropertyCode?propertyDetailButton(x.PropertyCode):(x.outcome==="進行中"&&!spDs?contractButton(x.id):"—");return [x.id,x.name||"—",choiceDisplay(x.phase,opportunityPhases),choiceDisplay(x.outcome,opportunityOutcomes),x.owner||"—",x.ExpectedCloseOn||"—",yen(x.EstimatedAmount),x.WorkCategory||"—",x.next||"—",action];}),[6]);}
  m.appendChild(section("deals","商談一覧",spDs?"none":"mock",spDs?"SharePoint REST 未接続（取得対象外）。合成データは表示しません。":"PR #223 準拠の合成データ。見込金額 EstimatedAmount は見込値・参考表示です。",spDs?el("p",{"class":"empty",text:"SharePoint REST 未接続（取得対象外）: Opportunities はこの画面から取得していません。"}):opportunityBody));
 
  var pw=el("div");
@@ -1121,6 +1182,14 @@ if(searchInput){
   }
  });
 }
+
+document.querySelectorAll("[data-close-dialog]").forEach(function(button){button.addEventListener("click",function(){var dialog=document.getElementById(button.getAttribute("data-close-dialog"));if(dialog)dialog.close();});});
+var startOpportunityButton=document.getElementById("btn-start-opportunity");if(startOpportunityButton)startOpportunityButton.addEventListener("click",openOpportunityDialog);
+var opportunitySearch=document.getElementById("opportunity-customer-search");if(opportunitySearch)opportunitySearch.addEventListener("input",function(){renderOpportunityPicker(opportunitySearch.value);});
+document.querySelectorAll('input[name="customer-mode"]').forEach(function(radio){radio.addEventListener("change",function(){var isNew=radio.value==="new"&&radio.checked;document.getElementById("existing-customer-pane").hidden=isNew;document.getElementById("new-customer-pane").hidden=!isNew;});});
+var opportunityForm=document.getElementById("opportunity-form");if(opportunityForm)opportunityForm.addEventListener("submit",function(e){e.preventDefault();if(spDs)return;var mode=(document.querySelector('input[name="customer-mode"]:checked')||{}).value||"existing";var customer;if(mode==="new"){var name=document.getElementById("new-customer-name").value.trim(),area=document.getElementById("new-customer-area").value.trim(),sales=document.getElementById("new-customer-sales").value.trim();if(!name||!area||!sales){showToast("新規顧客の氏名・所在地・担当営業を入力してください。");return;}customer={id:nextMockId("C-MOCK-",D.customers),name:name,kubun:document.getElementById("new-customer-type").value,status:"見込み",sales:sales,addr:area,last:todayMock(),reg:todayMock()};D.customers.push(customer);document.getElementById("ncust").textContent=D.customers.length;}else{customer=one(D.customers,selectedOpportunityCustomerId);if(!customer){showToast("商談に紐付ける既存顧客を選択してください。");return;}}
+ var opp={id:nextMockId("OPP-",D.opportunities),name:document.getElementById("new-opportunity-name").value.trim(),cid:customer.id,phase:"1.資料請求/問い合わせ",outcome:"進行中",owner:document.getElementById("new-opportunity-owner").value.trim()||customer.sales||"—",ExpectedCloseOn:document.getElementById("new-opportunity-close").value,EstimatedAmount:Number(document.getElementById("new-opportunity-amount").value||0),WorkCategory:document.getElementById("new-opportunity-category").value,PropertyCode:"",WorkId:"",WorkCode:"",next:document.getElementById("new-opportunity-note").value.trim()||"初回ヒアリングを設定"};if(!opp.name){showToast("商談名を入力してください。");return;}D.opportunities.push(opp);currentCid=customer.id;document.getElementById("opportunity-dialog").close();render(customer.id);showToast("商談 "+opp.id+" を顧客ID "+customer.id+" に紐付けました（ローカルのみ）。");});
+var contractForm=document.getElementById("contract-form");if(contractForm)contractForm.addEventListener("submit",function(e){e.preventDefault();if(spDs)return;var opportunity=one(D.opportunities,pendingContractOpportunityId),customer=opportunity&&one(D.customers,opportunity.cid);var name=document.getElementById("new-property-name").value.trim(),addr=document.getElementById("new-property-address").value.trim();if(!opportunity||!customer||!name||!addr){showToast("物件名と住所を入力してください。");return;}var property={id:nextMockId("B",D.properties),cid:customer.id,name:name,addr:addr,type:document.getElementById("new-property-type").value};D.properties.push(property);opportunity.phase="7.契約";opportunity.outcome="成約";opportunity.PropertyCode=property.id;opportunity.next="物件登録済み。工事履歴は承認済みフローで作成";D.contracts.push({id:nextMockId("K",D.contracts),did:opportunity.id,cid:customer.id,date:todayMock(),base:Number(opportunity.EstimatedAmount)||0,chg:0});document.getElementById("contract-dialog").close();renderCustomerList(currentFilter,customer.id);showPropertyDetail(property.id);showToast("契約後の物件 "+property.id+" を顧客ID "+customer.id+" 配下に登録しました（ローカルのみ）。");});
 
 window.addEventListener("hashchange",function(){
  if(!D.customers||!D.customers.length)return;
