@@ -9,6 +9,8 @@
 - Sales／工事向けのレポートは必要最小限の集計だけを共有する。Payments 明細の権限を拡大しない。
 - 使用する Payments リストの内部列名と Choice は `provisioning/schema/lists.json` を確認する。`PaymentStatus` に「一括請求中」はないため、正規状態 `請求中` を使う。
 
+Payments日常運用手順は [payments_runbook.md](payments_runbook.md) を参照。
+
 ## 2. SharePoint UI と Power Automate の実装手順（実装時）
 
 1. テスト用 SharePoint サイトで `Payments` リストと列が schema に一致すること、`PaymentId`・`WorkCode` の参照先、索引、ビューを確認する。本番データを使わない。
