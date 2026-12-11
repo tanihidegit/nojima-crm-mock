@@ -71,7 +71,7 @@
 
 日常運用で作成・更新した Payments は、月次締め後に `MonthlyPaymentsSnapshot` / `MonthlyPaymentsSnapshotLine` への自動反映対象となる。自動反映の実行・確認・再実行時の扱いは [月次入金スナップショット運用手順](monthly_snapshot_runbook.md) を、締め作業全体は [Payments 月次締め処理 運用 runbook](monthly_closing_runbook.md) を参照する。
 
-- 月次集計の請求予定額は、[月次入金スナップショット運用手順](monthly_snapshot_runbook.md) の定義に従い、**Payment 作成月**ごとの `Amount` 合計を基準とし、`取消` を除外する。
+- 集計基準: **オーナー確認事項**。月次の請求予定額について、[月次入金スナップショット運用手順](monthly_snapshot_runbook.md) は **Payment 作成月**を、[支払管理設計](../payments/payment_management_design.md#8-月次集計ダッシュボード連携の方向性) は **DueDate 月**を基準としているため、優先規則を確認してください。確認まで、日常運用 runbook で独自の集計基準を機械的に適用しない。
 - 入金実績は `ReceivedDate` の対象月ごとの `ReceivedAmount` 合計、期末未回収は `請求中`・`未入金`・`一部入金` の `Amount - ReceivedAmount` で確認する。売上計上額とは混同しない。
 - 月末時点の対象行の値はスナップショット明細に凍結して保存する。スナップショット作成後に元の Payments を更新しても、保存済み明細を上書きしない。
 
