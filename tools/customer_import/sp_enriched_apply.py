@@ -127,6 +127,16 @@ def _vendor_status(name, default_vendor_type, vendor_policy=None):
     return _vendor_type(name) or ("未確認" if vendor_policy == "unconfirmed" else default_vendor_type)
 
 
+def _validate_vendor_type_options(default_vendor_type=None, vendor_policy=None):
+    """Reject unsupported or mutually exclusive vendor classification options."""
+    if default_vendor_type not in (None, "法人", "個人事業主"):
+        raise SafeError("VENDOR_TYPE_INVALID")
+    if vendor_policy not in (None, "unconfirmed"):
+        raise SafeError("VENDOR_POLICY_INVALID")
+    if default_vendor_type is not None and vendor_policy == "unconfirmed":
+        raise SafeError("VENDOR_TYPE_POLICY_CONFLICT")
+
+
 def _keys_for_detail(detail, default_vendor_type=None):
     customer = detail["customer"]["CustomerId"]
     if not detail["customer"].get("Area"):
@@ -141,7 +151,7 @@ def _keys_for_detail(detail, default_vendor_type=None):
 
 def build_plan(workbook, run_id, limit=None, default_vendor_type=None, existing_lists=None, vendor_policy=None):
     """Build an offline, aggregate-only staging plan from the 78-column workbook."""
-    if vendor_policy not in (None, "unconfirmed"): raise SafeError("VENDOR_POLICY_INVALID")
+    _validate_vendor_type_options(default_vendor_type, vendor_policy)
     rows = xw._read_rows(workbook)
     cols = xw._headers(rows)
     enriched_cols = enriched._headers(rows)
@@ -499,8 +509,7 @@ def _refetch(transport, list_name, key_field, key):
 
 
 def apply_plan(transport, plan, run_id, default_vendor_type=None, limit=None, vendor_policy=None):
-    if default_vendor_type not in (None, "法人", "個人事業主"): raise SafeError("VENDOR_TYPE_INVALID")
-    if vendor_policy not in (None, "unconfirmed"): raise SafeError("VENDOR_POLICY_INVALID")
+    _validate_vendor_type_options(default_vendor_type, vendor_policy)
     if vendor_policy == "unconfirmed":
         choices = getattr(transport, "vendor_type_choices", None)
         if not callable(choices) or "未確認" not in choices(): raise SafeError("VENDOR_TYPE_CHOICE_UNAVAILABLE")
@@ -935,7 +944,7 @@ class EnrichedTransport(UrllibGraphTransport):
         """Read the live Vendors choice metadata before any unconfirmed-policy writes."""
         url = self._url("Vendors").rsplit("/items", 1)[0] + "/columns?$select=name,choice"
         status, _, payload = self.request("GET", url)
-        if status != 200 or not isinstance(payload.get("value"), list):
+        if status != 200 or not isinstance(payload, dict) or not isinstance(payload.get("value"), list):
             raise SafeError("VENDOR_TYPE_CHOICE_UNAVAILABLE")
         column = next((item for item in payload["value"] if isinstance(item, dict) and item.get("name") == "VendorType"), None)
         choice = column.get("choice") if isinstance(column, dict) else None
@@ -991,6 +1000,8 @@ def main(argv=None, transport_factory=EnrichedTransport):
         if command == "apply": p.add_argument("--input-sha256")
     try:
         args = ap.parse_args(argv)
+        if args.command in ("plan", "apply"):
+            _validate_vendor_type_options(args.default_vendor_type, args.vendor_policy)
         if args.command == "plan":
             if not args.workbook or not args.run_id or (args.limit is not None and args.limit < 1):
                 raise SafeError("LIMIT_INVALID")
