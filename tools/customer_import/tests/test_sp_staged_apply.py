@@ -155,6 +155,33 @@ class StagedApplyTests(unittest.TestCase):
         with self.assertRaisesRegex(app.SafeError, 'LEDGER_TARGET_CONFLICT'):
             app.apply_rows(transport, [row], 'R1')
 
+    def test_rerun_pair_customer_id_is_immutable_and_other_pair_is_created(self):
+        row = app.build_plan(self.book, self.snapshot, 'R1')['candidates'][0]
+        transport = FakeTransport()
+        app.apply_rows(transport, [dict(row)], 'R1')
+
+        # The same source/run pair and target is an idempotent skip.
+        transport.calls.clear()
+        self.assertEqual({'applied': 0, 'skipped': 1, 'considered': 0},
+                         app.apply_rows(transport, [dict(row)], 'R1'))
+        writes = [call for call in transport.calls if call[0] in ('POST', 'PATCH', 'MERGE')]
+        self.assertEqual([], writes)
+
+        # Changing the destination for that pair must fail before a SharePoint write.
+        changed_target = dict(row, CustomerId='XW1-SYNTHETIC-NEW')
+        transport.calls.clear()
+        with self.assertRaisesRegex(app.SafeError, 'LEDGER_TARGET_CONFLICT'):
+            app.apply_rows(transport, [changed_target], 'R1')
+        writes = [call for call in transport.calls if call[0] in ('POST', 'PATCH', 'MERGE')]
+        self.assertEqual([], writes)
+
+        # A different pair may create its own customer and ledger rows.
+        different_pair = dict(row, SourceRowKey='different-synthetic-row', CustomerId='XW1-SYNTHETIC-OTHER')
+        transport.calls.clear()
+        result = app.apply_rows(transport, [different_pair], 'R1')
+        self.assertEqual({'applied': 1, 'skipped': 0, 'considered': 1}, result)
+        self.assertEqual(2, len([call for call in transport.calls if call[0] == 'POST']))
+
     def test_reconciliation_all_four_states(self):
         t = FakeTransport()
         for idx, (action, version, run, expected) in enumerate([

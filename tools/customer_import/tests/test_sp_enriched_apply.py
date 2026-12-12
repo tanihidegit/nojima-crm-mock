@@ -1,5 +1,6 @@
 """Synthetic-only tests for enriched staged apply; no network or customer workbook."""
 import json
+import copy
 import os
 import tempfile
 import unittest
@@ -329,6 +330,34 @@ class EnrichedApplyTests(unittest.TestCase):
         t = FakeTransport(); app.apply_plan(t, self.plan, 'run-1', '個人事業主')
         result = app.apply_plan(t, self.plan, 'run-1', '個人事業主')
         self.assertEqual(1, result['skipped'])
+
+    def test_rerun_pair_customer_id_is_immutable_and_other_pair_is_created(self):
+        t = FakeTransport()
+        app.apply_plan(t, self.plan, 'run-1', '個人事業主')
+
+        # Same source/run pair and destination skips all list writes.
+        t.calls.clear()
+        result = app.apply_plan(t, self.plan, 'run-1', '個人事業主')
+        self.assertEqual(1, result['skipped'])
+        writes = [call for call in t.calls if call[0] in ('POST', 'PATCH', 'MERGE')]
+        self.assertEqual([], writes)
+
+        # Repointing the same pair to a different CustomerId must be rejected before writes.
+        changed_plan = copy.deepcopy(self.plan)
+        changed_plan['plan_rows'][0]['customer']['CustomerId'] = 'C9999'
+        t.calls.clear()
+        with self.assertRaisesRegex(SafeError, 'PROTECTED_EXISTING_RECORD'):
+            app.apply_plan(t, changed_plan, 'run-1', '個人事業主')
+        writes = [call for call in t.calls if call[0] in ('POST', 'PATCH', 'MERGE')]
+        self.assertEqual([], writes)
+
+        # A different source/run pair is allowed to create another customer.
+        synthetic_xlsx(self.book, name_prefix='架空別顧客')
+        other_plan = app.build_plan(self.book, 'run-2', default_vendor_type='個人事業主', existing_lists=t.items)
+        t.calls.clear()
+        other_result = app.apply_plan(t, other_plan, 'run-2', '個人事業主')
+        self.assertEqual(1, other_result['customers_created'])
+        self.assertEqual(1, len([call for call in t.calls if call[0] == 'POST' and call[1] == 'CustomersV1']))
 
     def test_limit_advances_over_already_applied_rows(self):
         synthetic_xlsx(self.book, people=3)
