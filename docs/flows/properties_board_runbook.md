@@ -66,3 +66,5 @@ CRM の主経路は **商談 → 契約 → 物件作成 → 工事履歴移行 
 - 顧客カルテの物件 ID リンク、一覧・カードの顧客 ID リンクについて、対象環境ごとの適用状況と保守責任。
 
 未確定事項を機械値、仮の URL、未承認の列・Choice 値で補わない。確定後のスキーマ・ビュー・列書式・自動化の変更は、本 docs PR と分離して扱う。
+
+設備メーカー運用手順は [property_equipment_runbook.md](property_equipment_runbook.md) 参照。
