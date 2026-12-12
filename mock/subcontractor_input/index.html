@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="物件ごとの協力業者・設備仕入先・メーカー仕様を一覧するローカル専用モック">
+  <title>物件別 業者・メーカー一覧 | 野島建設 CRM モック</title>
+  <style>
+    :root { color-scheme:light; --ink:#243246; --muted:#68788d; --line:#dce4ec; --paper:#f3f6fa; --blue:#245fb0; --blue-dark:#174985; --blue-soft:#edf4ff; --green:#187455; --amber:#986118; --red:#a93636; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--paper); color:var(--ink); font:15px/1.5 "Yu Gothic UI", "Meiryo", system-ui, sans-serif; }
+    button,input,select,textarea { font:inherit; } button { cursor:pointer; }
+    .top { background:#18385f; color:#fff; min-height:58px; padding:12px max(20px,calc((100% - 1220px)/2)); display:flex; justify-content:space-between; align-items:center; gap:12px; }
+    .brand { font-weight:750; letter-spacing:.02em; }.badge { color:#e8f2ff; border:1px solid #9bb9dd; border-radius:999px; font-size:12px; padding:4px 10px; white-space:nowrap; }
+    main { max-width:1220px; margin:26px auto 64px; padding:0 20px; }
+    .crumb { color:var(--muted); font-size:13px; margin-bottom:10px; }
+    h1 { margin:0; font-size:clamp(25px,4vw,34px); line-height:1.25; } .lead { margin:8px 0 20px; color:var(--muted); }
+    .notice { border:1px solid #b8d0ed; background:#edf5ff; color:#294a70; padding:11px 14px; border-radius:10px; margin-bottom:18px; font-size:13px; }
+    .card { background:#fff; border:1px solid var(--line); border-radius:14px; box-shadow:0 4px 16px #24354a0a; margin-bottom:16px; overflow:hidden; }
+    .card-head { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; padding:16px 19px; border-bottom:1px solid var(--line); }
+    h2 { margin:0; font-size:18px; } .hint { margin:4px 0 0; color:var(--muted); font-size:13px; }
+    .property-tools { padding:15px 19px 7px; display:flex; gap:10px; align-items:center; }
+    input,select,textarea { width:100%; min-width:0; border:1px solid #bdc8d5; border-radius:8px; padding:9px 10px; color:var(--ink); background:#fff; }
+    input:focus,select:focus,textarea:focus,button:focus-visible { outline:3px solid #91bafa; outline-offset:2px; }
+    .search { max-width:360px; }.property-list { padding:8px 19px 18px; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
+    .property-option { text-align:left; border:1px solid var(--line); border-radius:10px; background:#fff; padding:12px 14px; color:var(--ink); }
+    .property-option:hover { background:#f6f9fd; border-color:#aabbd0; }.property-option[aria-pressed="true"] { border:2px solid var(--blue); padding:11px 13px; background:var(--blue-soft); }
+    .property-option strong { display:block; font-size:15px; }.property-option span { display:block; color:var(--muted); font-size:12px; margin-top:3px; }
+    .property-summary { padding:17px 19px; display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; }
+    .property-title { font-size:21px; font-weight:750; }.property-facts { display:flex; gap:8px; flex-wrap:wrap; color:var(--muted); font-size:13px; margin-top:5px; }
+    .detail-tabs { display:flex; gap:4px; border-top:1px solid var(--line); border-bottom:1px solid var(--line); padding:0 19px; background:#fbfcfe; overflow-x:auto; }.detail-tab { border:0; border-bottom:3px solid transparent; background:transparent; color:#58687d; padding:12px 14px 9px; white-space:nowrap; }.detail-tab[aria-selected="true"] { color:var(--blue-dark); font-weight:750; border-bottom-color:var(--blue); }.detail-panel { display:none; }.detail-panel.active { display:block; }.overview-grid,.spec-grid { padding:18px 19px; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }.overview-item,.spec-item { border:1px solid var(--line); border-radius:9px; padding:12px; background:#fff; }.overview-item small,.spec-item small { display:block; color:var(--muted); font-size:12px; margin-bottom:4px; }.overview-item strong,.spec-item strong { font-size:15px; }
+    .fact { border:1px solid var(--line); border-radius:999px; padding:3px 9px; background:#f9fbfd; }.counts { display:flex; gap:9px; }.count-card { border:1px solid var(--line); border-radius:10px; padding:9px 13px; min-width:104px; text-align:center; }.count-card b { display:block; font-size:20px; }.count-card span { color:var(--muted); font-size:12px; }
+    .controls { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; padding:13px 19px; border-top:1px solid var(--line); background:#fbfcfe; }
+    .filter-group { display:flex; gap:5px; flex-wrap:wrap; }.filter { border:1px solid transparent; border-radius:999px; background:transparent; padding:7px 12px; color:#516176; }.filter[aria-pressed="true"] { color:var(--blue-dark); background:var(--blue-soft); border-color:#c9dbf5; font-weight:700; }
+    .controls-right { display:flex; align-items:center; gap:9px; flex-wrap:wrap; }.controls-right select { width:auto; min-width:170px; }.check { display:flex; align-items:center; gap:6px; color:var(--muted); font-size:13px; white-space:nowrap; }.check input { width:auto; }
+    .btn { border:1px solid #bfccd9; background:#fff; border-radius:8px; padding:8px 12px; color:var(--ink); font-weight:650; }.btn:hover { background:#f3f7fb; }.btn-primary { background:var(--blue); border-color:var(--blue); color:#fff; }.btn-primary:hover { background:var(--blue-dark); }.btn-danger { color:var(--red); border-color:#e4c6c6; }.btn-small { padding:5px 9px; font-size:12px; }
+    .table-wrap { overflow-x:auto; }.inventory { width:100%; border-collapse:collapse; min-width:820px; }.inventory th { background:#f4f7fb; color:#526176; font-size:12px; text-align:left; padding:10px 13px; border-bottom:1px solid var(--line); white-space:nowrap; }.inventory td { padding:12px 13px; border-bottom:1px solid #e9eef3; vertical-align:top; }.inventory tbody tr:last-child td { border-bottom:0; }.inventory tr:hover td { background:#fcfdff; }
+    .kind-label { display:inline-flex; align-items:center; border-radius:999px; padding:4px 9px; background:#eef2f7; font-size:12px; white-space:nowrap; }.kind-label.trade { color:#245893; background:#eaf2fc; }.kind-label.equipment { color:#6b4a8b; background:#f3edfa; }
+    .category { font-weight:700; white-space:nowrap; }.entity { font-weight:700; }.secondary { color:var(--muted); font-size:12px; margin-top:3px; }.value { white-space:pre-wrap; overflow-wrap:anywhere; }.empty-value { color:#8290a2; font-style:italic; }.status { display:inline-block; border-radius:999px; padding:3px 8px; color:var(--green); background:#e8f5ef; font-size:12px; white-space:nowrap; }.status.missing { color:var(--amber); background:#fff3dd; }.actions { white-space:nowrap; }.actions .btn + .btn { margin-left:4px; }
+    .empty-state { padding:27px 20px; color:var(--muted); text-align:center; }.empty-state strong { display:block; color:var(--ink); margin-bottom:5px; }
+    details.missing { margin:0 19px 17px; border:1px solid var(--line); border-radius:9px; background:#fbfcfe; }.missing summary { padding:10px 12px; color:#526176; cursor:pointer; font-size:13px; font-weight:650; }.missing-body { padding:0 12px 12px; display:grid; gap:9px; }.missing-group strong { display:block; font-size:12px; color:var(--muted); margin:0 0 5px; }.chips { display:flex; flex-wrap:wrap; gap:5px; }.chip { padding:3px 8px; border-radius:999px; font-size:12px; color:#8b631b; background:#fff4df; border:1px solid #f0dfbd; }
+    .legend { display:flex; gap:14px; flex-wrap:wrap; color:var(--muted); padding:0 19px 16px; font-size:12px; }.legend span { display:flex; gap:6px; align-items:center; }
+    dialog { border:0; border-radius:14px; width:min(680px,calc(100% - 28px)); padding:0; box-shadow:0 24px 90px #12243b55; color:var(--ink); }.dialog-head { display:flex; justify-content:space-between; align-items:center; padding:16px 20px; border-bottom:1px solid var(--line); }.dialog-head h2 { margin:0; }.dialog-body { padding:17px 20px; display:grid; grid-template-columns:1fr 1fr; gap:14px; max-height:65vh; overflow:auto; }.field.full { grid-column:1/-1; }.field label { display:block; font-size:13px; font-weight:700; margin-bottom:5px; }.field .note { font-size:11px; color:var(--muted); margin-top:4px; }.dialog-foot { padding:13px 20px; border-top:1px solid var(--line); display:flex; justify-content:flex-end; gap:8px; background:#fafbfd; }.dialog-msg { min-height:1.4em; color:var(--red); font-size:13px; padding:0 20px; }.required { color:var(--red); }
+    .footnote { color:var(--muted); font-size:12px; margin:13px 2px; }
+    #dialog-review[hidden] { display:none; }
+    @media(max-width:850px) { .property-list { grid-template-columns:1fr 1fr; }.property-summary { align-items:flex-start; flex-direction:column; }.controls { align-items:flex-start; flex-direction:column; }.controls-right { width:100%; }.search { max-width:none; flex:1; } }
+    @media(max-width:560px) { main { margin-top:18px; padding:0 13px; }.top { padding:11px 14px; align-items:flex-start; flex-direction:column; gap:5px; }.property-tools { padding:12px 13px 5px; flex-direction:column; align-items:stretch; }.property-list { padding:7px 13px 14px; grid-template-columns:1fr; }.card-head,.property-summary,.controls { padding-left:14px; padding-right:14px; }.detail-tabs { padding:0 7px; }.detail-tab { padding:10px 9px 7px; }.controls-right select { flex:1; min-width:130px; }.count-card { min-width:0; flex:1; }.counts { width:100%; }.overview-grid,.spec-grid { grid-template-columns:1fr; padding:13px; }.dialog-body { grid-template-columns:1fr; padding:14px; }.field.full { grid-column:auto; }.dialog-head,.dialog-foot { padding-left:14px; padding-right:14px; } }
+  </style>
+</head>
+<body>
+  <header class="top"><div class="brand">野島建設 CRM モック</div><span class="badge">ローカル合成データ専用</span></header>
+  <main>
+    <div class="crumb">ホーム　›　物件　›　業者・メーカー一覧</div>
+    <h1>物件別 業者・メーカー一覧</h1>
+    <p class="lead">建築に関わった協力業者と、物件設備の仕入先・メーカー表記・仕様を物件ごとに確認します。</p>
+    <div class="notice"><strong>モック環境</strong>　この画面の表示と保存はブラウザー内の架空データだけで完結します。外部サービスや実顧客データには接続しません。物件の住所・顧客名・実在する業者名は表示していません。工種は現行CRMスキーマの選択肢を使い、元台帳 S:BD の38欄との対応は推測していません。</div>
+
+    <section class="card" aria-labelledby="select-heading">
+      <div class="card-head"><div><h2 id="select-heading">物件を検索・選択</h2><p class="hint">選択した物件に紐づく協力業者割当と設備レコードを一覧します。</p></div></div>
+      <div class="property-tools"><input id="property-search" class="search" type="search" placeholder="物件名・物件IDで検索" aria-label="物件名または物件IDで検索"><span id="property-result-count" class="hint" aria-live="polite"></span></div>
+      <div id="property-list" class="property-list" role="group" aria-label="物件候補"></div>
+    </section>
+
+    <section class="card" aria-label="選択した物件の詳細">
+      <div class="property-summary">
+        <div><div class="property-title" id="selected-property">物件を選択してください</div><div id="property-facts" class="property-facts"></div></div>
+        <div class="counts"><div class="count-card"><b id="assignment-count">0</b><span>協力業者割当</span></div><div class="count-card"><b id="equipment-count">0</b><span>設備レコード</span></div></div>
+      </div>
+      <div class="detail-tabs" role="tablist" aria-label="物件詳細の表示"><button type="button" class="detail-tab" role="tab" id="tab-overview" aria-controls="panel-overview" aria-selected="false" data-tab="overview">概要</button><button type="button" class="detail-tab" role="tab" id="tab-relations" aria-controls="panel-relations" aria-selected="true" data-tab="relations">業者・設備</button><button type="button" class="detail-tab" role="tab" id="tab-specifications" aria-controls="panel-specifications" aria-selected="false" data-tab="specifications">性能・仕様</button></div>
+      <section id="panel-overview" class="detail-panel" role="tabpanel" aria-labelledby="tab-overview"><div id="overview-content" class="overview-grid"></div></section>
+      <section id="panel-specifications" class="detail-panel" role="tabpanel" aria-labelledby="tab-specifications"><div id="spec-content" class="spec-grid"></div></section>
+      <section id="panel-relations" class="detail-panel active" role="tabpanel" aria-labelledby="tab-relations">
+      <div class="card-head"><div><h2 id="inventory-heading">関係先一覧</h2><p class="hint">業者・仕入先と製品メーカーは別の列で表示します。仕様は登録された原文のままです。</p></div><div class="controls-right"><button class="btn" id="add-assignment" type="button">＋ 協力業者を追加</button><button class="btn" id="add-equipment" type="button">＋ 設備を追加</button></div></div>
+      <div class="controls">
+        <div class="filter-group" role="group" aria-label="一覧種別"><button class="filter" data-kind="all" aria-pressed="true" type="button">すべて</button><button class="filter" data-kind="trade" aria-pressed="false" type="button">工種</button><button class="filter" data-kind="equipment" aria-pressed="false" type="button">設備</button></div>
+        <div class="controls-right"><select id="category-filter" aria-label="カテゴリで絞り込み"><option value="">すべてのカテゴリ</option></select><input id="record-search" class="search" type="search" placeholder="業者・仕様を検索" aria-label="業者名、メーカー、仕様で検索"><label class="check"><input id="show-missing" type="checkbox"> 未登録も表示</label></div>
+      </div>
+      <div id="inventory-content" class="table-wrap" aria-live="polite"></div>
+      <details class="missing" id="missing-details">
+        <summary id="missing-summary">未登録カテゴリ</summary>
+        <div id="missing-body" class="missing-body"></div>
+      </details>
+      <div class="legend"><span><i class="status">登録あり</i>レコードがある</span><span><i class="status missing">未入力</i>レコード内の任意項目が空</span><span><i class="chip">未登録</i>該当カテゴリのレコードがない</span></div>
+      </section>
+    </section>
+    <p class="footnote">スキーマ対応: Properties.PropertyId → SubcontractAssignments.PropertyCode / PropertyEquipment.PropertyCode。協力業者は Vendor / VendorCode、設備仕入先も任意の Vendor / VendorCode から表示します。設備の Manufacturer と ModelSpec は別項目で、仕様文からメーカー名を推測しません。</p>
+  </main>
+
+  <dialog id="record-dialog" aria-labelledby="dialog-title">
+    <form id="record-form" novalidate>
+      <div class="dialog-head"><h2 id="dialog-title">関係先を編集</h2><button type="button" class="btn btn-small" id="close-dialog">閉じる</button></div>
+      <div class="dialog-body" id="dialog-fields"></div>
+      <div id="dialog-review" class="dialog-body" hidden></div>
+      <div class="dialog-msg" id="dialog-msg" role="alert"></div>
+      <div class="dialog-foot"><button type="button" class="btn" id="review-back" hidden>入力に戻る</button><button type="button" class="btn" id="cancel-dialog">キャンセル</button><button type="submit" class="btn btn-primary" id="save-button">内容を確認</button></div>
+    </form>
+  </dialog>
+
+  <script>
+    (() => {
+      const propertyData = [
+        { PropertyId:"B9001", CustomerCode:"C9001", Title:"（架空）風見台様邸", BuildingType:"戸建", BuiltYear:"2024", ConstructionMethod:"木造（架空）", TotalFloorAreaTsubo:"34.2", UaValue:"0.46", QValue:"1.6", AcConversionValue:"1.0", SrUnitCount:"1", PropertyNotes:"架空の物件メモ" },
+        { PropertyId:"B9002", CustomerCode:"C9002", Title:"（架空）水音様邸", BuildingType:"戸建", BuiltYear:"2022", ConstructionMethod:"木造（架空）", TotalFloorAreaTsubo:"31.8", UaValue:"0.48", QValue:"1.7", AcConversionValue:"1.1", SrUnitCount:"1", PropertyNotes:"架空の物件メモ" },
+        { PropertyId:"B9003", CustomerCode:"C9003", Title:"（架空）ひだまり様邸", BuildingType:"戸建", BuiltYear:"2025", ConstructionMethod:"木造（架空）", TotalFloorAreaTsubo:"36.0", UaValue:"0.45", QValue:"1.5", AcConversionValue:"0.9", SrUnitCount:"1", PropertyNotes:"架空の物件メモ" }
+      ];
+      const vendors = {
+        "V-DEMO-001": { VendorId:"V-DEMO-001", VendorName:"（架空）青葉基礎工務", VendorNameNormalized:"(架空)青葉基礎工務", VendorType:"法人", VendorRole:"協力業者", Status:"有効" },
+        "V-DEMO-002": { VendorId:"V-DEMO-002", VendorName:"（架空）木もれび大工店", VendorNameNormalized:"(架空)木もれび大工店", VendorType:"個人事業主", VendorRole:"協力業者", Status:"有効" },
+        "V-DEMO-003": { VendorId:"V-DEMO-003", VendorName:"（架空）北風外装", VendorNameNormalized:"(架空)北風外装", VendorType:"法人", VendorRole:"協力業者", Status:"有効" },
+        "V-DEMO-004": { VendorId:"V-DEMO-004", VendorName:"（架空）水庭設備", VendorNameNormalized:"(架空)水庭設備", VendorType:"法人", VendorRole:"協力業者", Status:"有効" },
+        "V-DEMO-005": { VendorId:"V-DEMO-005", VendorName:"（架空）あかつき住設商会", VendorNameNormalized:"(架空)あかつき住設商会", VendorType:"法人", VendorRole:"建材・商社", Status:"有効" },
+        "V-DEMO-006": { VendorId:"V-DEMO-006", VendorName:"（架空）まどか空調", VendorNameNormalized:"(架空)まどか空調", VendorType:"法人", VendorRole:"建材・商社", Status:"有効" }
+      };
+      const tradeCategories = ["解体","地質調査","仮設","基礎","電気","配管","大工","屋根","サッシ","住設","外壁","塗装","内装","外構","造園","太陽光","その他","FRP","断熱","換気","建材"];
+      const tradeSubcategories = ["解体","地質調査","仮設トイレ","ゴミ","基礎","電気","プレカット","配管","浄化槽","大工","仮設足場","レッカー","屋根","板金","サッシ","トップライト","シャッター","窓枠","住設機器","FRP","断熱","換気","建材","既製品建具","外壁","コーキング","塗装","クロス","左官・タイル","造付建具","照明器具","畳","クリーニング","外構","造園","カーポート","太陽光","造成","その他"];
+      const equipmentCategories = ["キッチン","UB","トイレ","洗面台","エコキュート","エアコン"];
+      const initialAssignments = [
+        { AssignmentId:"SA-0001", Title:"（架空）風見台様邸 / 基礎 / （架空）青葉基礎工務", Property:"B9001", PropertyCode:"B9001", Work:"W9001", WorkCode:"W9001", TradeCategory:"基礎", TradeSubcategory:"基礎", Vendor:"V-DEMO-001", VendorCode:"V-DEMO-001", AssignedOn:"2025-03-08", SpecSummary:"耐震性を考慮した基礎施工（架空）", WarrantyNote:"保証条件は架空の確認メモ" },
+        { AssignmentId:"SA-0002", Title:"（架空）風見台様邸 / 大工 / （架空）木もれび大工店", Property:"B9001", PropertyCode:"B9001", Work:"W9001", WorkCode:"W9001", TradeCategory:"大工", TradeSubcategory:"大工", Vendor:"V-DEMO-002", VendorCode:"V-DEMO-002", AssignedOn:"2025-03-10", SpecSummary:"構造材の加工・組立（架空）", WarrantyNote:"" },
+        { AssignmentId:"SA-0003", Title:"（架空）風見台様邸 / 外壁 / （架空）北風外装", Property:"B9001", PropertyCode:"B9001", Work:"W9001", WorkCode:"W9001", TradeCategory:"外壁", TradeSubcategory:"コーキング", Vendor:"V-DEMO-003", VendorCode:"V-DEMO-003", AssignedOn:"2025-03-14", SpecSummary:"外装目地の施工（架空）", WarrantyNote:"" },
+        { AssignmentId:"SA-0004", Title:"（架空）水音様邸 / 配管 / （架空）水庭設備", Property:"B9002", PropertyCode:"B9002", Work:"W9002", WorkCode:"W9002", TradeCategory:"配管", TradeSubcategory:"配管", Vendor:"V-DEMO-004", VendorCode:"V-DEMO-004", AssignedOn:"2024-06-12", SpecSummary:"給排水配管工事（架空）", WarrantyNote:"" }
+      ];
+      const initialEquipment = [
+        { EquipmentId:"EQ-0001", Title:"（架空）風見台様邸 / キッチン", Property:"B9001", PropertyCode:"B9001", CustomerCode:"C9001", WorkCode:"W9001", EquipmentCategory:"キッチン", Manufacturer:"（架空）こもれび機器", Vendor:"V-DEMO-005", VendorCode:"V-DEMO-005", ModelSpec:"シリーズK-01 / 人造石天板（架空仕様原文）", WarrantyNote:"保証メモ（架空）" },
+        { EquipmentId:"EQ-0002", Title:"（架空）風見台様邸 / UB", Property:"B9001", PropertyCode:"B9001", CustomerCode:"C9001", WorkCode:"W9001", EquipmentCategory:"UB", Manufacturer:"（架空）水音プロダクト", Vendor:"V-DEMO-005", VendorCode:"V-DEMO-005", ModelSpec:"シリーズU-02 / 浴槽仕様メモ（架空原文）", WarrantyNote:"" },
+        { EquipmentId:"EQ-0003", Title:"（架空）風見台様邸 / トイレ", Property:"B9001", PropertyCode:"B9001", CustomerCode:"C9001", WorkCode:"W9001", EquipmentCategory:"トイレ", Manufacturer:"", Vendor:"", VendorCode:"", ModelSpec:"", WarrantyNote:"" },
+        { EquipmentId:"EQ-0004", Title:"（架空）風見台様邸 / エアコン", Property:"B9001", PropertyCode:"B9001", CustomerCode:"C9001", WorkCode:"W9001", EquipmentCategory:"エアコン", Manufacturer:"（架空）そよかぜ製作所", Vendor:"V-DEMO-006", VendorCode:"V-DEMO-006", ModelSpec:"型番AC-D1 / 能力表記（架空原文）", WarrantyNote:"" },
+        { EquipmentId:"EQ-0005", Title:"（架空）水音様邸 / エコキュート", Property:"B9002", PropertyCode:"B9002", CustomerCode:"C9002", WorkCode:"W9002", EquipmentCategory:"エコキュート", Manufacturer:"（架空）湯まわり研究所", Vendor:"V-DEMO-005", VendorCode:"V-DEMO-005", ModelSpec:"型式E-02（架空原文）", WarrantyNote:"" }
+      ];
+      const storeKey = "nojima-property-vendor-inventory-v2";
+      let assignments = initialAssignments.map(row => ({...row}));
+      let equipment = initialEquipment.map(row => ({...row}));
+      let selectedProperty = propertyData[0].PropertyId;
+      let kind = "all", editType = "", editId = "";
+      const $ = selector => document.querySelector(selector);
+      const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+      const prop = code => propertyData.find(item => item.PropertyId === code);
+      const vendorName = code => code && vendors[code] ? vendors[code].VendorName : "";
+      const normalizeVendor = name => String(name || "").normalize("NFKC").trim().replace(/\s+/g," ").toLocaleLowerCase("ja");
+      const nextSequence = (rows, field, prefix) => {
+        const max = rows.reduce((value,row) => { const match = String(row[field] || "").match(new RegExp(`^${prefix}-(\\d{4})$`)); return match ? Math.max(value, Number(match[1])) : value; },0);
+        return `${prefix}-${String(max+1).padStart(4,"0")}`;
+      };
+      const nextVendorId = () => {
+        const max = Object.keys(vendors).reduce((value,id)=>{ const match=id.match(/^V-DEMO-(\d{3,})$/);return match?Math.max(value,Number(match[1])):value; },0);
+        return `V-DEMO-${String(max+1).padStart(3,"0")}`;
+      };
+      function ensureVendor(name, type, role) {
+        const normalized = normalizeVendor(name);
+        if (!normalized) return "";
+        const existing = Object.values(vendors).find(item => normalizeVendor(item.VendorName) === normalized);
+        if (existing) return existing.VendorId;
+        const id = nextVendorId(), displayName = String(name).trim();
+        vendors[id] = { VendorId:id, VendorName:displayName, VendorNameNormalized:normalized, VendorType:type, VendorRole:role, Status:"有効" };
+        return id;
+      }
+      const readStore = () => { try { const data = JSON.parse(localStorage.getItem(storeKey) || "null"); if (data && Array.isArray(data.assignments) && Array.isArray(data.equipment)) { assignments = data.assignments; equipment = data.equipment; if(data.vendors && typeof data.vendors === "object") Object.assign(vendors,data.vendors); } } catch { localStorage.removeItem(storeKey); } };
+      const persist = () => localStorage.setItem(storeKey, JSON.stringify({assignments, equipment, vendors}));
+      const propertyList = $("#property-list");
+      function renderProperties() {
+        const query = $("#property-search").value.trim().toLocaleLowerCase("ja");
+        const found = propertyData.filter(item => `${item.Title} ${item.PropertyId}`.toLocaleLowerCase("ja").includes(query));
+        $("#property-result-count").textContent = `${found.length} 件`;
+        propertyList.innerHTML = found.length ? found.map(item => `<button class="property-option" type="button" data-property="${esc(item.PropertyId)}" aria-pressed="${item.PropertyId === selectedProperty}"><strong>${esc(item.Title)}</strong><span>${esc(item.PropertyId)} ・ ${esc(item.BuildingType)} ・ ${esc(item.BuiltYear)}年築</span></button>`).join("") : '<div class="empty-state">一致する物件がありません。</div>';
+      }
+      function setCategoryOptions() {
+        const current = $("#category-filter").value;
+        const categories = kind === "trade" ? tradeCategories : kind === "equipment" ? equipmentCategories : [...tradeCategories, ...equipmentCategories];
+        $("#category-filter").innerHTML = `<option value="">すべてのカテゴリ</option>${[...new Set(categories)].map(value => `<option value="${esc(value)}">${esc(value)}</option>`).join("")}`;
+        if ([...$("#category-filter").options].some(option => option.value === current)) $("#category-filter").value = current;
+      }
+      const filteredRows = () => {
+        const category = $("#category-filter").value;
+        const query = $("#record-search").value.trim().toLocaleLowerCase("ja");
+        const a = assignments.filter(row => row.PropertyCode === selectedProperty && (kind !== "equipment") && (!category || row.TradeCategory === category || row.TradeSubcategory === category));
+        const e = equipment.filter(row => row.PropertyCode === selectedProperty && (kind !== "trade") && (!category || row.EquipmentCategory === category));
+        return [
+          ...a.map(row => ({type:"trade", category:row.TradeCategory, subcategory:row.TradeSubcategory, vendor:vendorName(row.VendorId || row.VendorCode), vendorCode:row.VendorId || row.VendorCode, maker:"", spec:row.SpecSummary, date:row.AssignedOn, code:row.WorkCode, warranty:row.WarrantyNote, id:row.AssignmentId, title:row.Title, source:row})),
+          ...e.map(row => ({type:"equipment", category:row.EquipmentCategory, subcategory:"", vendor:vendorName(row.VendorId || row.VendorCode), vendorCode:row.VendorId || row.VendorCode, maker:row.Manufacturer, spec:row.ModelSpec, date:"", code:row.WorkCode, warranty:row.WarrantyNote, id:row.EquipmentId, title:row.Title, source:row}))
+        ].filter(row => !query || `${row.category} ${row.subcategory} ${row.vendor} ${row.maker} ${row.spec} ${row.vendorCode}`.toLocaleLowerCase("ja").includes(query)).sort((left,right)=>{
+          if (left.type !== right.type) return left.type === "trade" ? -1 : 1;
+          const categories = left.type === "trade" ? tradeCategories : equipmentCategories;
+          return categories.indexOf(left.category) - categories.indexOf(right.category);
+        });
+      };
+      function statusHtml(row) {
+        const missing = row.type === "trade" ? !row.spec : !row.vendor || !row.maker || !row.spec;
+        return missing ? '<span class="status missing">未入力あり</span>' : '<span class="status">登録あり</span>';
+      }
+      function rowHtml(row) {
+        const typeLabel = row.type === "trade" ? '<span class="kind-label trade">工種</span>' : '<span class="kind-label equipment">設備</span>';
+        const sub = `${row.subcategory ? `<div class="secondary">分類: ${esc(row.subcategory)}</div>` : ""}<div class="secondary">${esc(row.id)} ・ ${esc(row.title || "")}</div>`;
+        const vendor = row.vendor ? `<div class="entity">${esc(row.vendor)}</div><div class="secondary">仕入先・業者ID: ${esc(row.vendorCode)}</div>` : '<div class="empty-value">未入力</div><div class="secondary">仕入先（任意項目）</div>';
+        const maker = row.type === "equipment" ? (row.maker ? `<div class="entity">${esc(row.maker)}</div>` : '<span class="empty-value">未入力</span>') : '<span class="secondary">対象外</span>';
+        const spec = row.spec ? `<div class="value">${esc(row.spec)}</div>` : '<span class="empty-value">未入力</span>';
+        const info = [row.code ? `工事ID: ${row.code}` : "", row.date ? `割当日: ${row.date}` : "", row.warranty ? `保証: ${row.warranty}` : ""].filter(Boolean).map(esc).join(" ・ ");
+        return `<tr><td>${typeLabel}</td><td><div class="category">${esc(row.category)}</div>${sub}</td><td>${vendor}</td><td>${maker}</td><td>${spec}${info ? `<div class="secondary">${info}</div>` : ""}</td><td>${statusHtml(row)}</td><td class="actions"><button class="btn btn-small" type="button" data-edit="${row.type}" data-id="${esc(row.id)}">編集</button><button class="btn btn-small btn-danger" type="button" data-delete="${row.type}" data-id="${esc(row.id)}">削除</button></td></tr>`;
+      }
+      function renderMissing() {
+        const currentA = assignments.filter(row => row.PropertyCode === selectedProperty);
+        const currentE = equipment.filter(row => row.PropertyCode === selectedProperty);
+        const missingTrades = tradeCategories.filter(category => !currentA.some(row => row.TradeCategory === category));
+        const missingEquipment = equipmentCategories.filter(category => !currentE.some(row => row.EquipmentCategory === category));
+        const total = missingTrades.length + missingEquipment.length;
+        $("#missing-summary").textContent = `未登録カテゴリ ${total} 件（未入力とは別の状態）`;
+        $("#missing-body").innerHTML = `<div class="missing-group"><strong>協力業者割当: レコードなし ${missingTrades.length} / ${tradeCategories.length}カテゴリ</strong><div class="chips">${missingTrades.map(item => `<span class="chip">${esc(item)}: 未登録</span>`).join("") || '<span class="secondary">すべての工種カテゴリに割当があります。</span>'}</div></div><div class="missing-group"><strong>設備: レコードなし ${missingEquipment.length} / ${equipmentCategories.length}カテゴリ</strong><div class="chips">${missingEquipment.map(item => `<span class="chip">${esc(item)}: 未登録</span>`).join("") || '<span class="secondary">6設備カテゴリすべてにレコードがあります。</span>'}</div></div>`;
+      }
+      function renderInventory() {
+        const current = prop(selectedProperty);
+        if (!current) return;
+        $("#selected-property").textContent = current.Title;
+        $("#property-facts").innerHTML = [`物件ID ${esc(current.PropertyId)}`,esc(current.BuildingType),`${esc(current.BuiltYear)}年築`,esc(current.ConstructionMethod)].map(item=>`<span class="fact">${item}</span>`).join("");
+        $("#overview-content").innerHTML = `<div class="overview-item"><small>物件ID</small><strong>${esc(current.PropertyId)}</strong></div><div class="overview-item"><small>建物種別</small><strong>${esc(current.BuildingType)}</strong></div><div class="overview-item"><small>築年</small><strong>${esc(current.BuiltYear)}年</strong></div><div class="overview-item"><small>建築方法</small><strong>${esc(current.ConstructionMethod)}</strong></div><div class="overview-item"><small>協力業者割当</small><strong>${assignments.filter(row=>row.PropertyCode===selectedProperty).length} 件</strong></div><div class="overview-item"><small>物件設備</small><strong>${equipment.filter(row=>row.PropertyCode===selectedProperty).length} 件</strong></div>`;
+        $("#spec-content").innerHTML = [["延床面積",`${esc(current.TotalFloorAreaTsubo)} 坪`],["UA値",`${esc(current.UaValue)} W/(m²·K)`],["Q値",`${esc(current.QValue)} W/(m²·K)`],["AC換算値",esc(current.AcConversionValue)],["SRユニット数",esc(current.SrUnitCount)],["物件メモ",esc(current.PropertyNotes)]].map(([label,value])=>`<div class="spec-item"><small>${label}</small><strong>${value || '<span class="empty-value">未入力</span>'}</strong></div>`).join("");
+        const aCount = assignments.filter(row=>row.PropertyCode===selectedProperty).length, eCount = equipment.filter(row=>row.PropertyCode===selectedProperty).length;
+        $("#assignment-count").textContent = aCount; $("#equipment-count").textContent = eCount;
+        const rows = filteredRows();
+        if (!rows.length) $("#inventory-content").innerHTML = '<div class="empty-state"><strong>該当するレコードがありません</strong>この物件・絞り込み条件に一致する割当または設備レコードはありません。</div>';
+        else $("#inventory-content").innerHTML = `<table class="inventory"><thead><tr><th>種別</th><th>工種・設備カテゴリ</th><th>業者・仕入先</th><th>メーカー表記</th><th>仕様原文・関連情報</th><th>登録状態</th><th>操作</th></tr></thead><tbody>${rows.map(rowHtml).join("")}</tbody></table>`;
+        renderMissing();
+      }
+      function render() { renderProperties(); setCategoryOptions(); renderInventory(); }
+      const selectOptions = (items, selected, firstLabel) => `<option value="">${firstLabel}</option>${items.map(item=>`<option value="${esc(item)}" ${item===selected?"selected":""}>${esc(item)}</option>`).join("")}`;
+      function openEditor(type, id = "") {
+        editType = type; editId = id;
+        const record = (type === "trade" ? assignments : equipment).find(row => row[type === "trade" ? "AssignmentId" : "EquipmentId"] === id) || {};
+        $("#dialog-title").textContent = `${id ? "編集" : "追加"} — ${type === "trade" ? "協力業者割当" : "物件設備"}`;
+        const currentVendor = vendors[record.VendorId || record.VendorCode] || {};
+        const vendorNameChoices = Object.values(vendors).map(item => `<option value="${esc(item.VendorName)}"></option>`).join("");
+        const vendorFields = `<div class="field"><label for="f-vendor-name">${type === "trade" ? "協力業者名" : "仕入先名"}${type === "trade" ? ' <span class="required">*</span>' : ""}</label><input id="f-vendor-name" list="f-vendor-list" value="${esc(currentVendor.VendorName || "")}" maxlength="200" ${type === "trade" ? "required" : ""} placeholder="選択または入力"><datalist id="f-vendor-list">${vendorNameChoices}</datalist><div class="note">既存の架空業者を選ぶか、新しい名前を入力できます。</div></div><div class="field"><label for="f-vendor-type">業者区分</label><select id="f-vendor-type">${selectOptions(["法人","個人事業主"],currentVendor.VendorType,"新規入力時に選択")}</select></div><div class="field"><label for="f-vendor-role">業者役割</label><select id="f-vendor-role">${selectOptions(["協力業者","設備メーカー","建材・商社","その他"],currentVendor.VendorRole,"任意")}</select></div>`;
+        if (type === "trade") $("#dialog-fields").innerHTML = `
+          <div class="field"><label for="f-category">工種 <span class="required">*</span></label><select id="f-category" required>${selectOptions(tradeCategories,record.TradeCategory,"選択してください")}</select></div>
+          <div class="field"><label for="f-subcategory">工種詳細</label><select id="f-subcategory">${selectOptions(tradeSubcategories,record.TradeSubcategory,"未選択")}</select></div>
+          ${vendorFields}
+          <div class="field"><label for="f-work">工事ID（任意）</label><input id="f-work" value="${esc(record.WorkCode || "")}" placeholder="例: W9001"></div>
+          <div class="field"><label for="f-date">割当日</label><input id="f-date" type="date" value="${esc(record.AssignedOn || "")}"></div>
+          <div class="field"><label for="f-spec">仕様要約</label><textarea id="f-spec" rows="2" maxlength="2000">${esc(record.SpecSummary || "")}</textarea></div>
+          <div class="field"><label for="f-warranty">保証メモ</label><textarea id="f-warranty" rows="2" maxlength="2000">${esc(record.WarrantyNote || "")}</textarea></div>`;
+        else $("#dialog-fields").innerHTML = `
+          <div class="field"><label for="f-category">設備カテゴリ <span class="required">*</span></label><select id="f-category" required>${selectOptions(equipmentCategories,record.EquipmentCategory,"選択してください")}</select></div>
+          ${vendorFields}
+          <div class="field"><label for="f-maker">メーカー表記</label><input id="f-maker" value="${esc(record.Manufacturer || "")}" maxlength="200"><div class="note">原文に明示されている表記だけを入力。</div></div>
+          <div class="field"><label for="f-spec">商品・仕様の原文</label><textarea id="f-spec" rows="3" maxlength="2000">${esc(record.ModelSpec || "")}</textarea><div class="note">原文保持。メーカー欄へ自動分解しません。</div></div>
+          <div class="field"><label for="f-warranty">保証メモ</label><textarea id="f-warranty" rows="2" maxlength="2000">${esc(record.WarrantyNote || "")}</textarea></div>`;
+        $("#dialog-msg").textContent = ""; $("#dialog-fields").hidden=false; $("#dialog-review").hidden=true; $("#review-back").hidden=true; $("#save-button").textContent="内容を確認"; reviewing=false; $("#record-dialog").showModal();
+      }
+      function closeEditor() { $("#record-dialog").close(); }
+      let reviewing = false;
+      function submitEditor(event) {
+        event.preventDefault();
+        if (reviewing) { reviewing=false; saveEditor(); return; }
+        const category = $("#f-category").value, typedVendor = $("#f-vendor-name").value.trim(), vendorType = $("#f-vendor-type").value, vendorRole = $("#f-vendor-role").value;
+        if (!category || (editType === "trade" && !typedVendor)) { $("#dialog-msg").textContent = editType === "trade" ? "工種と業者名を入力してください。" : "設備カテゴリを選択してください。"; return; }
+        const matchedVendor = Object.values(vendors).find(item => normalizeVendor(item.VendorName) === normalizeVendor(typedVendor));
+        if (typedVendor && !matchedVendor && !vendorType) { $("#dialog-msg").textContent = "新しい業者を登録する場合は業者区分（法人/個人事業主）を選択してください。"; return; }
+        const property = prop(selectedProperty), fields = editType === "trade" ? [["物件",property.Title],["工種",category],["工種詳細",$("#f-subcategory").value],["協力業者",typedVendor],["工事ID",$("#f-work").value.trim()],["割当日",$("#f-date").value],["仕様要約",$("#f-spec").value],["保証メモ",$("#f-warranty").value]] : [["物件",property.Title],["設備カテゴリ",category],["仕入先",typedVendor],["メーカー表記",$("#f-maker").value],["商品・仕様の原文",$("#f-spec").value],["保証メモ",$("#f-warranty").value]];
+        $("#dialog-review").innerHTML=fields.map(([label,value])=>`<div class="overview-item"><small>${esc(label)}</small><strong>${value ? esc(value) : '<span class="empty-value">未入力</span>'}</strong></div>`).join("");
+        $("#dialog-fields").hidden=true; $("#dialog-review").hidden=false; $("#review-back").hidden=false; $("#save-button").textContent="この内容で保存"; $("#dialog-msg").textContent="保存前に内容を確認してください。"; reviewing=true;
+      }
+      function saveEditor() {
+        const category = $("#f-category").value, typedVendor = $("#f-vendor-name").value.trim(), vendorType = $("#f-vendor-type").value, vendorRole = $("#f-vendor-role").value;
+        const vendorCode = ensureVendor(typedVendor, vendorType, vendorRole || (editType === "trade" ? "協力業者" : "建材・商社"));
+        const existing = editType === "trade" ? assignments : equipment;
+        const old = existing.find(row => row[editType === "trade" ? "AssignmentId" : "EquipmentId"] === editId);
+        const id = editId || nextSequence(existing, editType === "trade" ? "AssignmentId" : "EquipmentId", editType === "trade" ? "SA" : "EQ");
+        const property = prop(selectedProperty), workCode = editType === "trade" ? $("#f-work").value.trim() : (old?.WorkCode || "");
+        let next;
+        if (editType === "trade") next = { ...old, AssignmentId:id, Title:`${property.Title} / ${category} / ${vendorName(vendorCode)}`, Property:selectedProperty, PropertyCode:selectedProperty, Work:workCode || "", WorkCode:workCode, TradeCategory:category, TradeSubcategory:$("#f-subcategory").value, Vendor:vendorCode, VendorCode:vendorCode, AssignedOn:$("#f-date").value, SpecSummary:$("#f-spec").value, WarrantyNote:$("#f-warranty").value };
+        else next = { ...old, EquipmentId:id, Title:`${property.Title} / ${category}`, Property:selectedProperty, PropertyCode:selectedProperty, CustomerCode:property.CustomerCode, WorkCode:workCode, EquipmentCategory:category, Vendor:vendorCode, VendorCode:vendorCode, Manufacturer:$("#f-maker").value, ModelSpec:$("#f-spec").value, WarrantyNote:$("#f-warranty").value };
+        if (editId) { const i = existing.findIndex(row => row[editType === "trade" ? "AssignmentId" : "EquipmentId"] === editId); existing[i] = next; } else existing.push(next);
+        persist(); closeEditor(); renderInventory();
+      }
+      propertyList.addEventListener("click", event => { const button=event.target.closest("[data-property]"); if(button){selectedProperty=button.dataset.property;render();} });
+      document.querySelectorAll(".detail-tab").forEach(tab=>tab.addEventListener("click",()=>{
+        const target = tab.dataset.tab;
+        document.querySelectorAll(".detail-tab").forEach(item=>item.setAttribute("aria-selected",String(item===tab)));
+        document.querySelectorAll(".detail-panel").forEach(panel=>panel.classList.toggle("active",panel.id===`panel-${target}`));
+      }));
+      $("#property-search").addEventListener("input",renderProperties);
+      $("#add-assignment").addEventListener("click",()=>openEditor("trade")); $("#add-equipment").addEventListener("click",()=>openEditor("equipment"));
+      $("#inventory-content").addEventListener("click",event=>{
+        const edit=event.target.closest("[data-edit]"); const remove=event.target.closest("[data-delete]");
+        if(edit) openEditor(edit.dataset.edit,edit.dataset.id);
+        if(remove){const type=remove.dataset.delete,id=remove.dataset.id;if(!window.confirm("この架空レコードを画面から削除しますか？"))return;const list=type==="trade"?assignments:equipment;const key=type==="trade"?"AssignmentId":"EquipmentId";const index=list.findIndex(row=>row[key]===id);if(index>=0)list.splice(index,1);persist();renderInventory();}
+      });
+      document.querySelectorAll(".filter").forEach(button=>button.addEventListener("click",()=>{kind=button.dataset.kind;document.querySelectorAll(".filter").forEach(item=>item.setAttribute("aria-pressed",String(item===button)));setCategoryOptions();renderInventory();}));
+      $("#category-filter").addEventListener("change",renderInventory); $("#record-search").addEventListener("input",renderInventory); $("#show-missing").addEventListener("change",event=>{$("#missing-details").open=event.target.checked;});
+      $("#record-form").addEventListener("submit",submitEditor); $("#close-dialog").addEventListener("click",closeEditor); $("#cancel-dialog").addEventListener("click",closeEditor); $("#review-back").addEventListener("click",()=>{reviewing=false;$("#dialog-fields").hidden=false;$("#dialog-review").hidden=true;$("#review-back").hidden=true;$("#save-button").textContent="内容を確認";$("#dialog-msg").textContent="";});
+      readStore(); render();
+    })();
+  </script>
+</body>
+</html>
