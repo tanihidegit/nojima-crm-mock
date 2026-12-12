@@ -456,7 +456,7 @@ class QueryTests(unittest.TestCase):
                            "ConstructionMethod": ("Text", False), "UaValue": ("Number", False), "QValue": ("Number", False),
                            "AcConversionValue": ("Number", False), "SrUnitCount": ("Number", False),
                            "InsuranceInfo": ("Text", False), "PropertyNotes": ("Note", False)},
-            "Vendors": {"VendorRole": ("Choice", True), "MainTrades": ("Note", False), "ContactPerson": ("Text", False),
+            "Vendors": {"VendorRole": ("Choice", True), "MainTrades": ("Note", True), "ContactPerson": ("Text", False),
                         "Phone": ("Text", False), "Email": ("Text", False), "Notes": ("Note", False)},
             "SubcontractAssignments": {"TradeSubcategory": ("Choice", True), "CustomerCode": ("Text", True),
                                        "WarrantyNote": ("Note", False), "RunId": ("Text", True)},

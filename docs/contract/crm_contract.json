@@ -1583,7 +1583,7 @@
           "name": "MainTrades",
           "type": "Note",
           "required": false,
-          "indexed": false,
+          "indexed": true,
           "unique": false,
           "choices": [],
           "lookupList": null,
