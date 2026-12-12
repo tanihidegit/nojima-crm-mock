@@ -419,6 +419,17 @@ class EnrichedApplyTests(unittest.TestCase):
             app.apply_plan(t,app.build_plan(self.book,'unc',vendor_policy='unconfirmed'),'unc',vendor_policy='unconfirmed')
         self.assertFalse(any(call[0] in ('POST','PATCH','DELETE') for call in t.calls))
 
+    def test_vendor_type_options_reject_conflicting_default_and_unconfirmed_policy(self):
+        with self.assertRaisesRegex(SafeError, 'VENDOR_TYPE_POLICY_CONFLICT'):
+            app.build_plan(self.book, 'conflict', default_vendor_type='法人', vendor_policy='unconfirmed')
+        import io
+        out = io.StringIO()
+        with patch('sys.stdout', out):
+            self.assertEqual(2, app.main(['plan', '--workbook', str(self.book), '--run-id', 'conflict',
+                                          '--default-vendor-type', '法人', '--vendor-policy', 'unconfirmed']))
+        self.assertEqual({'status': 'failed_closed', 'error_codes': ['VENDOR_TYPE_POLICY_CONFLICT']},
+                         json.loads(out.getvalue()))
+
     def test_existing_virtual_customer_is_never_patched(self):
         synthetic_xlsx(self.book, people=1)
         t = FakeTransport(); t.items['CustomersV1'].append({'id':'1','fields':{'CustomerId':'C1001','ImportVersion':1},'etag':'e1'})
@@ -496,6 +507,33 @@ class EnrichedApplyTests(unittest.TestCase):
         ids = {n: '%08d-1111-2222-3333-444444444444' % (i+1) for i,n in enumerate(app.LISTS)}
         for invalid in ({**ids, 'Vendors': ids['CustomersV1']}, {**ids, 'Vendors': None}):
             with self.assertRaises(SafeError): app.EnrichedTransport('x', 's', invalid)
+
+    def test_vendor_type_choices_returns_vendor_type_column_choices(self):
+        transport = object.__new__(app.EnrichedTransport)
+        transport._url = lambda name: 'https://graph.microsoft.com/v1.0/sites/s/lists/v/items'
+        calls = []
+        def request(method, url):
+            calls.append((method, url))
+            return 200, {}, {'value': [
+                {'name': 'Status', 'choice': {'choices': ['有効']}},
+                {'name': 'VendorType', 'choice': {'choices': ['法人', '個人事業主', '未確認']}}]}
+        transport.request = request
+        self.assertEqual(['法人', '個人事業主', '未確認'], transport.vendor_type_choices())
+        self.assertEqual([('GET', 'https://graph.microsoft.com/v1.0/sites/s/lists/v/columns?$select=name,choice')], calls)
+
+    def test_vendor_type_choices_fails_closed_for_unavailable_or_malformed_metadata(self):
+        transport = object.__new__(app.EnrichedTransport)
+        transport._url = lambda name: 'https://graph.microsoft.com/v1.0/sites/s/lists/v/items'
+        cases = (
+            (503, {'value': []}),
+            (200, []),
+            (200, {'value': [{'name': 'VendorType', 'choice': {'choices': 'unexpected'}}]}),
+            (200, {'value': [{'name': 'VendorType', 'choice': {'choices': ['法人', 1]}}]}),
+        )
+        for status, payload in cases:
+            transport.request = lambda method, url, status=status, payload=payload: (status, {}, payload)
+            with self.subTest(status=status, payload=payload), self.assertRaisesRegex(SafeError, 'VENDOR_TYPE_CHOICE_UNAVAILABLE'):
+                transport.vendor_type_choices()
 
     def test_etag_blank_whitespace_is_rejected(self):
         with self.assertRaises(SafeError): app._require_etag({'etag':'   '})
