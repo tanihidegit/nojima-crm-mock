@@ -1897,7 +1897,7 @@
           "displayName": "主対応工種",
           "type": "Note",
           "required": false,
-          "indexed": false,
+          "indexed": true,
           "unique": false,
           "choices": [],
           "lookupList": null,
