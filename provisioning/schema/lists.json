@@ -1948,7 +1948,36 @@
           "lookupField": null
         }
       ],
-      "views": []
+      "views": [
+        {
+          "name": "業者一覧",
+          "query": "<OrderBy><FieldRef Name=\"VendorId\"/></OrderBy>",
+          "fields": [
+            "VendorId",
+            "VendorName",
+            "VendorType",
+            "VendorRole",
+            "MainTrades",
+            "ContactPerson",
+            "Phone",
+            "Status"
+          ],
+          "rowLimit": 100
+        },
+        {
+          "name": "工種別ビュー",
+          "query": "<OrderBy><FieldRef Name=\"MainTrades\"/></OrderBy>",
+          "fields": [
+            "VendorId",
+            "VendorName",
+            "MainTrades",
+            "VendorType",
+            "ContactPerson",
+            "Phone"
+          ],
+          "rowLimit": 100
+        }
+      ]
     },
     {
       "name": "協力業者割当",
@@ -2172,7 +2201,45 @@
           "lookupField": null
         }
       ],
-      "views": []
+      "views": [
+        {
+          "name": "割当一覧",
+          "query": "<OrderBy><FieldRef Name=\"PropertyCode\"/><FieldRef Name=\"WorkCode\"/></OrderBy>",
+          "fields": [
+            "AssignmentId",
+            "PropertyCode",
+            "WorkCode",
+            "TradeCategory",
+            "TradeSubcategory",
+            "VendorCode"
+          ],
+          "rowLimit": 100
+        },
+        {
+          "name": "物件別ビュー",
+          "query": "<OrderBy><FieldRef Name=\"PropertyCode\"/></OrderBy>",
+          "fields": [
+            "AssignmentId",
+            "PropertyCode",
+            "TradeCategory",
+            "VendorCode",
+            "AssignedOn"
+          ],
+          "rowLimit": 100
+        },
+        {
+          "name": "工種別ビュー",
+          "query": "<OrderBy><FieldRef Name=\"TradeCategory\"/></OrderBy>",
+          "fields": [
+            "AssignmentId",
+            "TradeCategory",
+            "TradeSubcategory",
+            "PropertyCode",
+            "VendorCode"
+          ],
+          "rowLimit": 100
+        }
+      ]
     },
     {
       "name": "入金管理",
@@ -3056,7 +3123,34 @@
           "lookupField": null
         }
       ],
-      "views": []
+      "views": [
+        {
+          "name": "設備一覧",
+          "query": "<OrderBy><FieldRef Name=\"PropertyCode\"/><FieldRef Name=\"EquipmentCategory\"/></OrderBy>",
+          "fields": [
+            "EquipmentId",
+            "PropertyCode",
+            "EquipmentCategory",
+            "Manufacturer",
+            "ModelSpec",
+            "VendorCode",
+            "WarrantyNote"
+          ],
+          "rowLimit": 100
+        },
+        {
+          "name": "物件別ビュー",
+          "query": "<OrderBy><FieldRef Name=\"PropertyCode\"/></OrderBy>",
+          "fields": [
+            "EquipmentId",
+            "PropertyCode",
+            "EquipmentCategory",
+            "Manufacturer",
+            "ModelSpec"
+          ],
+          "rowLimit": 100
+        }
+      ]
     }
   ]
 }
