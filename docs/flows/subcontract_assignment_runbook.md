@@ -75,3 +75,5 @@
 
 - 「38工種保持」方針に対し、現行 `SubcontractAssignments.TradeSubcategory` Choice が39件である差分（+1件）の扱い。
 - 割当解除・業者交代後の旧行を、物件詳細の関連一覧でどのように表示・区別するか。現行スキーマには状態・解除日列がない。
+
+協力業者一覧運用手順は [vendors_runbook.md](vendors_runbook.md) 参照。
