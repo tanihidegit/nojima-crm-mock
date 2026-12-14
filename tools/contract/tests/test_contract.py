@@ -730,7 +730,7 @@ class ActivityLogsTests(unittest.TestCase):
         self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService", "Vendors", "SubcontractAssignments", "Payments", "MonthlyPaymentsSnapshot", "MonthlyPaymentsSnapshotLine", "CustomerImportLedger", "PropertyEquipment"], [l["internalName"] for l in doc["lists"]])
         by = {l["internalName"]: l for l in doc["lists"]}
         self.assertEqual({"CustomersV1": 20, "Properties": 21, "WorkHistory": 29, "ActivityLogs": 11,
-                          "Opportunities": 24, "AfterService": 19, "Vendors": 11, "SubcontractAssignments": 14, "Payments": 20,
+                          "Opportunities": 24, "AfterService": 19, "Vendors": 12, "SubcontractAssignments": 14, "Payments": 20,
                           "MonthlyPaymentsSnapshot": 11, "MonthlyPaymentsSnapshotLine": 12, "CustomerImportLedger": 11, "PropertyEquipment": 12},
                          {name: len(lst["fields"]) for name, lst in by.items()})
         for name, (_digest, n) in EXISTING_COLUMNS.items():
@@ -1250,6 +1250,12 @@ class VendorAssignmentContractTests(unittest.TestCase):
         vendors = {f["name"]: f for f in lists["Vendors"]["fields"]}
         self.assertTrue(vendors["VendorNameNormalized"]["required"] and vendors["VendorNameNormalized"]["indexed"])
         self.assertEqual(["法人", "個人事業主", "未確認"], vendors["VendorType"]["choices"])
+        self.assertEqual(
+            ["大工工事", "基礎・土工事", "電気工事", "設備工事", "外壁・塗装", "屋根・板金", "外構工事", "建具・サッシ", "重機・運搬", "その他"],
+            vendors["VendorTradeCategory"]["choices"],
+        )
+        self.assertEqual(("Choice", False, True),
+                         (vendors["VendorTradeCategory"]["type"], vendors["VendorTradeCategory"]["required"], vendors["VendorTradeCategory"]["indexed"]))
         for list_name, field in (("WorkHistory", "AssignedToPerson"), ("Opportunities", "SalesOwnerPerson"), ("AfterService", "AssignedToPerson")):
             self.assertEqual("User", next(f["type"] for f in lists[list_name]["fields"] if f["name"] == field))
         with self.assertRaises(CE) as cm:

@@ -75,6 +75,30 @@
         }
       ],
       "rowLimit": 100
+    },
+    {
+      "name": "工種区分ボード",
+      "status": "PROPOSED",
+      "purpose": "業者を工種区分ごとに確認するボード。",
+      "fields": [
+        "VendorId",
+        "VendorName",
+        "VendorType",
+        "MainTrades",
+        "ContactPerson",
+        "Phone"
+      ],
+      "filters": [],
+      "groupBy": "VendorTradeCategory",
+      "orderBy": [
+        {
+          "field": "VendorId",
+          "ascending": true
+        }
+      ],
+      "rowLimit": 100,
+      "viewType": "board",
+      "isPublic": true
     }
   ]
 }

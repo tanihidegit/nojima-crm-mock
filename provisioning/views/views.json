@@ -1,8 +1,8 @@
 {
   "generator": "tools/views_gen/generate.py",
   "status": "unverified: not applied to or checked against any SharePoint tenant",
-  "schemaSha256": "1ceb378e0df2e7f963f9004576f6e34eb7ad08eef0388189997088dee05ba4c2",
-  "specSha256": "290c6fa1a56754a9da47e6dc33c5acc91002ea4ed8653bbc1336318fc04c162a",
+  "schemaSha256": "7d40ab6b60773212c42f2061f1d3b02274133ace48ac79569067102b24afb3f4",
+  "specSha256": "f82ee8a155ed6d0ec5935fabdf38fda116a4b58aca6f6089113fc41528c819a8",
   "lists": [
     {
       "list": "CustomersV1",
@@ -1757,6 +1757,47 @@
             "threshold": "unverified"
           },
           "status": "unverified: not applied to or checked against any SharePoint tenant"
+        },
+        {
+          "name": "工種区分ボード",
+          "isDefaultCandidate": false,
+          "fields": [
+            "VendorId",
+            "VendorName",
+            "VendorType",
+            "MainTrades",
+            "ContactPerson",
+            "Phone"
+          ],
+          "filters": [],
+          "groupBy": "VendorTradeCategory",
+          "orderBy": [
+            {
+              "field": "VendorId",
+              "ascending": true
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<GroupBy Collapse=\"TRUE\" GroupLimit=\"30\"><FieldRef Name=\"VendorTradeCategory\"/></GroupBy><OrderBy><FieldRef Name=\"VendorId\"/></OrderBy>",
+          "specStatus": "PROPOSED",
+          "safety": {
+            "firstFilterField": null,
+            "firstFilterIndexed": null,
+            "firstFilterOpIndexable": null,
+            "orderByIndexed": {
+              "VendorId": true
+            },
+            "groupByIndexed": true,
+            "lookupColumnsInView": 0,
+            "lookupColumnLimit": 12,
+            "notes": [
+              "no static filter: opening this view unfiltered relies on the row limit; above the list view threshold it must be narrowed by a URL filter on an indexed column (unverified)"
+            ],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant",
+          "viewType": "board",
+          "isPublic": true
         }
       ]
     },

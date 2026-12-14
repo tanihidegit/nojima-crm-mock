@@ -285,13 +285,17 @@ class GeneratorTests(Base):
     def test_new_lists_and_real_data_views(self):
         by = {e["list"]: e["views"] for e in self.views["lists"]}
         expected = {
-            "Vendors": ["業者一覧", "有効業者一覧", "業者区分別"],
+            "Vendors": ["業者一覧", "有効業者一覧", "業者区分別", "工種区分ボード"],
             "SubcontractAssignments": ["協力業者割当一覧", "工種別割当", "物件別割当"],
             "PropertyEquipment": ["設備メーカー仕様一覧", "設備区分別"],
         }
         for lname, names in expected.items():
             self.assertEqual(names, [v["name"] for v in by[lname]])
             self.assertTrue(by[lname][0]["isDefaultCandidate"])
+        vendor_board = by["Vendors"][-1]
+        self.assertEqual(("board", "VendorTradeCategory"), (vendor_board["viewType"], vendor_board["groupBy"]))
+        self.assertEqual(["VendorId", "VendorName", "VendorType", "MainTrades", "ContactPerson", "Phone"], vendor_board["fields"])
+        self.assertTrue(vendor_board["safety"]["groupByIndexed"])
         customers = {v["name"]: v for v in by["CustomersV1"]}
         properties = {v["name"]: v for v in by["Properties"]}
         for v in (customers["実データ一覧"], properties["実データ物件一覧"]):

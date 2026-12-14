@@ -1946,6 +1946,28 @@
           "choices": [],
           "lookupList": null,
           "lookupField": null
+        },
+        {
+          "internalName": "VendorTradeCategory",
+          "displayName": "工種区分",
+          "type": "Choice",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "大工工事",
+            "基礎・土工事",
+            "電気工事",
+            "設備工事",
+            "外壁・塗装",
+            "屋根・板金",
+            "外構工事",
+            "建具・サッシ",
+            "重機・運搬",
+            "その他"
+          ],
+          "lookupList": null,
+          "lookupField": null
         }
       ],
       "views": [
@@ -1972,6 +1994,19 @@
             "VendorName",
             "MainTrades",
             "VendorType",
+            "ContactPerson",
+            "Phone"
+          ],
+          "rowLimit": 100
+        },
+        {
+          "name": "工種区分ボード",
+          "query": "<GroupBy Collapse=\"TRUE\"><FieldRef Name=\"VendorTradeCategory\"/></GroupBy><OrderBy><FieldRef Name=\"VendorId\"/></OrderBy>",
+          "fields": [
+            "VendorId",
+            "VendorName",
+            "VendorType",
+            "MainTrades",
             "ContactPerson",
             "Phone"
           ],
