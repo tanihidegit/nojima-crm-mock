@@ -251,6 +251,38 @@ class WindowsRunLockTests(unittest.TestCase):
                     self.fail("second lock acquisition succeeded")
         self.assertFalse(self.lock_path.exists())
 
+    def test_owned_nonce_pid_utc_payload_is_removed_on_exit(self):
+        lock = operator_lock.RunLock(self.lock_path)
+        lock.__enter__()
+        nonce, pid, stamp = lock.payload.decode("ascii").splitlines()
+        self.assertEqual(lock.nonce, nonce)
+        self.assertEqual(str(os.getpid()), pid)
+        self.assertRegex(stamp, r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+        self.assertFalse(lock.__exit__(None, None, None))
+        self.assertFalse(self.lock_path.exists())
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows only")
+    def test_dangling_symlink_is_not_replaced_by_an_empty_lock_file(self):
+        """CREATE_NEW plus OPEN_REPARSE_POINT must leave a dangling link alone."""
+        missing_target = self.parent / "missing-lock-target"
+        try:
+            os.symlink(str(missing_target), str(self.lock_path))
+        except OSError as error:
+            self.skipTest("creating a Windows symlink is unavailable: %s" % error)
+        try:
+            self.assertTrue(os.path.lexists(self.lock_path))
+            self.assertFalse(self.lock_path.exists())
+            with self.assertRaises(operator_lock.LockBusyError):
+                operator_lock.RunLock(self.lock_path).__enter__()
+            # The failed CREATE_NEW must neither follow the reparse point nor
+            # replace it with the zero-byte lock file described in Issue #57.
+            self.assertTrue(os.path.lexists(self.lock_path))
+            self.assertFalse(self.lock_path.exists())
+            self.assertFalse(missing_target.exists())
+        finally:
+            if os.path.lexists(self.lock_path):
+                os.unlink(self.lock_path)
+
     def test_subprocess_cannot_acquire_lock_held_by_parent_process(self):
         code = textwrap.dedent("""
             import sys
@@ -308,8 +340,10 @@ class WindowsRunLockTests(unittest.TestCase):
         lock = operator_lock.RunLock(self.lock_path)
         lock.__enter__()
         lock.payload = b"not-the-owned-payload\n"
-        with self.assertRaises(operator_lock.LockError):
-            lock.__exit__(None, None, None)
+        with mock.patch.object(operator_lock.log, "warning") as warning:
+            with self.assertRaises(operator_lock.LockError):
+                lock.__exit__(None, None, None)
+        warning.assert_called_once_with("RunLock ownership verification failed; skipping deletion")
         self.assertTrue(self.lock_path.exists())
         self.lock_path.unlink()
 
