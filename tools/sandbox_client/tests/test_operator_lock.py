@@ -261,6 +261,28 @@ class WindowsRunLockTests(unittest.TestCase):
         self.assertFalse(lock.__exit__(None, None, None))
         self.assertFalse(self.lock_path.exists())
 
+    @unittest.skipUnless(sys.platform == "win32", "Windows only")
+    def test_dangling_symlink_is_not_replaced_by_an_empty_lock_file(self):
+        """CREATE_NEW plus OPEN_REPARSE_POINT must leave a dangling link alone."""
+        missing_target = self.parent / "missing-lock-target"
+        try:
+            os.symlink(str(missing_target), str(self.lock_path))
+        except OSError as error:
+            self.skipTest("creating a Windows symlink is unavailable: %s" % error)
+        try:
+            self.assertTrue(os.path.lexists(self.lock_path))
+            self.assertFalse(self.lock_path.exists())
+            with self.assertRaises(operator_lock.LockBusyError):
+                operator_lock.RunLock(self.lock_path).__enter__()
+            # The failed CREATE_NEW must neither follow the reparse point nor
+            # replace it with the zero-byte lock file described in Issue #57.
+            self.assertTrue(os.path.lexists(self.lock_path))
+            self.assertFalse(self.lock_path.exists())
+            self.assertFalse(missing_target.exists())
+        finally:
+            if os.path.lexists(self.lock_path):
+                os.unlink(self.lock_path)
+
     def test_subprocess_cannot_acquire_lock_held_by_parent_process(self):
         code = textwrap.dedent("""
             import sys
