@@ -1503,7 +1503,7 @@
       "urlName": "Lists/Vendors",
       "keyField": "VendorId",
       "keyPattern": "^V[0-9]{4,}$",
-      "select": "Id,Title,VendorId,VendorName,VendorNameNormalized,VendorType,Status,VendorRole,MainTrades,ContactPerson,Phone,Email,Notes",
+      "select": "Id,Title,VendorId,VendorName,VendorNameNormalized,VendorType,Status,VendorRole,MainTrades,ContactPerson,Phone,Email,Notes,VendorTradeCategory",
       "expand": "",
       "fields": [
         {
@@ -1626,6 +1626,27 @@
           "indexed": false,
           "unique": false,
           "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "VendorTradeCategory",
+          "type": "Choice",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "大工工事",
+            "基礎・土工事",
+            "電気工事",
+            "設備工事",
+            "外壁・塗装",
+            "屋根・板金",
+            "外構工事",
+            "建具・サッシ",
+            "重機・運搬",
+            "その他"
+          ],
           "lookupList": null,
           "lookupField": null
         }
