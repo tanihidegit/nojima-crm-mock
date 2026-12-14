@@ -28,6 +28,7 @@
 | [SF_EXPORT_PLAN](SF_EXPORT_PLAN.md) | Salesforce エクスポート計画 |
 | [LEGACY_FIELD_MAPPING_SF](LEGACY_FIELD_MAPPING_SF.md) | SF 列 → 新 schema 対応表 |
 | [SCHEMA_ADDITIONS_PLAN](SCHEMA_ADDITIONS_PLAN.md) | schema 追加計画 |
+| [LEGACY_EXCEL_INTAKE_INVENTORY](LEGACY_EXCEL_INTAKE_INVENTORY.md) | Salesforce導入前の旧Excelを受領後に構造・キー・参照・不明値を安全に棚卸しする確認票 |
 
 ## Issue #95 残りリストの進捗（schema 追加）
 
