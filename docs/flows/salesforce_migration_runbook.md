@@ -14,7 +14,7 @@
 | Salesforce CSV | 直近3年 | Accounts・Opportunities・Contacts |
 | SharePoint現状 | 移行済み | Excel分44顧客・40物件・157業者・941割当・36設備 |
 
-Excel由来の実顧客は `C1031`〜`C1074` の44件であり、Salesforce 側に同一人物が含まれる可能性がある。これらを削除または再採番してはならない。Salesforceの原本CSV、エクスポート日時、実行者、対象オブジェクト、件数、SHA256 は、アクセス制限した退避台帳に記録する。CSVや退避ファイルをリポジトリ、PR、CIログへ入れない。
+Excel由来の実顧客は `C1031`〜`C1074` の44件、実物件は `B0031`〜`B0070` の40件であり、Salesforce 側に同一人物・同一物件が含まれる可能性がある。これらを削除または再採番してはならない。移行後の新規物件は、IDの連続性を保って `B0071` から採番する。Salesforceの原本CSV、エクスポート日時、実行者、対象オブジェクト、件数、SHA256 は、アクセス制限した退避台帳に記録する。CSVや退避ファイルをリポジトリ、PR、CIログへ入れない。
 
 ## 2. 対象エンティティとフィールド対応
 
@@ -86,7 +86,7 @@ Salesforceの標準 Accounts・Opportunities・Contacts には、物件、着工
 1. Salesforce Account を正規化した氏名／社名と住所で候補抽出する。住所が欠ける場合は正規化した `Phone` を補助キーにする。
 2. `C1031`〜`C1074` のExcel由来44顧客を優先的に照合し、完全一致・要確認・不一致の一覧を作る。氏名のみ一致、複数候補、住所と電話が矛盾するものは自動統合しない。
 3. 同一人物とオーナー承認で判定された場合、Excel側の `CustomerId` と既存顧客を正とし維持する。Salesforceデータは差分候補として比較し、承認された空欄補完または更新だけを実施する。
-4. 同一人物と判定できない Salesforce 顧客だけ `C1075` から採番する。既存IDを再利用しない。Salesforce `Id` は外部対応台帳で一意に保持し、CSVの行順に依存してIDを決めない。
+4. 同一人物と判定できない Salesforce 顧客だけ `C1075` から採番する。物件対応が承認され、新規物件を作成する場合は既存の実物件 `B0031`〜`B0070` を維持し、`B0071` から採番する。既存IDを再利用しない。Salesforce `Id` は外部対応台帳で一意に保持し、CSVの行順に依存してIDを決めない。
 5. `NameNormalized`、`DedupState`、`MergedIntoId` は [`business_id_naming.md`](../conventions/business_id_naming.md) の「不明なら推測で確定しない」原則に従う。自動判定不能なら `DedupState=重複候補` としてオーナー確認へ回す。
 
 ## 4. 実施手順
@@ -102,7 +102,19 @@ Salesforceの標準 Accounts・Opportunities・Contacts には、物件、着工
 
 ### Phase 1: 仮データの削除計画
 
-削除は実行前に対象ID、件数、依存Lookup、退避SHA256をオーナー承認する。削除順はLookupの逆順とし、`AfterService` → `WorkHistory` → `Opportunities` → `Properties` → `CustomersV1` とする。
+削除は実行前に対象ID、件数、依存Lookup、退避SHA256をオーナー承認する。削除順はLookupの逆順とし、次の完全な順序で実施する。
+
+1. アフター管理（`AfterService`）: 仮物件／仮顧客参照を削除する。
+2. 工事履歴（`WorkHistory`）: 仮物件参照を削除する。
+3. 商談（`Opportunities`）: 仮顧客参照を削除する。
+4. `Payments`: 仮顧客／仮物件参照がある場合のみ削除する。
+5. `SubcontractAssignments`: 仮物件参照の割当がある場合のみ削除する。
+6. `PropertyEquipment`: 仮物件参照の設備がある場合のみ削除する。
+7. 物件（`Properties` の `B0001`〜`B0030`）を削除する。
+8. 顧客（`CustomersV1` の `C1001`〜`C1030`）を削除する。
+9. 合成データ（`V0058` / `SA-0491` / `EQ-0036`）を削除する。
+
+`ActivityLogs` が存在し、仮顧客または仮工事を参照する場合は、`WorkHistory` 削除前に当該活動履歴を削除する。これは上記のLookup逆順を満たすための存在時のみの追加手順である。
 
 | 対象 | 件数／ID | 確認 |
 |---|---|---|
@@ -110,10 +122,14 @@ Salesforceの標準 Accounts・Opportunities・Contacts には、物件、着工
 | 物件 | `B0001`〜`B0030`（30件） | 参照するWorkHistory/AfterServiceがゼロになったこと。 |
 | 工事履歴 | 30件 | AfterService等からの参照を先に解消する。 |
 | 商談 | 8件 | WorkHistoryの `Opportunity` / `OpportunityCode` 参照を確認する。 |
+| 活動履歴 (`ActivityLogs`) | 仮顧客／仮工事参照がある場合のみ | `WorkHistory` 削除前に、対象の活動履歴だけを削除する。 |
 | アフター管理 | 10件 | 先に削除する。 |
+| Payments | 仮顧客／仮物件参照がある場合のみ | 対象の `B0001`〜`B0030` または `C1001`〜`C1030` 参照だけを削除する。 |
+| 工事別協力業者割当 (`SubcontractAssignments`) | 仮物件参照がある場合のみ | `B0001`〜`B0030` を参照する割当だけを削除する。 |
+| 設備 (`PropertyEquipment`) | 仮物件参照がある場合のみ | `B0001`〜`B0030` を参照する設備だけを削除する。 |
 | 合成データ | `V0058` / `SA-0491` / `EQ-0036`（各1件） | 割当・設備の依存関係を確認して削除する。 |
 
-削除後は対象外レコードの件数・ID・eTagが退避時と一致し、孤児Lookupがないことを確認する。削除に失敗した場合は先へ進まず、退避と実行ログをもとに復旧判断を行う。
+削除後は、実顧客 `C1031`〜`C1074` と実物件 `B0031`〜`B0070` を含む対象外レコードの件数・ID・eTagが退避時と一致し、孤児Lookupがないことを確認する。次の新規物件採番が `B0071` であることも確認する。削除に失敗した場合は先へ進まず、退避と実行ログをもとに復旧判断を行う。
 
 ### Phase 2: Salesforce CSVの受領と前処理
 
@@ -130,8 +146,8 @@ Salesforceの標準 Accounts・Opportunities・Contacts には、物件、着工
 
 ### Phase 4: 顧客・物件・商談・工事の取込
 
-1. 顧客を先に作成または承認済み差分だけ更新し、`CustomerId` Lookupと`CustomerCode`の整合を検証する。
-2. Property対応が承認された場合のみ物件を作成し、`Properties.Customer` と `CustomerCode` を同じ顧客へ結び付ける。承認前は物件を推測生成しない。
+1. 顧客を先に作成または承認済み差分だけ更新し、`CustomersV1.CustomerId`（Text）をキーに、各Lookupと文字列 `CustomerCode` の整合を検証する。
+2. Property対応が承認された場合のみ物件を作成し、`Properties.Customer`（Lookup）と `CustomerCode`（Text）を同じ顧客へ結び付ける。新規物件IDは `B0071` から連番とし、承認前は物件を推測生成しない。
 3. Opportunitiesを `CustomersV1` の解決後に移行する。`StageName`/`Outcome` が未対応なら隔離し、必須 `Phase`・`Outcome` を推測で埋めない。
 4. WorkHistory、契約、設計担当、アフターは、対応するCSVと列定義が承認された範囲だけ移行する。Lookup先（顧客→物件→商談）を解決してから書き込む。
 

@@ -21,7 +21,7 @@
 | CRM InternalName | Salesforce候補 | 変換規則／オーナー確認事項 |
 |---|---|---|
 | `Title`（SharePoint標準） | `Account.Name` | 顧客名（社名／個人名）。`CustomerName` ではない。 |
-| `CustomerId` | なし | Excel一致は既存 `C1031`〜`C1074` を保持。承認済み新規のみ `C1075` から連番。Salesforce `Id` は台帳へ。 |
+| `CustomerId` | なし | システム管理の文字列（Text）フィールド（例: `C1031`）。Excel一致は既存 `C1031`〜`C1074` を保持し、承認済み新規のみ `C1075` から連番。Salesforce `Id` は台帳へ。 |
 | `CustomerType` | `Account.Type` | `個人` / `法人` のいずれかへ値変換。値集合と変換表を確認後。 |
 | `CustomerStatus` | Opportunityの最新状態、またはAccountカスタム項目 | `OB` / `商談中` / `見込み` / `小口のみ`。導出ルールと優先順位は確認後。 |
 | `SalesRep` | `Account.Owner.Name` または `Opportunity.Owner.Name` | 担当主体と表記揺れを確認後にテキストで格納。 |
@@ -48,8 +48,8 @@
 |---|---|---|
 | `Title`（SharePoint標準） | `Opportunity.Name` | 原則そのまま。既存タイトル規則へ正規化するか確認後。 |
 | `OpportunityId` | なし | CRM業務IDを承認済みの採番規則で付与。Salesforce `Opportunity.Id` は台帳で対応付ける。 |
-| `CustomerId` | `Opportunity.AccountId` | `CustomersV1.CustomerId` Lookup。Accountを先に名寄せ・解決する。 |
-| `CustomerCode` | 解決済み `CustomerId` | Lookup先と同じCRM `CustomerId` を設定する。 |
+| `CustomerId` | `Opportunity.AccountId` | Opportunity側のLookupフィールド。参照先 `CustomersV1.CustomerId` はシステム管理のTextフィールド（例: `C1031`）であり、Accountを先に名寄せ・解決する。 |
+| `CustomerCode` | 解決済み `CustomerId` | Textフィールド。Lookup先と同じCRM `CustomerId` を設定する。 |
 | `Phase` | `Opportunity.StageName` | 下表の承認済み変換表のみ使用。未対応値は隔離。 |
 | `Outcome` | `StageName` / 承認済み解約カスタム項目 | オープン=`進行中`、受注=`成約`、失注=`失注`、明示解約のみ`契約解除`。 |
 | `LostReason` | `Opportunity.LossReason` 等 | `融資不可` / `競合` / `家族の反対` / `計画中止` / `連絡不通` / `その他`への表を確認後。 |
@@ -95,7 +95,7 @@ Salesforce標準3オブジェクトに物件はない。次表のBilling住所�
 | `Title`（SharePoint標準） | `Account.Name` 等 | `顧客名様邸`規則。物件名／複数物件の扱いは確認後。 |
 | `PropertyId` | なし | CRM採番。採番起点・Salesforce ID対応は確認後。 |
 | `Customer` | 解決済みAccount | `CustomersV1.CustomerId` Lookup。 |
-| `CustomerCode` | 解決済み `CustomerId` | Lookupと同じCRM ID。 |
+| `CustomerCode` | 解決済み `CustomerId` | Textフィールド。Lookupと同じCRM ID。 |
 | `City` | `BillingCity` | 物件住所として承認された場合のみ。必須のため不明なら隔離。 |
 | `BuildingType` | 物件種別カスタム項目 | 標準対応なし。 |
 | `BuiltYear` | 建築年カスタム項目 | 標準対応なし。 |
@@ -122,7 +122,7 @@ Salesforce標準3オブジェクトに物件はない。次表のBilling住所�
 | `Title`（SharePoint標準） | Opportunity/Contract/Project名 | 既存タイトル規則に従う。元の名称をどう扱うか確認後。 |
 | `WorkId` | なし | CRM採番。既存IDを再利用せず、採番起点は確認後。 |
 | `Customer` | 解決済みAccount | `CustomersV1.CustomerId` Lookup。 |
-| `CustomerCode` | 解決済み `CustomerId` | Lookupと同じCRM ID。 |
+| `CustomerCode` | 解決済み `CustomerId` | Textフィールド。Lookupと同じCRM ID。 |
 | `Property` | 解決済み物件 | `Properties.PropertyId` Lookup。物件対応の承認後のみ。 |
 | `PropertyCode` | 解決済み `PropertyId` | Lookupと同じCRM ID。 |
 | `ContractCode` | Contract ID等 | Contract CSV／カスタム項目の有無を確認後。 |
