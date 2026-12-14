@@ -93,7 +93,7 @@ IDらしく見える列を含め、シート内で行を一意に識別できる
 | 受付、保証、対応履歴、設備・型番、支払・入金 | `AfterService` / `PropertyEquipment` / `Payments` 等 | 対象リスト、親キー、保持方針、Choice値、個人情報の扱い | 現行3リストだけへの備考転記で代替しない |
 | 外部システムID、旧Excel固有ID、行キー | アクセス制限された対応台帳 | 出所、ファイル版、シート、行キー、一意性、保持権限 | CRM業務IDや `Title` へ転記しない |
 
-`Properties.Customer` と `WorkHistory.Customer` / `Property` はLookupであり、対応する `CustomerCode` / `PropertyCode` と同じ業務IDへ解決する必要がある。Lookup参照先が不明、孤児、複数候補の場合は作成・更新の候補から除外する。`Title` はSharePoint標準列で、`CustomerName` というInternalNameは使わない。
+`Properties.Customer` と `WorkHistory.Customer` / `Property` はLookupであり、対応する `CustomerCode` / `PropertyCode` と同じ業務IDへ解決する必要がある。**新規の `WorkHistory` 作成**では、`Property` と `PropertyCode` の両方が同じ有効な `Properties.PropertyId` を指すことを必須とし、参照先が不明・孤児・複数候補・不一致なら作成候補から隔離する。**既存の `WorkHistory` 行の確認・更新**では、`Property` / `PropertyCode` は旧レコード互換の任意列であるため、未設定値を自動補完せず、その未設定だけで行を一律に除外もしない。不足・片方だけの設定・不一致は差分／不明値管理票に記録し、当該列の訂正は根拠と承認がある場合だけ別途判断する。`Title` はSharePoint標準列で、`CustomerName` というInternalNameは使わない。
 
 ## 差分確認票
 
