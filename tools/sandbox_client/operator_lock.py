@@ -1,10 +1,14 @@
 """Windows NTFS operator lock using retained directory handles and handle disposition."""
 import ctypes
+import logging
 import os
 import ntpath
 import time
 import uuid
 from ctypes import wintypes
+
+
+log = logging.getLogger(__name__)
 
 
 class LockError(OSError):
@@ -309,6 +313,11 @@ if os.name == "nt":
                     read = wintypes.DWORD()
                     _check(k32.ReadFile(self.file, buf, len(buf), ctypes.byref(read), None))
                     if buf.raw[:read.value] != self.payload:
+                        # Do not turn an ownership mismatch into a path-based
+                        # cleanup attempt: a different run may now own that
+                        # pathname.  Keep the failure visible to the caller,
+                        # but leave the entry untouched.
+                        log.warning("RunLock ownership verification failed; skipping deletion")
                         raise LockError("RUN_LOCKED")
                     class Disposition(ctypes.Structure):
                         _fields_ = [("delete", ctypes.c_ubyte)]
