@@ -93,7 +93,7 @@ Salesforce標準3オブジェクトに物件はない。次表のBilling住所�
 | CRM InternalName | Salesforce候補 | 変換規則／オーナー確認事項 |
 |---|---|---|
 | `Title`（SharePoint標準） | `Account.Name` 等 | `顧客名様邸`規則。物件名／複数物件の扱いは確認後。 |
-| `PropertyId` | なし | CRM採番。採番起点・Salesforce ID対応は確認後。 |
+| `PropertyId` | なし | システム管理の文字列（Text）フィールド。移行後の新規物件は `B0071`〜（現在実物件40件: `B0031`〜`B0070`）から連番で採番する。Salesforce ID対応は外部台帳で管理する。 |
 | `Customer` | 解決済みAccount | `CustomersV1.CustomerId` Lookup。 |
 | `CustomerCode` | 解決済み `CustomerId` | Textフィールド。Lookupと同じCRM ID。 |
 | `City` | `BillingCity` | 物件住所として承認された場合のみ。必須のため不明なら隔離。 |

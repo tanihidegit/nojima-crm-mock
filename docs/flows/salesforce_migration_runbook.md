@@ -102,30 +102,33 @@ Salesforceの標準 Accounts・Opportunities・Contacts には、物件、着工
 
 ### Phase 1: 仮データの削除計画
 
-削除は実行前に対象ID、件数、依存Lookup、退避SHA256をオーナー承認する。削除順はLookupの逆順とし、次の完全な順序で実施する。
+削除は実行前に対象ID、件数、依存Lookup、退避SHA256をオーナー承認する。`lists.json` 上の依存は、`AfterService` が顧客／物件／工事、`Payments` が顧客／工事／商談、`SubcontractAssignments` が物件／工事／業者、`PropertyEquipment` が物件／業者をLookup参照するため、これらの子を親より先に削除する。
 
-1. アフター管理（`AfterService`）: 仮物件／仮顧客参照を削除する。
-2. 工事履歴（`WorkHistory`）: 仮物件参照を削除する。
-3. 商談（`Opportunities`）: 仮顧客参照を削除する。
-4. `Payments`: 仮顧客／仮物件参照がある場合のみ削除する。
-5. `SubcontractAssignments`: 仮物件参照の割当がある場合のみ削除する。
-6. `PropertyEquipment`: 仮物件参照の設備がある場合のみ削除する。
-7. 物件（`Properties` の `B0001`〜`B0030`）を削除する。
-8. 顧客（`CustomersV1` の `C1001`〜`C1030`）を削除する。
-9. 合成データ（`V0058` / `SA-0491` / `EQ-0036`）を削除する。
+`WorkHistory.Opportunity` と `Opportunities.WorkId` は相互に任意Lookupを持つ。仮データに両方の参照が存在する場合は、削除前に承認済みのunlink手順で当該Lookupと対応する文字列コード（`OpportunityCode`）を解除し、eTagを再取得する。未解除の相互参照がある状態で、いずれか一方を削除してはならない。
 
-`ActivityLogs` が存在し、仮顧客または仮工事を参照する場合は、`WorkHistory` 削除前に当該活動履歴を削除する。これは上記のLookup逆順を満たすための存在時のみの追加手順である。
+unlink完了後、次のLookup逆順で実施する。
+
+1. アフター管理（`AfterService`）: 仮顧客／仮物件／仮工事参照の子を削除する。
+2. 活動履歴（`ActivityLogs`、存在する場合）: 仮顧客または仮工事参照の子を削除する。
+3. `Payments`（存在する場合）: 仮顧客、仮工事、仮商談を参照する子を削除する。
+4. `SubcontractAssignments`（存在する場合）: 仮物件または仮工事を参照する子を削除する。
+5. `PropertyEquipment`（存在する場合）: 仮物件を参照する子を削除する。
+6. 工事履歴（`WorkHistory`）: unlink済みの仮物件参照レコードを削除する。
+7. 商談（`Opportunities`）: unlink済みの仮顧客／仮物件参照レコードを削除する。
+8. 物件（`Properties` の `B0001`〜`B0030`）を削除する。
+9. 顧客（`CustomersV1` の `C1001`〜`C1030`）を削除する。
+10. 合成データ（`V0058` / `SA-0491` / `EQ-0036`）を削除する。
 
 | 対象 | 件数／ID | 確認 |
 |---|---|---|
 | 顧客 | `C1001`〜`C1030`（30件） | Excel実顧客 `C1031`〜`C1074` を含めない。 |
 | 物件 | `B0001`〜`B0030`（30件） | 参照するWorkHistory/AfterServiceがゼロになったこと。 |
-| 工事履歴 | 30件 | AfterService等からの参照を先に解消する。 |
-| 商談 | 8件 | WorkHistoryの `Opportunity` / `OpportunityCode` 参照を確認する。 |
+| 工事履歴 | 30件 | AfterService、ActivityLogs、Payments、SubcontractAssignmentsからの参照と `Opportunity` 相互Lookupを先に解消する。 |
+| 商談 | 8件 | Paymentsからの参照と `WorkId` 相互Lookupを先に解消する。 |
 | 活動履歴 (`ActivityLogs`) | 仮顧客／仮工事参照がある場合のみ | `WorkHistory` 削除前に、対象の活動履歴だけを削除する。 |
 | アフター管理 | 10件 | 先に削除する。 |
-| Payments | 仮顧客／仮物件参照がある場合のみ | 対象の `B0001`〜`B0030` または `C1001`〜`C1030` 参照だけを削除する。 |
-| 工事別協力業者割当 (`SubcontractAssignments`) | 仮物件参照がある場合のみ | `B0001`〜`B0030` を参照する割当だけを削除する。 |
+| Payments | 仮顧客／仮工事／仮商談参照がある場合のみ | `C1001`〜`C1030`、対象工事、または仮商談を参照するレコードだけを削除する。 |
+| 工事別協力業者割当 (`SubcontractAssignments`) | 仮物件／仮工事参照がある場合のみ | `B0001`〜`B0030` または対象工事を参照する割当だけを削除する。 |
 | 設備 (`PropertyEquipment`) | 仮物件参照がある場合のみ | `B0001`〜`B0030` を参照する設備だけを削除する。 |
 | 合成データ | `V0058` / `SA-0491` / `EQ-0036`（各1件） | 割当・設備の依存関係を確認して削除する。 |
 
