@@ -24,8 +24,8 @@ ROOT = Path(__file__).resolve().parents[2]
 
 # provisioning/schema/lists.json を canonical JSON (sort_keys・区切り最小・ensure_ascii=False) にした sha256。
 # 改行コード差(CRLF/LF)を吸収するためファイルバイトではなく内容で固定する。
-# スキーマを意図して変更したら、独立レビューのうえここを更新する。基準: HIGH VendorTradeCategory schema extension (Refs #60).
-EXPECTED_CONTRACT_HASH = "bc61f3a84864ead061c828fbd299e1df8ad48acd3e9c6ff7e9a452631b05c27e"
+# スキーマを意図して変更したら、独立レビューのうえここを更新する。基準: HIGH VendorTradeCategory 39 choices sync with TradeSubcategory (Refs #60).
+EXPECTED_CONTRACT_HASH = "e67d118d51d4a8d5a28239f82e7977d9b5bffcb9af9e122be5fa86f64b32c532"
 SAMPLE_FILES = ("customers.csv", "properties.csv", "work_history.csv")
 DEFAULT_SAMPLE_ROWS = 30
 REQUIRED_DOCS = (
