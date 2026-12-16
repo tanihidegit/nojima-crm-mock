@@ -1250,10 +1250,16 @@ class VendorAssignmentContractTests(unittest.TestCase):
         vendors = {f["name"]: f for f in lists["Vendors"]["fields"]}
         self.assertTrue(vendors["VendorNameNormalized"]["required"] and vendors["VendorNameNormalized"]["indexed"])
         self.assertEqual(["法人", "個人事業主", "未確認"], vendors["VendorType"]["choices"])
-        self.assertEqual(
-            ["大工工事", "基礎・土工事", "電気工事", "設備工事", "外壁・塗装", "屋根・板金", "外構工事", "建具・サッシ", "重機・運搬", "その他"],
-            vendors["VendorTradeCategory"]["choices"],
-        )
+        expected_trade_categories = [
+            "解体", "地質調査", "仮設トイレ", "ゴミ", "基礎", "電気", "プレカット", "配管", "浄化槽", "大工",
+            "仮設足場", "レッカー", "屋根", "板金", "サッシ", "トップライト", "シャッター", "窓枠", "住設機器", "FRP",
+            "断熱", "換気", "建材", "既製品建具", "外壁", "コーキング", "塗装", "クロス", "左官・タイル", "造付建具",
+            "照明器具", "畳", "クリーニング", "外構", "造園", "カーポート", "太陽光", "造成", "その他",
+        ]
+        self.assertEqual(expected_trade_categories, vendors["VendorTradeCategory"]["choices"])
+        assignments = {f["name"]: f for f in lists["SubcontractAssignments"]["fields"]}
+        self.assertEqual(assignments["TradeSubcategory"]["choices"], vendors["VendorTradeCategory"]["choices"])
+        self.assertEqual(39, len(vendors["VendorTradeCategory"]["choices"]))
         self.assertEqual(("Choice", False, True),
                          (vendors["VendorTradeCategory"]["type"], vendors["VendorTradeCategory"]["required"], vendors["VendorTradeCategory"]["indexed"]))
         for list_name, field in (("WorkHistory", "AssignedToPerson"), ("Opportunities", "SalesOwnerPerson"), ("AfterService", "AssignedToPerson")):
