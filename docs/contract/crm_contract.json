@@ -1503,7 +1503,7 @@
       "urlName": "Lists/Vendors",
       "keyField": "VendorId",
       "keyPattern": "^V[0-9]{4,}$",
-      "select": "Id,Title,VendorId,VendorName,VendorNameNormalized,VendorType,Status,VendorRole,MainTrades,ContactPerson,Phone,Email,Notes,VendorTradeCategory",
+      "select": "Id,Title,VendorId,VendorName,VendorNameNormalized,VendorType,Status,VendorRole,MainTrades,ContactPerson,Phone,MobilePhone,Email,Notes,VendorTradeCategory",
       "expand": "",
       "fields": [
         {
@@ -1601,6 +1601,16 @@
         },
         {
           "name": "Phone",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "MobilePhone",
           "type": "Text",
           "required": false,
           "indexed": false,

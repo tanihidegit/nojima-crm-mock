@@ -532,7 +532,7 @@ class HighSchemaRuntimeContractTests(unittest.TestCase):
         rows = {
             "CustomersV1": (customer(), {"PostalCode": "340-0011", "Address": "埼玉県草加市(合成)", "Phone": "03-0000-0000", "MobilePhone": "090-0000-0000", "CustomerNotes": "合成メモ", "ContractedFlag": "契約済", "ReferredByCustomerId": "C1002"}),
             "Properties": (prop(), {"EntranceDirection": "南", "TotalFloorAreaTsubo": 32.5, "ConstructionMethod": "木造", "UaValue": 0.46, "QValue": 1.2, "AcConversionValue": 6, "SrUnitCount": 2, "InsuranceInfo": "合成保険", "PropertyNotes": "合成メモ"}),
-            "Vendors": ({"Id": 1, "Title": "業者(合成)", "VendorId": "V0001", "VendorName": "業者", "VendorNameNormalized": "ぎょうしゃ", "VendorType": valid_choice("Vendors", "VendorType"), "Status": valid_choice("Vendors", "Status")}, {"VendorRole": "設備メーカー", "MainTrades": "合成工種", "ContactPerson": "担当A", "Phone": "03-0000-0000", "Email": "vendor@example.test", "Notes": "合成メモ"}),
+            "Vendors": ({"Id": 1, "Title": "業者(合成)", "VendorId": "V0001", "VendorName": "業者", "VendorNameNormalized": "ぎょうしゃ", "VendorType": valid_choice("Vendors", "VendorType"), "Status": valid_choice("Vendors", "Status")}, {"VendorRole": "設備メーカー", "MainTrades": "合成工種", "ContactPerson": "担当A", "Phone": "03-0000-0000", "MobilePhone": "090-0000-0000", "Email": "vendor@example.test", "Notes": "合成メモ"}),
             "SubcontractAssignments": ({"Id": 1, "Title": "割当(合成)", "AssignmentId": "SA-0001", "Property": {"Id": 3, "PropertyId": "B0001"}, "PropertyCode": "B0001", "Work": {"Id": 5, "WorkId": "W0001"}, "WorkCode": "W0001", "TradeCategory": "大工", "Vendor": {"Id": 8, "VendorId": "V0001"}, "VendorCode": "V0001"}, {"TradeSubcategory": "プレカット", "CustomerCode": "C1001", "WarrantyNote": "合成保証", "RunId": "run-001"}),
         }
         for name, (row, added) in rows.items():
@@ -730,7 +730,7 @@ class ActivityLogsTests(unittest.TestCase):
         self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService", "Vendors", "SubcontractAssignments", "Payments", "MonthlyPaymentsSnapshot", "MonthlyPaymentsSnapshotLine", "CustomerImportLedger", "PropertyEquipment"], [l["internalName"] for l in doc["lists"]])
         by = {l["internalName"]: l for l in doc["lists"]}
         self.assertEqual({"CustomersV1": 20, "Properties": 21, "WorkHistory": 29, "ActivityLogs": 11,
-                          "Opportunities": 24, "AfterService": 19, "Vendors": 12, "SubcontractAssignments": 14, "Payments": 20,
+                          "Opportunities": 24, "AfterService": 19, "Vendors": 13, "SubcontractAssignments": 14, "Payments": 20,
                           "MonthlyPaymentsSnapshot": 11, "MonthlyPaymentsSnapshotLine": 12, "CustomerImportLedger": 11, "PropertyEquipment": 12},
                          {name: len(lst["fields"]) for name, lst in by.items()})
         for name, (_digest, n) in EXISTING_COLUMNS.items():
@@ -1249,6 +1249,8 @@ class VendorAssignmentContractTests(unittest.TestCase):
         lists = C.build_contract()["lists"]
         vendors = {f["name"]: f for f in lists["Vendors"]["fields"]}
         self.assertTrue(vendors["VendorNameNormalized"]["required"] and vendors["VendorNameNormalized"]["indexed"])
+        self.assertEqual(("Text", False, False),
+                         (vendors["MobilePhone"]["type"], vendors["MobilePhone"]["required"], vendors["MobilePhone"]["indexed"]))
         self.assertEqual(["法人", "個人事業主", "未確認"], vendors["VendorType"]["choices"])
         expected_trade_categories = [
             "解体", "地質調査", "仮設トイレ", "ゴミ", "基礎", "電気", "プレカット", "配管", "浄化槽", "大工",
