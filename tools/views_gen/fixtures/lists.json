@@ -1926,6 +1926,17 @@
           "lookupField": null
         },
         {
+          "internalName": "MobilePhone",
+          "displayName": "携帯電話番号",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
           "internalName": "Email",
           "displayName": "メールアドレス",
           "type": "Text",
