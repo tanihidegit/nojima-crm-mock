@@ -1,0 +1,148 @@
+diff --git a/Src/scrPropertyDetail.pa.yaml b/Src/scrPropertyDetail.pa.yaml
+index 4c2f91d..090093d 100644
+--- a/Src/scrPropertyDetail.pa.yaml
++++ b/Src/scrPropertyDetail.pa.yaml
+@@ -234,7 +234,7 @@ Screens:
+         // 設備モーダル互換コレクション維持
+         ClearCollect(
+             colEquipVendorOptions,
+-            { DisplayLabel: "（仕入先・マスタ未選択）", VendorRecId: 0, VendorId: "", VendorName: "", VendorRole: "" }
++            { DisplayLabel: "（仕入先未選択）", VendorRecId: 0, VendorId: "", VendorName: "", VendorRole: "" }
+         );
+         Collect(
+             colEquipVendorOptions,
+@@ -313,14 +313,8 @@ Screens:
+         );
+ 
+         // 設備メーカー選択肢維持
++        // メーカー＝製造元のみ。既存レコードのメーカー値（仕入先名の誤入力を含む）は候補へ混入させない。
+         ClearCollect(colMakerOptions, { Value: "（未選択）" });
+-        ForAll(
+-            Filter(設備メーカー仕様, '物件ID(文字列)' = Coalesce(varSelectedProperty.物件ID, "__NONE__")),
+-            If(
+-                !IsBlank(Trim(ThisRecord.メーカー)) && !(Trim(ThisRecord.メーカー) in colMakerOptions.Value) && !(Trim(ThisRecord.メーカー) in ["（未選択）", "その他（手入力）"]),
+-                Collect(colMakerOptions, { Value: Trim(ThisRecord.メーカー) })
+-            )
+-        );
+         ForAll(
+             ["LIXIL", "TOTO", "パナソニック", "タカラスタンダード", "クリナップ", "トクラス", "ダイキン", "三菱電機", "コロナ", "日立", "ノーリツ", "リンナイ", "YKK AP", "三協アルミ", "ニチハ", "ケイミュー", "ダイケン", "ウッドワン", "永大産業", "サンゲツ"],
+             If(!(ThisRecord.Value in colMakerOptions.Value), Collect(colMakerOptions, { Value: ThisRecord.Value }))
+@@ -960,7 +954,7 @@ Screens:
+               Set(varFormEquipCat, "キッチン");
+               Set(varFormEquipMaker, "（未選択）");
+               Set(varFormEquipMakerOther, "");
+-              Set(varFormEquipVendorLabel, "（仕入先・マスタ未選択）");
++              Set(varFormEquipVendorLabel, "（仕入先未選択）");
+               Set(varFormEquipWorkLabel, "（工事指定なし）");
+               Set(varFormEquipSpec, "");
+               Set(varFormEquipWarranty, "");
+@@ -1038,7 +1032,7 @@ Screens:
+                   Height: =22
+                   Size: =11
+                   Text: |-
+-                    ="メーカー: " & If(IsBlank(Trim(ThisItem.メーカー)), "未入力", Trim(ThisItem.メーカー))
++                    ="メーカー（製造元）: " & If(IsBlank(Trim(ThisItem.メーカー)), "未入力", Trim(ThisItem.メーカー))
+                   Width: =338
+                   X: =116
+                   Y: =6
+@@ -1060,7 +1054,7 @@ Screens:
+                   Height: =18
+                   Size: =9
+                   Text: |-
+-                    ="仕入先/マスタ: " & Coalesce(LookUp(colActiveVendors, VendorRecId = ThisItem.メーカーマスタ.Id).VendorName, "未入力") & " ｜ 工事: " & If(IsBlank(Trim(ThisItem.'工事ID(文字列)')), "未入力", ThisItem.'工事ID(文字列)')
++                    ="仕入先: " & Coalesce(LookUp(colActiveVendors, VendorRecId = ThisItem.メーカーマスタ.Id).VendorName, LookUp(colActiveVendors, VendorId = ThisItem.'業者ID(文字列)').VendorName, "未入力") & " ｜ 工事: " & If(IsBlank(Trim(ThisItem.'工事ID(文字列)')), "未入力", ThisItem.'工事ID(文字列)')
+                   Width: =426
+                   X: =116
+                   Y: =28
+@@ -1107,7 +1101,7 @@ Screens:
+                             ""
+                         )
+                     );
+-                    Set(varFormEquipVendorLabel, Coalesce(LookUp(colActiveVendors, VendorRecId = ThisItem.メーカーマスタ.Id).DisplayLabel, "（仕入先・マスタ未選択）"));
++                    Set(varFormEquipVendorLabel, Coalesce(LookUp(colActiveVendors, VendorRecId = ThisItem.メーカーマスタ.Id).DisplayLabel, LookUp(colActiveVendors, VendorId = ThisItem.'業者ID(文字列)').DisplayLabel, "（仕入先未選択）"));
+                     Set(varFormEquipWorkLabel, Coalesce(LookUp(colPropWorks, WorkId = ThisItem.'工事ID(文字列)').Label, "（工事指定なし）"));
+                     Set(varFormEquipSpec, Coalesce(ThisItem.'仕様・型番', ""));
+                     Set(varFormEquipWarranty, Coalesce(ThisItem.保証メモ, ""));
+@@ -1303,7 +1297,7 @@ Screens:
+             FontWeight: =FontWeight.Bold
+             Height: =22
+             Size: =10
+-            Text: ="メーカー（プルダウン選択・任意）"
++            Text: ="メーカー（製造元：タカラ・TOTO・LIXIL等・任意）"
+             Visible: =varShowEquipModal
+             Width: =396
+             X: =271
+@@ -1329,7 +1323,7 @@ Screens:
+             BorderThickness: =1
+             Default: =varFormEquipMakerOther
+             Height: =30
+-            HintText: ="例：パナソニック"
++            HintText: ="製造元メーカー名を手入力（例：タカラスタンダード・TOTO ※仕入先は下欄）"
+             Size: =10
+             Visible: =varShowEquipModal && ddEquipMaker.Selected.Value = "その他（手入力）"
+             Width: =396
+@@ -1342,7 +1336,7 @@ Screens:
+             FontWeight: =FontWeight.Bold
+             Height: =22
+             Size: =10
+-            Text: ="仕入先・メーカーマスタ（既存有効Vendor・任意）"
++            Text: ="仕入先（販売/仕入業者：アリタ・ヤマイチ等・任意）"
+             Visible: =varShowEquipModal
+             Width: =396
+             X: =271
+@@ -1356,7 +1350,7 @@ Screens:
+             DelayOutput: =true
+             Height: =30
+             HintText: |-
+-              ="仕入先名・ID（例: V0001）で候補を絞込"
++              ="仕入先名・業者IDで絞り込み（例：アリタ / ヤマイチ / V0001）"
+             Size: =10
+             Visible: =varShowEquipModal
+             Width: =396
+@@ -1372,7 +1366,7 @@ Screens:
+             Items: |-
+               =Filter(
+                   colEquipVendorOptions,
+-                  VendorRecId = 0 || IsBlank(Trim(txtEquipVendorSearch.Text)) || Trim(txtEquipVendorSearch.Text) in DisplayLabel
++                  VendorRecId = 0 || IsBlank(Trim(txtEquipVendorSearch.Text)) || Lower(Trim(txtEquipVendorSearch.Text)) in Lower(DisplayLabel)
+               )
+             Items.Value: =DisplayLabel
+             Size: =11
+@@ -1477,7 +1471,8 @@ Screens:
+             Size: =10
+             Text: |-
+               ="保存内容プレビュー　｜　設備ID: " & varNextEquipId & "　｜　物件Lookup: " & varSelectedProperty.物件ID & " (ID=" & varSelectedProperty.ID & ")" & Char(10) &
+-              "タイトル: " & Left(varSelectedProperty.タイトル & " / " & Coalesce(ddEquipCat.Selected.Value, "（未選択）"), 255) & "　｜　メーカー: " & If(ddEquipMaker.Selected.Value = "（未選択）", "未入力", ddEquipMaker.Selected.Value = "その他（手入力）", Coalesce(If(IsBlank(Trim(txtEquipMakerOther.Text)), Blank(), Trim(txtEquipMakerOther.Text)), "未入力"), ddEquipMaker.Selected.Value)
++              "タイトル: " & Left(varSelectedProperty.タイトル & " / " & Coalesce(ddEquipCat.Selected.Value, "（未選択）"), 255) & "　｜　メーカー（製造元）: " & If(ddEquipMaker.Selected.Value = "（未選択）", "未入力", ddEquipMaker.Selected.Value = "その他（手入力）", Coalesce(If(IsBlank(Trim(txtEquipMakerOther.Text)), Blank(), Trim(txtEquipMakerOther.Text)), "未入力"), ddEquipMaker.Selected.Value)
++              & Char(10) & "メーカー（製造元）と仕入先は別項目です　｜　仕入先: " & If(IsBlank(ddEquipVendor.Selected.VendorRecId) || ddEquipVendor.Selected.VendorRecId = 0, "未入力", ddEquipVendor.Selected.VendorName & "（" & ddEquipVendor.Selected.VendorId & "）")
+             VerticalAlign: =VerticalAlign.Top
+             Visible: =varShowEquipModal
+             Width: =804
+@@ -1524,6 +1519,27 @@ Screens:
+                   Set(varModalError, "物件が選択されていません。"),
+                   IsBlank(ddEquipCat.Selected.Value),
+                   Set(varModalError, "設備区分を選択してください。"),
++                  With(
++                      {
++                          _maker: Trim(If(ddEquipMaker.Selected.Value = "（未選択）", "", ddEquipMaker.Selected.Value = "その他（手入力）", txtEquipMakerOther.Text, ddEquipMaker.Selected.Value)),
++                          _selVendor: Trim(Coalesce(ddEquipVendor.Selected.VendorName, ""))
++                      },
++                      With(
++                          {
++                              _n: Substitute(Substitute(Substitute(Substitute(Substitute(_maker, "株式会社", ""), "（株）", ""), "(株)", ""), " ", ""), "　", "")
++                          },
++                          !IsBlank(_maker) && (
++                              _maker = _selVendor ||
++                              CountRows(
++                                  Filter(
++                                      colActiveVendors,
++                                      VendorRole <> "設備メーカー" && Substitute(Substitute(Substitute(Substitute(Substitute(VendorName, "株式会社", ""), "（株）", ""), "(株)", ""), " ", ""), "　", "") = _n
++                                  )
++                              ) > 0
++                          )
++                      )
++                  ),
++                  Set(varModalError, "メーカー欄には製造元（タカラ・TOTO等）を入力してください。仕入先（アリタ・ヤマイチ等）は「仕入先」欄で選択します。"),
+                   Set(varModalError, "");
+                   If(
+                       !varEquipIsEdit,
