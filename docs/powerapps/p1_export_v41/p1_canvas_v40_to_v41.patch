@@ -1,0 +1,42 @@
+--- a/b0/Screen1.fx.yaml	2026-12-22 18:18:10.711219900 +0900
++++ a/b1/Screen1.fx.yaml	2026-12-22 18:23:06.545650900 +0900
+@@ -132,7 +132,7 @@
+         DelayItemLoading: =true
+         Fill: =RGBA(255, 255, 255, 1)
+         Height: =566
+-        Items: =FirstN(SortByColumns(Filter('顧客V1(検証用)', IsBlank(Trim(txtCustomerSearch.Text)) || StartsWith(顧客ID, Trim(txtCustomerSearch.Text)) || StartsWith(タイトル, Trim(txtCustomerSearch.Text))), "CustomerId", SortOrder.Ascending), 2000)
++        Items: =FirstN(SortByColumns(Filter('顧客V1(検証用)', IsBlank(Trim(txtCustomerSearch.Text)) || StartsWith(顧客ID, Trim(txtCustomerSearch.Text)) || StartsWith(タイトル, Trim(txtCustomerSearch.Text)) || StartsWith('顧客名(正規化)', Trim(txtCustomerSearch.Text))), "CustomerId", SortOrder.Ascending), 2000)
+         Layout: =Layout.Vertical
+         LoadingSpinner: =LoadingSpinner.Data
+         OnSelect: =Set(varSelectedPropertyId, Blank()); Set(varSelectedProperty, Blank())
+@@ -176,7 +176,7 @@
+             Height: =24
+             OnSelect: =Select(Parent)
+             Size: =12
+-            Text: =ThisItem.タイトル
++            Text: =Coalesce(ThisItem.タイトル, ThisItem.'顧客名(正規化)')
+             Width: =312
+             X: =14
+             Y: =26
+@@ -213,7 +213,7 @@
+         FontWeight: =FontWeight.Bold
+         Height: =34
+         Size: =16
+-        Text: =Coalesce(galCustomers.Selected.タイトル, "顧客を選択してください")
++        Text: =Coalesce(galCustomers.Selected.タイトル, galCustomers.Selected.'顧客名(正規化)', "顧客を選択してください")
+         Width: =680
+         X: =432
+         Y: =92
+--- a/b0/Screen3.fx.yaml	2026-12-22 18:18:10.712219700 +0900
++++ a/b1/Screen3.fx.yaml	2026-12-22 18:23:06.583053700 +0900
+@@ -7,8 +7,8 @@
+         DataSource: ='顧客V1(検証用)'
+         Height: =620
+         Item: =varCustomerToEdit
+-        OnSuccess: |
+-            =Refresh('顧客V1(検証用)'); ResetForm(Form2); Navigate(Screen1, ScreenTransition.None)
++        OnSuccess: |-
++            =If(IsBlank(Form2.LastSubmit.タイトル) && !IsBlank(Form2.LastSubmit.'顧客名(正規化)'), Patch('顧客V1(検証用)', Form2.LastSubmit, {タイトル: Form2.LastSubmit.'顧客名(正規化)'})); Refresh('顧客V1(検証用)'); ResetForm(Form2); Navigate(Screen1, ScreenTransition.None)
+         Width: =1280
+         X: =40
+         Y: =95
