@@ -27,6 +27,9 @@ NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,31}$")
 APPROVAL_RE = re.compile(r"^PO-APPROVED:[A-Za-z0-9_./#-]*[0-9][A-Za-z0-9_./#-]*$")
 HOST_RE = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$")
 PLAN_ACTIONS = ("create_list", "add_field", "set_index", "create_view")
+MAX_INDEXED_COLUMNS = 20          # SharePoint hard limit per list
+MAX_VIEW_LOOKUP_PERSON_COLUMNS = 12  # SharePoint lookup/person columns per view
+TEXT_MAX_LENGTH = 255             # SharePoint single-line text limit
 
 
 class GuardError(Exception):
@@ -145,6 +148,30 @@ def authorize(site_url, allowlist_patterns, execute=False, approval_ref=None):
 
 
 # ------------------------------------------------------------------ schema
+def _is_num(x):
+    return isinstance(x, (int, float)) and not isinstance(x, bool)
+
+
+def _validate_constraints(n, fn, t, f):
+    """min/max (Number/Currency) and maxLength (Text/Note) must be well-formed."""
+    for key in ("min", "max"):
+        if key in f:
+            if t not in ("Number", "Currency"):
+                raise SchemaError("%s.%s: %s only valid for Number/Currency" % (n, fn, key))
+            if not _is_num(f[key]):
+                raise SchemaError("%s.%s: %s must be a number" % (n, fn, key))
+    if "min" in f and "max" in f and f["min"] > f["max"]:
+        raise SchemaError("%s.%s: min must not exceed max" % (n, fn))
+    if "maxLength" in f:
+        ml = f["maxLength"]
+        if t not in ("Text", "Note"):
+            raise SchemaError("%s.%s: maxLength only valid for Text/Note" % (n, fn))
+        if not isinstance(ml, int) or isinstance(ml, bool) or ml < 1:
+            raise SchemaError("%s.%s: maxLength must be a positive integer" % (n, fn))
+        if t == "Text" and ml > TEXT_MAX_LENGTH:
+            raise SchemaError("%s.%s: Text maxLength must be <= %d" % (n, fn, TEXT_MAX_LENGTH))
+
+
 def validate_schema(schema):
     # Validation normalizes Lookup references; keep those edits off caller data.
     schema = copy.deepcopy(schema)
@@ -229,6 +256,7 @@ def validate_schema(schema):
                         or auto["mode"] != "tenant-adapter-retry-required"
                         or auto["retryLimit"] != 3):
                     raise SchemaError("%s.%s: autoNumber requires tenant adapter retry contract" % (n, fn))
+            _validate_constraints(n, fn, t, f)
             if t == "Lookup":
                 tl, tf = f.get("lookupList"), f.get("lookupField")
                 if not isinstance(tl, str) or tl.lower() not in by_name:
@@ -250,6 +278,11 @@ def validate_schema(schema):
                     raise SchemaError("%s.%s: Lookup cannot be unique" % (n, fn))
             elif f.get("lookupList") or f.get("lookupField"):
                 raise SchemaError("%s.%s: lookup props only valid for Lookup" % (n, fn))
+        indexed = [f["internalName"] for f in fields if f.get("indexed") or f.get("unique")]
+        if len(indexed) > MAX_INDEXED_COLUMNS:
+            raise SchemaError("%s: %d indexed columns exceeds the SharePoint limit of %d"
+                              % (n, len(indexed), MAX_INDEXED_COLUMNS))
+        ftype = {f["internalName"]: f["type"] for f in fields}
         vnames = set()
         known = {f["internalName"] for f in fields} | BUILTIN_FIELDS
         for v in l.get("views", []):
@@ -269,6 +302,10 @@ def validate_schema(schema):
             for x in vf:
                 if x not in known:
                     raise SchemaError("%s.%s: unknown view field %r" % (n, v["name"], x))
+            lookups = sum(ftype.get(x) in ("Lookup", "User") for x in vf)
+            if lookups > MAX_VIEW_LOOKUP_PERSON_COLUMNS:
+                raise SchemaError("%s.%s: %d lookup/person columns exceeds the per-view limit of %d"
+                                  % (n, v["name"], lookups, MAX_VIEW_LOOKUP_PERSON_COLUMNS))
     return True
 
 
@@ -308,6 +345,13 @@ def _field(f):
     if f["type"] == "Lookup":
         d["lookupList"] = f["lookupList"]
         d["lookupField"] = f["lookupField"]
+    # Value constraints the executor can enforce server-side (Number min/max, Text maxLength).
+    # Note maxLength stays a client-side contract: SharePoint multi-line text has no length attribute.
+    for key in ("min", "max"):
+        if key in f:
+            d[key] = f[key]
+    if f["type"] == "Text" and "maxLength" in f:
+        d["maxLength"] = f["maxLength"]
     return d
 
 

@@ -2,9 +2,16 @@ name: tests
 
 on:
   pull_request:
+  push:
+    branches: [main]   # main 自体の健全性も検証する（PR 後のマージ競合・drift 検知）
 
 permissions:
   contents: read
+
+# 同一 PR/ブランチの古い実行は破棄する（Windows+Ubuntu 2 本立てのため無駄が大きい）
+concurrency:
+  group: tests-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   offline-tests:
@@ -22,4 +29,6 @@ jobs:
         with:
           python-version: "3.12"
       - name: Run all offline suites (no network, no secrets)
+        env:
+          PYTHONUTF8: "1"   # windows-latest の既定コードページ(cp932)で日本語出力が壊れないようにする
         run: python -I tools/ci/run_all_tests.py
