@@ -78,7 +78,7 @@ class KarteBundleTests(unittest.TestCase):
             r_sp.returncode, 0,
             f"test_sp_rest.py failed against bundled HTML:\nSTDOUT:\n{r_sp.stdout}\nSTDERR:\n{r_sp.stderr}"
         )
-        self.assertIn("Ran 17 tests", r_sp.stderr)
+        self.assertIn("Ran 18 tests", r_sp.stderr)
         self.assertIn("OK", r_sp.stderr)
 
         # 2. karte tests (35 tests)

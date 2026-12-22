@@ -28,7 +28,7 @@
           "ascending": true
         }
       ],
-      "rowLimit": 100,
+      "rowLimit": 5000,
       "note": "PR #25 の v1 決定は『フィルターなし』。DedupState=通常 フィルターは本書の提案で #25 との差分。lists.json の DedupState には default キーが無いため、既定値『通常』を運用するには #25 側に default の追加が必要(要#25確認)。空の行は Eq 通常 で消える。Neq 統合済 は非インデックス扱いになり得るため使わない。"
     },
     {
@@ -81,7 +81,7 @@
           "ascending": true
         }
       ],
-      "rowLimit": 100,
+      "rowLimit": 5000,
       "note": "グループ化は表示のみ。グループ数/展開時の件数上限の挙動は要検証。"
     },
     {

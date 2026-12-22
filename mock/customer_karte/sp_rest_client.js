@@ -364,6 +364,33 @@
     });
   };
 
+  // Follow only validated continuation URLs.  The initial page is deliberately
+  // not the result limit: the navigation/search count must cover every matching
+  // customer, including customers created after the first 100 rows.
+  SharePointRestDataSource.prototype._getAllPages = function(endpointUrl) {
+    var self = this;
+    var seen = {};
+    var pages = 0;
+    var all = [];
+    function read(url) {
+      if (seen[url] || pages >= 200) {
+        return Promise.reject(new Error("顧客一覧のページングを安全に完了できませんでした。"));
+      }
+      seen[url] = true;
+      pages += 1;
+      return self._get(url).then(function(data) {
+        all = all.concat(parseRestItems(data));
+        var next = parseNextLink(data);
+        if (!next) return all;
+        if (!isSafeNextLink(next, self.baseOrigin, self.baseSitePath)) {
+          throw new Error("顧客一覧の継続URLが許可されていません。");
+        }
+        return read(next);
+      });
+    }
+    return read(endpointUrl);
+  };
+
   /**
    * 顧客一覧の取得 (CustomersV1)
    * 5000件閾値対策: インデックス列 DedupState eq '通常' でフィルタし NameNormalized 昇順でソート
@@ -372,11 +399,10 @@
     var endpoint = this.siteUrl + "/_api/web/lists/getByTitle('CustomersV1')/items" +
       "?$select=Id,CustomerId,Title,CustomerType,CustomerStatus,SalesRep,Area,RegisteredOn,LastContactOn,NameNormalized,DedupState" +
       "&$filter=DedupState eq '通常'" +
-      "&$top=100" +
+      "&$top=5000" +
       "&$orderby=NameNormalized asc";
 
-    return this._get(endpoint).then(function(data) {
-      var items = parseRestItems(data);
+    return this._getAllPages(endpoint).then(function(items) {
       return items.map(function(item) {
         return {
           id: item.CustomerId || ("C" + item.Id),

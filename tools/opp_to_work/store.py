@@ -37,6 +37,7 @@ KEY_FIELDS = {
     "CustomersV1": "CustomerId",
     "Properties": "PropertyId",
     "WorkHistory": "WorkId",
+    "AfterService": "AfterServiceId",
     "ActivityLogs": None,
     "Opportunities": "OpportunityId",
 }
@@ -45,6 +46,7 @@ KEY_PATTERNS = {
     "CustomersV1": re.compile(r"^C[0-9]{4,}$"),
     "Properties": re.compile(r"^B[0-9]{4,}$"),
     "WorkHistory": re.compile(r"^W[0-9]{4,}$"),
+    "AfterService": re.compile(r"^AS-[0-9]{4,}$"),
     "Opportunities": re.compile(r"^OPP-[0-9]{4,}$"),
 }
 
@@ -53,6 +55,7 @@ SAMPLE_CSVS = (
     ("Properties", "properties.csv"),
     ("WorkHistory", "work_history.csv"),
     ("Opportunities", "opportunities.csv"),
+    ("AfterService", "after_service.csv"),
     ("ActivityLogs", "activity_logs.csv"),
 )
 
@@ -331,7 +334,7 @@ class SandboxStore:
         deferred_links: List[Tuple[str, int, str, str]] = []
         id_maps: Dict[str, Dict[str, int]] = {lname: {} for lname in store.lists_schema}
 
-        for lname in ("CustomersV1", "Properties", "WorkHistory", "Opportunities", "ActivityLogs"):
+        for lname in ("CustomersV1", "Properties", "WorkHistory", "Opportunities", "AfterService", "ActivityLogs"):
             fields = store.fields_by_list[lname]
             key_col = KEY_FIELDS[lname]
             for row in raw_rows.get(lname, []):
@@ -538,7 +541,9 @@ class SandboxStore:
                     val = _parse_number(val)
                 record[fname] = copy.deepcopy(val) if val != "" else None
             elif "default" in fdef:
-                record[fname] = fdef["default"]
+                default = fdef["default"]
+                record[fname] = (self.now().astimezone(JST).strftime("%Y-%m-%d")
+                                 if fdef["type"] == "DateTime" and default == "[today]" else default)
             else:
                 record[fname] = None
 

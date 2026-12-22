@@ -67,6 +67,16 @@ function Get-ChoiceFieldXml {
         $choiceNodes
 }
 
+function Get-DateTimeFieldXml {
+    param([Parameter(Mandatory = $true)]$Field)
+    # [today] is a SharePoint dynamic default token, not a date captured at
+    # provisioning time. Keep it literal so new items receive their own date.
+    return '<Field Type="DateTime" DisplayName="{0}" Name="{1}" StaticName="{1}" Format="DateOnly" Required="{2}"><Default>[today]</Default></Field>' -f `
+        [System.Security.SecurityElement]::Escape($Field.displayName), `
+        $Field.internalName, `
+        ([string][bool]$Field.required).ToUpperInvariant()
+}
+
 if ($PSCmdlet.ParameterSetName -eq 'XmlOnly') {
     return (Get-ChoiceFieldXml -Field $TestField)
 }
@@ -167,9 +177,14 @@ function Assert-PlanValues {
                         }
                     }
                 }
+                elseif ($f.type -eq 'DateTime') {
+                    if ($f.PSObject.Properties['default'] -and $null -ne $f.default -and [string]$f.default -ne '[today]') {
+                        throw 'PLAN_DATETIME_DEFAULT_NOT_TODAY'
+                    }
+                }
                 else {
                     if ($f.PSObject.Properties['default'] -and $null -ne $f.default) {
-                        throw 'PLAN_DEFAULT_ONLY_VALID_FOR_CHOICE'
+                        throw 'PLAN_DEFAULT_ONLY_VALID_FOR_CHOICE_OR_DATETIME'
                     }
                 }
             }
@@ -596,6 +611,10 @@ foreach ($s in $steps) {
             }
             elseif ($f.type -eq 'Choice' -and $f.PSObject.Properties['default'] -and $null -ne $f.default -and [string]$f.default -ne '') {
                 $xml = Get-ChoiceFieldXml -Field $f
+                Add-PnPFieldFromXml -List (Resolve-ListRef $s.list) -FieldXml $xml | Out-Null
+            }
+            elseif ($f.type -eq 'DateTime' -and $f.PSObject.Properties['default'] -and [string]$f.default -eq '[today]') {
+                $xml = Get-DateTimeFieldXml -Field $f
                 Add-PnPFieldFromXml -List (Resolve-ListRef $s.list) -FieldXml $xml | Out-Null
             }
             else {

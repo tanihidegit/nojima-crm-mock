@@ -44,6 +44,7 @@
             "見込み",
             "小口のみ"
           ],
+          "default": "見込み",
           "lookupList": null,
           "lookupField": null
         },
@@ -77,6 +78,7 @@
           "indexed": false,
           "unique": false,
           "choices": [],
+          "default": "[today]",
           "lookupList": null,
           "lookupField": null
         },
@@ -256,7 +258,7 @@
             "Area",
             "LastContactOn"
           ],
-          "rowLimit": 100
+          "rowLimit": 5000
         },
         {
           "name": "ステータス別",
@@ -267,7 +269,7 @@
             "CustomerStatus",
             "SalesRep"
           ],
-          "rowLimit": 100
+          "rowLimit": 5000
         }
       ]
     },
@@ -550,6 +552,10 @@
           "indexed": true,
           "unique": true,
           "choices": [],
+          "autoNumber": {
+            "prefix": "W",
+            "width": 5
+          },
           "lookupList": null,
           "lookupField": null
         },
@@ -1118,6 +1124,10 @@
           "indexed": true,
           "unique": true,
           "choices": [],
+          "autoNumber": {
+            "prefix": "OPP-",
+            "width": 4
+          },
           "lookupList": null,
           "lookupField": null
         },
@@ -1516,6 +1526,10 @@
           "indexed": true,
           "unique": true,
           "choices": [],
+          "autoNumber": {
+            "prefix": "AS-",
+            "width": 4
+          },
           "lookupList": null,
           "lookupField": null
         },

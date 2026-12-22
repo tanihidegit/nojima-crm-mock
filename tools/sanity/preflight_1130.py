@@ -24,8 +24,9 @@ ROOT = Path(__file__).resolve().parents[2]
 
 # provisioning/schema/lists.json を canonical JSON (sort_keys・区切り最小・ensure_ascii=False) にした sha256。
 # 改行コード差(CRLF/LF)を吸収するためファイルバイトではなく内容で固定する。
-# スキーマを意図して変更したら、独立レビューのうえここを更新する。基準: HIGH Vendors.MobilePhone の任意列追加。
-EXPECTED_CONTRACT_HASH = "596ae59950d04838d2638b1549c7b5a3b562e390a4489a44a1be20ac5c2fcd16"
+# スキーマを意図して変更したら、独立レビューのうえここを更新する。P1 の顧客既定値と
+# 自動採番は HIGH 領域であり、この pin 更新は独立レビューを受ける PR 内の変更である。
+EXPECTED_CONTRACT_HASH = "1b1eed13bf20bdc5d39695bdd78e1db7615fffac0300d43d3998afc0798194e8"
 SAMPLE_FILES = ("customers.csv", "properties.csv", "work_history.csv")
 DEFAULT_SAMPLE_ROWS = 30
 REQUIRED_DOCS = (

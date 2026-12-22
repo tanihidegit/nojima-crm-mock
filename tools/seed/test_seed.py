@@ -28,6 +28,7 @@ spec.loader.exec_module(gen)
 TYPES = {"Text", "Note", "Choice", "DateTime", "Number", "Currency", "Lookup", "Boolean", "User"}
 FIELD_KEYS = {"internalName", "displayName", "type", "required", "indexed", "unique", "choices", "lookupList", "lookupField"}
 LIMIT_KEYS = {"min", "max", "maxLength"}  # optional value limits (ActivityLogs only)
+AUTO_NUMBER_KEYS = {"prefix", "width"}
 VIEW_KEYS = {"name", "query", "fields", "rowLimit"}
 LIST_KEYS = {"name", "internalName", "template", "fields", "views"}
 NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,31}$")
@@ -51,7 +52,8 @@ class SchemaTests(unittest.TestCase):
             self.assertEqual(len(names), len(set(names)), l["name"] + ": internalNames unique")
             self.assertLessEqual(sum(1 for f in l["fields"] if f["indexed"]), 20, "index limit 20")
             for f in l["fields"]:
-                self.assertIn(set(f) - LIMIT_KEYS, (FIELD_KEYS, FIELD_KEYS | {"default"}), f["internalName"])
+                field_keys = set(f) - LIMIT_KEYS
+                self.assertIn(field_keys - {"autoNumber"}, (FIELD_KEYS, FIELD_KEYS | {"default"}), f["internalName"])
                 if set(f) & LIMIT_KEYS:
                     self.assertIn(l["internalName"], ("ActivityLogs", "Opportunities", "CustomerImportLedger"), "limits are new-list only (existing columns are untouched)")
                 self.assertRegex(f["internalName"], NAME_RE)
@@ -66,8 +68,16 @@ class SchemaTests(unittest.TestCase):
                 else:
                     self.assertEqual(f["choices"], [])
                 if "default" in f:
-                    self.assertEqual(f["type"], "Choice", f["internalName"])
-                    self.assertIn(f["default"], f["choices"], f["internalName"])
+                    if f["type"] == "Choice":
+                        self.assertIn(f["default"], f["choices"], f["internalName"])
+                    else:
+                        self.assertEqual("DateTime", f["type"], f["internalName"])
+                        self.assertEqual("[today]", f["default"], f["internalName"])
+                if "autoNumber" in f:
+                    self.assertEqual(("Text", True, True), (f["type"], f["required"], f["unique"]), f["internalName"])
+                    self.assertEqual(AUTO_NUMBER_KEYS, set(f["autoNumber"]), f["internalName"])
+                    self.assertRegex(f["autoNumber"]["prefix"], r"^[A-Z]+-?$")
+                    self.assertIn(f["autoNumber"]["width"], range(4, 13))
 
     def test_dedup_state_has_explicit_default(self):
         field = next(f for f in LISTS["CustomersV1"]["fields"]

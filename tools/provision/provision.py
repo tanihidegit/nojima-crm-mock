@@ -202,12 +202,29 @@ def validate_schema(schema):
                 raise SchemaError("%s.%s: choices only valid for Choice" % (n, fn))
             if "default" in f:
                 dval = f["default"]
-                if t != "Choice":
-                    raise SchemaError("%s.%s: default only valid for Choice" % (n, fn))
-                if not isinstance(dval, str) or not dval:
-                    raise SchemaError("%s.%s: Choice default must be a non-empty string" % (n, fn))
-                if dval not in ch:
-                    raise SchemaError("%s.%s: Choice default %r not in choices" % (n, fn, dval))
+                if t == "Choice":
+                    if not isinstance(dval, str) or not dval:
+                        raise SchemaError("%s.%s: Choice default must be a non-empty string" % (n, fn))
+                    if dval not in ch:
+                        raise SchemaError("%s.%s: Choice default %r not in choices" % (n, fn, dval))
+                elif t == "DateTime":
+                    # SharePoint's supported dynamic default token.  Literal dates are
+                    # intentionally not accepted: a schema must not become stale.
+                    if dval != "[today]":
+                        raise SchemaError("%s.%s: DateTime default must be [today]" % (n, fn))
+                else:
+                    raise SchemaError("%s.%s: default only valid for Choice or DateTime" % (n, fn))
+            if "autoNumber" in f:
+                auto = f["autoNumber"]
+                if (t != "Text" or not f.get("required") or not f.get("unique")
+                        or not f.get("indexed")):
+                    raise SchemaError("%s.%s: autoNumber requires required, unique, indexed Text" % (n, fn))
+                if not isinstance(auto, dict):
+                    raise SchemaError("%s.%s: autoNumber must be an object" % (n, fn))
+                prefix, width = auto.get("prefix"), auto.get("width")
+                if (not isinstance(prefix, str) or not re.fullmatch(r"[A-Z]+-?", prefix)
+                        or not isinstance(width, int) or isinstance(width, bool) or not 4 <= width <= 12):
+                    raise SchemaError("%s.%s: invalid autoNumber" % (n, fn))
             if t == "Lookup":
                 tl, tf = f.get("lookupList"), f.get("lookupField")
                 if not isinstance(tl, str) or tl.lower() not in by_name:
@@ -282,8 +299,8 @@ def _field(f):
          "type": f["type"], "required": bool(f.get("required", False))}
     if f["type"] == "Choice":
         d["choices"] = list(f["choices"])
-        if "default" in f and f["default"] is not None:
-            d["default"] = f["default"]
+    if "default" in f and f["default"] is not None:
+        d["default"] = f["default"]
     if f["type"] == "Lookup":
         d["lookupList"] = f["lookupList"]
         d["lookupField"] = f["lookupField"]

@@ -373,6 +373,25 @@ class NodeUnitAndIntegrationTests(unittest.TestCase):
         """
         self.run_node_script(script)
 
+    def test_customer_list_follows_only_safe_continuation_pages(self):
+        script = """
+        let calls = 0;
+        const loc = { origin: "https://nojimak.sharepoint.com", pathname: "/sites/nojima-crm-sandbox/SiteAssets/index.html", href: "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox/SiteAssets/index.html" };
+        const ds = new SPRest.SharePointRestDataSource({ location: loc, fetch: async (url) => {
+          calls += 1;
+          if (calls === 1) {
+            assert.ok(url.includes("$top=5000"));
+            return { ok: true, json: async () => ({ value: [{ Id: 1, CustomerId: "C2001", Title: "一件目" }], "@odata.nextLink": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox/_api/web/lists/getByTitle('CustomersV1')/items?$skiptoken=next" }) };
+          }
+          assert.ok(url.includes("$skiptoken=next"));
+          return { ok: true, json: async () => ({ value: [{ Id: 2, CustomerId: "C2002", Title: "二件目" }] }) };
+        }});
+        const rows = await ds.getCustomers();
+        assert.strictEqual(calls, 2);
+        assert.deepStrictEqual(rows.map(x => x.id), ["C2001", "C2002"]);
+        """
+        self.run_node_script(script)
+
     def test_mutant_and_boundary_cases(self):
         """変異テスト (境界ケース・異常系)"""
         script = """

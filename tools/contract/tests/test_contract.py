@@ -574,13 +574,16 @@ class ContractFileTests(unittest.TestCase):
 
 # Issue #95 phase 1 (Salesforce retirement): add-only schema extension. Existing columns are pinned by fingerprint.
 EXISTING_COLUMNS = {   # sha256 of the canonical JSON of the fields as of main e8e0642 (before this change)
-    "CustomersV1": ("962b9b19888ae6636d4b0c9e7988fe944ebb5fcf7db56eff87254dab7bd01bf8", 11),
+    # P1: CustomerStatus default=見込み and RegisteredOn default=[today] are an
+    # explicitly reviewed HIGH schema change; no columns were added or reordered.
+    "CustomersV1": ("56acbd156a27d100be269a3767fd46a19711535af15dd0a3d23448042de1411d", 11),
     "Properties": ("5a362ba7cfd587082615aebe31a0e7c143cafe560e92327df0f4eaa6c4beb0c2", 7),
     # WorkHistory: 8フェーズ化(WorkStatus.choices を 計画/施工中/完成引渡済 → 図面確定〜引き渡し の8値へ)に伴い再計測。変更はこの1列の choices のみ。
     # 商談↔工事紐づき: Source に『Opportunity転記』、WorkType に『新築』を追加（choices のみ）。Q1/Q2 PO承認(HIGH, Refs #60 #45)。
     # Power Automate 連携同期: Source に『Opportunity転記(廃棄)』を追加（choices のみ、非破壊）。
-    "WorkHistory": ("641efd327b87a4e2c8a5e006842129e8cad95c742a703dbcb469b85d49731244", 16),
-    "CustomersV1": ("962b9b19888ae6636d4b0c9e7988fe944ebb5fcf7db56eff87254dab7bd01bf8", 11),
+    # P1: WorkId autoNumber={prefix: W, width: 5} is an explicitly reviewed
+    # HIGH schema change that removes manual identifier entry.
+    "WorkHistory": ("c524f40621680ddce0cd5cf21af74a2972689fae8a70df389346b1ff8d7accb0", 16),
 }
 # (list, internalName, type, indexed, choices)
 ADDED_COLUMNS = [

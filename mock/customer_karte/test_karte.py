@@ -451,21 +451,21 @@ class Scale1000CustomerQA(unittest.TestCase):
     def without_scripts(dom):
         return re.sub(r"<script.*?</script>", "", dom, flags=re.S)
 
-    def test_1000_render_and_list_cap(self):
-        # 1,000件でも描画でき、一覧は100件で打ち切って「他 900件」を示す（打ち切りを外すと1000個になり失敗する）
+    def test_1000_render_has_total_and_more_control(self):
+        # 初期DOMは軽量に100件だが、全1,000件を取得済みとして件数と継続表示を示す。
         dom = render_with_data(self.browser, self.dataset, "C0001")
         self.assertIn("青山 恒一(架空)", dom)
         self.assertIn("1000件", dom)
         cl = self.custlist(dom)
-        self.assertEqual(100, cl.count("<button"))
-        self.assertIn("他 900件", cl)
+        self.assertEqual(101, cl.count("<button"))  # 100行 + 「さらに表示」
+        self.assertIn("残り 900件", cl)
         self.assertEqual(1, len(re.findall(r'aria-current="true"', cl)))
 
     def test_1000_selected_customer_beyond_cap_stays_visible_and_marked(self):
         # 先頭100件の外の顧客(C0500)を直接開いても、一覧に残り aria-current が付く
         dom = render_with_data(self.browser, self.dataset, "C0500")
         cl = self.custlist(dom)
-        self.assertEqual(101, cl.count("<button"))
+        self.assertEqual(102, cl.count("<button"))  # 100行 + 選択行 + 「さらに表示」
         self.assertRegex(cl, r'data-cid="C0500"[^>]*aria-current="true"')
         self.assertEqual(1, len(re.findall(r'aria-current="true"', cl)))
         self.assertIn("C0500", re.search(r'id="karte"[^>]*', dom).group(0))

@@ -1,8 +1,8 @@
 {
   "generator": "tools/views_gen/generate.py",
   "status": "unverified: not applied to or checked against any SharePoint tenant",
-  "schemaSha256": "43e99b94e1cfda2c6b45d605240a0f7fe7b1b73b7ebedd08f1303127c28372f1",
-  "specSha256": "f82ee8a155ed6d0ec5935fabdf38fda116a4b58aca6f6089113fc41528c819a8",
+  "schemaSha256": "7a7e6ab521c21f2e973f56e20eac9e4dd596a70c6db5590e13a95648bfc1a8dd",
+  "specSha256": "057eb5ac4f552717790612b5cf0b8225890d43cecca6d8b38ed63201c290020c",
   "lists": [
     {
       "list": "CustomersV1",
@@ -33,7 +33,7 @@
               "ascending": true
             }
           ],
-          "rowLimit": 100,
+          "rowLimit": 5000,
           "caml": "<Where><Eq><FieldRef Name=\"DedupState\"/><Value Type=\"Text\">通常</Value></Eq></Where><OrderBy><FieldRef Name=\"NameNormalized\"/></OrderBy>",
           "specStatus": "PROPOSED_DIFF_FROM_25",
           "safety": {
@@ -118,7 +118,7 @@
               "ascending": true
             }
           ],
-          "rowLimit": 100,
+          "rowLimit": 5000,
           "caml": "<GroupBy Collapse=\"TRUE\" GroupLimit=\"30\"><FieldRef Name=\"CustomerStatus\"/></GroupBy><OrderBy><FieldRef Name=\"CustomerId\"/></OrderBy>",
           "specStatus": "EXISTS_IN_25",
           "safety": {
