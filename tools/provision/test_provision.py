@@ -427,7 +427,7 @@ class ExecutorStaticChecks(unittest.TestCase):
         self.assertNotIn("ClientSecret", self.src)
 
     def test_choice_default_executor_handlers_present(self):
-        for needle in ("Get-ChoiceFieldXml", "<Default>{0}</Default>", "Add-PnPFieldFromXml",
+        for needle in ("Get-ChoiceFieldXml", "Get-DateTimeFieldXml", "<Default>[today]</Default>", "Add-PnPFieldFromXml",
                        "PLAN_DEFAULT_ONLY_VALID_FOR_CHOICE", "PLAN_DEFAULT_NOT_ALLOWED_ON_LOOKUP",
                        "PLAN_CHOICE_DEFAULT_NOT_IN_CHOICES"):
             self.assertIn(needle, self.src)
@@ -672,6 +672,22 @@ class ExecutorPowerShellExecutionTests(unittest.TestCase):
         self.assertIn('<CHOICE>通常</CHOICE>', out)
         self.assertIn('<CHOICE>重複候補</CHOICE>', out)
         self.assertIn('<CHOICE>統合済</CHOICE>', out)
+
+    def test_xml_command_construction_for_datetime_today_default(self):
+        ps_script = os.path.join(HERE, "Invoke-Provision.ps1")
+        code = (
+            f"$f = [pscustomobject]@{{ internalName='RegisteredOn'; displayName='登録日'; "
+            f"type='DateTime'; required=$false; default='[today]' }}; "
+            f"& '{ps_script}' -TestDateTimeXml -TestField $f"
+        )
+        res = self._run_ps(["-Command", code])
+        self.assertEqual(res.returncode, 0, res.stderr)
+        out = res.stdout.strip()
+        self.assertIn('<Field Type="DateTime"', out)
+        self.assertIn('DisplayName="登録日"', out)
+        self.assertIn('Name="RegisteredOn"', out)
+        self.assertIn('Format="DateOnly"', out)
+        self.assertIn('<Default>[today]</Default>', out)
 
     def test_xml_command_construction_escapes_special_characters(self):
         ps_script = os.path.join(HERE, "Invoke-Provision.ps1")

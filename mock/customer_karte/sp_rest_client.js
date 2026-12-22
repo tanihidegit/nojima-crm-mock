@@ -33,6 +33,10 @@
   var ALLOWED_ORIGIN = "https://" + ALLOWED_HOST;
   var ALLOWED_SITE_PATH = "/sites/nojima-crm-sandbox";
   var FORBIDDEN_KEYWORD = "nojima-crm-mock";
+  // Direct REST is used here, not a Power Apps non-delegable query.  Do not
+  // silently claim a complete customer search past the reviewed result bound.
+  var MAX_CUSTOMER_RESULTS = 5000;
+  var MAX_CUSTOMER_PAGES = 50;
 
   /**
    * プレビュー用サンドボックス iframe (about:srcdoc / blob:) かどうかを判定する
@@ -364,6 +368,40 @@
     });
   };
 
+  // Follow only validated continuation URLs.  The initial page is deliberately
+  // not the result limit: the navigation/search count must cover every matching
+  // customer, including customers created after the first 100 rows.
+  SharePointRestDataSource.prototype._getAllPages = function(endpointUrl) {
+    var self = this;
+    var seen = {};
+    var pages = 0;
+    var all = [];
+    function read(url) {
+      if (seen[url] || pages >= MAX_CUSTOMER_PAGES) {
+        return Promise.reject(new Error("顧客一覧のページングを安全に完了できませんでした。"));
+      }
+      seen[url] = true;
+      pages += 1;
+      return self._get(url).then(function(data) {
+        var pageItems = parseRestItems(data);
+        if (all.length + pageItems.length > MAX_CUSTOMER_RESULTS) {
+          throw new Error("顧客検索は5,000件を超えました。全件検索は停止しました。顧客ID等のサーバー側絞り込みを追加するまで、Power Apps の非委任検索を使用しないでください。");
+        }
+        all = all.concat(pageItems);
+        var next = parseNextLink(data);
+        if (!next) return all;
+        if (all.length >= MAX_CUSTOMER_RESULTS) {
+          throw new Error("顧客検索は5,000件を超えました。全件検索は停止しました。顧客ID等のサーバー側絞り込みを追加するまで、Power Apps の非委任検索を使用しないでください。");
+        }
+        if (!isSafeNextLink(next, self.baseOrigin, self.baseSitePath)) {
+          throw new Error("顧客一覧の継続URLが許可されていません。");
+        }
+        return read(next);
+      });
+    }
+    return read(endpointUrl);
+  };
+
   /**
    * 顧客一覧の取得 (CustomersV1)
    * 5000件閾値対策: インデックス列 DedupState eq '通常' でフィルタし NameNormalized 昇順でソート
@@ -372,11 +410,10 @@
     var endpoint = this.siteUrl + "/_api/web/lists/getByTitle('CustomersV1')/items" +
       "?$select=Id,CustomerId,Title,CustomerType,CustomerStatus,SalesRep,Area,RegisteredOn,LastContactOn,NameNormalized,DedupState" +
       "&$filter=DedupState eq '通常'" +
-      "&$top=100" +
+      "&$top=5000" +
       "&$orderby=NameNormalized asc";
 
-    return this._get(endpoint).then(function(data) {
-      var items = parseRestItems(data);
+    return this._getAllPages(endpoint).then(function(items) {
       return items.map(function(item) {
         return {
           id: item.CustomerId || ("C" + item.Id),
@@ -588,6 +625,7 @@
     ALLOWED_HOST: ALLOWED_HOST,
     ALLOWED_ORIGIN: ALLOWED_ORIGIN,
     ALLOWED_SITE_PATH: ALLOWED_SITE_PATH,
-    FORBIDDEN_KEYWORD: FORBIDDEN_KEYWORD
+    FORBIDDEN_KEYWORD: FORBIDDEN_KEYWORD,
+    MAX_CUSTOMER_RESULTS: MAX_CUSTOMER_RESULTS
   };
 }));

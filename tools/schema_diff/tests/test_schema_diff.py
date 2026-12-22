@@ -627,8 +627,8 @@ class DiscrepancyTests(Base):
         self.assert_detected(different, "DEFAULT_DIFF", "CustomersV1", "DedupState")
 
         def extra(m):
-            find(m, "CustomersV1", "CustomerStatus")["default"] = "OB"
-        self.assert_detected(extra, "DEFAULT_EXTRA", "CustomersV1", "CustomerStatus", exit_code=0)
+            find(m, "CustomersV1", "CustomerType")["default"] = "OB"
+        self.assert_detected(extra, "DEFAULT_EXTRA", "CustomersV1", "CustomerType", exit_code=0)
 
     def test_properties_not_reported_by_the_snapshot_are_unverifiable_not_silently_ok(self):
         for fmt, drop in (("simple", ("indexed", "unique")), ("graph", ("indexed", "enforceUniqueValues")), ("sharepoint-rest", ("Indexed", "EnforceUniqueValues"))):

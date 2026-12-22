@@ -37,8 +37,9 @@ param(
     [Parameter(ParameterSetName = 'Plan')][string]$ClientId,
     [Parameter(ParameterSetName = 'Plan')][Parameter(ParameterSetName = 'PreflightTestOnly')][string]$ChangeLogPath,
     [Parameter(ParameterSetName = 'Plan')][Parameter(ParameterSetName = 'PreflightTestOnly')][string[]]$Lists,
-    [Parameter(Mandatory = $true, ParameterSetName = 'XmlOnly')][switch]$TestChoiceXml,
-    [Parameter(Mandatory = $true, ParameterSetName = 'XmlOnly')][psobject]$TestField,
+    [Parameter(Mandatory = $true, ParameterSetName = 'ChoiceXmlOnly')][switch]$TestChoiceXml,
+    [Parameter(Mandatory = $true, ParameterSetName = 'DateTimeXmlOnly')][switch]$TestDateTimeXml,
+    [Parameter(Mandatory = $true, ParameterSetName = 'ChoiceXmlOnly')][Parameter(Mandatory = $true, ParameterSetName = 'DateTimeXmlOnly')][psobject]$TestField,
     [Parameter(Mandatory = $true, ParameterSetName = 'RedirectGuardOnly')][switch]$TestRedirectGuard,
     [Parameter(Mandatory = $true, ParameterSetName = 'RedirectGuardOnly')][string]$TestTargetUrl,
     [Parameter(Mandatory = $true, ParameterSetName = 'RedirectGuardOnly')][string]$TestFinalUrl,
@@ -67,8 +68,21 @@ function Get-ChoiceFieldXml {
         $choiceNodes
 }
 
-if ($PSCmdlet.ParameterSetName -eq 'XmlOnly') {
+function Get-DateTimeFieldXml {
+    param([Parameter(Mandatory = $true)]$Field)
+    # [today] is a SharePoint dynamic default token, not a date captured at
+    # provisioning time. Keep it literal so new items receive their own date.
+    return '<Field Type="DateTime" DisplayName="{0}" Name="{1}" StaticName="{1}" Format="DateOnly" Required="{2}"><Default>[today]</Default></Field>' -f `
+        [System.Security.SecurityElement]::Escape($Field.displayName), `
+        $Field.internalName, `
+        ([string][bool]$Field.required).ToUpperInvariant()
+}
+
+if ($PSCmdlet.ParameterSetName -eq 'ChoiceXmlOnly') {
     return (Get-ChoiceFieldXml -Field $TestField)
+}
+if ($PSCmdlet.ParameterSetName -eq 'DateTimeXmlOnly') {
+    return (Get-DateTimeFieldXml -Field $TestField)
 }
 
 $scriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
@@ -167,9 +181,14 @@ function Assert-PlanValues {
                         }
                     }
                 }
+                elseif ($f.type -eq 'DateTime') {
+                    if ($f.PSObject.Properties['default'] -and $null -ne $f.default -and [string]$f.default -ne '[today]') {
+                        throw 'PLAN_DATETIME_DEFAULT_NOT_TODAY'
+                    }
+                }
                 else {
                     if ($f.PSObject.Properties['default'] -and $null -ne $f.default) {
-                        throw 'PLAN_DEFAULT_ONLY_VALID_FOR_CHOICE'
+                        throw 'PLAN_DEFAULT_ONLY_VALID_FOR_CHOICE_OR_DATETIME'
                     }
                 }
             }
@@ -596,6 +615,10 @@ foreach ($s in $steps) {
             }
             elseif ($f.type -eq 'Choice' -and $f.PSObject.Properties['default'] -and $null -ne $f.default -and [string]$f.default -ne '') {
                 $xml = Get-ChoiceFieldXml -Field $f
+                Add-PnPFieldFromXml -List (Resolve-ListRef $s.list) -FieldXml $xml | Out-Null
+            }
+            elseif ($f.type -eq 'DateTime' -and $f.PSObject.Properties['default'] -and [string]$f.default -eq '[today]') {
+                $xml = Get-DateTimeFieldXml -Field $f
                 Add-PnPFieldFromXml -List (Resolve-ListRef $s.list) -FieldXml $xml | Out-Null
             }
             else {

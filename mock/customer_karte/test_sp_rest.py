@@ -79,6 +79,8 @@ class StaticSecurityChecks(unittest.TestCase):
         self.assertIn('var requestedDs = isServedFromSandbox ? "sp" : "local";', self.html_src)
         self.assertIn('function renderSpErrorState(', self.html_src)
         self.assertIn('var projects=spDs ? D.projects.slice()', self.html_src)
+        self.assertIn("MAX_CUSTOMER_RESULTS=5000", self.html_src)
+        self.assertIn("Power Apps の非委任検索を使用しないでください", self.html_src)
 
 
 class NodeUnitAndIntegrationTests(unittest.TestCase):
@@ -370,6 +372,40 @@ class NodeUnitAndIntegrationTests(unittest.TestCase):
         await assert.rejects(async () => {
             await blockedDs.getCustomers();
         }, /承認されたサンドボックス環境ではありません/);
+        """
+        self.run_node_script(script)
+
+    def test_customer_list_follows_only_safe_continuation_pages(self):
+        script = """
+        let calls = 0;
+        const loc = { origin: "https://nojimak.sharepoint.com", pathname: "/sites/nojima-crm-sandbox/SiteAssets/index.html", href: "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox/SiteAssets/index.html" };
+        const ds = new SPRest.SharePointRestDataSource({ location: loc, fetch: async (url) => {
+          calls += 1;
+          if (calls === 1) {
+            assert.ok(url.includes("$top=5000"));
+            return { ok: true, json: async () => ({ value: [{ Id: 1, CustomerId: "C2001", Title: "一件目" }], "@odata.nextLink": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox/_api/web/lists/getByTitle('CustomersV1')/items?$skiptoken=next" }) };
+          }
+          assert.ok(url.includes("$skiptoken=next"));
+          return { ok: true, json: async () => ({ value: [{ Id: 2, CustomerId: "C2002", Title: "二件目" }] }) };
+        }});
+        const rows = await ds.getCustomers();
+        assert.strictEqual(calls, 2);
+        assert.deepStrictEqual(rows.map(x => x.id), ["C2001", "C2002"]);
+        """
+        self.run_node_script(script)
+
+    def test_customer_list_fails_closed_above_5000_with_delegation_warning(self):
+        script = """
+        let calls = 0;
+        const loc = { origin: "https://nojimak.sharepoint.com", pathname: "/sites/nojima-crm-sandbox/SiteAssets/index.html", href: "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox/SiteAssets/index.html" };
+        const rows = Array.from({length: 5000}, (_, i) => ({ Id: i + 1, CustomerId: "C" + String(i + 1).padStart(4, "0"), Title: "上限検証" }));
+        const ds = new SPRest.SharePointRestDataSource({ location: loc, fetch: async () => {
+          calls += 1;
+          return { ok: true, json: async () => ({ value: rows, "@odata.nextLink": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox/_api/web/lists/getByTitle('CustomersV1')/items?$skiptoken=more" }) };
+        }});
+        await assert.rejects(async () => ds.getCustomers(), /5,000件.*Power Apps の非委任検索/);
+        assert.strictEqual(calls, 1);
+        assert.strictEqual(SPRest.MAX_CUSTOMER_RESULTS, 5000);
         """
         self.run_node_script(script)
 
