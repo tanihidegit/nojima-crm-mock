@@ -39,7 +39,8 @@ param(
     [Parameter(ParameterSetName = 'Plan')][Parameter(ParameterSetName = 'PreflightTestOnly')][string[]]$Lists,
     [Parameter(Mandatory = $true, ParameterSetName = 'ChoiceXmlOnly')][switch]$TestChoiceXml,
     [Parameter(Mandatory = $true, ParameterSetName = 'DateTimeXmlOnly')][switch]$TestDateTimeXml,
-    [Parameter(Mandatory = $true, ParameterSetName = 'ChoiceXmlOnly')][Parameter(Mandatory = $true, ParameterSetName = 'DateTimeXmlOnly')][psobject]$TestField,
+    [Parameter(Mandatory = $true, ParameterSetName = 'ConstraintXmlOnly')][switch]$TestConstraintXml,
+    [Parameter(Mandatory = $true, ParameterSetName = 'ChoiceXmlOnly')][Parameter(Mandatory = $true, ParameterSetName = 'DateTimeXmlOnly')][Parameter(Mandatory = $true, ParameterSetName = 'ConstraintXmlOnly')][psobject]$TestField,
     [Parameter(Mandatory = $true, ParameterSetName = 'RedirectGuardOnly')][switch]$TestRedirectGuard,
     [Parameter(Mandatory = $true, ParameterSetName = 'RedirectGuardOnly')][string]$TestTargetUrl,
     [Parameter(Mandatory = $true, ParameterSetName = 'RedirectGuardOnly')][string]$TestFinalUrl,
@@ -78,11 +79,44 @@ function Get-DateTimeFieldXml {
         ([string][bool]$Field.required).ToUpperInvariant()
 }
 
+function Get-ConstrainedFieldXml {
+    # Number min/max and Text maxLength are only expressible through field XML attributes,
+    # so constrained fields go through Add-PnPFieldFromXml (same pattern as Choice/DateTime).
+    param([Parameter(Mandatory = $true)]$Field)
+    $inv = [System.Globalization.CultureInfo]::InvariantCulture
+    $attrs = ''
+    if ($Field.type -eq 'Number') {
+        if ($Field.PSObject.Properties['min'] -and $null -ne $Field.min) { $attrs += ' Min="{0}"' -f ([double]$Field.min).ToString('R', $inv) }
+        if ($Field.PSObject.Properties['max'] -and $null -ne $Field.max) { $attrs += ' Max="{0}"' -f ([double]$Field.max).ToString('R', $inv) }
+    }
+    elseif ($Field.type -eq 'Text') {
+        $attrs += ' MaxLength="{0}"' -f ([int]$Field.maxLength)
+    }
+    return '<Field Type="{0}" DisplayName="{1}" Name="{2}" StaticName="{2}" Required="{3}"{4} />' -f `
+        $Field.type, `
+        [System.Security.SecurityElement]::Escape($Field.displayName), `
+        $Field.internalName, `
+        ([string][bool]$Field.required).ToUpperInvariant(), `
+        $attrs
+}
+
+function Test-FieldHasConstraint {
+    param([Parameter(Mandatory = $true)]$Field)
+    if ($Field.type -eq 'Number') {
+        return (($Field.PSObject.Properties['min'] -and $null -ne $Field.min) -or ($Field.PSObject.Properties['max'] -and $null -ne $Field.max))
+    }
+    if ($Field.type -eq 'Text') { return ($Field.PSObject.Properties['maxLength'] -and $null -ne $Field.maxLength) }
+    return $false
+}
+
 if ($PSCmdlet.ParameterSetName -eq 'ChoiceXmlOnly') {
     return (Get-ChoiceFieldXml -Field $TestField)
 }
 if ($PSCmdlet.ParameterSetName -eq 'DateTimeXmlOnly') {
     return (Get-DateTimeFieldXml -Field $TestField)
+}
+if ($PSCmdlet.ParameterSetName -eq 'ConstraintXmlOnly') {
+    return (Get-ConstrainedFieldXml -Field $TestField)
 }
 
 $scriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
@@ -156,6 +190,15 @@ function Assert-PlanValues {
                 if ([string]$f.internalName -cnotmatch $script:NameRx) { throw 'PLAN_INVALID_FIELD_NAME' }
                 if ($types -cnotcontains [string]$f.type) { throw 'PLAN_INVALID_FIELD_TYPE' }
                 if ([string]$f.displayName -match '[\x00-\x1f]' -or [string]::IsNullOrWhiteSpace($f.displayName)) { throw 'Plan value rejected (displayName)' }
+                foreach ($ck in @('min', 'max')) {
+                    if ($f.PSObject.Properties[$ck] -and $null -ne $f.$ck) {
+                        if ($f.type -ne 'Number' -or ($f.$ck -isnot [int] -and $f.$ck -isnot [long] -and $f.$ck -isnot [double])) { throw 'PLAN_INVALID_FIELD_CONSTRAINT' }
+                    }
+                }
+                if ($f.PSObject.Properties['min'] -and $f.PSObject.Properties['max'] -and $null -ne $f.min -and $null -ne $f.max -and [double]$f.min -gt [double]$f.max) { throw 'PLAN_INVALID_FIELD_CONSTRAINT' }
+                if ($f.PSObject.Properties['maxLength'] -and $null -ne $f.maxLength) {
+                    if ($f.type -ne 'Text' -or ($f.maxLength -isnot [int] -and $f.maxLength -isnot [long]) -or $f.maxLength -lt 1 -or $f.maxLength -gt 255) { throw 'PLAN_INVALID_FIELD_CONSTRAINT' }
+                }
                 if ($f.type -eq 'Lookup') {
                     if ([string]$f.lookupList -cnotmatch $script:NameRx) { throw 'PLAN_INVALID_LOOKUP_LIST' }
                     if ([string]$f.lookupField -cnotmatch $script:NameRx) { throw 'PLAN_INVALID_LOOKUP_FIELD' }
@@ -619,6 +662,10 @@ foreach ($s in $steps) {
             }
             elseif ($f.type -eq 'DateTime' -and $f.PSObject.Properties['default'] -and [string]$f.default -eq '[today]') {
                 $xml = Get-DateTimeFieldXml -Field $f
+                Add-PnPFieldFromXml -List (Resolve-ListRef $s.list) -FieldXml $xml | Out-Null
+            }
+            elseif (Test-FieldHasConstraint -Field $f) {
+                $xml = Get-ConstrainedFieldXml -Field $f
                 Add-PnPFieldFromXml -List (Resolve-ListRef $s.list) -FieldXml $xml | Out-Null
             }
             else {

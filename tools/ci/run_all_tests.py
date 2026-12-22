@@ -91,6 +91,9 @@ SUITES = [
     Suite(name="terminology_check", path="tools/terminology/check_terms.py", kind="script_check", warning_only=True),
     Suite(name="opp_to_work", path="tools/opp_to_work/tests/test_opp_to_work.py", min_tests=25),
     Suite(name="powerapps_inspection_spec", path="tools/powerapps/tests/test_inspection_spec_check.py", min_tests=9),
+    Suite(name="powerapps_equipment_spec", path="tools/powerapps/tests/test_equipment_spec_check.py", min_tests=3),
+    Suite(name="opp_lifecycle_acceptance", path="tools/opp_to_work/tests/test_opportunity_lifecycle_acceptance.py", min_tests=5),
+    Suite(name="sandbox_client_watchdog", path="tools/sandbox_client/tests/test_watchdog.py", min_tests=9),
 ]
 
 

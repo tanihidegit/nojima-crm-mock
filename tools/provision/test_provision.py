@@ -1382,5 +1382,142 @@ class SalesforceRetirePhase1PlanTests(unittest.TestCase):
                 self.assertNotIn("default", s["field"])
 
 
+class FieldConstraintAndLimitTests(unittest.TestCase):
+    """Number min/max・Text maxLength の検証/計画への引き継ぎ、および SharePoint 上限(索引20/ビュー内Lookup12)。"""
+
+    ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+
+    @staticmethod
+    def _schema():
+        return {"schemaVersion": 1, "lists": [{
+            "name": "T", "internalName": "T", "template": "genericList",
+            "fields": [
+                {"internalName": "Pct", "displayName": "率", "type": "Number", "min": 0, "max": 100},
+                {"internalName": "Memo", "displayName": "メモ", "type": "Text", "maxLength": 50},
+                {"internalName": "Body", "displayName": "本文", "type": "Note", "maxLength": 2000},
+            ], "views": []}]}
+
+    def test_constraints_are_carried_into_plan_fields(self):
+        steps = {s["field"]["internalName"]: s["field"]
+                 for s in p.build_plan(self._schema())["steps"] if s["action"] == "add_field"}
+        self.assertEqual((0, 100), (steps["Pct"]["min"], steps["Pct"]["max"]))
+        self.assertEqual(50, steps["Memo"]["maxLength"])
+        self.assertNotIn("maxLength", steps["Body"])  # Note は SharePoint 側に長さ属性なし(クライアント契約のみ)
+
+    def test_invalid_constraints_rejected(self):
+        bad = {
+            "min on text": lambda f: f[1].update(min=0),
+            "min not number": lambda f: f[0].update(min="0"),
+            "min bool": lambda f: f[0].update(min=True),
+            "min above max": lambda f: f[0].update(min=101),
+            "maxLength on number": lambda f: f[0].update(maxLength=5),
+            "maxLength zero": lambda f: f[1].update(maxLength=0),
+            "maxLength str": lambda f: f[2].update(maxLength="10"),
+            "text maxLength > 255": lambda f: f[1].update(maxLength=256),
+        }
+        for name, mutate in bad.items():
+            with self.subTest(case=name):
+                s = self._schema()
+                mutate(s["lists"][0]["fields"])
+                with self.assertRaises(p.SchemaError):
+                    p.validate_schema(s)
+
+    def test_index_limit_enforced(self):
+        s = self._schema()
+        s["lists"][0]["fields"] = [{"internalName": "F%d" % i, "displayName": "f", "type": "Text", "indexed": True}
+                                    for i in range(p.MAX_INDEXED_COLUMNS)]
+        self.assertTrue(p.validate_schema(s))
+        s["lists"][0]["fields"].append({"internalName": "Extra", "displayName": "e", "type": "Text", "indexed": True})
+        with self.assertRaises(p.SchemaError):
+            p.validate_schema(s)
+
+    def test_view_lookup_person_limit_enforced(self):
+        n = p.MAX_VIEW_LOOKUP_PERSON_COLUMNS + 1
+        s = {"schemaVersion": 1, "lists": [
+            {"name": "P", "internalName": "P", "template": "genericList",
+             "fields": [{"internalName": "Code", "displayName": "c", "type": "Text", "indexed": True, "unique": True}], "views": []},
+            {"name": "C", "internalName": "C", "template": "genericList",
+             "fields": [{"internalName": "U%d" % i, "displayName": "u", "type": "User"} for i in range(n)],
+             "views": [{"name": "v", "query": "", "fields": ["U%d" % i for i in range(n)]}]}]}
+        with self.assertRaises(p.SchemaError):
+            p.validate_schema(s)
+        s["lists"][1]["views"][0]["fields"].pop()
+        self.assertTrue(p.validate_schema(s))
+
+    def test_committed_schema_passes_new_limits_and_keeps_constraints(self):
+        with open(os.path.join(self.ROOT, "provisioning", "schema", "lists.json"), encoding="utf-8") as f:
+            schema = json.load(f)
+        plan = p.build_plan(schema)
+        carried = {(s["list"], s["field"]["internalName"]) for s in plan["steps"]
+                   if s["action"] == "add_field" and any(k in s["field"] for k in ("min", "max", "maxLength"))}
+        self.assertIn(("Opportunities", "Probability"), carried)
+        self.assertIn(("ActivityLogs", "DurationMinutes"), carried)
+        self.assertIn(("Opportunities", "DecisionMaker"), carried)
+
+    def test_executor_handles_constraints(self):
+        with open(os.path.join(HERE, "Invoke-Provision.ps1"), encoding="utf-8") as f:
+            src = f.read()
+        for needle in ("Get-ConstrainedFieldXml", "Test-FieldHasConstraint", "PLAN_INVALID_FIELD_CONSTRAINT"):
+            self.assertIn(needle, src)
+
+
+class ConstraintXmlPowerShellTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import shutil
+        cls.ps_cmd = shutil.which("pwsh") or shutil.which("powershell")
+        if not cls.ps_cmd:
+            raise unittest.SkipTest("Neither pwsh nor powershell found")
+
+    def _xml(self, fields):
+        res = subprocess.run(
+            [self.ps_cmd, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
+             "$f = [pscustomobject]@{%s}; & '%s' -TestConstraintXml -TestField $f"
+             % (fields, os.path.join(HERE, "Invoke-Provision.ps1"))],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.assertEqual(res.returncode, 0, decode_ps_output(res.stderr))
+        return decode_ps_output(res.stdout).strip()
+
+    def test_number_min_max_xml(self):
+        out = self._xml("internalName='Pct'; displayName='率'; type='Number'; required=$false; min=0; max=100")
+        self.assertIn('<Field Type="Number"', out)
+        self.assertIn('Min="0"', out)
+        self.assertIn('Max="100"', out)
+
+    def test_number_fractional_min_is_culture_invariant(self):
+        out = self._xml("internalName='N'; displayName='n'; type='Number'; required=$false; min=0.5")
+        self.assertIn('Min="0.5"', out)
+        self.assertNotIn("Max=", out)
+
+    def test_text_maxlength_xml(self):
+        out = self._xml("internalName='M'; displayName='a & b'; type='Text'; required=$true; maxLength=255")
+        self.assertIn('MaxLength="255"', out)
+        self.assertIn('Required="TRUE"', out)
+        self.assertIn('DisplayName="a &amp; b"', out)
+
+
+class DesignDocSchemaDriftTests(unittest.TestCase):
+    """docs/flows/opportunity_to_work_power_automate_design.md §3.1 の列数・索引数が lists.json と一致すること。"""
+
+    ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+
+    def test_pa_design_summary_table_matches_lists_json(self):
+        import re
+        with open(os.path.join(self.ROOT, "provisioning", "schema", "lists.json"), encoding="utf-8") as f:
+            lists = {l["internalName"]: l for l in json.load(f)["lists"]}
+        with open(os.path.join(self.ROOT, "docs", "flows", "opportunity_to_work_power_automate_design.md"),
+                  encoding="utf-8") as f:
+            doc = f.read()
+        checked = 0
+        for m in re.finditer(r"^\| `(\w+)`（[^|]*）\s*\|\s*(\d+) \(\+`Title`\)\s*\|\s*\**(\d+) / 20", doc, re.M):
+            name, cols, idx = m.group(1), int(m.group(2)), int(m.group(3))
+            fields = lists[name]["fields"]
+            with self.subTest(list=name):
+                self.assertEqual(len(fields), cols, "列数が lists.json と乖離")
+                self.assertEqual(sum(1 for x in fields if x.get("indexed") or x.get("unique")), idx, "索引数が lists.json と乖離")
+            checked += 1
+        self.assertGreaterEqual(checked, 5)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -101,15 +101,15 @@ Power Automate の実行回数浪費・無限ループ・ロック中の状態�
 
 ## 3. 関連 Lists 列と Lookup / テキストキーの扱い
 
-### 3.1 現行 `provisioning/schema/lists.json` 実照合サマリー（無変更確認済み）
+### 3.1 現行 `provisioning/schema/lists.json` 実照合サマリー（無変更確認済み・列数/索引数は 2026-12-22 に再照合）
 
 | List 内部名（表示名） | 列数（+`Title`） | 索引数 / 上限20 | 一意列 | Lookup / User 列 | 本フローでの役割 |
 |---|---:|---:|---|---|---|
-| `CustomersV1`（顧客V1(検証用)） | 12 (+`Title`) | 7 / 20 | `CustomerId` | 0 | 顧客存在確認・`CustomerId` 照合・`Title`（顧客名）取得 |
-| `Properties`（物件） | 12 (+`Title`) | 8 / 20 | `PropertyId` | 1 (`Customer`) | 物件存在確認・`PropertyId` ミラー照合・所有顧客一致検証 |
+| `CustomersV1`（顧客V1(検証用)） | 20 (+`Title`) | 8 / 20 | `CustomerId` | 0 | 顧客存在確認・`CustomerId` 照合・`Title`（顧客名）取得 |
+| `Properties`（物件） | 21 (+`Title`) | 8 / 20 | `PropertyId` | 1 (`Customer`) | 物件存在確認・`PropertyId` ミラー照合・所有顧客一致検証 |
 | `WorkHistory`（工事履歴） | 29 (+`Title`) | **19 / 20（残1）** | `WorkId` | 6 (`Customer`, `Property`, `Opportunity`, `AssignedToPerson`, `PlannerPerson`, `DesignerPerson`) | 既存検索・新規作成・行 ETag 採用/廃棄マーク・2段階後片付け |
 | `ActivityLogs`（活動履歴） | 11 (+`Title`) | 4 / 20 | なし | 3 (`AssignedTo`[User], `CustomerId`, `WorkId`) | 失敗・警告・競合・ロールバックの監査記録（schema は main 反映済。テナント適用状況は別途確認） |
-| `Opportunities`（商談） | 22 (+`Title`) | **16 / 20（残4）** | `OpportunityId` | 4 (`CustomerId`, `WorkId`, `Property`, `SalesOwnerPerson`) | トリガー元・排他ロック保持・`WorkId` 書戻し先 |
+| `Opportunities`（商談） | 24 (+`Title`) | **16 / 20（残4）** | `OpportunityId` | 4 (`CustomerId`, `WorkId`, `Property`, `SalesOwnerPerson`) | トリガー元・排他ロック保持・`WorkId` 書戻し先 |
 
 ### 3.2 Lookup 列のワイヤ名衝突マップ（実装時の最重要注意点）
 

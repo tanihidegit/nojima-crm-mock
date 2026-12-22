@@ -200,6 +200,31 @@ class TestRunAllTests(unittest.TestCase):
         finally:
             Path(temp_path).unlink(missing_ok=True)
 
+    # tools/ 配下のテストファイルは SUITES に登録するか、理由付きで除外しなければならない。
+    # 未登録だと CI で一度も実行されないまま陳腐化する（powerapps equipment / watchdog 等が実際に漏れていた）。
+    UNREGISTERED_ALLOWLIST = {
+        "tools/e2e/integration_test.py": "unittest ではない統合スクリプト（tools/e2e/tests 側で検証）",
+    }
+
+    def test_every_tools_test_file_is_registered(self):
+        registered = {s.path for s in SUITES}
+        found = set()
+        for p in (ROOT / "tools").rglob("*.py"):
+            rel = p.relative_to(ROOT).as_posix()
+            in_tests_dir = "/tests/" in rel and p.name.startswith("test_")
+            if in_tests_dir or (p.name.startswith("test_") and p.parent.name != "tests"):
+                if "/fixtures/" in rel or "__pycache__" in rel:
+                    continue
+                found.add(rel)
+        missing = sorted(f for f in found - registered if f not in self.UNREGISTERED_ALLOWLIST)
+        self.assertEqual([], missing, "SUITES に未登録のテストファイル（tools/ci/run_all_tests.py に追加すること）")
+
+    def test_registered_suites_exist_and_are_unique(self):
+        names = [s.name for s in SUITES]
+        paths = [s.path for s in SUITES]
+        self.assertEqual(len(names), len(set(names)), "suite 名が重複")
+        self.assertEqual(len(paths), len(set(paths)), "suite パスが重複")
+
 
 if __name__ == "__main__":
     unittest.main()
