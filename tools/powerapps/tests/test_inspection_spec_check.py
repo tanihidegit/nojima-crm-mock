@@ -28,7 +28,7 @@ class InspectionSpecCheckTests(unittest.TestCase):
         by = {f["internalName"]: f for f in lst["fields"]}
         self.assertEqual(("Properties", "PropertyId"), (by["Property"]["lookupList"], by["Property"]["lookupField"]))
         self.assertTrue(by["PropertyCode"]["required"] and by["PropertyCode"]["indexed"])
-        self.assertEqual(["3ヶ月点検", "6ヶ月点検", "12ヶ月点検", "2年点検", "3年点検", "4年点検", "最終巡回", "クレーム"],
+        self.assertEqual(["1ヶ月点検", "3ヶ月点検", "6ヶ月点検", "12ヶ月点検", "2年点検", "3年点検", "4年点検", "5年点検", "10年点検", "最終巡回", "クレーム"],
                          by["InspectionType"]["choices"])
 
     def test_write_function_is_rejected(self):
