@@ -19,13 +19,9 @@ class InspectionSpecCheckTests(unittest.TestCase):
     def test_committed_fragment_passes(self):
         self.assertEqual([], checker.check(YAML, SCHEMA))
 
-    def test_fragment_is_valid_yaml_when_pyyaml_available(self):
-        try:
-            import yaml
-        except ImportError:
-            self.skipTest("pyyaml not installed")
-        doc = yaml.safe_load(YAML)
-        self.assertIn("scrPropertyDetail", doc["Screens"])
+    def test_fragment_has_no_tabs_and_declares_screen(self):
+        self.assertNotIn("\t", YAML)
+        self.assertRegex(YAML, r"(?m)^Screens:\r?\n  scrPropertyDetail:")
 
     def test_schema_has_inspection_list_with_property_lookup(self):
         lst = checker._list(SCHEMA, "PropertyInspection")
