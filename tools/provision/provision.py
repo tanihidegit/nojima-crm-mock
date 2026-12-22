@@ -225,6 +225,10 @@ def validate_schema(schema):
                 if (not isinstance(prefix, str) or not re.fullmatch(r"[A-Z]+-?", prefix)
                         or not isinstance(width, int) or isinstance(width, bool) or not 4 <= width <= 12):
                     raise SchemaError("%s.%s: invalid autoNumber" % (n, fn))
+                if (set(auto) != {"prefix", "width", "mode", "retryLimit"}
+                        or auto["mode"] != "tenant-adapter-retry-required"
+                        or auto["retryLimit"] != 3):
+                    raise SchemaError("%s.%s: autoNumber requires tenant adapter retry contract" % (n, fn))
             if t == "Lookup":
                 tl, tf = f.get("lookupList"), f.get("lookupField")
                 if not isinstance(tl, str) or tl.lower() not in by_name:

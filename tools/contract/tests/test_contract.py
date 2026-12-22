@@ -583,7 +583,7 @@ EXISTING_COLUMNS = {   # sha256 of the canonical JSON of the fields as of main e
     # Power Automate 連携同期: Source に『Opportunity転記(廃棄)』を追加（choices のみ、非破壊）。
     # P1: WorkId autoNumber={prefix: W, width: 5} is an explicitly reviewed
     # HIGH schema change that removes manual identifier entry.
-    "WorkHistory": ("c524f40621680ddce0cd5cf21af74a2972689fae8a70df389346b1ff8d7accb0", 16),
+    "WorkHistory": ("627599a7aa9ad8687816ae2c226e9dfd7f3650701577ac9d4d0a92fea7f48656", 16),
 }
 # (list, internalName, type, indexed, choices)
 ADDED_COLUMNS = [

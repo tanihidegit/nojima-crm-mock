@@ -1,5 +1,6 @@
 from datetime import datetime
 from pathlib import Path
+import re
 import sys
 import unittest
 
@@ -8,7 +9,32 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from tools.crm_intake.intake import CrmIntake, IntakeValidationError
-from tools.opp_to_work.store import JST, SandboxStore
+from tools.opp_to_work.store import JST, SandboxStore, SchemaViolationError
+
+
+class OneUniqueConflictStore(SandboxStore):
+    """Simulates another approved writer winning the first allocated ID."""
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.injected_conflict = False
+
+    def create_item(self, list_name, fields, **kwargs):
+        if list_name == "Opportunities" and not self.injected_conflict:
+            self.injected_conflict = True
+            super().create_item(list_name, fields, **kwargs)  # competing writer committed first
+            raise SchemaViolationError("UNIQUE_VIOLATION")
+        return super().create_item(list_name, fields, **kwargs)
+
+
+class AlwaysUniqueConflictStore(SandboxStore):
+    """Every candidate is claimed by a concurrent writer to prove retry fencing."""
+
+    def create_item(self, list_name, fields, **kwargs):
+        if list_name == "Opportunities":
+            super().create_item(list_name, fields, **kwargs)
+            raise SchemaViolationError("UNIQUE_VIOLATION")
+        return super().create_item(list_name, fields, **kwargs)
 
 
 class CrmIntakeTests(unittest.TestCase):
@@ -63,6 +89,42 @@ class CrmIntakeTests(unittest.TestCase):
         after1 = self.gate.create("AfterService", {"Title": "アフター1(架空)", "Customer": self.customer["Id"], "Property": self.property["Id"], "Status": "未対応", "Category": "定期点検", "ReceivedOn": "2026-12-22", "Summary": "点検受付1(架空)"})
         after2 = self.gate.create("AfterService", {"Title": "アフター2(架空)", "Customer": self.customer["Id"], "Property": self.property["Id"], "Status": "未対応", "Category": "定期点検", "ReceivedOn": "2026-12-22", "Summary": "点検受付2(架空)"})
         self.assertEqual(6, len({first["OpportunityId"], second["OpportunityId"], work1["WorkId"], work2["WorkId"], after1["AfterServiceId"], after2["AfterServiceId"]}))
+
+    def test_unique_conflict_rereads_and_retries(self):
+        store = OneUniqueConflictStore(clock=lambda: datetime(2026, 12, 22, 9, 0, tzinfo=JST))
+        customer = store.create_item("CustomersV1", {"Title": "競合顧客(架空)", "CustomerId": "C2062"})
+        gate = CrmIntake(store)
+        created = gate.create("Opportunities", {"Title": "競合商談(架空)", "CustomerId": customer["Id"]})
+        self.assertTrue(store.injected_conflict)
+        self.assertEqual("OPP-0002", created["OpportunityId"])
+        self.assertEqual(["OPP-0001", "OPP-0002"], [x["OpportunityId"] for x in store.list_items("Opportunities")])
+
+    def test_unique_conflicts_stop_after_the_declared_three_retries(self):
+        store = AlwaysUniqueConflictStore(clock=lambda: datetime(2026, 12, 22, 9, 0, tzinfo=JST))
+        customer = store.create_item("CustomersV1", {"Title": "競合上限顧客(架空)", "CustomerId": "C2063"})
+        with self.assertRaisesRegex(IntakeValidationError, "ID_ALLOCATION_RETRY_EXHAUSTED"):
+            CrmIntake(store).create("Opportunities", {"Title": "競合上限商談(架空)", "CustomerId": customer["Id"]})
+        self.assertEqual(4, len(store.list_items("Opportunities")))  # initial attempt + 3 retries
+
+    def test_work_id_does_not_reuse_a_recycled_legacy_five_digit_value(self):
+        first = self.gate.create("WorkHistory", {"Title": "旧工事(架空)", "Customer": self.customer["Id"], "Property": self.property["Id"], "WorkClass": "通常", "WorkStatus": "図面確定"})
+        self.store.soft_delete_item("WorkHistory", first["Id"])
+        second = self.gate.create("WorkHistory", {"Title": "新工事(架空)", "Customer": self.customer["Id"], "Property": self.property["Id"], "WorkClass": "通常", "WorkStatus": "図面確定"})
+        self.assertEqual(("W00001", "W00002"), (first["WorkId"], second["WorkId"]))
+
+    def test_work_id_uses_maximum_compatible_existing_width_without_renumbering(self):
+        store = SandboxStore.from_sample_csvs(clock=lambda: datetime(2026, 12, 22, 9, 0, tzinfo=JST))
+        existing = store.list_items("WorkHistory")
+        self.assertTrue(existing)
+        self.assertTrue(all(re.fullmatch(r"W\d{4,}", row["WorkId"]) for row in existing))
+        source = next(row for row in existing if row.get("Customer") and row.get("Property"))
+        created = CrmIntake(store).create("WorkHistory", {
+            "Title": "既存規約互換工事(架空)", "Customer": source["Customer"], "Property": source["Property"],
+            "WorkClass": "通常", "WorkStatus": "図面確定",
+        })
+        maximum = max(int(row["WorkId"][1:]) for row in existing)
+        self.assertEqual(maximum + 1, int(created["WorkId"][1:]))
+        self.assertNotIn(created["WorkId"], {row["WorkId"] for row in existing})
 
 
 if __name__ == "__main__":

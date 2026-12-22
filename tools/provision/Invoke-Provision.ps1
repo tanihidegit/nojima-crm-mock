@@ -37,8 +37,9 @@ param(
     [Parameter(ParameterSetName = 'Plan')][string]$ClientId,
     [Parameter(ParameterSetName = 'Plan')][Parameter(ParameterSetName = 'PreflightTestOnly')][string]$ChangeLogPath,
     [Parameter(ParameterSetName = 'Plan')][Parameter(ParameterSetName = 'PreflightTestOnly')][string[]]$Lists,
-    [Parameter(Mandatory = $true, ParameterSetName = 'XmlOnly')][switch]$TestChoiceXml,
-    [Parameter(Mandatory = $true, ParameterSetName = 'XmlOnly')][psobject]$TestField,
+    [Parameter(Mandatory = $true, ParameterSetName = 'ChoiceXmlOnly')][switch]$TestChoiceXml,
+    [Parameter(Mandatory = $true, ParameterSetName = 'DateTimeXmlOnly')][switch]$TestDateTimeXml,
+    [Parameter(Mandatory = $true, ParameterSetName = 'ChoiceXmlOnly')][Parameter(Mandatory = $true, ParameterSetName = 'DateTimeXmlOnly')][psobject]$TestField,
     [Parameter(Mandatory = $true, ParameterSetName = 'RedirectGuardOnly')][switch]$TestRedirectGuard,
     [Parameter(Mandatory = $true, ParameterSetName = 'RedirectGuardOnly')][string]$TestTargetUrl,
     [Parameter(Mandatory = $true, ParameterSetName = 'RedirectGuardOnly')][string]$TestFinalUrl,
@@ -77,8 +78,11 @@ function Get-DateTimeFieldXml {
         ([string][bool]$Field.required).ToUpperInvariant()
 }
 
-if ($PSCmdlet.ParameterSetName -eq 'XmlOnly') {
+if ($PSCmdlet.ParameterSetName -eq 'ChoiceXmlOnly') {
     return (Get-ChoiceFieldXml -Field $TestField)
+}
+if ($PSCmdlet.ParameterSetName -eq 'DateTimeXmlOnly') {
+    return (Get-DateTimeFieldXml -Field $TestField)
 }
 
 $scriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }

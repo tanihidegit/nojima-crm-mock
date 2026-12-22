@@ -28,7 +28,7 @@ spec.loader.exec_module(gen)
 TYPES = {"Text", "Note", "Choice", "DateTime", "Number", "Currency", "Lookup", "Boolean", "User"}
 FIELD_KEYS = {"internalName", "displayName", "type", "required", "indexed", "unique", "choices", "lookupList", "lookupField"}
 LIMIT_KEYS = {"min", "max", "maxLength"}  # optional value limits (ActivityLogs only)
-AUTO_NUMBER_KEYS = {"prefix", "width"}
+AUTO_NUMBER_KEYS = {"prefix", "width", "mode", "retryLimit"}
 VIEW_KEYS = {"name", "query", "fields", "rowLimit"}
 LIST_KEYS = {"name", "internalName", "template", "fields", "views"}
 NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,31}$")
@@ -78,6 +78,8 @@ class SchemaTests(unittest.TestCase):
                     self.assertEqual(AUTO_NUMBER_KEYS, set(f["autoNumber"]), f["internalName"])
                     self.assertRegex(f["autoNumber"]["prefix"], r"^[A-Z]+-?$")
                     self.assertIn(f["autoNumber"]["width"], range(4, 13))
+                    self.assertEqual("tenant-adapter-retry-required", f["autoNumber"]["mode"])
+                    self.assertEqual(3, f["autoNumber"]["retryLimit"])
 
     def test_dedup_state_has_explicit_default(self):
         field = next(f for f in LISTS["CustomersV1"]["fields"]

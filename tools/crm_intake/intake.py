@@ -1,8 +1,10 @@
-"""Create CRM records with managed IDs and Lookup/Code mirror validation.
+"""Local acceptance model for managed IDs and Lookup/Code mirror validation.
 
-This module is intentionally an offline reference implementation.  A Power Apps
-or Power Automate adapter must call the same checks before it writes to a tenant;
-this module itself only accepts the in-memory SandboxStore used by local tests.
+This module does not implement tenant allocation.  A Power Apps or Power
+Automate adapter must enforce the schema's ``tenant-adapter-retry-required``
+contract: read the current maximum, POST under the unique constraint, re-read
+and retry an HTTP 409/unique-conflict at most three times.  The local store is
+used only to verify that contract and never writes to a tenant.
 """
 from __future__ import annotations
 
@@ -47,6 +49,13 @@ class CrmIntake:
         raise IntakeValidationError("AUTO_NUMBER_NOT_CONFIGURED")
 
     def _next_id(self, list_name: str, field_name: str, rule: Dict[str, Any]) -> str:
+        if rule.get("mode") != "tenant-adapter-retry-required" or rule.get("retryLimit") != 3:
+            raise IntakeValidationError("AUTO_NUMBER_RETRY_CONTRACT_REQUIRED")
+        # Work IDs have a longer production history.  The sandbox implementation
+        # deliberately includes its recycle bin so a deleted W-number is not
+        # reissued during a rollback/retry scenario.
+        if list_name == "WorkHistory":
+            return self.store.next_work_id()
         prefix, width = rule["prefix"], rule["width"]
         matcher = re.compile(re.escape(prefix) + r"(\d+)$")
         maximum = 0
@@ -76,16 +85,30 @@ class CrmIntake:
             values[code_name] = expected
 
     def create(self, list_name: str, fields: Dict[str, Any]) -> Dict[str, Any]:
-        """Allocate the only accepted business ID and atomically validate mirrors first."""
+        """Exercise the tenant-adapter retry contract against the local store.
+
+        A unique violation is the only retryable failure.  The next candidate is
+        re-read on every retry; all other validation failures are fail-closed.
+        """
         if list_name not in MIRRORS:
             raise IntakeValidationError("LIST_NOT_SUPPORTED")
-        payload = dict(fields)
         key_name, key_field = self._key_field(list_name)
-        if _nonblank(payload.get(key_name)):
+        if _nonblank(fields.get(key_name)):
             raise IntakeValidationError("ID_MANAGED")
-        payload[key_name] = self._next_id(list_name, key_name, key_field["autoNumber"])
-        self._mirror_lookups(list_name, payload)
-        try:
-            return self.store.create_item(list_name, payload)
-        except SchemaViolationError as exc:
-            raise IntakeValidationError(exc.code) from None
+        rule = key_field["autoNumber"]
+        retries = rule.get("retryLimit")
+        if rule.get("mode") != "tenant-adapter-retry-required" or retries != 3:
+            raise IntakeValidationError("AUTO_NUMBER_RETRY_CONTRACT_REQUIRED")
+        for attempt in range(retries + 1):
+            payload = dict(fields)
+            payload[key_name] = self._next_id(list_name, key_name, rule)
+            self._mirror_lookups(list_name, payload)
+            try:
+                return self.store.create_item(list_name, payload)
+            except SchemaViolationError as exc:
+                if exc.code == "UNIQUE_VIOLATION" and attempt < retries:
+                    continue
+                if exc.code == "UNIQUE_VIOLATION":
+                    raise IntakeValidationError("ID_ALLOCATION_RETRY_EXHAUSTED") from None
+                raise IntakeValidationError(exc.code) from None
+        raise AssertionError("retry loop must return or raise")

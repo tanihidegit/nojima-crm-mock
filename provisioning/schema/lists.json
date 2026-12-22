@@ -554,7 +554,9 @@
           "choices": [],
           "autoNumber": {
             "prefix": "W",
-            "width": 5
+            "width": 5,
+            "mode": "tenant-adapter-retry-required",
+            "retryLimit": 3
           },
           "lookupList": null,
           "lookupField": null
@@ -1126,7 +1128,9 @@
           "choices": [],
           "autoNumber": {
             "prefix": "OPP-",
-            "width": 4
+            "width": 4,
+            "mode": "tenant-adapter-retry-required",
+            "retryLimit": 3
           },
           "lookupList": null,
           "lookupField": null
@@ -1528,7 +1532,9 @@
           "choices": [],
           "autoNumber": {
             "prefix": "AS-",
-            "width": 4
+            "width": 4,
+            "mode": "tenant-adapter-retry-required",
+            "retryLimit": 3
           },
           "lookupList": null,
           "lookupField": null
