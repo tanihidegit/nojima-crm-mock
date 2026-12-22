@@ -19,7 +19,7 @@
 
 | 内部名 | 表示名 | 型 | 必須 | 索引 | 備考 |
 |---|---|---|---:|---:|---|
-| `InspectionId` | 点検ID | Text(一意) | ○ | ○ | 形式 `PI-0001`。 |
+| `InspectionId` | 点検ID | Text(一意) | ○ | ○ | 形式 `IN-0001`。 |
 | `Property` | 物件 | Lookup → `Properties.PropertyId` | ○ | ○ | |
 | `PropertyCode` | 物件ID(文字列) | Text | ○ | ○ | Power Apps の絞込キー（Lookup の代用ではなく併記）。 |
 | `CustomerCode` | 顧客ID(文字列) | Text | — | ○ | 顧客単位の集計用。 |

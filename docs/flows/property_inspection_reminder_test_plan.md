@@ -25,7 +25,7 @@
 
 | ID | ケース | 期待結果 |
 |---|---|---|
-| T-10 | 作成内容 | `InspectionStatus=予定`、`ScheduledOn`=計算日、`Property` Lookup が当該物件、`PropertyCode`・`CustomerCode` が物件と一致、`RunId=REMIND-<日付>`、`InspectionId` が `PI-0001` 形式で一意 |
+| T-10 | 作成内容 | `InspectionStatus=予定`、`ScheduledOn`=計算日、`Property` Lookup が当該物件、`PropertyCode`・`CustomerCode` が物件と一致、`RunId=REMIND-<日付>`、`InspectionId` が `IN-0001` 形式で一意 |
 | T-11 | 重複: 同日再実行 | 同日にフローを 2 回実行 | 2 回目は作成 0 件、通知も送られない |
 | T-12 | 重複: 翌日実行（窓内） | 窓内の翌日に実行 | 作成されない。通知対象にも含まれない |
 | T-13 | 重複: 既存が `実施済` | 同物件・同種別を `実施済` で事前登録 | スキップ。ステータスは変更されない |
