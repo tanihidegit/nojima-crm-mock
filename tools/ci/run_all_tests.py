@@ -79,6 +79,7 @@ SUITES = [
     Suite(name="backup_export", path="tools/backup/tests/test_export.py"),
     Suite(name="after_service", path="tools/after_service/tests/test_after_service.py", min_tests=49),
     Suite(name="crm_intake", path="tools/crm_intake/tests/test_intake.py", min_tests=3),
+    Suite(name="crm_intake_work_history", path="tools/crm_intake/tests/test_work_history_from_properties.py", min_tests=5),
     Suite(name="mock_nav", path="tools/mock_nav/tests/test_validate_links.py"),
     Suite(name="subcontractor_ui_status", path="mock/subcontractor_input/test_status.py"),
     Suite(name="ci_self",     path="tools/ci/test_run_all_tests.py"),
