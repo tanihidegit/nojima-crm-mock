@@ -2660,6 +2660,149 @@
           "lookupField": null
         }
       ]
+    },
+    "PropertyInspection": {
+      "urlName": "Lists/PropertyInspection",
+      "keyField": "InspectionId",
+      "keyPattern": "^IN-[0-9]{4,}$",
+      "select": "Id,Title,InspectionId,Property/Id,Property/PropertyId,PropertyCode,CustomerCode,InspectionType,InspectionStatus,ScheduledOn,PerformedOn,Inspector,ResultNote,AfterServiceCode,RunId",
+      "expand": "Property",
+      "fields": [
+        {
+          "name": "InspectionId",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": true,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "Property",
+          "type": "Lookup",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "Properties",
+          "lookupField": "PropertyId"
+        },
+        {
+          "name": "PropertyCode",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "CustomerCode",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "InspectionType",
+          "type": "Choice",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "3ヶ月点検",
+            "6ヶ月点検",
+            "12ヶ月点検",
+            "2年点検",
+            "3年点検",
+            "4年点検",
+            "最終巡回",
+            "クレーム"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "InspectionStatus",
+          "type": "Choice",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "予定",
+            "実施済",
+            "未実施",
+            "対象外"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "ScheduledOn",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "PerformedOn",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "Inspector",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "ResultNote",
+          "type": "Note",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "AfterServiceCode",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "RunId",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        }
+      ]
     }
   }
 }

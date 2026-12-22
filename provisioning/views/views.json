@@ -1,8 +1,8 @@
 {
   "generator": "tools/views_gen/generate.py",
   "status": "unverified: not applied to or checked against any SharePoint tenant",
-  "schemaSha256": "34837e3434073518de1e7b1ccb80c343c88cc931e47564af2ac388ca55f6071f",
-  "specSha256": "057eb5ac4f552717790612b5cf0b8225890d43cecca6d8b38ed63201c290020c",
+  "schemaSha256": "57b4922a18f68cfff1f686b2a3a56924297eb956883670c8961ba030195be58d",
+  "specSha256": "92203852bec7f9ec534475ef2fd009018fcb2d0f49de4db66fdb51db675a2ed2",
   "lists": [
     {
       "list": "CustomersV1",
@@ -2013,6 +2013,94 @@
             "firstFilterOpIndexable": null,
             "orderByIndexed": {
               "EquipmentId": true
+            },
+            "groupByIndexed": true,
+            "lookupColumnsInView": 0,
+            "lookupColumnLimit": 12,
+            "notes": [
+              "no static filter: opening this view unfiltered relies on the row limit; above the list view threshold it must be narrowed by a URL filter on an indexed column (unverified)"
+            ],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant"
+        }
+      ]
+    },
+    {
+      "list": "PropertyInspection",
+      "views": [
+        {
+          "name": "点検記録一覧",
+          "isDefaultCandidate": true,
+          "fields": [
+            "InspectionId",
+            "Title",
+            "Property",
+            "PropertyCode",
+            "CustomerCode",
+            "InspectionType",
+            "InspectionStatus",
+            "ScheduledOn",
+            "PerformedOn",
+            "Inspector"
+          ],
+          "filters": [],
+          "groupBy": null,
+          "orderBy": [
+            {
+              "field": "InspectionId",
+              "ascending": true
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<OrderBy><FieldRef Name=\"InspectionId\"/></OrderBy>",
+          "specStatus": "PROPOSED",
+          "safety": {
+            "firstFilterField": null,
+            "firstFilterIndexed": null,
+            "firstFilterOpIndexable": null,
+            "orderByIndexed": {
+              "InspectionId": true
+            },
+            "groupByIndexed": null,
+            "lookupColumnsInView": 1,
+            "lookupColumnLimit": 12,
+            "notes": [
+              "no static filter: opening this view unfiltered relies on the row limit; above the list view threshold it must be narrowed by a URL filter on an indexed column (unverified)"
+            ],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant"
+        },
+        {
+          "name": "点検種別別",
+          "isDefaultCandidate": false,
+          "fields": [
+            "InspectionId",
+            "Title",
+            "PropertyCode",
+            "InspectionType",
+            "InspectionStatus",
+            "ScheduledOn",
+            "PerformedOn"
+          ],
+          "filters": [],
+          "groupBy": "InspectionType",
+          "orderBy": [
+            {
+              "field": "InspectionId",
+              "ascending": true
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<GroupBy Collapse=\"TRUE\" GroupLimit=\"30\"><FieldRef Name=\"InspectionType\"/></GroupBy><OrderBy><FieldRef Name=\"InspectionId\"/></OrderBy>",
+          "specStatus": "PROPOSED",
+          "safety": {
+            "firstFilterField": null,
+            "firstFilterIndexed": null,
+            "firstFilterOpIndexable": null,
+            "orderByIndexed": {
+              "InspectionId": true
             },
             "groupByIndexed": true,
             "lookupColumnsInView": 0,

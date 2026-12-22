@@ -1,0 +1,184 @@
+# 野島建設CRM_顧客カルテ_検証v01 / Src/scrPropertyDetail.pa.yaml 追加フラグメント（点検・アフター閲覧タブ）
+# 仕様: docs/powerapps/PROPERTY_INSPECTION_VIEW_SPEC.md
+# 静的検証: python tools/powerapps/inspection_spec_check.py <このファイル or Src/scrPropertyDetail.pa.yaml>
+# 読み取り専用（Patch / Collect への書込みなし）。データソース「点検記録」「アフター管理」を追加接続して使う。
+#
+# [A] Screens.scrPropertyDetail.Properties.OnVisible の末尾（既存の colMakerOptions 初期化の後）へ追加:
+Screens:
+  scrPropertyDetail:
+    Properties:
+      OnVisible: |-
+        =// ---- 点検・アフター閲覧（読み取り専用） ----
+        ClearCollect(
+            colInspectionTypes,
+            { Seq: 1, InspType: "3ヶ月点検" },
+            { Seq: 2, InspType: "6ヶ月点検" },
+            { Seq: 3, InspType: "12ヶ月点検" },
+            { Seq: 4, InspType: "2年点検" },
+            { Seq: 5, InspType: "3年点検" },
+            { Seq: 6, InspType: "4年点検" },
+            { Seq: 7, InspType: "最終巡回" },
+            { Seq: 8, InspType: "クレーム" }
+        );
+        ClearCollect(
+            colPropInspections,
+            Filter(点検記録, '物件ID(文字列)' = Coalesce(varSelectedProperty.物件ID, "__NONE__"))
+        );
+        ClearCollect(
+            colPropAfter,
+            Filter(アフター管理, '物件ID(文字列)' = Coalesce(varSelectedProperty.物件ID, "__NONE__"))
+        )
+    Children:
+      # [B] 既存タブ列（概要・工事履歴 / 業者・設備 / 性能・仕様）の右隣へ4つ目のタブとして追加
+      - btnTabInspection:
+          Control: Classic/Button@2.2.0
+          Properties:
+            Text: ="点検・アフター"
+            Height: =36
+            Width: =140
+            X: =3 * 150
+            Y: =112
+            Size: =11
+            FontWeight: =If(varDetailTab = "点検・アフター", FontWeight.Bold, FontWeight.Normal)
+            OnSelect: =Set(varDetailTab, "点検・アフター")
+      # [C] タブ本体（varDetailTab = "点検・アフター" のときだけ表示）
+      - lblInspSummary:
+          Control: Label@2.5.1
+          Properties:
+            Height: =24
+            Size: =11
+            FontWeight: =FontWeight.Bold
+            Text: |-
+              ="点検 実施済 " & CountRows(Filter(colPropInspections, 実施状況.Value = "実施済")) &
+              " ／ 予定 " & CountRows(Filter(colPropInspections, 実施状況.Value = "予定")) &
+              " ／ 未実施 " & CountRows(Filter(colPropInspections, 実施状況.Value = "未実施")) &
+              "　｜　アフター 未完了 " & CountRows(Filter(colPropAfter, 対応状況.Value <> "完了" && 対応状況.Value <> "クローズ")) &
+              " 件 / 全 " & CountRows(colPropAfter) & " 件"
+            Visible: =varDetailTab = "点検・アフター"
+            Width: =880
+            X: =40
+            Y: =156
+      - lblInspHeader:
+          Control: Label@2.5.1
+          Properties:
+            Height: =22
+            Size: =10
+            FontWeight: =FontWeight.Bold
+            Text: ="点検記録（3ヶ月〜4年点検・最終巡回・クレーム）"
+            Visible: =varDetailTab = "点検・アフター"
+            Width: =880
+            X: =40
+            Y: =184
+      - galPropInspection:
+          Control: Gallery@2.15.0
+          Properties:
+            Items: =Sort(colInspectionTypes, Seq, SortOrder.Ascending)
+            Height: =260
+            TemplateSize: =52
+            Visible: =varDetailTab = "点検・アフター"
+            Width: =880
+            X: =40
+            Y: =208
+          Children:
+            - lblInspType:
+                Control: Label@2.5.1
+                Properties:
+                  FontWeight: =FontWeight.Bold
+                  Height: =22
+                  Size: =11
+                  Text: =ThisItem.InspType
+                  Width: =140
+                  X: =12
+                  Y: =6
+            - lblInspStatus:
+                Control: Label@2.5.1
+                Properties:
+                  Height: =22
+                  Size: =11
+                  Text: =Coalesce(LookUp(colPropInspections, 点検種別.Value = ThisItem.InspType).実施状況.Value, "未登録")
+                  Width: =100
+                  X: =160
+                  Y: =6
+            - lblInspDates:
+                Control: Label@2.5.1
+                Properties:
+                  Height: =22
+                  Size: =10
+                  Text: |-
+                    ="予定: " & Coalesce(Text(LookUp(colPropInspections, 点検種別.Value = ThisItem.InspType).予定日, "yyyy/mm/dd"), "未入力") &
+                    " ｜ 実施: " & Coalesce(Text(LookUp(colPropInspections, 点検種別.Value = ThisItem.InspType).実施日, "yyyy/mm/dd"), "未入力") &
+                    " ｜ 担当: " & Coalesce(LookUp(colPropInspections, 点検種別.Value = ThisItem.InspType).点検担当, "未入力")
+                  Width: =560
+                  X: =270
+                  Y: =6
+            - lblInspNote:
+                Control: Label@2.5.1
+                Properties:
+                  Height: =18
+                  Size: =9
+                  Text: =Coalesce(LookUp(colPropInspections, 点検種別.Value = ThisItem.InspType).点検結果メモ, "結果メモなし")
+                  Width: =840
+                  X: =12
+                  Y: =28
+      - lblAfterHeader:
+          Control: Label@2.5.1
+          Properties:
+            Height: =22
+            Size: =10
+            FontWeight: =FontWeight.Bold
+            Text: ="アフター履歴（受付日の新しい順）"
+            Visible: =varDetailTab = "点検・アフター"
+            Width: =880
+            X: =40
+            Y: =480
+      - galPropAfter:
+          Control: Gallery@2.15.0
+          Properties:
+            Items: =Sort(colPropAfter, 受付日, SortOrder.Descending)
+            Height: =220
+            TemplateSize: =64
+            Visible: =varDetailTab = "点検・アフター"
+            Width: =880
+            X: =40
+            Y: =504
+          Children:
+            - lblAfterTitle:
+                Control: Label@2.5.1
+                Properties:
+                  FontWeight: =FontWeight.Bold
+                  Height: =22
+                  Size: =11
+                  Text: |-
+                    =Text(ThisItem.受付日, "yyyy/mm/dd") & "　" & ThisItem.種別.Value & "　［" & ThisItem.対応状況.Value & "］"
+                  Width: =840
+                  X: =12
+                  Y: =6
+            - lblAfterSummary:
+                Control: Label@2.5.1
+                Properties:
+                  Height: =18
+                  Size: =10
+                  Text: =Coalesce(ThisItem.対応要約, "未入力")
+                  Width: =840
+                  X: =12
+                  Y: =28
+            - lblAfterResult:
+                Control: Label@2.5.1
+                Properties:
+                  Height: =18
+                  Size: =9
+                  Text: |-
+                    ="予定: " & Coalesce(Text(ThisItem.対応予定日, "yyyy/mm/dd"), "未入力") & " ｜ 完了: " & Coalesce(Text(ThisItem.完了日, "yyyy/mm/dd"), "未入力") & " ｜ 結果: " & Coalesce(ThisItem.対応結果メモ, "なし")
+                  Width: =840
+                  X: =12
+                  Y: =44
+      - lblInspEmpty:
+          Control: Label@2.5.1
+          Properties:
+            Height: =22
+            Size: =10
+            Text: ="アフター履歴はありません"
+            Visible: =varDetailTab = "点検・アフター" && CountRows(colPropAfter) = 0
+            Width: =880
+            X: =40
+            Y: =730

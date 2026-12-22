@@ -90,6 +90,7 @@ SUITES = [
     Suite(name="terminology_tests", path="tools/terminology/tests/test_check_terms.py", min_tests=13),
     Suite(name="terminology_check", path="tools/terminology/check_terms.py", kind="script_check", warning_only=True),
     Suite(name="opp_to_work", path="tools/opp_to_work/tests/test_opp_to_work.py", min_tests=25),
+    Suite(name="powerapps_inspection_spec", path="tools/powerapps/tests/test_inspection_spec_check.py", min_tests=9),
 ]
 
 

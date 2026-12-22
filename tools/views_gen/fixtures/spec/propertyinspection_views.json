@@ -1,0 +1,52 @@
+{
+  "$comment": "Proposed standard list views. No tenant data.",
+  "list": "PropertyInspection",
+  "views": [
+    {
+      "name": "点検記録一覧",
+      "status": "PROPOSED",
+      "fields": [
+        "InspectionId",
+        "Title",
+        "Property",
+        "PropertyCode",
+        "CustomerCode",
+        "InspectionType",
+        "InspectionStatus",
+        "ScheduledOn",
+        "PerformedOn",
+        "Inspector"
+      ],
+      "filters": [],
+      "orderBy": [
+        {
+          "field": "InspectionId",
+          "ascending": true
+        }
+      ],
+      "rowLimit": 100
+    },
+    {
+      "name": "点検種別別",
+      "status": "PROPOSED",
+      "fields": [
+        "InspectionId",
+        "Title",
+        "PropertyCode",
+        "InspectionType",
+        "InspectionStatus",
+        "ScheduledOn",
+        "PerformedOn"
+      ],
+      "filters": [],
+      "groupBy": "InspectionType",
+      "orderBy": [
+        {
+          "field": "InspectionId",
+          "ascending": true
+        }
+      ],
+      "rowLimit": 100
+    }
+  ]
+}
