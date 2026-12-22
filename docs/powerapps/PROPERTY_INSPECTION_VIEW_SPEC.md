@@ -19,11 +19,11 @@
 
 | 内部名 | 表示名 | 型 | 必須 | 索引 | 備考 |
 |---|---|---|---:|---:|---|
-| `InspectionId` | 点検ID | Text(一意) | ○ | ○ | 形式 `IN-0001`。 |
+| `InspectionId` | 点検ID | Text(一意) | ○ | ○ | 形式 `PI-0001`。 |
 | `Property` | 物件 | Lookup → `Properties.PropertyId` | ○ | ○ | |
 | `PropertyCode` | 物件ID(文字列) | Text | ○ | ○ | Power Apps の絞込キー（Lookup の代用ではなく併記）。 |
 | `CustomerCode` | 顧客ID(文字列) | Text | — | ○ | 顧客単位の集計用。 |
-| `InspectionType` | 点検種別 | Choice | ○ | ○ | 3ヶ月点検 / 6ヶ月点検 / 12ヶ月点検 / 2年点検 / 3年点検 / 4年点検 / 最終巡回 / クレーム |
+| `InspectionType` | 点検種別 | Choice | ○ | ○ | 1ヶ月点検 / 3ヶ月点検 / 6ヶ月点検 / 12ヶ月点検 / 2年点検 / 3年点検 / 4年点検 / 5年点検 / 10年点検 / 最終巡回 / クレーム |
 | `InspectionStatus` | 実施状況 | Choice | ○ | ○ | 予定 / 実施済 / 未実施 / 対象外（既定 予定） |
 | `ScheduledOn` | 予定日 | DateTime | — | — | |
 | `PerformedOn` | 実施日 | DateTime | — | — | |

@@ -11,14 +11,17 @@ Screens:
         =// ---- 点検・アフター閲覧（読み取り専用） ----
         ClearCollect(
             colInspectionTypes,
-            { Seq: 1, InspType: "3ヶ月点検" },
-            { Seq: 2, InspType: "6ヶ月点検" },
-            { Seq: 3, InspType: "12ヶ月点検" },
-            { Seq: 4, InspType: "2年点検" },
-            { Seq: 5, InspType: "3年点検" },
-            { Seq: 6, InspType: "4年点検" },
-            { Seq: 7, InspType: "最終巡回" },
-            { Seq: 8, InspType: "クレーム" }
+            { Seq: 1, InspType: "1ヶ月点検" },
+            { Seq: 2, InspType: "3ヶ月点検" },
+            { Seq: 3, InspType: "6ヶ月点検" },
+            { Seq: 4, InspType: "12ヶ月点検" },
+            { Seq: 5, InspType: "2年点検" },
+            { Seq: 6, InspType: "3年点検" },
+            { Seq: 7, InspType: "4年点検" },
+            { Seq: 8, InspType: "5年点検" },
+            { Seq: 9, InspType: "10年点検" },
+            { Seq: 10, InspType: "最終巡回" },
+            { Seq: 11, InspType: "クレーム" }
         );
         ClearCollect(
             colPropInspections,
