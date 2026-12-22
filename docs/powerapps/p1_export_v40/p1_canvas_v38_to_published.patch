@@ -1,0 +1,57 @@
+--- v38/Src/Screen1.fx.yaml	2026-12-22 15:27:10.530554100 +0900
++++ final/Src/Screen1.fx.yaml	2026-12-22 15:34:34.199752300 +0900
+@@ -132,7 +132,7 @@
+         DelayItemLoading: =true
+         Fill: =RGBA(255, 255, 255, 1)
+         Height: =566
+-        Items: =SortByColumns(Filter('顧客V1(検証用)', IsBlank(Trim(txtCustomerSearch.Text)) || StartsWith(顧客ID, Trim(txtCustomerSearch.Text)) || StartsWith(タイトル, Trim(txtCustomerSearch.Text))), "CustomerId", SortOrder.Ascending)
++        Items: =FirstN(SortByColumns(Filter('顧客V1(検証用)', IsBlank(Trim(txtCustomerSearch.Text)) || StartsWith(顧客ID, Trim(txtCustomerSearch.Text)) || StartsWith(タイトル, Trim(txtCustomerSearch.Text))), "CustomerId", SortOrder.Ascending), 2000)
+         Layout: =Layout.Vertical
+         LoadingSpinner: =LoadingSpinner.Data
+         OnSelect: =Set(varSelectedPropertyId, Blank()); Set(varSelectedProperty, Blank())
+@@ -1301,7 +1301,7 @@
+     btnPropModalSave As button:
+         BorderColor: =App.Theme.Colors.Primary
+         DisabledBorderColor: =RGBA(244, 244, 244, 1)
+-        DisplayMode: =If(varPropSaving, DisplayMode.Disabled, DisplayMode.Edit)
++        DisplayMode: =If(varPropSaving || IsBlank(LookUp('顧客V1(検証用)', ID = galCustomers.Selected.ID).顧客ID), DisplayMode.Disabled, DisplayMode.Edit)
+         Fill: =RGBA(29, 78, 216, 1)
+         Font: =App.Theme.Font
+         HoverBorderColor: =App.Theme.Colors.Darker10
+--- v38/Src/Screen2.fx.yaml	2026-12-22 15:27:10.475402000 +0900
++++ final/Src/Screen2.fx.yaml	2026-12-22 15:34:34.139442900 +0900
+@@ -19,10 +19,10 @@
+             DataField: ="NextActionNote"
+             Default: =ThisItem.'メモ・次アクション'
+             DisplayMode: =Parent.DisplayMode
+-            DisplayName: =DataSourceInfo([@商談],DataSourceInfo.DisplayName,'NextActionNote')
++            DisplayName: =DataSourceInfo([@商談],DataSourceInfo.DisplayName,'メモ・次アクション')
+             Fill: =RGBA(0, 0, 0, 0)
+             Height: =50
+-            MaxLength: =DataSourceInfo([@商談], DataSourceInfo.MaxLength, 'NextActionNote')
++            MaxLength: =DataSourceInfo([@商談], DataSourceInfo.MaxLength, 'メモ・次アクション')
+             Required: =false
+             Update: =DataCardValue7.Text
+             Visible: |
+@@ -701,7 +701,8 @@
+                 ZIndex: =4
+ 
+     Button1 As button:
+-        OnSelect: =SubmitForm(Form1)
++        OnSelect: |-
++            =If(IsBlank(DataCardValue2.Selected), Notify("顧客は必須です。顧客を選択してください。", NotificationType.Error, 6000), IsBlank(Trim(DataCardValue1.Text)), Notify("商談名を入力してください。", NotificationType.Error, 6000), With({_max: Max(Filter(商談, StartsWith(商談ID, "OP-")), IfError(Value(Mid(商談ID, 4, 10)), 0)), _code: LookUp('顧客V1(検証用)', ID = DataCardValue2.Selected.Id).顧客ID}, With({_id: "OP-" & Text(_max + 1, "0000")}, If(IsBlank(_code), Notify("顧客IDを解決できません。登録を中止しました。", NotificationType.Error, 6000), IfError(Patch(商談, Defaults(商談), Form1.Updates, {商談ID: _id, '顧客ID(文字列)': _code}); Notify("商談を登録しました: " & _id, NotificationType.Success, 5000); NewForm(Form1); Reset(TextInput1), Notify("登録に失敗しました: " & FirstError.Message, NotificationType.Error, 8000))))))
+         Text: ="商談を登録"
+         Width: =220
+         X: =60
+--- v38/Src/Screen3.fx.yaml	2026-12-22 15:27:10.517550900 +0900
++++ final/Src/Screen3.fx.yaml	2026-12-22 15:34:34.181238600 +0900
+@@ -331,7 +331,8 @@
+                 ZIndex: =4
+ 
+             ComboBox1_1 As combobox:
+-                DefaultSelectedItems: =If(IsBlank(ThisItem.CustomerStatus), Table(), Table(ThisItem.CustomerStatus))
++                DefaultSelectedItems: |-
++                    =If(Form2.Mode = FormMode.New, Table({Value: "見込み"}), If(IsBlank(ThisItem.CustomerStatus), Table(), Table(ThisItem.CustomerStatus)))
+                 DisplayFields: =["Value"]
+                 InputTextPlaceholder: ="アイテムの検索"
+                 Items: |-
