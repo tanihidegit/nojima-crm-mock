@@ -62,7 +62,7 @@ Lookup 列名は `Customer`（Properties / WorkHistory / AfterService）、`Cust
 | Payments | `Opportunity` | Opportunities（`OpportunityId`） | `OpportunityCode` | 任意 | 任意 | — | 自動生成予定行の冪等キー。旧行・手動行は空を許容 |
 | CustomerImportLedger | `TargetCustomerId` | CustomersV1（`CustomerId`） | — | ○ | — | C | 台帳行の適用先顧客。Lookup自体を宛先の正本とし、別コード列を持たない |
 | PropertyEquipment | `Property` | Properties（`PropertyId`） | `PropertyCode` | ○ | ○ | — | 設備仕様は必ず物件に紐づく |
-| PropertyEquipment | `Vendor` | Vendors（`VendorId`） | `VendorCode` | 任意 | 任意 | — | メーカーの業者マスタ登録がある場合に紐づける |
+| PropertyEquipment | `Vendor` | Vendors（`VendorId`） | `VendorCode` | 任意 | 任意 | — | 仕入先（販売・仕入業者）の業者マスタ登録がある場合に紐づける（製造元メーカー名は `Manufacturer` 列） |
 
 **集計**: Lookup 21 本 = 対あり 17 本＋Code なし 4 本。Lookup 先は `CustomersV1`・`Properties`・`WorkHistory`・`Opportunities`・`Vendors` の 5 リスト。各先リストの業務キー（`CustomerId` / `PropertyId` / `WorkId` / `OpportunityId` / `VendorId`）は `unique=true`・索引付き【現行】。
 
