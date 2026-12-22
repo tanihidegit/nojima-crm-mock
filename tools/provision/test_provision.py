@@ -1519,5 +1519,79 @@ class DesignDocSchemaDriftTests(unittest.TestCase):
         self.assertGreaterEqual(checked, 5)
 
 
+class NewListsProvisionTests(unittest.TestCase):
+    """未作成だった4リスト(Payments/ActivityLogs/MonthlyPaymentsSnapshot/Line)のprovision計画とサンプルCSVの整合。"""
+
+    LISTS = ["Payments", "ActivityLogs", "MonthlyPaymentsSnapshot", "MonthlyPaymentsSnapshotLine"]
+    FIELD_COUNTS = {"Payments": 20, "ActivityLogs": 11, "MonthlyPaymentsSnapshot": 11,
+                    "MonthlyPaymentsSnapshotLine": 12}
+    LOOKUPS = {("Payments", "WorkId"): ("WorkHistory", "WorkId"),
+               ("Payments", "CustomerId"): ("CustomersV1", "CustomerId"),
+               ("Payments", "Opportunity"): ("Opportunities", "OpportunityId"),
+               ("ActivityLogs", "CustomerId"): ("CustomersV1", "CustomerId"),
+               ("ActivityLogs", "WorkId"): ("WorkHistory", "WorkId")}
+
+    @classmethod
+    def setUpClass(cls):
+        with open(os.path.join(REPO_ROOT, "provisioning", "schema", "lists.json"), encoding="utf-8-sig") as f:
+            cls.schema = json.load(f)
+        cls.plan = p.build_plan(cls.schema, cls.LISTS)
+
+    def test_scope_lists_and_dependency_only_targets(self):
+        self.assertEqual(set(self.LISTS), set(self.plan["scope"]["lists"]))
+        self.assertEqual({"CustomersV1", "Opportunities", "WorkHistory"},
+                         set(self.plan["scope"]["dependencyOnlyLists"]))
+        self.assertEqual(set(self.LISTS), {s["list"] for s in self.plan["steps"]})
+        self.assertFalse(self.plan["destructive"])
+
+    def test_each_list_is_created_once_with_expected_field_count(self):
+        creates = [s["list"] for s in self.plan["steps"] if s["action"] == "create_list"]
+        self.assertEqual(sorted(self.LISTS), sorted(creates))
+        for name, count in self.FIELD_COUNTS.items():
+            got = [s for s in self.plan["steps"] if s["action"] == "add_field" and s["list"] == name]
+            self.assertEqual(count, len(got), name)
+
+    def test_lookup_targets(self):
+        got = {(s["list"], s["field"]["internalName"]): (s["field"]["lookupList"], s["field"]["lookupField"])
+               for s in self.plan["steps"] if s["action"] == "add_field" and s["field"]["type"] == "Lookup"}
+        self.assertEqual(self.LOOKUPS, got)
+
+    def test_snapshot_lists_have_no_lookups_and_unique_keys(self):
+        for name, key in (("MonthlyPaymentsSnapshot", "SnapshotId"), ("MonthlyPaymentsSnapshotLine", "SnapshotLineId")):
+            fields = [s["field"]["type"] for s in self.plan["steps"] if s["action"] == "add_field" and s["list"] == name]
+            self.assertNotIn("Lookup", fields)
+            self.assertIn((name, key, True), {(s["list"], s["field"], s["unique"]) for s in self.plan["steps"]
+                                              if s["action"] == "set_index"})
+
+    def test_lookups_come_after_plain_fields_and_all_steps_are_additive(self):
+        actions = [s["action"] for s in self.plan["steps"]]
+        self.assertTrue(set(actions) <= {"create_list", "add_field", "set_index", "create_view"})
+        last_plain = max(i for i, s in enumerate(self.plan["steps"])
+                         if s["action"] == "add_field" and s["field"]["type"] != "Lookup")
+        first_lookup = min(i for i, s in enumerate(self.plan["steps"])
+                           if s["action"] == "add_field" and s["field"]["type"] == "Lookup")
+        self.assertLess(last_plain, first_lookup)
+        self.assertTrue(all(s["onExists"] == "skip" for s in self.plan["steps"]))
+
+    def test_plan_is_deterministic(self):
+        self.assertEqual(self.plan, p.build_plan(self.schema, list(reversed(self.LISTS))))
+
+    def test_sample_csv_headers_match_schema(self):
+        import csv
+        by = {l["internalName"]: l for l in self.schema["lists"]}
+        for name, fn in (("Payments", "payments.csv"), ("ActivityLogs", "activity_logs.csv")):
+            with open(os.path.join(REPO_ROOT, "provisioning", "sample", fn), encoding="utf-8-sig", newline="") as f:
+                rows = list(csv.DictReader(f))
+            self.assertTrue(rows, fn)
+            expected = {x["internalName"] for x in by[name]["fields"]} | {"Title"}
+            self.assertEqual(expected, set(rows[0]), fn)
+            for fld in by[name]["fields"]:
+                if fld["type"] == "Choice":
+                    used = {r[fld["internalName"]] for r in rows if r[fld["internalName"]]}
+                    self.assertLessEqual(used, set(fld["choices"]), "%s.%s" % (name, fld["internalName"]))
+                if fld.get("required") and fld["type"] != "User":
+                    self.assertTrue(all(r[fld["internalName"]] for r in rows), "%s.%s" % (name, fld["internalName"]))
+
+
 if __name__ == "__main__":
     unittest.main()
