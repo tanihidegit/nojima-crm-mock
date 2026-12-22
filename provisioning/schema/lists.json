@@ -3246,6 +3246,176 @@
           "rowLimit": 100
         }
       ]
+    },
+    {
+      "name": "点検記録",
+      "internalName": "PropertyInspection",
+      "template": "genericList",
+      "fields": [
+        {
+          "internalName": "InspectionId",
+          "displayName": "点検ID",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": true,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Property",
+          "displayName": "物件",
+          "type": "Lookup",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "Properties",
+          "lookupField": "PropertyId"
+        },
+        {
+          "internalName": "PropertyCode",
+          "displayName": "物件ID(文字列)",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "CustomerCode",
+          "displayName": "顧客ID(文字列)",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "InspectionType",
+          "displayName": "点検種別",
+          "type": "Choice",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "3ヶ月点検",
+            "6ヶ月点検",
+            "12ヶ月点検",
+            "2年点検",
+            "3年点検",
+            "4年点検",
+            "最終巡回",
+            "クレーム"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "InspectionStatus",
+          "displayName": "実施状況",
+          "type": "Choice",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "予定",
+            "実施済",
+            "未実施",
+            "対象外"
+          ],
+          "lookupList": null,
+          "lookupField": null,
+          "default": "予定"
+        },
+        {
+          "internalName": "ScheduledOn",
+          "displayName": "予定日",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "PerformedOn",
+          "displayName": "実施日",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Inspector",
+          "displayName": "点検担当",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "ResultNote",
+          "displayName": "点検結果メモ",
+          "type": "Note",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "AfterServiceCode",
+          "displayName": "関連アフターID",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "RunId",
+          "displayName": "実行ID",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        }
+      ],
+      "views": [
+        {
+          "name": "点検記録一覧",
+          "query": "<OrderBy><FieldRef Name=\"PropertyCode\"/><FieldRef Name=\"ScheduledOn\"/></OrderBy>",
+          "fields": [
+            "InspectionId",
+            "PropertyCode",
+            "InspectionType",
+            "InspectionStatus",
+            "ScheduledOn",
+            "PerformedOn",
+            "Inspector"
+          ],
+          "rowLimit": 100
+        }
+      ]
     }
   ]
 }

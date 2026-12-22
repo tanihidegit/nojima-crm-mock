@@ -237,7 +237,7 @@ class GeneratorTests(Base):
 
     def test_views_cover_six_lists_with_default_sort_filter_group(self):
         by = {e["list"]: e["views"] for e in self.views["lists"]}
-        self.assertEqual({"CustomersV1", "Properties", "WorkHistory", "Opportunities", "AfterService", "Payments", "Vendors", "SubcontractAssignments", "PropertyEquipment"}, set(by))
+        self.assertEqual({"CustomersV1", "Properties", "WorkHistory", "Opportunities", "AfterService", "Payments", "Vendors", "SubcontractAssignments", "PropertyEquipment", "PropertyInspection"}, set(by))
         search = by["CustomersV1"][0]
         self.assertTrue(search["isDefaultCandidate"])
         self.assertEqual("DedupState", search["safety"]["firstFilterField"])
@@ -288,6 +288,7 @@ class GeneratorTests(Base):
             "Vendors": ["業者一覧", "有効業者一覧", "業者区分別", "工種区分ボード"],
             "SubcontractAssignments": ["協力業者割当一覧", "工種別割当", "物件別割当"],
             "PropertyEquipment": ["設備メーカー仕様一覧", "設備区分別"],
+            "PropertyInspection": ["点検記録一覧", "点検種別別"],
         }
         for lname, names in expected.items():
             self.assertEqual(names, [v["name"] for v in by[lname]])
