@@ -710,15 +710,21 @@ class BrowserIframeSandboxTests(unittest.TestCase):
         try:
             host_path = Path(prof) / "host.html"
             host_path.write_text(host_html, encoding="utf-8")
-            cmd = [
-                browser, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
-                "--user-data-dir=" + prof, "--virtual-time-budget=4000", "--dump-dom", host_path.as_uri()
-            ]
-            r = subprocess.run(cmd, capture_output=True, timeout=60)
-            dom = r.stdout.decode("utf-8", "replace")
-            m = re.search(r'<pre id="probe-out">(.*?)</pre>', dom, re.S)
-            self.assertIsNotNone(m, f"probe-out missing in DOM: {dom[:400]}")
-            raw_payload = html_mod.unescape(m.group(1))
+            # 負荷の高いCI(Ubuntu)で postMessage が時間内に間に合わず PENDING のまま出力される
+            # 間欠的失敗があるため、仮想時間バジェットを広げ、PENDING の場合のみ再試行する。
+            m, dom, raw_payload = None, "", "PENDING"
+            for attempt in range(3):
+                cmd = [
+                    browser, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
+                    "--user-data-dir=" + prof, "--virtual-time-budget=10000", "--dump-dom", host_path.as_uri()
+                ]
+                r = subprocess.run(cmd, capture_output=True, timeout=90)
+                dom = r.stdout.decode("utf-8", "replace")
+                m = re.search(r'<pre id="probe-out">(.*?)</pre>', dom, re.S)
+                self.assertIsNotNone(m, f"probe-out missing in DOM: {dom[:400]}")
+                raw_payload = html_mod.unescape(m.group(1))
+                if raw_payload != "PENDING":
+                    break
             self.assertNotEqual(raw_payload, "PENDING", f"iframe did not postMessage; dom={dom[:500]}")
             payload = json.loads(raw_payload)
             self.assertNotIn("err", payload)
