@@ -90,12 +90,15 @@ ACT_NEXT = ["見積書を持参する", "資料を再送する", "日程を再�
 
 
 AGE_BAND_BASE_YEAR = 2026
+HEISEI6_LAST_YEAR = 1994  # 平成6年（1994年）以前は専用バケット
 
 
 def calc_built_age_band(built_year, base_year=AGE_BAND_BASE_YEAR):
     """Derive Properties.BuiltAgeBand from BuiltYear (2026 base). Blank when BuiltYear is unset."""
     if built_year is None or str(built_year).strip() == "":
         return ""
+    if int(built_year) <= HEISEI6_LAST_YEAR:
+        return "平成6年以前"
     age = base_year - int(built_year)
     if age < 5:
         return "築5年未満"
