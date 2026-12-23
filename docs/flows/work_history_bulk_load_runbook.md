@@ -1,7 +1,7 @@
 # 工事履歴 一括投入手順書（物件リストから生成）
 
 対象: 物件リスト（Properties）から `WorkHistory`（工事履歴）へ過去工事を一括投入する手順。
-**本リポジトリのツールはオフラインのみ**で、SharePoint へは接続・書込みしない。実投入（手順 5）は別途オーナー承認のうえ運用担当が実施する。
+生成・検証ツールはオフラインのみ。実投入は `work_history_graph_import`（手順 5-A、既定ドライラン）か Power Automate（手順 5-B）で行う。
 
 ## 1. 前提
 
@@ -15,7 +15,8 @@
 
 ## 2. 手順
 
-1. SharePoint から `Properties` と `WorkHistory`（現状の 1 件）を CSV エクスポートする（`properties.csv` / `work_history_existing.csv`）。
+1. リポジトリに SharePoint の全件エクスポートツールは無い（`tools/sandbox_client` は作成専用で一覧取得不可）。ブラウザで手動エクスポートする: 各リスト → コマンドバー「エクスポート」→「CSVにエクスポート」（または Excel にエクスポート→ CSV UTF-8 保存）。列は内部名（`PropertyId` `Customer` 等）の見出しであることを確認し、表示名の場合は 1 行目を内部名に直す。1,027 件が全て含まれるか（ビューのしきい値 5,000 未満・フィルタ無し）を件数で確認する。
+   `Properties` と `WorkHistory`（現状の 1 件）を CSV エクスポートする（`properties.csv` / `work_history_existing.csv`）。
 2. 生成:
    ```
    python -m tools.crm_intake.work_history_from_properties --properties properties.csv --existing work_history_existing.csv --out work_history_import.csv
@@ -26,7 +27,13 @@
    ```
    エラー無しなら `--out-dir batches/ --batch-size 200` を付けて `work_history_batch_001.csv …` を出力する。
 4. 検証項目: 列名がスキーマに一致 / 必須欠落 / Choice 値 / 日付形式 `YYYY-MM-DD` と着工≦完成 / `WorkId` 形式・重複・既存衝突 / `Customer`=`CustomerCode`、`Property`=`PropertyCode` / `PropertyCode` が Properties に存在 / 物件ごと 1 件 / 引き渡しは `CompletedOn` 必須。診断は行番号・列名・業務IDのみで値を出さない。
-5. 【別承認・本 PR 対象外】実投入: まず先頭バッチ（200 件以内）だけを Power Automate / Excel→SharePoint 取込で投入し、`Customer`・`Property` の Lookup が解決されているか目視確認。問題なければ残りバッチを順に投入。`WorkId` は一意制約があるため再投入は重複エラーで止まる。
+5-A. Graph API 経由（`tools/crm_intake/work_history_graph_import.py`）。**既定はドライラン**（ネットワーク・トークン不要）:
+   ```
+   python -I -m tools.crm_intake.work_history_graph_import --csv work_history_import.csv --properties properties.csv --existing work_history_existing.csv --pin pin.json --approval PO-APPROVED:#<ref>
+   ```
+   実行は `--execute --pin-sha256 <pin.json の SHA-256>` を付け、`tools/sandbox_client/run_sandbox.py` と同じゲート（`CRM_SANDBOX_LIVE`、非CI、`CRM_SANDBOX_LOCK_PATH`、`CRM_GRAPH_TOKEN`、承認参照、allowlist 内サイト＋GUID ピン）を全て満たす必要がある。事前に全 `WorkId` を読み、同キー・別内容があれば 1 件も書かずに中止、同一内容はスキップ（再実行安全）。Customer/Property は業務ID（`C…`/`B…`）で Lookup 解決し、親が無い行は失敗する。
+   注意: allowlist（`tools/provision/allowed_sites.txt`）は `nojima-crm-sandbox` のみで、本番/デモサイトは拒否される。1,027 件の物件が別サイトにある場合は allowlist／承認の見直しが先に必要。
+5-B. Power Automate 等で投入する場合: まず先頭バッチ（200 件以内）だけを Power Automate / Excel→SharePoint 取込で投入し、`Customer`・`Property` の Lookup が解決されているか目視確認。問題なければ残りバッチを順に投入。`WorkId` は一意制約があるため再投入は重複エラーで止まる。
 6. 投入後確認: 件数（Properties の対象件数と一致）、`顧客別工事履歴` ビュー表示、Lookup 空欄が無いこと。
 
 ## 3. ロールバック

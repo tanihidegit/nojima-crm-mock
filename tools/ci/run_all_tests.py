@@ -81,6 +81,7 @@ SUITES = [
     Suite(name="crm_intake", path="tools/crm_intake/tests/test_intake.py", min_tests=3),
     Suite(name="crm_intake_work_history", path="tools/crm_intake/tests/test_work_history_from_properties.py", min_tests=5),
     Suite(name="crm_intake_work_history_bulk_loader", path="tools/crm_intake/tests/test_work_history_bulk_loader.py", min_tests=10),
+    Suite(name="crm_intake_work_history_graph_import", path="tools/crm_intake/tests/test_work_history_graph_import.py", min_tests=4),
     Suite(name="crm_intake_inspection_import", path="tools/crm_intake/tests/test_inspection_initial_import.py", min_tests=5),
     Suite(name="mock_nav", path="tools/mock_nav/tests/test_validate_links.py"),
     Suite(name="subcontractor_ui_status", path="mock/subcontractor_input/test_status.py"),
