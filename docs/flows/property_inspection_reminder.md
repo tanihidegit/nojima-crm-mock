@@ -1,6 +1,6 @@
 # 定期点検リマインド Power Automate フロー設計書
 
-> 状態: **スクリプト実装済み・フロー定義JSON作成済み（テナント未適用）**。実装: `tools/crm_intake/inspection_initial_import.py`、`docs/notifications/flows/flow05_inspection_reminder.json`。以下は当初の設計スコープ: Power Automate フロー実体、`provisioning/schema/lists.json` の変更、SharePoint 実環境への適用、実顧客データの利用は含まない。実テナントの挙動は未確認。
+> 状態: **廃止（deprecated）**。オーナー承認により、点検予定の自動生成は `AfterService` 向けの `docs/notifications/flows/flow06_inspection_schedule_generate.json`（[after_service_inspection_board_runbook.md](after_service_inspection_board_runbook.md)）に統合した。`flow05_inspection_reminder.json` は削除済み。本書は設計経緯として残す。G1 は決定変更: `Properties.CompletionDate`（竣工年月日・日付型）を新設した（`BuiltYear` からの推定は行わない）。
 > 関連: [点検・アフター閲覧タブ仕様](../powerapps/PROPERTY_INSPECTION_VIEW_SPEC.md)、[通知フロー仕様（4本）](../notifications/POWER_AUTOMATE_FLOW_SPECS.md)、[アフター管理運用フロー設計](afterservice_workflow_design.md)、[物件ボード runbook](properties_board_runbook.md)、[テスト計画](property_inspection_reminder_test_plan.md)、[初期データ投入スペック](property_inspection_initial_import_spec.md)。
 
 ## 0. 先に解決すべき前提ギャップ（着手ブロッカー）

@@ -443,7 +443,7 @@ class QueryTests(unittest.TestCase):
         schema = json.loads(C.SCHEMA_PATH.read_text(encoding="utf-8-sig"))
         by_name = {item["internalName"]: item for item in schema["lists"]}
         self.assertEqual(len(by_name["CustomersV1"]["fields"]), 20)
-        self.assertEqual(len(by_name["Properties"]["fields"]), 21)  # 9 additive fields; index limit applies to indexed columns
+        self.assertEqual(len(by_name["Properties"]["fields"]), 22)  # 10 additive fields; index limit applies to indexed columns
         expected_trades = ["解体", "地質調査", "仮設", "基礎", "電気", "配管", "大工", "屋根", "サッシ", "住設", "外壁", "塗装", "内装", "外構", "造園", "太陽光", "その他"]
         assignments = {field["internalName"]: field for field in by_name["SubcontractAssignments"]["fields"]}
         self.assertEqual(assignments["TradeCategory"]["choices"], expected_trades + ["FRP", "断熱", "換気", "建材"])
@@ -587,6 +587,7 @@ EXISTING_COLUMNS = {   # sha256 of the canonical JSON of the fields as of main e
 }
 # (list, internalName, type, indexed, choices)
 ADDED_COLUMNS = [
+    ("Properties", "CompletionDate", "DateTime", False, []),
     ("CustomersV1", "ImportVersion", "Number", False, []),
     ("WorkHistory", "OpportunityPhase", "Choice", False, ["1.資料請求/問い合わせ", "2.初回接客", "3.資金計画", "4.土地提案/決定", "5.プラン申込/概算見積り", "6.プラン修正/本見積り", "7.契約"]),
     ("WorkHistory", "OpportunityExpectedCloseOn", "DateTime", True, []),
@@ -732,7 +733,7 @@ class ActivityLogsTests(unittest.TestCase):
         doc = json.loads(C.SCHEMA_PATH.read_text(encoding="utf-8-sig"))
         self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService", "Vendors", "SubcontractAssignments", "Payments", "MonthlyPaymentsSnapshot", "MonthlyPaymentsSnapshotLine", "CustomerImportLedger", "PropertyEquipment", "PropertyInspection"], [l["internalName"] for l in doc["lists"]])
         by = {l["internalName"]: l for l in doc["lists"]}
-        self.assertEqual({"CustomersV1": 20, "Properties": 21, "WorkHistory": 29, "ActivityLogs": 11,
+        self.assertEqual({"CustomersV1": 20, "Properties": 22, "WorkHistory": 29, "ActivityLogs": 11,
                           "Opportunities": 24, "AfterService": 20, "Vendors": 13, "SubcontractAssignments": 14, "Payments": 20,
                           "MonthlyPaymentsSnapshot": 11, "MonthlyPaymentsSnapshotLine": 12, "CustomerImportLedger": 11, "PropertyEquipment": 12, "PropertyInspection": 12},
                          {name: len(lst["fields"]) for name, lst in by.items()})

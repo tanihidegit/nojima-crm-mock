@@ -1,6 +1,6 @@
 # アフター管理「点検予定ボード」runbook
 
-> 状態: **リポジトリ定義のみ（テナント未適用）**。スキーマ・ビュー定義・フロー定義 JSON は作成済み。SharePoint 実テナントへの列追加、フローのインポート、ボードビュー作成は未実施で、実テナントでの挙動は未確認。
+> 状態: **リポジトリ定義のみ（テナント未適用）**。竣工年月日列の新設と flow05 の廃止統合を含む。スキーマ・ビュー定義・フロー定義 JSON は作成済み。SharePoint 実テナントへの列追加、フローのインポート、ボードビュー作成は未実施で、実テナントでの挙動は未確認。
 > 関連: [定期点検リマインド設計（PropertyInspection 版）](property_inspection_reminder.md)、[アフター管理運用フロー設計](afterservice_workflow_design.md)、フロー定義 `docs/notifications/flows/flow06_inspection_schedule_generate.json`。
 
 ## 1. 成果物
@@ -13,17 +13,17 @@
 
 既存の `定期点検予定`（リスト表示）ビューは削除せず残し、ボードを別ビューとして追加している（非破壊）。
 
-## 2. 事前確認の結果（要オーナー判断）
+## 2. オーナー承認済みの決定事項
 
-1. **竣工年月日の列はどのリストにも存在しない**。`Properties` には年のみの `BuiltYear`（築年）しかなく、`CustomersV1` にも無い。`docs/flows/property_inspection_reminder.md` G1 の決定（`CompletionDate` は追加しない）に従い、本フローは起算日を `BuiltYear` の `YYYY-01-01` とした。日付精度が必要なら `Properties` へ日付列を追加する別 PR（HIGH 領域）が先に必要。フロー内の `Init_baseDate` 1 箇所を差し替えるだけで対応できる。
-2. **既存の `PropertyInspection` 版フロー（flow05・`IN-XXXX`）と点検予定の保管先が重複する**。本タスクは `AfterService`（`AS-XXXX`）へ生成する指示のため flow06 として別定義にしたが、両方を有効化すると同じ点検が二重管理になる。どちらを正とするか決定してから有効化すること。
-3. **点検区分の選択肢**は依頼どおり（1ヶ月/1年/2年/10年/20年）。`PropertyInspection.InspectionType`（`12ヶ月点検` 等）とは別列・別値であり、相互変換はしていない。
-4. **既存 6 フロー**（築年帯・契約済フラグ・契約日・完了日・期限超過）の定義はこのリポジトリに無く、テナント側のみに存在するため競合を静的に確認できていない。確認できた範囲の設計上の配慮は §4。
+1. **`Properties.CompletionDate`（竣工年月日・DateTime・任意）を新設**した（`lists.json` の `Properties` 末尾に追加、サンプル CSV・契約 JSON・テスト更新済み）。サンプルデータの値は空欄（日付を推測で埋めない）。実データ（803 件）の投入は別作業。
+2. **旧 flow05（`PropertyInspection` 版）は廃止し本フロー（flow06）へ統合**した。`flow05_inspection_reminder.json` は削除、`property_inspection_reminder.md` は deprecated と明記。`PropertyInspection` リスト自体は削除していない（既存データ・Power Apps タブ用）。
+3. **点検区分の選択肢**は依頼どおり（1ヶ月/1年/2年/10年/20年）。`PropertyInspection.InspectionType` とは別列で相互変換はしていない。
+4. **既存 6 フロー**の定義はこのリポジトリに無くテナント側のみに存在するため、競合を静的に確認できていない。設計上の配慮は §4。
 
 ## 3. フロー仕様（flow06）
 
-- トリガー: `Properties` の作成または更新（SharePoint「項目が作成または変更されたとき」、同時実行 1）。トリガー条件で `BuiltYear` が 1900 以上の物件のみ通す。
-- 起算日: `BuiltYear-01-01`。点検日 = `addToTime(起算日, N, 'Month')`。
+- トリガー: `Properties` の作成または更新（SharePoint「項目が作成または変更されたとき」、同時実行 1）。トリガー条件で `CompletionDate`（竣工年月日）が設定済み（1900 年以降）の物件のみ通す。
+- 起算日: `CompletionDate`（JST の日付に変換）。点検日 = `addToTime(起算日, N, 'Month')`（月末は月末側へ丸め。例: 1/31 + 1ヶ月 = 2/28）。
 
 | 点検区分 | 月数 |
 |---|---|
@@ -42,17 +42,18 @@
 
 - 本フローは `Properties` を**更新しない**（読取のみ）ため、築年帯フローが `Properties` を更新して本フローを再起動しても、重複確認により `AfterService` は増えない（冪等）。
 - `AfterService` へ作成する際、`CompletedOn`・期限超過に関わる列は設定しない。完了日・期限超過の既存フローは作成イベントで反応する可能性があるため、**インポート前にテナントの該当 2 フローのトリガー条件を確認すること**（要確認）。
-- 点検日が過去になる物件（築年が古い物件）では、作成直後から期限超過扱いになる可能性がある。803 件規模の初回一括では `skipPastMilestones = true` での運用を推奨する（最大 4,015 件の自動生成を避けられる）。
+- 点検日が過去になる物件（竣工が古い物件）では、作成直後から期限超過扱いになる可能性がある。803 件規模の初回一括では `skipPastMilestones = true` での運用を推奨する（最大 4,015 件の自動生成を避けられる）。
 
 ## 5. テナント適用手順（未実施・PM/オーナー承認後）
 
+0. `Properties` に列「竣工年月日」(`CompletionDate`, 日付のみ) を追加する。
 1. `AfterService` に列「点検区分」(`InspectionClass`, Choice, インデックス付き, 選択肢は §1 の順) を追加する。サイト: `nojimak.sharepoint.com/sites/nojima-crm-sandbox`、リスト `/Lists/AfterService/`。
 2. 「点検予定ボード」ビューを作成する: ボードビュー、グループ化=点検区分、フィルター 種別 = 定期点検、カード項目 = タイトル・顧客ID(文字列)・物件ID(文字列)・対応予定日・対応状況。必要なら `AfterService.InspectionBoard.board.json` をカード書式として貼り付ける。
 3. flow06 をインポートし、接続・サイト URL を設定。まず `skipPastMilestones = true` と対象 1 物件でテストし、§6 を確認してから有効化する。
 
 ## 6. 受入確認
 
-- [ ] 竣工（築）年が設定された物件を 1 件作成すると、5 件の `AfterService`（`定期点検`）が `AS-` 連番で作成される。
+- [ ] 竣工年月日が設定された物件を 1 件作成すると、5 件の `AfterService`（`定期点検`）が `AS-` 連番で作成される。
 - [ ] 同じ物件を更新しても件数が増えない。
 - [ ] ボードに 1ヶ月→1年→2年→10年→20年の順でレーンが並ぶ。
 - [ ] 既存 6 フローがエラーなく動作し続ける。

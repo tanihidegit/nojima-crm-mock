@@ -55,7 +55,7 @@ HEADERS = {
                   "PostalCode", "Address", "Phone", "MobilePhone", "CustomerNotes", "ContractedFlag", "ReferredByCustomerId"],
     "properties": ["Title", "PropertyId", "Customer", "CustomerCode", "City", "BuildingType", "BuiltYear", "RunId", "BuiltAgeBand",
                    "PostalCode", "StreetAddress", "AddressNormalized", "BuildingName", "EntranceDirection", "TotalFloorAreaTsubo",
-                   "ConstructionMethod", "UaValue", "QValue", "AcConversionValue", "SrUnitCount", "InsuranceInfo", "PropertyNotes"],
+                   "ConstructionMethod", "UaValue", "QValue", "AcConversionValue", "SrUnitCount", "InsuranceInfo", "PropertyNotes", "CompletionDate"],
     "work_history": ["Title", "WorkId", "Customer", "CustomerCode", "Property", "PropertyCode", "ContractCode",
                      "WorkClass", "WorkType", "StartDate", "CompletedOn", "WorkStatus", "Amount",
                      "AssignedTo", "Source", "SalesRecordedOn", "RunId",
@@ -274,7 +274,7 @@ def generate(count=1000, seed=SEED):
     # generated row has the same shape as the CSV headers and optional fields remain unset.
     customer_extensions = ("PostalCode", "Address", "Phone", "MobilePhone", "CustomerNotes", "ContractedFlag", "ReferredByCustomerId")
     property_extensions = ("EntranceDirection", "TotalFloorAreaTsubo", "ConstructionMethod", "UaValue", "QValue",
-                           "AcConversionValue", "SrUnitCount", "InsuranceInfo", "PropertyNotes")
+                           "AcConversionValue", "SrUnitCount", "InsuranceInfo", "PropertyNotes", "CompletionDate")
     for customer in customers:
         for field in customer_extensions:
             customer.setdefault(field, "")

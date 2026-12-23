@@ -254,7 +254,7 @@ def convert(rows, schema, value_map=None, run_id="SF-DRYRUN-001"):
                 ("PostalCode", ""), ("StreetAddress", ""), ("AddressNormalized", ""), ("BuildingName", ""),
                 ("EntranceDirection", ""), ("TotalFloorAreaTsubo", ""), ("ConstructionMethod", ""),
                 ("UaValue", ""), ("QValue", ""), ("AcConversionValue", ""), ("SrUnitCount", ""),
-                ("InsuranceInfo", ""), ("PropertyNotes", ""),
+                ("InsuranceInfo", ""), ("PropertyNotes", ""), ("CompletionDate", ""),
             ]))
         else:
             issue(first_i, "PROPERTY_CITY_MISSING", "City", ref=aid)
