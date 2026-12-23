@@ -1,0 +1,26 @@
+diff --git a/docs/powerapps/p1_export_v41/Screen1.fx.yaml b/docs/powerapps/p1_export_v42/Screen1.fx.yaml
+index 9e329f7..2a070c8 100644
+--- a/docs/powerapps/p1_export_v41/Screen1.fx.yaml
++++ b/docs/powerapps/p1_export_v42/Screen1.fx.yaml
+@@ -593,7 +593,7 @@ Screen1 As screen:
+             Height: =22
+             Size: =10
+             Text: |-
+-                ="物件ID: " & Coalesce(ThisItem.PropertyCode, "-")
++                ="物件ID: " & Coalesce(ThisItem.PropertyCode, "-") & "　｜　商談ID: " & Coalesce(ThisItem.OpportunityCode, "-")
+             Width: =470
+             X: =174
+             Y: =34
+diff --git a/docs/powerapps/p1_export_v41/Screen3.fx.yaml b/docs/powerapps/p1_export_v42/Screen3.fx.yaml
+index c548760..81088b3 100644
+--- a/docs/powerapps/p1_export_v41/Screen3.fx.yaml
++++ b/docs/powerapps/p1_export_v42/Screen3.fx.yaml
+@@ -8,7 +8,7 @@ Screen3 As screen:
+         Height: =620
+         Item: =varCustomerToEdit
+         OnSuccess: |-
+-            =If(IsBlank(Form2.LastSubmit.タイトル) && !IsBlank(Form2.LastSubmit.'顧客名(正規化)'), Patch('顧客V1(検証用)', Form2.LastSubmit, {タイトル: Form2.LastSubmit.'顧客名(正規化)'})); Refresh('顧客V1(検証用)'); ResetForm(Form2); Navigate(Screen1, ScreenTransition.None)
++            =If(IsBlank(Trim(Form2.LastSubmit.タイトル)) && !IsBlank(Trim(Form2.LastSubmit.'顧客名(正規化)')), Patch('顧客V1(検証用)', Form2.LastSubmit, {タイトル: Trim(Form2.LastSubmit.'顧客名(正規化)')})); Refresh('顧客V1(検証用)'); ResetForm(Form2); Navigate(Screen1, ScreenTransition.None)
+         Width: =1280
+         X: =40
+         Y: =95
