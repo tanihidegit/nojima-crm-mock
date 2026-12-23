@@ -186,7 +186,7 @@ class CleanMatchTests(Base):
     def test_the_committed_schema_has_the_expected_shape(self):
         m = model()
         self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService", "Vendors", "SubcontractAssignments", "Payments", "MonthlyPaymentsSnapshot", "MonthlyPaymentsSnapshotLine", "CustomerImportLedger", "PropertyEquipment", "PropertyInspection"], [l["name"] for l in m])
-        self.assertEqual(229, sum(len(l["columns"]) for l in m))  # latest main plus additive high schema extensions
+        self.assertEqual(230, sum(len(l["columns"]) for l in m))  # latest main plus additive high schema extensions
         payments = listof(m, "Payments")
         self.assertEqual(("Lookup", False, True, "Opportunities", "OpportunityId"),
                          (find(m, "Payments", "Opportunity")["type"], find(m, "Payments", "Opportunity")["required"],
@@ -361,9 +361,9 @@ class CleanMatchTests(Base):
                 self.assertIn("Source", spec)
                 self.assertIn("GenerationId", spec)
 
-    def test_pre_after_service_snapshot_gets_create_list_plus_19_add_column_fix_plan(self):
+    def test_pre_after_service_snapshot_gets_create_list_plus_20_add_column_fix_plan(self):
         cols = {c["internal"] for c in listof(model(), "AfterService")["columns"]}
-        self.assertEqual(19, len(cols))
+        self.assertEqual(20, len(cols))
         for fmt in RENDERERS:
             with self.subTest(fmt=fmt):
                 m = model()
@@ -376,7 +376,7 @@ class CleanMatchTests(Base):
                 self.assertEqual(1, sum(a["action"] == "create_list" for a in plan["actions"]))
                 self.assertEqual(cols, {a["column"] for a in plan["actions"] if a["action"] == "add_column"})
                 self.assertEqual({"AfterService"}, {a["list"] for a in plan["actions"]})
-                self.assertEqual(20, len(plan["actions"]))
+                self.assertEqual(21, len(plan["actions"]))
                 self.assertFalse(plan["destructive"] or any(a["destructive"] for a in plan["actions"]))
                 self.assertEqual([], plan["manual"])
                 spec = {a["column"]: a["detail"]["spec"] for a in plan["actions"] if a["action"] == "add_column"}

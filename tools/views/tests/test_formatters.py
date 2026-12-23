@@ -172,9 +172,9 @@ class FormatterTests(unittest.TestCase):
             if item["list"] == "AfterService" and item["appliesToColumn"] == "AfterServiceId"
         )
         self.assertEqual("column_formatting/AfterService.AfterServiceId.column.json", after_service_formatter["file"])
-        self.assertEqual(len(VIEWS.get("viewFormatting", [])), 4)
+        self.assertEqual(len(VIEWS.get("viewFormatting", [])), 5)
         self.assertIn("要補完Payments", names)
-        self.assertEqual(len(names), 43)
+        self.assertEqual(len(names), 44)
 
 
 if __name__ == "__main__":

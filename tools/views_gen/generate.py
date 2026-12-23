@@ -716,6 +716,27 @@ def build_view_formats(inputs, overrides=None):
             },
         }
         meta["AfterService.StatusBoard.board.json"] = ("AfterService", "対応状況別ボード", "board")
+
+    if "AfterService" in lists and "点検予定ボード" in after_boards:
+        docs["AfterService.InspectionBoard.board.json"] = {
+            "$schema": BOARD_SCHEMA_URL,
+            "hideSelection": False,
+            "formatter": {
+                "elmType": "div",
+                "attributes": {"class": "sp-card-container"},
+                "children": [
+                    _board_default_click_button(),
+                    _board_card_body([
+                        _board_title_row(),
+                        _board_meta_row("顧客ID: ", "[$CustomerCode]"),
+                        _board_meta_row("物件ID: ", "[$PropertyCode]"),
+                        _board_meta_row("対応予定: ", "[$ScheduledOn]", is_date=True),
+                        _board_meta_row("対応状況: ", "[$Status]"),
+                    ]),
+                ],
+            },
+        }
+        meta["AfterService.InspectionBoard.board.json"] = ("AfterService", "点検予定ボード", "board")
     return docs, meta
 
 

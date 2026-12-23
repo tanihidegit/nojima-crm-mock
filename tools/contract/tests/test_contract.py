@@ -733,7 +733,7 @@ class ActivityLogsTests(unittest.TestCase):
         self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService", "Vendors", "SubcontractAssignments", "Payments", "MonthlyPaymentsSnapshot", "MonthlyPaymentsSnapshotLine", "CustomerImportLedger", "PropertyEquipment", "PropertyInspection"], [l["internalName"] for l in doc["lists"]])
         by = {l["internalName"]: l for l in doc["lists"]}
         self.assertEqual({"CustomersV1": 20, "Properties": 21, "WorkHistory": 29, "ActivityLogs": 11,
-                          "Opportunities": 24, "AfterService": 19, "Vendors": 13, "SubcontractAssignments": 14, "Payments": 20,
+                          "Opportunities": 24, "AfterService": 20, "Vendors": 13, "SubcontractAssignments": 14, "Payments": 20,
                           "MonthlyPaymentsSnapshot": 11, "MonthlyPaymentsSnapshotLine": 12, "CustomerImportLedger": 11, "PropertyEquipment": 12, "PropertyInspection": 12},
                          {name: len(lst["fields"]) for name, lst in by.items()})
         for name, (_digest, n) in EXISTING_COLUMNS.items():
@@ -1138,8 +1138,8 @@ class AfterServiceContractTests(unittest.TestCase):
         self.assertTrue(C.is_key("AfterService", "AS-0001"))
         self.assertFalse(C.is_key("AfterService", "C1001"))
         self.assertFalse(C.is_key("AfterService", "AS-123"))
-        self.assertEqual(19, len(a["fields"]))
-        self.assertEqual(10, sum(1 for f in a["fields"] if f["indexed"]))
+        self.assertEqual(20, len(a["fields"]))
+        self.assertEqual(11, sum(1 for f in a["fields"] if f["indexed"]))
         self.assertEqual(3, sum(1 for f in a["fields"] if f["type"] == "Lookup"))
         by = {f["name"]: f for f in a["fields"]}
         self.assertEqual(self.STATUSES, by["Status"]["choices"])
@@ -1293,7 +1293,7 @@ class VendorAssignmentContractTests(unittest.TestCase):
         after = next(entry for entry in generated["lists"] if entry["list"] == "AfterService")
         by_name = {view["name"]: view for view in after["views"]}
         self.assertEqual(
-            ["定期点検予定", "未完了アフター", "物件別アフター履歴", "対応状況別ボード"],
+            ["定期点検予定", "未完了アフター", "物件別アフター履歴", "対応状況別ボード", "点検予定ボード"],
             list(by_name),
         )
         for name in ("定期点検予定", "未完了アフター", "物件別アフター履歴"):

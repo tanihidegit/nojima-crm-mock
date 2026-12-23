@@ -164,6 +164,37 @@
       "rowLimit": 100,
       "viewType": "board",
       "isPublic": true
+    },
+    {
+      "name": "点検予定ボード",
+      "status": "PROPOSED",
+      "purpose": "定期点検を点検区分(1ヶ月→1年→2年→10年→20年)のレーンで確認するボード。レーン順は InspectionClass の Choice 順。",
+      "fields": [
+        "Title",
+        "CustomerCode",
+        "PropertyCode",
+        "ScheduledOn",
+        "Status",
+        "InspectionClass",
+        "Category"
+      ],
+      "filters": [
+        {
+          "field": "Category",
+          "op": "Eq",
+          "value": "定期点検"
+        }
+      ],
+      "groupBy": "InspectionClass",
+      "orderBy": [
+        {
+          "field": "ScheduledOn",
+          "ascending": true
+        }
+      ],
+      "rowLimit": 100,
+      "viewType": "board",
+      "isPublic": true
     }
   ]
 }
