@@ -597,7 +597,7 @@ ADDED_COLUMNS = [
     ("WorkHistory", "AfterServiceStatus", "Choice", False, ["対応不要", "対応中", "完了", "再訪予定"]),
     ("WorkHistory", "AfterCompletedOn", "DateTime", False, []),
     ("CustomersV1", "LastContactNote", "Note", False, []),
-    ("Properties", "BuiltAgeBand", "Choice", True, ["築5年未満", "5〜10年", "10〜20年", "20年以上"]),
+    ("Properties", "BuiltAgeBand", "Choice", True, ["築5年未満", "5〜10年", "10〜20年", "20年以上", "平成6年以前"]),
 ]
 # 商談↔工事紐づき（Opportunities.Property/PropertyCode, WorkHistory.Opportunity/OpportunityCode）。追加のみ・任意・索引あり。
 LINKAGE_COLUMNS = [
@@ -671,7 +671,7 @@ class SalesforceRetirePhase1SchemaTests(unittest.TestCase):
         self.assertEqual(("6.プラン修正/本見積り", "仮契約", "再訪予定", "企画A"), (w["OpportunityPhase"], w["ContractStatus"], w["AfterServiceStatus"], w["PlannerName"]))
         c = C.validate_item("CustomersV1", customer(LastContactNote="1行目\n2行目(架空)"))
         self.assertEqual("1行目\n2行目(架空)", c["LastContactNote"])
-        for band in ("築5年未満", "5〜10年", "10〜20年", "20年以上"):
+        for band in ("築5年未満", "5〜10年", "10〜20年", "20年以上", "平成6年以前"):
             p = C.validate_item("Properties", prop(BuiltAgeBand=band))
             self.assertEqual(band, p["BuiltAgeBand"])
         self.assertIsNone(C.validate_item("Properties", prop(BuiltAgeBand=""))["BuiltAgeBand"])
