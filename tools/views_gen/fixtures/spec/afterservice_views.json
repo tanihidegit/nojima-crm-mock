@@ -192,7 +192,7 @@
           "ascending": true
         }
       ],
-      "rowLimit": 100,
+      "rowLimit": 500,
       "viewType": "board",
       "isPublic": true
     }
