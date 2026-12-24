@@ -175,7 +175,7 @@ class SeedTests(unittest.TestCase):
         self.assertGreaterEqual(len(first["work_history"]), 500)
         digest = hashlib.sha256(
             repr(first).encode("utf-8")).hexdigest()
-        self.assertEqual(digest, "d970db037be73fcad5c01c2be798dcaf7ccd041db0573352f490ae49fbb5c218")
+        self.assertEqual(digest, "85398e1ef704ccd808229bff3501429a999c252f21601178c00ce787dd3a11c0")
 
     def test_counts(self):
         self.assertGreaterEqual(len(DATA["customers"]), 1000)
@@ -596,6 +596,7 @@ class AfterServiceSampleTests(unittest.TestCase):
         ("Property", "物件", "Lookup", False, False, False),
         ("Status", "対応状況", "Choice", True, True, False),
         ("Category", "種別", "Choice", True, True, False),
+        ("InspectionClass", "点検区分", "Choice", False, True, False),
         ("Priority", "優先度", "Choice", False, False, False),
         ("AssignedTo", "担当者", "Text", False, False, False),
         ("ReceivedOn", "受付日", "DateTime", True, True, False),
@@ -619,7 +620,7 @@ class AfterServiceSampleTests(unittest.TestCase):
         self.assertEqual("アフター管理", lst["name"])
         self.assertEqual("genericList", lst["template"])
         fields = lst["fields"]
-        self.assertEqual(19, len(fields))
+        self.assertEqual(20, len(fields))
         self.assertEqual(
             self.EXPECTED_FIELDS,
             [(f["internalName"], f["displayName"], f["type"], f["required"], f["indexed"], f["unique"]) for f in fields],
@@ -638,7 +639,7 @@ class AfterServiceSampleTests(unittest.TestCase):
         self.assertEqual(self.BILLABLE, by["IsBillable"]["choices"])
         self.assertEqual("無償", by["IsBillable"]["default"])
         indexed_count = sum(1 for f in fields if f["indexed"])
-        self.assertEqual(10, indexed_count)
+        self.assertEqual(11, indexed_count)
         self.assertLessEqual(indexed_count, 20)
         lookup_count = sum(1 for f in fields if f["type"] == "Lookup")
         self.assertEqual(3, lookup_count)

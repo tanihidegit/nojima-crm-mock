@@ -522,6 +522,17 @@
           "choices": [],
           "lookupList": null,
           "lookupField": null
+        },
+        {
+          "internalName": "CompletionDate",
+          "displayName": "竣工年月日",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
         }
       ],
       "views": [
@@ -1628,6 +1639,23 @@
             "保証請求",
             "設備トラブル",
             "その他"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "InspectionClass",
+          "displayName": "点検区分",
+          "type": "Choice",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "1ヶ月点検",
+            "1年点検",
+            "2年点検",
+            "10年点検",
+            "20年点検"
           ],
           "lookupList": null,
           "lookupField": null

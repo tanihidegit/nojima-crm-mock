@@ -1,0 +1,87 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/sp/v2/board-formatting.schema.json",
+  "hideSelection": false,
+  "formatter": {
+    "elmType": "div",
+    "attributes": {
+      "class": "sp-card-container"
+    },
+    "children": [
+      {
+        "elmType": "button",
+        "customRowAction": {
+          "action": "defaultClick"
+        },
+        "attributes": {
+          "class": "sp-card-defaultClickButton"
+        }
+      },
+      {
+        "elmType": "div",
+        "attributes": {
+          "class": "ms-bgColor-white sp-css-borderColor-neutralLight sp-card-borderHighlight sp-card-subContainer sp-card-subContainer-borderRadius"
+        },
+        "style": {
+          "padding": "12px",
+          "display": "flex",
+          "flex-direction": "column",
+          "gap": "6px"
+        },
+        "children": [
+          {
+            "elmType": "p",
+            "txtContent": "=if([$Title] == '', '–', [$Title])",
+            "attributes": {
+              "title": "[$Title]",
+              "class": "ms-fontColor-neutralPrimary sp-card-content sp-card-highlightedContent"
+            },
+            "style": {
+              "margin": "0",
+              "font-weight": "600"
+            }
+          },
+          {
+            "elmType": "div",
+            "txtContent": "=if([$CustomerCode] == '', '', '顧客ID: ' + [$CustomerCode])",
+            "attributes": {
+              "class": "ms-fontColor-neutralSecondary"
+            },
+            "style": {
+              "display": "=if([$CustomerCode] == '', 'none', 'block')"
+            }
+          },
+          {
+            "elmType": "div",
+            "txtContent": "=if([$PropertyCode] == '', '', '物件ID: ' + [$PropertyCode])",
+            "attributes": {
+              "class": "ms-fontColor-neutralSecondary"
+            },
+            "style": {
+              "display": "=if([$PropertyCode] == '', 'none', 'block')"
+            }
+          },
+          {
+            "elmType": "div",
+            "txtContent": "=if(toString([$ScheduledOn]) == '', '', '対応予定: ' + toLocaleDateString([$ScheduledOn]))",
+            "attributes": {
+              "class": "ms-fontColor-neutralSecondary"
+            },
+            "style": {
+              "display": "=if(toString([$ScheduledOn]) == '', 'none', 'block')"
+            }
+          },
+          {
+            "elmType": "div",
+            "txtContent": "=if([$Status] == '', '', '対応状況: ' + [$Status])",
+            "attributes": {
+              "class": "ms-fontColor-neutralSecondary"
+            },
+            "style": {
+              "display": "=if([$Status] == '', 'none', 'block')"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

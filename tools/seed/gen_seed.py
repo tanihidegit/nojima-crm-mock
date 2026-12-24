@@ -55,7 +55,7 @@ HEADERS = {
                   "PostalCode", "Address", "Phone", "MobilePhone", "CustomerNotes", "ContractedFlag", "ReferredByCustomerId"],
     "properties": ["Title", "PropertyId", "Customer", "CustomerCode", "City", "BuildingType", "BuiltYear", "RunId", "BuiltAgeBand",
                    "PostalCode", "StreetAddress", "AddressNormalized", "BuildingName", "EntranceDirection", "TotalFloorAreaTsubo",
-                   "ConstructionMethod", "UaValue", "QValue", "AcConversionValue", "SrUnitCount", "InsuranceInfo", "PropertyNotes"],
+                   "ConstructionMethod", "UaValue", "QValue", "AcConversionValue", "SrUnitCount", "InsuranceInfo", "PropertyNotes", "CompletionDate"],
     "work_history": ["Title", "WorkId", "Customer", "CustomerCode", "Property", "PropertyCode", "ContractCode",
                      "WorkClass", "WorkType", "StartDate", "CompletedOn", "WorkStatus", "Amount",
                      "AssignedTo", "Source", "SalesRecordedOn", "RunId",
@@ -64,7 +64,7 @@ HEADERS = {
     "activity_logs": ["Title", "ActivityType", "ActivityDateTime", "AssignedTo", "CustomerId", "WorkId",
                       "DurationMinutes", "Summary", "NextActionDate", "NextActionNote", "Outcome", "ErrorCode"],
     "after_service": ["Title", "AfterServiceId", "CustomerCode", "PropertyCode", "RelatedWorkCode",
-                      "Customer", "Property", "Status", "Category", "Priority", "AssignedTo",
+                      "Customer", "Property", "Status", "Category", "InspectionClass", "Priority", "AssignedTo",
                       "ReceivedOn", "ScheduledOn", "CompletedOn", "WarrantyType", "IsBillable",
                       "Summary", "ResolutionNote", "RelatedWork", "AssignedToPerson"],
     "payments": ["Title", "PaymentId", "WorkId", "CustomerId", "WorkCode", "CustomerCode", "Opportunity", "OpportunityCode",
@@ -274,7 +274,7 @@ def generate(count=1000, seed=SEED):
     # generated row has the same shape as the CSV headers and optional fields remain unset.
     customer_extensions = ("PostalCode", "Address", "Phone", "MobilePhone", "CustomerNotes", "ContractedFlag", "ReferredByCustomerId")
     property_extensions = ("EntranceDirection", "TotalFloorAreaTsubo", "ConstructionMethod", "UaValue", "QValue",
-                           "AcConversionValue", "SrUnitCount", "InsuranceInfo", "PropertyNotes")
+                           "AcConversionValue", "SrUnitCount", "InsuranceInfo", "PropertyNotes", "CompletionDate")
     for customer in customers:
         for field in customer_extensions:
             customer.setdefault(field, "")

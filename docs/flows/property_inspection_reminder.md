@@ -1,6 +1,6 @@
 # 定期点検リマインド Power Automate フロー設計書
 
-> 状態: **スクリプト実装済み・フロー定義JSON作成済み（テナント未適用）**。実装: `tools/crm_intake/inspection_initial_import.py`、`docs/notifications/flows/flow05_inspection_reminder.json`。以下は当初の設計スコープ: Power Automate フロー実体、`provisioning/schema/lists.json` の変更、SharePoint 実環境への適用、実顧客データの利用は含まない。実テナントの挙動は未確認。
+> 状態: **廃止（deprecated）**。オーナー承認により、点検予定の自動生成は `AfterService` 向けの `docs/notifications/flows/flow06_inspection_schedule_generate.json`（[after_service_inspection_board_runbook.md](after_service_inspection_board_runbook.md)）に統合した。`flow05_inspection_reminder.json` は削除済み。本書は設計経緯として残す。G1 は決定変更: `Properties.CompletionDate`（竣工年月日・日付型）を新設した（`BuiltYear` からの推定は行わない）。
 > 関連: [点検・アフター閲覧タブ仕様](../powerapps/PROPERTY_INSPECTION_VIEW_SPEC.md)、[通知フロー仕様（4本）](../notifications/POWER_AUTOMATE_FLOW_SPECS.md)、[アフター管理運用フロー設計](afterservice_workflow_design.md)、[物件ボード runbook](properties_board_runbook.md)、[テスト計画](property_inspection_reminder_test_plan.md)、[初期データ投入スペック](property_inspection_initial_import_spec.md)。
 
 ## 0. 先に解決すべき前提ギャップ（着手ブロッカー）
@@ -9,7 +9,7 @@
 
 | # | ギャップ | 現状（`lists.json`） | 要件 | 提案（要承認） |
 |---|---|---|---|---|
-| G1 | **竣工年月日の列が無い（決定: `CompletionDate` は追加しない。`BuiltYear`＝竣工年を使い、点検基準日は `YYYY-01-01` として算出する）** | `Properties` には `BuiltYear`（Number・築年＝年のみ）と `BuiltAgeBand` しかない。日付型の竣工日列は無い | 「竣工年月日が設定済みの 803 件」を日単位で起算 | `Properties` に `CompletionDate`（DateTime・竣工年月日）を追加し、803 件を移行する。**列名・正本（竣工日か引渡日か）は未確定**（[物件ボード runbook §3](properties_board_runbook.md) の未決事項と同一）。承認までは本書内で `CompletionDate`（仮称）と表記する。`BuiltYear` から月日を推測して補完しない |
+| G1 | **竣工年月日の列が無かった（旧決定「`BuiltYear` から `YYYY-01-01` を算出し `CompletionDate` は追加しない」は撤回済み。現決定: `Properties.CompletionDate` を新設し起算日に使う。本行は設計経緯として残す）** | `Properties` には `BuiltYear`（Number・築年＝年のみ）と `BuiltAgeBand` しかない。日付型の竣工日列は無い | 「竣工年月日が設定済みの 803 件」を日単位で起算 | `Properties` に `CompletionDate`（DateTime・竣工年月日）を追加し、803 件を移行する。**列名・正本（竣工日か引渡日か）は未確定**（[物件ボード runbook §3](properties_board_runbook.md) の未決事項と同一）。承認までは本書内で `CompletionDate`（仮称）と表記する。`BuiltYear` から月日を推測して補完しない |
 | G2 | **`InspectionType` の Choice が要件と不一致（決定: `1ヶ月点検`・`5年点検`・`10年点検` を `lists.json` に追加済み。`1年点検` は新設せず `12ヶ月点検` を使う）** | `3ヶ月点検 / 6ヶ月点検 / 12ヶ月点検 / 2年点検 / 3年点検 / 4年点検 / 最終巡回 / クレーム` | 1ヶ月・3ヶ月・6ヶ月・1年・2年・3年・5年・10年 | 不足分（`1ヶ月点検`・`5年点検`・`10年点検`）の追加が必要。`1年点検` は既存 `12ヶ月点検` と同義のため、**新設せず `12ヶ月点検` を使う案**を推奨（既存の Power Apps タブ・名簿取込と整合）。`4年点検` は既存データ用に残す（自動生成対象外） |
 | G3 | **`InspectionId` に自動採番設定が無い** | Text・一意・必須のみ。`autoNumber` 無し。形式は `IN-0001`（`IN-` + 4桁ゼロ埋め連番。C1031～/B0031～/V0001～/SA-0001～/EQ-0001～/OP-0001～と同じ業務ID連番パターン） | フローがレコードを作成する | フローが採番する（§4.4）。競合時リトライは `crm_intake` の契約（最大 3 回）に倣う。`lists.json` に `autoNumber` を追加する案は別 PR |
 

@@ -242,7 +242,7 @@
       "urlName": "Lists/Properties",
       "keyField": "PropertyId",
       "keyPattern": "^B[0-9]{4,}$",
-      "select": "Id,Title,PropertyId,Customer/Id,Customer/CustomerId,CustomerCode,City,BuildingType,BuiltYear,RunId,BuiltAgeBand,PostalCode,StreetAddress,AddressNormalized,BuildingName,EntranceDirection,TotalFloorAreaTsubo,ConstructionMethod,UaValue,QValue,AcConversionValue,SrUnitCount,InsuranceInfo,PropertyNotes",
+      "select": "Id,Title,PropertyId,Customer/Id,Customer/CustomerId,CustomerCode,City,BuildingType,BuiltYear,RunId,BuiltAgeBand,PostalCode,StreetAddress,AddressNormalized,BuildingName,EntranceDirection,TotalFloorAreaTsubo,ConstructionMethod,UaValue,QValue,AcConversionValue,SrUnitCount,InsuranceInfo,PropertyNotes,CompletionDate",
       "expand": "Customer",
       "fields": [
         {
@@ -462,6 +462,16 @@
         {
           "name": "PropertyNotes",
           "type": "Note",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "CompletionDate",
+          "type": "DateTime",
           "required": false,
           "indexed": false,
           "unique": false,
@@ -1278,7 +1288,7 @@
       "urlName": "Lists/AfterService",
       "keyField": "AfterServiceId",
       "keyPattern": "^AS-[0-9]{4,}$",
-      "select": "Id,Title,AfterServiceId,CustomerCode,PropertyCode,RelatedWorkCode,Customer/Id,Customer/CustomerId,Property/Id,Property/PropertyId,Status,Category,Priority,AssignedTo,ReceivedOn,ScheduledOn,CompletedOn,WarrantyType,IsBillable,Summary,ResolutionNote,RelatedWork/Id,RelatedWork/WorkId,AssignedToPerson/Id,AssignedToPerson/Title",
+      "select": "Id,Title,AfterServiceId,CustomerCode,PropertyCode,RelatedWorkCode,Customer/Id,Customer/CustomerId,Property/Id,Property/PropertyId,Status,Category,InspectionClass,Priority,AssignedTo,ReceivedOn,ScheduledOn,CompletedOn,WarrantyType,IsBillable,Summary,ResolutionNote,RelatedWork/Id,RelatedWork/WorkId,AssignedToPerson/Id,AssignedToPerson/Title",
       "expand": "Customer,Property,RelatedWork,AssignedToPerson",
       "fields": [
         {
@@ -1371,6 +1381,22 @@
             "保証請求",
             "設備トラブル",
             "その他"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "InspectionClass",
+          "type": "Choice",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "1ヶ月点検",
+            "1年点検",
+            "2年点検",
+            "10年点検",
+            "20年点検"
           ],
           "lookupList": null,
           "lookupField": null

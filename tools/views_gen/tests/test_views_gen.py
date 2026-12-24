@@ -212,7 +212,7 @@ class GeneratorTests(Base):
     def test_deterministic_and_valid(self):
         self.assertEqual(self.files, generate.generate(inputs()))
         self.assertEqual([], validate.validate_generated(self.files, self.lists))
-        self.assertEqual(15, len(self.files))
+        self.assertEqual(16, len(self.files))
 
     def test_payments_default_view_and_outstanding_filter(self):
         by = {e["list"]: e["views"] for e in self.views["lists"]}["Payments"]
@@ -251,7 +251,7 @@ class GeneratorTests(Base):
         views = {entry["list"]: entry["views"] for entry in self.views["lists"]}["AfterService"]
         by_name = {view["name"]: view for view in views}
         self.assertEqual(
-            ["定期点検予定", "未完了アフター", "物件別アフター履歴", "対応状況別ボード"],
+            ["定期点検予定", "未完了アフター", "物件別アフター履歴", "対応状況別ボード", "点検予定ボード"],
             list(by_name),
         )
         schema_views = {view["name"]: view for view in self.lists["AfterService"]["views"]}
@@ -273,6 +273,20 @@ class GeneratorTests(Base):
                             "DispForm.aspx?ID=" in node.get("attributes", {}).get("href", "") and
                             "[$ID]" in node.get("attributes", {}).get("href", "")
                             for node in _walk_nodes(board_doc["formatter"])))
+
+    def test_afterservice_inspection_board(self):
+        views = {entry["list"]: entry["views"] for entry in self.views["lists"]}["AfterService"]
+        board = next(v for v in views if v["name"] == "点検予定ボード")
+        self.assertEqual(("board", "InspectionClass"), (board["viewType"], board["groupBy"]))
+        self.assertEqual([{"field": "Category", "op": "Eq", "value": "定期点検"}], board["filters"])
+        for col in ("Title", "CustomerCode", "PropertyCode", "ScheduledOn", "Status"):
+            self.assertIn(col, board["fields"])
+        field = next(f for f in self.lists["AfterService"]["fields"] if f["internalName"] == "InspectionClass")
+        self.assertEqual(["1ヶ月点検", "1年点検", "2年点検", "10年点検", "20年点検"], field["choices"])
+        doc = self.vfmt("AfterService.InspectionBoard.board.json")
+        text = json.dumps(doc, ensure_ascii=False)
+        for ref in ("[$CustomerCode]", "[$PropertyCode]", "[$ScheduledOn]", "[$Status]", "[$Title]"):
+            self.assertIn(ref, text)
 
     def test_or_filter_and_relative_date_caml(self):
         wh = next(e for e in self.views["lists"] if e["list"] == "WorkHistory")["views"]
@@ -1505,7 +1519,7 @@ class CliTests(Base):
         import tempfile
         with tempfile.TemporaryDirectory() as d:
             out = Path(d)
-            self.assertEqual(15, len(generate.check_outputs(self.files, out)))  # missing => differ
+            self.assertEqual(16, len(generate.check_outputs(self.files, out)))  # missing => differ
             generate.write_outputs(self.files, out)
             self.assertEqual([], generate.check_outputs(self.files, out))
             (out / "views.json").write_text("{}", encoding="utf-8")

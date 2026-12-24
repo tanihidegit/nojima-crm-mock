@@ -1,8 +1,8 @@
 {
   "generator": "tools/views_gen/generate.py",
   "status": "unverified: not applied to or checked against any SharePoint tenant",
-  "schemaSha256": "e9c7d08cf2d49a2b511987e318f3207713b2dd0a4025e8dc71f136c7c58acdc4",
-  "specSha256": "92203852bec7f9ec534475ef2fd009018fcb2d0f49de4db66fdb51db675a2ed2",
+  "schemaSha256": "9f222043ecdaefed9d322e4878f559a806d5d426ad323c3d88b06803908a3a85",
+  "specSha256": "7005511c56caae503e4376a2c71b1c7aed1ae376e9338bbcca454cb9aaa15c3d",
   "lists": [
     {
       "list": "CustomersV1",
@@ -1405,6 +1405,53 @@
           "viewType": "board",
           "isPublic": true,
           "viewFormatting": "view_formatting/AfterService.StatusBoard.board.json"
+        },
+        {
+          "name": "点検予定ボード",
+          "isDefaultCandidate": false,
+          "fields": [
+            "Title",
+            "CustomerCode",
+            "PropertyCode",
+            "ScheduledOn",
+            "Status",
+            "InspectionClass",
+            "Category"
+          ],
+          "filters": [
+            {
+              "field": "Category",
+              "op": "Eq",
+              "value": "定期点検"
+            }
+          ],
+          "groupBy": "InspectionClass",
+          "orderBy": [
+            {
+              "field": "ScheduledOn",
+              "ascending": true
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<Where><Eq><FieldRef Name=\"Category\"/><Value Type=\"Text\">定期点検</Value></Eq></Where><GroupBy Collapse=\"TRUE\" GroupLimit=\"30\"><FieldRef Name=\"InspectionClass\"/></GroupBy><OrderBy><FieldRef Name=\"ScheduledOn\"/></OrderBy>",
+          "specStatus": "PROPOSED",
+          "safety": {
+            "firstFilterField": "Category",
+            "firstFilterIndexed": true,
+            "firstFilterOpIndexable": true,
+            "orderByIndexed": {
+              "ScheduledOn": true
+            },
+            "groupByIndexed": true,
+            "lookupColumnsInView": 0,
+            "lookupColumnLimit": 12,
+            "notes": [],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant",
+          "viewType": "board",
+          "isPublic": true,
+          "viewFormatting": "view_formatting/AfterService.InspectionBoard.board.json"
         }
       ]
     },
@@ -2188,6 +2235,13 @@
     }
   ],
   "viewFormatting": [
+    {
+      "file": "view_formatting/AfterService.InspectionBoard.board.json",
+      "list": "AfterService",
+      "appliesToView": "点検予定ボード",
+      "kind": "board",
+      "status": "unverified: not applied to or checked against any SharePoint tenant"
+    },
     {
       "file": "view_formatting/AfterService.StatusBoard.board.json",
       "list": "AfterService",
