@@ -180,23 +180,6 @@
             ]
           }
         },
-        "Init_varCustomerCode": {
-          "type": "InitializeVariable",
-          "inputs": {
-            "variables": [
-              {
-                "name": "varCustomerCode",
-                "type": "string",
-                "value": "@replace(coalesce(triggerOutputs()?['body/CustomerCode'],''),'''','''''')"
-              }
-            ]
-          },
-          "runAfter": {
-            "Init_varPropertyCode": [
-              "Succeeded"
-            ]
-          }
-        },
         "Scope_Main": {
           "type": "Scope",
           "actions": {
@@ -226,315 +209,336 @@
               },
               "runAfter": {},
               "actions": {
-                "Terminate_InvalidKeys": {
-                  "type": "Terminate",
+                "Append_InvalidKeys": {
+                  "type": "AppendToArrayVariable",
                   "inputs": {
-                    "runStatus": "Failed",
-                    "runError": {
-                      "code": "InvalidPropertyKeys",
-                      "message": "PropertyId/CustomerCode/ID のいずれかが空のため点検予定を生成できません。"
-                    }
+                    "name": "varErrors",
+                    "value": "@concat('InvalidPropertyKeys: PropertyId/CustomerCode/ID のいずれかが空 (Title=',coalesce(triggerOutputs()?['body/Title'],''),')')"
                   },
                   "runAfter": {}
                 }
               },
               "else": {
-                "actions": {}
-              }
-            },
-            "Compose_Milestones": {
-              "type": "Compose",
-              "inputs": [
-                {
-                  "cls": "1ヶ月点検",
-                  "months": 1
-                },
-                {
-                  "cls": "1年点検",
-                  "months": 12
-                },
-                {
-                  "cls": "2年点検",
-                  "months": 24
-                },
-                {
-                  "cls": "10年点検",
-                  "months": 120
-                },
-                {
-                  "cls": "20年点検",
-                  "months": 240
-                }
-              ],
-              "runAfter": {
-                "Validate_Keys": [
-                  "Succeeded"
-                ]
-              }
-            },
-            "Apply_to_each_マイルストーン": {
-              "type": "Foreach",
-              "foreach": "@outputs('Compose_Milestones')",
-              "runtimeConfiguration": {
-                "concurrency": {
-                  "repetitions": 1
-                }
-              },
-              "runAfter": {
-                "Compose_Milestones": [
-                  "Succeeded"
-                ]
-              },
-              "actions": {
-                "Set_dueDate": {
-                  "type": "SetVariable",
-                  "inputs": {
-                    "name": "dueDate",
-                    "value": "@formatDateTime(addToTime(variables('baseDate'),items('Apply_to_each_マイルストーン')?['months'],'Month'),'yyyy-MM-dd')"
-                  },
-                  "runAfter": {}
-                },
-                "Condition_Eligible": {
-                  "type": "If",
-                  "expression": {
-                    "or": [
+                "actions": {
+                  "Compose_Milestones": {
+                    "type": "Compose",
+                    "inputs": [
                       {
-                        "equals": [
-                          "@parameters('skipPastMilestones')",
-                          false
-                        ]
+                        "cls": "1ヶ月点検",
+                        "months": 1
                       },
                       {
-                        "greaterOrEquals": [
-                          "@variables('dueDate')",
-                          "@variables('varToday')"
-                        ]
+                        "cls": "1年点検",
+                        "months": 12
+                      },
+                      {
+                        "cls": "2年点検",
+                        "months": 24
+                      },
+                      {
+                        "cls": "10年点検",
+                        "months": 120
+                      },
+                      {
+                        "cls": "20年点検",
+                        "months": 240
                       }
-                    ]
+                    ],
+                    "runAfter": {}
                   },
-                  "runAfter": {
-                    "Set_dueDate": [
-                      "Succeeded"
-                    ]
-                  },
-                  "actions": {
-                    "Get_ExistingAfterService": {
-                      "type": "OpenApiConnection",
-                      "inputs": {
-                        "host": {
-                          "connectionName": "shared_sharepointonline",
-                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
-                          "operationId": "GetItems"
-                        },
-                        "parameters": {
-                          "dataset": "https://<tenant>.sharepoint.com/sites/<sandbox-site>",
-                          "table": "AfterService",
-                          "$filter": "PropertyCode eq '@{variables('varPropertyCode')}' and InspectionClass eq '@{items('Apply_to_each_マイルストーン')?['cls']}'",
-                          "$top": 1
-                        },
-                        "authentication": "@parameters('$authentication')"
-                      },
-                      "runAfter": {}
+                  "Apply_to_each_マイルストーン": {
+                    "type": "Foreach",
+                    "foreach": "@outputs('Compose_Milestones')",
+                    "runtimeConfiguration": {
+                      "concurrency": {
+                        "repetitions": 1
+                      }
                     },
-                    "Condition_NotExists": {
-                      "type": "If",
-                      "expression": {
-                        "equals": [
-                          "@length(coalesce(outputs('Get_ExistingAfterService')?['body/value'],json('[]')))",
-                          0
-                        ]
-                      },
-                      "runAfter": {
-                        "Get_ExistingAfterService": [
-                          "Succeeded"
-                        ]
-                      },
-                      "actions": {
-                        "Set_attempt_0": {
-                          "type": "SetVariable",
-                          "inputs": {
-                            "name": "varAttempt",
-                            "value": 0
-                          },
-                          "runAfter": {}
+                    "runAfter": {
+                      "Compose_Milestones": [
+                        "Succeeded"
+                      ]
+                    },
+                    "actions": {
+                      "Set_dueDate": {
+                        "type": "SetVariable",
+                        "inputs": {
+                          "name": "dueDate",
+                          "value": "@formatDateTime(addToTime(variables('baseDate'),items('Apply_to_each_マイルストーン')?['months'],'Month'),'yyyy-MM-dd')"
                         },
-                        "Set_created_false": {
-                          "type": "SetVariable",
-                          "inputs": {
-                            "name": "varCreated",
-                            "value": false
-                          },
-                          "runAfter": {
-                            "Set_attempt_0": [
-                              "Succeeded"
-                            ]
-                          }
-                        },
-                        "Until_Create": {
-                          "type": "Until",
-                          "expression": "@or(equals(variables('varCreated'),true),greaterOrEquals(variables('varAttempt'),3))",
-                          "limit": {
-                            "count": 3,
-                            "timeout": "PT10M"
-                          },
-                          "runAfter": {
-                            "Set_created_false": [
-                              "Succeeded"
-                            ]
-                          },
-                          "actions": {
-                            "Get_MaxAfterService": {
-                              "type": "OpenApiConnection",
-                              "inputs": {
-                                "host": {
-                                  "connectionName": "shared_sharepointonline",
-                                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
-                                  "operationId": "GetItems"
-                                },
-                                "parameters": {
-                                  "dataset": "https://<tenant>.sharepoint.com/sites/<sandbox-site>",
-                                  "table": "AfterService",
-                                  "$orderby": "ID desc",
-                                  "$top": 1
-                                },
-                                "authentication": "@parameters('$authentication')"
-                              },
-                              "runAfter": {}
+                        "runAfter": {}
+                      },
+                      "Condition_Eligible": {
+                        "type": "If",
+                        "expression": {
+                          "or": [
+                            {
+                              "equals": [
+                                "@parameters('skipPastMilestones')",
+                                false
+                              ]
                             },
-                            "Compose_NextId": {
-                              "type": "Compose",
-                              "inputs": "@concat('AS-',formatNumber(add(add(int(substring(coalesce(first(outputs('Get_MaxAfterService')?['body/value'])?['AfterServiceId'],'AS-0000'),3)),1),variables('varAttempt')),'0000'))",
-                              "runAfter": {
-                                "Get_MaxAfterService": [
-                                  "Succeeded"
-                                ]
-                              }
-                            },
-                            "Set_varNewId": {
-                              "type": "SetVariable",
-                              "inputs": {
-                                "name": "varNewId",
-                                "value": "@outputs('Compose_NextId')"
-                              },
-                              "runAfter": {
-                                "Compose_NextId": [
-                                  "Succeeded"
-                                ]
-                              }
-                            },
-                            "Create_AfterService": {
-                              "type": "OpenApiConnection",
-                              "inputs": {
-                                "host": {
-                                  "connectionName": "shared_sharepointonline",
-                                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
-                                  "operationId": "PostItem"
-                                },
-                                "parameters": {
-                                  "dataset": "https://<tenant>.sharepoint.com/sites/<sandbox-site>",
-                                  "table": "AfterService",
-                                  "item/Title": "@{triggerOutputs()?['body/Title']} @{items('Apply_to_each_マイルストーン')?['cls']}",
-                                  "item/AfterServiceId": "@variables('varNewId')",
-                                  "item/CustomerCode": "@{triggerOutputs()?['body/CustomerCode']}",
-                                  "item/PropertyCode": "@{triggerOutputs()?['body/PropertyId']}",
-                                  "item/Category/Value": "定期点検",
-                                  "item/InspectionClass/Value": "@{items('Apply_to_each_マイルストーン')?['cls']}",
-                                  "item/Status/Value": "未対応",
-                                  "item/IsBillable/Value": "無償",
-                                  "item/ReceivedOn": "@{variables('varToday')}",
-                                  "item/ScheduledOn": "@{variables('dueDate')}",
-                                  "item/Summary": "@{triggerOutputs()?['body/Title']} @{items('Apply_to_each_マイルストーン')?['cls']}（自動生成）",
-                                  "item/Property/Id": "@triggerOutputs()?['body/ID']",
-                                  "item/Customer/Id": "@if(empty(triggerOutputs()?['body/Customer/Id']),null,triggerOutputs()?['body/Customer/Id'])"
-                                },
-                                "authentication": "@parameters('$authentication')"
-                              },
-                              "runAfter": {
-                                "Set_varNewId": [
-                                  "Succeeded"
-                                ]
-                              }
-                            },
-                            "Set_created_true": {
-                              "type": "SetVariable",
-                              "inputs": {
-                                "name": "varCreated",
-                                "value": true
-                              },
-                              "runAfter": {
-                                "Create_AfterService": [
-                                  "Succeeded"
-                                ]
-                              }
-                            },
-                            "Increment_attempt": {
-                              "type": "IncrementVariable",
-                              "inputs": {
-                                "name": "varAttempt",
-                                "value": 1
-                              },
-                              "runAfter": {
-                                "Create_AfterService": [
-                                  "Succeeded",
-                                  "Failed"
-                                ]
-                              }
+                            {
+                              "greaterOrEquals": [
+                                "@variables('dueDate')",
+                                "@variables('varToday')"
+                              ]
                             }
-                          }
+                          ]
                         },
-                        "Verify_Created": {
-                          "type": "If",
-                          "expression": {
-                            "equals": [
-                              "@variables('varCreated')",
-                              true
-                            ]
+                        "runAfter": {
+                          "Set_dueDate": [
+                            "Succeeded"
+                          ]
+                        },
+                        "actions": {
+                          "Get_ExistingAfterService": {
+                            "type": "OpenApiConnection",
+                            "inputs": {
+                              "host": {
+                                "connectionName": "shared_sharepointonline",
+                                "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                                "operationId": "GetItems"
+                              },
+                              "parameters": {
+                                "dataset": "https://<tenant>.sharepoint.com/sites/<sandbox-site>",
+                                "table": "AfterService",
+                                "$filter": "PropertyCode eq '@{variables('varPropertyCode')}' and InspectionClass eq '@{items('Apply_to_each_マイルストーン')?['cls']}'",
+                                "$top": 1
+                              },
+                              "authentication": "@parameters('$authentication')"
+                            },
+                            "runAfter": {}
                           },
-                          "runAfter": {
-                            "Until_Create": [
-                              "Succeeded",
-                              "Failed",
-                              "TimedOut"
-                            ]
-                          },
-                          "actions": {},
-                          "else": {
+                          "Condition_NotExists": {
+                            "type": "If",
+                            "expression": {
+                              "equals": [
+                                "@length(coalesce(outputs('Get_ExistingAfterService')?['body/value'],json('[]')))",
+                                0
+                              ]
+                            },
+                            "runAfter": {
+                              "Get_ExistingAfterService": [
+                                "Succeeded"
+                              ]
+                            },
                             "actions": {
-                              "Terminate_CreateFailed": {
-                                "type": "Terminate",
+                              "Set_attempt_0": {
+                                "type": "SetVariable",
                                 "inputs": {
-                                  "runStatus": "Failed",
-                                  "runError": {
-                                    "code": "AfterServiceCreateFailed",
-                                    "message": "@concat('AfterService作成がリトライ上限で失敗: ',variables('varPropertyCode'),' ',items('Apply_to_each_マイルストーン')?['cls'])"
-                                  }
+                                  "name": "varAttempt",
+                                  "value": 0
                                 },
                                 "runAfter": {}
+                              },
+                              "Set_created_false": {
+                                "type": "SetVariable",
+                                "inputs": {
+                                  "name": "varCreated",
+                                  "value": false
+                                },
+                                "runAfter": {
+                                  "Set_attempt_0": [
+                                    "Succeeded"
+                                  ]
+                                }
+                              },
+                              "Until_Create": {
+                                "type": "Until",
+                                "expression": "@or(equals(variables('varCreated'),true),greaterOrEquals(variables('varAttempt'),3))",
+                                "limit": {
+                                  "count": 3,
+                                  "timeout": "PT10M"
+                                },
+                                "runAfter": {
+                                  "Set_created_false": [
+                                    "Succeeded"
+                                  ]
+                                },
+                                "actions": {
+                                  "Get_MaxAfterService": {
+                                    "type": "OpenApiConnection",
+                                    "inputs": {
+                                      "host": {
+                                        "connectionName": "shared_sharepointonline",
+                                        "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                                        "operationId": "GetItems"
+                                      },
+                                      "parameters": {
+                                        "dataset": "https://<tenant>.sharepoint.com/sites/<sandbox-site>",
+                                        "table": "AfterService",
+                                        "$orderby": "ID desc",
+                                        "$top": 1
+                                      },
+                                      "authentication": "@parameters('$authentication')"
+                                    },
+                                    "runAfter": {}
+                                  },
+                                  "Compose_NextId": {
+                                    "type": "Compose",
+                                    "inputs": "@concat('AS-',formatNumber(add(add(int(substring(coalesce(first(outputs('Get_MaxAfterService')?['body/value'])?['AfterServiceId'],'AS-0000'),3)),1),variables('varAttempt')),'0000'))",
+                                    "runAfter": {
+                                      "Get_MaxAfterService": [
+                                        "Succeeded"
+                                      ]
+                                    }
+                                  },
+                                  "Set_varNewId": {
+                                    "type": "SetVariable",
+                                    "inputs": {
+                                      "name": "varNewId",
+                                      "value": "@outputs('Compose_NextId')"
+                                    },
+                                    "runAfter": {
+                                      "Compose_NextId": [
+                                        "Succeeded"
+                                      ]
+                                    }
+                                  },
+                                  "Create_AfterService": {
+                                    "type": "OpenApiConnection",
+                                    "inputs": {
+                                      "host": {
+                                        "connectionName": "shared_sharepointonline",
+                                        "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                                        "operationId": "PostItem"
+                                      },
+                                      "parameters": {
+                                        "dataset": "https://<tenant>.sharepoint.com/sites/<sandbox-site>",
+                                        "table": "AfterService",
+                                        "item/Title": "@{triggerOutputs()?['body/Title']} @{items('Apply_to_each_マイルストーン')?['cls']}",
+                                        "item/AfterServiceId": "@variables('varNewId')",
+                                        "item/CustomerCode": "@{triggerOutputs()?['body/CustomerCode']}",
+                                        "item/PropertyCode": "@{triggerOutputs()?['body/PropertyId']}",
+                                        "item/Category/Value": "定期点検",
+                                        "item/InspectionClass/Value": "@{items('Apply_to_each_マイルストーン')?['cls']}",
+                                        "item/Status/Value": "未対応",
+                                        "item/IsBillable/Value": "無償",
+                                        "item/ReceivedOn": "@{variables('varToday')}",
+                                        "item/ScheduledOn": "@{variables('dueDate')}",
+                                        "item/Summary": "@{triggerOutputs()?['body/Title']} @{items('Apply_to_each_マイルストーン')?['cls']}（自動生成）",
+                                        "item/PropertyId": "@triggerOutputs()?['body/ID']",
+                                        "item/CustomerId": "@coalesce(triggerOutputs()?['body/Customer/Id'],triggerOutputs()?['body/CustomerId'])"
+                                      },
+                                      "authentication": "@parameters('$authentication')"
+                                    },
+                                    "runAfter": {
+                                      "Set_varNewId": [
+                                        "Succeeded"
+                                      ]
+                                    }
+                                  },
+                                  "Set_created_true": {
+                                    "type": "SetVariable",
+                                    "inputs": {
+                                      "name": "varCreated",
+                                      "value": true
+                                    },
+                                    "runAfter": {
+                                      "Create_AfterService": [
+                                        "Succeeded"
+                                      ]
+                                    }
+                                  },
+                                  "Increment_attempt": {
+                                    "type": "IncrementVariable",
+                                    "inputs": {
+                                      "name": "varAttempt",
+                                      "value": 1
+                                    },
+                                    "runAfter": {
+                                      "Create_AfterService": [
+                                        "Succeeded",
+                                        "Failed"
+                                      ]
+                                    }
+                                  }
+                                }
+                              },
+                              "Verify_Created": {
+                                "type": "If",
+                                "expression": {
+                                  "equals": [
+                                    "@variables('varCreated')",
+                                    true
+                                  ]
+                                },
+                                "runAfter": {
+                                  "Until_Create": [
+                                    "Succeeded",
+                                    "Failed",
+                                    "TimedOut"
+                                  ]
+                                },
+                                "actions": {},
+                                "else": {
+                                  "actions": {
+                                    "Append_CreateFailed": {
+                                      "type": "AppendToArrayVariable",
+                                      "inputs": {
+                                        "name": "varErrors",
+                                        "value": "@concat('AfterServiceCreateFailed: ',variables('varPropertyCode'),' ',items('Apply_to_each_マイルストーン')?['cls'])"
+                                      },
+                                      "runAfter": {}
+                                    }
+                                  }
+                                }
                               }
+                            },
+                            "else": {
+                              "actions": {}
                             }
                           }
+                        },
+                        "else": {
+                          "actions": {}
                         }
-                      },
-                      "else": {
-                        "actions": {}
                       }
                     }
-                  },
-                  "else": {
-                    "actions": {}
                   }
                 }
               }
             }
           },
           "runAfter": {
-            "Init_varCustomerCode": [
+            "Init_varErrors": [
               "Succeeded"
             ]
           }
         },
-        "Scope_Catch": {
-          "type": "Scope",
+        "Init_varErrors": {
+          "type": "InitializeVariable",
+          "inputs": {
+            "variables": [
+              {
+                "name": "varErrors",
+                "type": "array",
+                "value": []
+              }
+            ]
+          },
+          "runAfter": {
+            "Init_varPropertyCode": [
+              "Succeeded"
+            ]
+          }
+        },
+        "Condition_FailureOrErrors": {
+          "type": "If",
+          "expression": {
+            "equals": [
+              "@or(not(equals(actions('Scope_Main')?['status'],'Succeeded')),greater(length(variables('varErrors')),0))",
+              true
+            ]
+          },
+          "runAfter": {
+            "Scope_Main": [
+              "Succeeded",
+              "Failed",
+              "TimedOut"
+            ]
+          },
           "actions": {
             "Notify_Owner_On_Failure": {
               "type": "OpenApiConnection",
@@ -547,7 +551,7 @@
                 "parameters": {
                   "emailMessage/To": "<flow-owner@example.invalid>",
                   "emailMessage/Subject": "[CRM通知] 点検予定自動生成フロー失敗",
-                  "emailMessage/Body": "<p>点検予定自動生成フローの実行に失敗しました。実行履歴を確認してください。</p>"
+                  "emailMessage/Body": "@concat('<p>点検予定自動生成フローの実行に失敗しました。実行履歴を確認してください。</p><p>',join(variables('varErrors'),'; '),'</p>')"
                 },
                 "authentication": "@parameters('$authentication')"
               },
@@ -571,11 +575,8 @@
               }
             }
           },
-          "runAfter": {
-            "Scope_Main": [
-              "Failed",
-              "TimedOut"
-            ]
+          "else": {
+            "actions": {}
           }
         }
       }

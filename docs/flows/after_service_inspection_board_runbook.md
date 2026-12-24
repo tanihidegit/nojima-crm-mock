@@ -34,9 +34,9 @@
 | 20年点検 | 240 |
 
 - トリガー条件: `CompletionDate` が非空、かつ JST 変換後の年が 1900 以上（`coalesce` で空欄時もエラーにならない式。条件は `{"expression": ...}` 形式）。
-- 本処理は `Scope_Main`、失敗時は `Scope_Catch`（`runAfter: Failed / TimedOut`）で所有者へメール通知し `Terminate(Failed)`。`PropertyId`・`CustomerCode`・`ID` のいずれかが空なら生成せず失敗終了する。リトライ上限（3 回）を超えて未作成の場合も `Terminate(Failed)`（サイレント成功しない）。
+- 本処理は `Scope_Main`。`Foreach`/`Scope` 内では `Terminate` が使えない／後続通知がスキップされるため、`PropertyId`・`CustomerCode`・`ID` の欠損やリトライ上限（3 回）超過の未作成は配列変数 `varErrors` に追記するのみとし、`Scope_Main` 直後のトップレベル `Condition_FailureOrErrors`（Scope_Main が成功以外、または `varErrors` が非空）で所有者へメール通知（エラー内容を含む）し `Terminate(Failed)` する（サイレント成功しない）。
 - 各区分で `AfterService` を `PropertyCode eq 物件ID and InspectionClass eq 区分` で検索し、無ければ作成する（重複防止。物件ID は OData 用にシングルクォートをエスケープ）。
-- 作成値: `Title` = `{物件タイトル} {点検区分}` / `Category` = 定期点検 / `InspectionClass` / `CustomerCode`（物件から）/ `PropertyCode` = 物件ID / `Property`(Lookup) = 物件アイテム ID / `Customer`(Lookup) = 物件の顧客 Lookup ID（非空時のみ）/ `ScheduledOn` = 点検日 / `Status` = 未対応 / `IsBillable` = 無償 / `ReceivedOn` = 実行日(JST) / `Summary` = `{Title}（自動生成）`（`ReceivedOn`・`Summary`・`IsBillable` は `lists.json` で必須のため設定）。
+- 作成値: `Title` = `{物件タイトル} {点検区分}` / `Category` = 定期点検 / `InspectionClass` / `CustomerCode`（物件から）/ `PropertyCode` = 物件ID / `Property`(Lookup, 書込は `item/PropertyId`) = 物件アイテム ID / `Customer`(Lookup, 書込は `item/CustomerId`) = 物件の顧客 Lookup ID（非空時のみ）/ `ScheduledOn` = 点検日 / `Status` = 未対応 / `IsBillable` = 無償 / `ReceivedOn` = 実行日(JST) / `Summary` = `{Title}（自動生成）`（`ReceivedOn`・`Summary`・`IsBillable` は `lists.json` で必須のため設定）。
 - `AfterServiceId` 採番: `AS-` + 4 桁連番（9,999 超は `AS-10000` と桁が増える）。文字列ソート・`startswith` フィルターは使わず（辞書順破綻・5,000 件閾値回避）、索引付きの `ID desc` 先頭 1 件の番号 + 1 + リトライ回数で採番し、一意制約違反時は番号をずらして最大 3 回リトライ（`lists.json` の `autoNumber.retryLimit` と同じ。ループ並列度 1・トリガー同時実行 1 で競合を避ける）。
 - パラメータ `skipPastMilestones`（既定 `false`）: `true` にすると点検日が今日より前のマイルストーンを生成しない。
 
@@ -59,7 +59,7 @@
 0. `Properties` に列「竣工年月日」(`CompletionDate`, 日付のみ) を追加する。
 1. `AfterService` に列「点検区分」(`InspectionClass`, Choice, インデックス付き, 選択肢は §1 の順) を追加する。サイト: `nojimak.sharepoint.com/sites/nojima-crm-sandbox`、リスト `/Lists/AfterService/`。
 2. 「点検予定ボード」ビューを作成する: ボードビュー、グループ化=点検区分、フィルター 種別 = 定期点検、カード項目 = タイトル・顧客ID(文字列)・物件ID(文字列)・対応予定日・対応状況。必要なら `AfterService.InspectionBoard.board.json` をカード書式として貼り付ける。
-3. flow06 をインポートし、接続・サイト URL を設定。まず `skipPastMilestones = true` と対象 1 物件でテストし、§6 を確認してから有効化する。
+3. flow06 をインポートし、接続・サイト URL を設定。まず `skipPastMilestones = true` と対象 1 物件でテストし、§7 を確認してから有効化する。
 
 ### ボード運用上の注意
 
