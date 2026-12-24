@@ -1,0 +1,92 @@
+# 野島建設CRM_顧客カルテ_検証v01 / Src/scrPropertyDetail.pa.yaml 追加フラグメント（施工図面セクション：一覧・閲覧）
+# 読み取り専用（一覧＋Launch）。既存のタブ構成（概要・工事履歴 / 業者・設備 / 性能・仕様 / 点検・アフター）には触れない。
+#
+# ■ 前提（SharePoint）— provisioning/schema/lists.json は変更しない
+#   provision.py は template=genericList のみ対応（tools/provision/provision.py:194）のため、ドキュメントライブラリは
+#   リポジトリのスキーマに追加できない。手動で以下を作成し、Power Apps にデータソース「施工図面」として接続する。
+#     ライブラリ名: 施工図面（ドキュメントライブラリ）
+#     追加列: 物件ID(文字列) = 単一行テキスト（内部名 PropertyCode / 点検記録・アフター管理と同名で揃える）
+#     アップロード日は標準列「更新日時(Modified)」「作成日時(Created)」を使うため追加列不要
+#
+# ■ 既存セクション（「施工図面（0件）」・「+ 図面をアップロード」・「↻ 再読込」）のコントロール名は
+#   本リポジトリに書き出されていないため、Studio で実名を確認して [B][C] の該当箇所を読み替える。
+#   以下の名前は新規コントロール名（galDrawings 等）。既存の見出しラベルは [C] の式に置換する。
+#
+# ■ Studio で要確認（コネクタ版により列名が異なる）:
+#   ThisItem.'Link to item' / ThisItem.Name / ThisItem.Modified / ThisItem.'{Thumbnail}'.Medium
+#   が候補に出ない場合は、候補に出る同等列（{Link}、{FilenameWithExtension} 等）に置換する。
+#
+# [A] Screens.scrPropertyDetail.Properties.OnVisible の末尾へ追加（物件IDでフィルタ。委譲対象のためコレクションにしない）
+Screens:
+  scrPropertyDetail:
+    Properties:
+      OnVisible: |-
+        =// ---- 施工図面（一覧・閲覧） ----
+        Set(varDrawingsKey, Coalesce(varSelectedProperty.物件ID, "__NONE__"))
+    Children:
+      # [B] 一覧ギャラリー。タブ表示条件は既存の概要タブに合わせる（既存の施工図面セクションと同じ Visible 式を流用）
+      - galDrawings:
+          Control: Gallery@2.15.0
+          Properties:
+            Items: =Sort(Filter(施工図面, '物件ID(文字列)' = varSelectedProperty.物件ID), Modified, SortOrder.Descending)
+            Height: =220
+            TemplateSize: =56
+            Width: =880
+            X: =40
+            Y: =0   # 既存の施工図面セクションの Y に合わせて調整
+          Children:
+            - imgDrawingThumb:
+                Control: Image@2.2.3
+                Properties:
+                  Image: =ThisItem.'{Thumbnail}'.Medium
+                  Height: =48
+                  Width: =64
+                  X: =8
+                  Y: =4
+            - lblDrawingName:
+                Control: Label@2.5.1
+                Properties:
+                  FontWeight: =FontWeight.Bold
+                  Height: =22
+                  Size: =11
+                  Text: =ThisItem.Name
+                  Width: =560
+                  X: =84
+                  Y: =6
+            - lblDrawingDate:
+                Control: Label@2.5.1
+                Properties:
+                  Height: =18
+                  Size: =10
+                  Text: ="アップロード: " & Text(ThisItem.Created, "yyyy/mm/dd")
+                  Width: =560
+                  X: =84
+                  Y: =30
+            - btnDrawingOpen:
+                Control: Classic/Button@2.2.0
+                Properties:
+                  Text: ="開く"
+                  Height: =32
+                  Width: =80
+                  X: =760
+                  Y: =12
+                  # 新しいタブでSharePointのビューアを開く
+                  OnSelect: =Launch(ThisItem.'Link to item')
+      # [C] 見出し（既存の「施工図面（0件）」ラベルの Text をこの式に置換）
+      - lblDrawingsHeader:
+          Control: Label@2.5.1
+          Properties:
+            Text: ="施工図面（" & CountRows(galDrawings.AllItems) & "件）"
+      # [D] 既存「↻ 再読込」ボタンの OnSelect を置換
+      - btnDrawingsReload:
+          Control: Classic/Button@2.2.0
+          Properties:
+            OnSelect: =Refresh(施工図面); Set(varDrawingsKey, Coalesce(varSelectedProperty.物件ID, "__NONE__"))
+      # [E] 既存「+ 図面をアップロード」ボタン: 現行動作を維持しつつ物件IDを自動紐づけする案
+      #   現行が SharePoint ライブラリを開く Launch の場合は、物件ID付きで開けないため
+      #   アップロード後に紐づけパッチを実行する。ボタンの OnSelect に追記:
+      #     Launch(<既存URL>);
+      #   さらに、ギャラリー上部に「未紐づけ図面を取り込む」を置かず、運用で次のいずれかにする（要PO判断）:
+      #   (1) ライブラリの既定値列「物件ID(文字列)」を物件ごとのフォルダ/ビューで運用
+      #   (2) Power Automate「ファイル作成時」で、ファイル名先頭の物件ID（例: B0001_平面図.pdf）から列を自動設定
+      #   本フラグメントでは未実装（アップロード動作は変更しない）。
