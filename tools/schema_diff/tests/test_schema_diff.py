@@ -186,7 +186,7 @@ class CleanMatchTests(Base):
     def test_the_committed_schema_has_the_expected_shape(self):
         m = model()
         self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService", "Vendors", "SubcontractAssignments", "Payments", "MonthlyPaymentsSnapshot", "MonthlyPaymentsSnapshotLine", "CustomerImportLedger", "PropertyEquipment", "PropertyInspection"], [l["name"] for l in m])
-        self.assertEqual(231, sum(len(l["columns"]) for l in m))  # latest main plus additive high schema extensions
+        self.assertEqual(232, sum(len(l["columns"]) for l in m))  # latest main plus additive high schema extensions
         payments = listof(m, "Payments")
         self.assertEqual(("Lookup", False, True, "Opportunities", "OpportunityId"),
                          (find(m, "Payments", "Opportunity")["type"], find(m, "Payments", "Opportunity")["required"],
