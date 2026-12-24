@@ -442,7 +442,7 @@ class QueryTests(unittest.TestCase):
     def test_high_schema_extensions_and_limits(self):
         schema = json.loads(C.SCHEMA_PATH.read_text(encoding="utf-8-sig"))
         by_name = {item["internalName"]: item for item in schema["lists"]}
-        self.assertEqual(len(by_name["CustomersV1"]["fields"]), 20)
+        self.assertEqual(len(by_name["CustomersV1"]["fields"]), 21)
         self.assertEqual(len(by_name["Properties"]["fields"]), 22)  # 10 additive fields; index limit applies to indexed columns
         expected_trades = ["解体", "地質調査", "仮設", "基礎", "電気", "配管", "大工", "屋根", "サッシ", "住設", "外壁", "塗装", "内装", "外構", "造園", "太陽光", "その他"]
         assignments = {field["internalName"]: field for field in by_name["SubcontractAssignments"]["fields"]}
@@ -451,7 +451,8 @@ class QueryTests(unittest.TestCase):
         expected_extensions = {
             "CustomersV1": {"PostalCode": ("Text", False), "Address": ("Text", False), "Phone": ("Text", False),
                              "MobilePhone": ("Text", False), "CustomerNotes": ("Note", False),
-                             "ContractedFlag": ("Choice", True), "ReferredByCustomerId": ("Text", False)},
+                             "ContractedFlag": ("Choice", True), "ReferredByCustomerId": ("Text", False),
+                             "CustomerAlert": ("Choice", False)},
             "Properties": {"EntranceDirection": ("Text", False), "TotalFloorAreaTsubo": ("Number", False),
                            "ConstructionMethod": ("Text", False), "UaValue": ("Number", False), "QValue": ("Number", False),
                            "AcConversionValue": ("Number", False), "SrUnitCount": ("Number", False),
@@ -637,7 +638,7 @@ class SalesforceRetirePhase1SchemaTests(unittest.TestCase):
             self.assertFalse(x["required"] or x["unique"], col)          # optional: blank is allowed
             self.assertNotIn("default", x, col)                          # blank by default (no implicit default)
             self.assertIsNone(x["lookupList"])
-        self.assertEqual(len(ADDED_COLUMNS) + len(LINKAGE_COLUMNS) + 7 + 7 + 9, sum(len(l["fields"]) - EXISTING_COLUMNS[l["internalName"]][1] for l in self.doc["lists"]
+        self.assertEqual(len(ADDED_COLUMNS) + len(LINKAGE_COLUMNS) + 7 + 7 + 9 + 1, sum(len(l["fields"]) - EXISTING_COLUMNS[l["internalName"]][1] for l in self.doc["lists"]
                                                   if l["internalName"] in EXISTING_COLUMNS))
 
     def test_views_are_unchanged(self):
@@ -733,13 +734,13 @@ class ActivityLogsTests(unittest.TestCase):
         doc = json.loads(C.SCHEMA_PATH.read_text(encoding="utf-8-sig"))
         self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService", "Vendors", "SubcontractAssignments", "Payments", "MonthlyPaymentsSnapshot", "MonthlyPaymentsSnapshotLine", "CustomerImportLedger", "PropertyEquipment", "PropertyInspection"], [l["internalName"] for l in doc["lists"]])
         by = {l["internalName"]: l for l in doc["lists"]}
-        self.assertEqual({"CustomersV1": 20, "Properties": 22, "WorkHistory": 29, "ActivityLogs": 11,
+        self.assertEqual({"CustomersV1": 21, "Properties": 22, "WorkHistory": 29, "ActivityLogs": 11,
                           "Opportunities": 24, "AfterService": 20, "Vendors": 13, "SubcontractAssignments": 14, "Payments": 20,
                           "MonthlyPaymentsSnapshot": 11, "MonthlyPaymentsSnapshotLine": 12, "CustomerImportLedger": 11, "PropertyEquipment": 12, "PropertyInspection": 12},
                          {name: len(lst["fields"]) for name, lst in by.items()})
         for name, (_digest, n) in EXISTING_COLUMNS.items():
             self.assertEqual(n + sum(1 for c in ADDED_COLUMNS + LINKAGE_COLUMNS if c[0] == name) +
-                             {"CustomersV1": 7, "Properties": 13, "WorkHistory": 3, "Opportunities": 1, "AfterService": 2}.get(name, 0),
+                             {"CustomersV1": 8, "Properties": 13, "WorkHistory": 3, "Opportunities": 1, "AfterService": 2}.get(name, 0),
                              len(by[name]["fields"]), name)
             for fld in by[name]["fields"]:
                 for k in ("min", "max", "maxLength"):

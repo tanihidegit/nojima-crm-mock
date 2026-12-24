@@ -52,7 +52,7 @@ DELIVERED = "引き渡し"
 HEADERS = {
     "customers": ["Title", "CustomerId", "CustomerType", "CustomerStatus", "SalesRep", "Area",
                   "RegisteredOn", "LastContactOn", "NameNormalized", "DedupState", "MergedIntoId", "RunId", "LastContactNote",
-                  "PostalCode", "Address", "Phone", "MobilePhone", "CustomerNotes", "ContractedFlag", "ReferredByCustomerId"],
+                  "PostalCode", "Address", "Phone", "MobilePhone", "CustomerNotes", "ContractedFlag", "ReferredByCustomerId", "CustomerAlert"],
     "properties": ["Title", "PropertyId", "Customer", "CustomerCode", "City", "BuildingType", "BuiltYear", "RunId", "BuiltAgeBand",
                    "PostalCode", "StreetAddress", "AddressNormalized", "BuildingName", "EntranceDirection", "TotalFloorAreaTsubo",
                    "ConstructionMethod", "UaValue", "QValue", "AcConversionValue", "SrUnitCount", "InsuranceInfo", "PropertyNotes", "CompletionDate"],
@@ -272,7 +272,7 @@ def generate(count=1000, seed=SEED):
                            "City": dup["Area"], "BuildingType": "戸建", "BuiltYear": r.randint(1965, 2022)})
     # Additive schema columns have no synthetic source values; emit explicit blanks so every
     # generated row has the same shape as the CSV headers and optional fields remain unset.
-    customer_extensions = ("PostalCode", "Address", "Phone", "MobilePhone", "CustomerNotes", "ContractedFlag", "ReferredByCustomerId")
+    customer_extensions = ("PostalCode", "Address", "Phone", "MobilePhone", "CustomerNotes", "ContractedFlag", "ReferredByCustomerId", "CustomerAlert")
     property_extensions = ("EntranceDirection", "TotalFloorAreaTsubo", "ConstructionMethod", "UaValue", "QValue",
                            "AcConversionValue", "SrUnitCount", "InsuranceInfo", "PropertyNotes", "CompletionDate")
     for customer in customers:

@@ -18,7 +18,7 @@
       "urlName": "Lists/CustomersV1",
       "keyField": "CustomerId",
       "keyPattern": "^C[0-9]{4,}$",
-      "select": "Id,Title,CustomerId,CustomerType,CustomerStatus,SalesRep,Area,RegisteredOn,LastContactOn,NameNormalized,DedupState,MergedIntoId,RunId,LastContactNote,ImportVersion,PostalCode,Address,Phone,MobilePhone,CustomerNotes,ContractedFlag,ReferredByCustomerId",
+      "select": "Id,Title,CustomerId,CustomerType,CustomerStatus,SalesRep,Area,RegisteredOn,LastContactOn,NameNormalized,DedupState,MergedIntoId,RunId,LastContactNote,ImportVersion,PostalCode,Address,Phone,MobilePhone,CustomerNotes,ContractedFlag,ReferredByCustomerId,CustomerAlert",
       "expand": "",
       "fields": [
         {
@@ -233,6 +233,20 @@
           "indexed": false,
           "unique": false,
           "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "CustomerAlert",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "故人",
+            "クレーマー",
+            "要注意"
+          ],
           "lookupList": null,
           "lookupField": null
         }
