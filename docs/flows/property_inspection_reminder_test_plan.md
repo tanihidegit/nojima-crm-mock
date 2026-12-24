@@ -1,6 +1,6 @@
 # 定期点検リマインドフロー テスト計画
 
-> 状態: 設計レビュー・sandbox 検証用。対象は [フロー設計書](property_inspection_reminder.md)。実テナント・実顧客データは使わない。検証は `nojima-crm-sandbox` の合成データのみ。前提: 設計書 §0 の G1〜G3 が sandbox に反映済み（未反映時は T-ドライラン のみ実施可能）。
+> 状態: **廃止（deprecated）**。点検予定自動生成は flow06（[runbook](after_service_inspection_board_runbook.md)）へ統合済みで、本計画は設計経緯として残す。以下は旧 `PropertyInspection` 版の記述。設計レビュー・sandbox 検証用。対象は [フロー設計書](property_inspection_reminder.md)。実テナント・実顧客データは使わない。検証は `nojima-crm-sandbox` の合成データのみ。前提: 設計書 §0 の G1〜G3 が sandbox に反映済み（未反映時は T-ドライラン のみ実施可能）。
 
 ## 1. 共通前提
 
