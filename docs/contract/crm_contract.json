@@ -2847,6 +2847,182 @@
           "lookupField": null
         }
       ]
+    },
+    "Contracts": {
+      "urlName": "Lists/Contracts",
+      "keyField": "ContractId",
+      "keyPattern": "^[A-Za-z0-9_-]+$",
+      "select": "Id,Title,ContractId,ClientRequestId,CustomerId,OpportunityId,PropertyId,ContractDate,ContractStatus,TotalAmountIncTax,CustomerLookup/Id,CustomerLookup/CustomerId,OpportunityLookup/Id,OpportunityLookup/OpportunityId,PropertyLookup/Id,PropertyLookup/PropertyId,NumberingRecoveryStatus",
+      "expand": "CustomerLookup,OpportunityLookup,PropertyLookup",
+      "fields": [
+        {
+          "name": "ContractId",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": true,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "ClientRequestId",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": true,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "CustomerId",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "OpportunityId",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "PropertyId",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "ContractDate",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "ContractStatus",
+          "type": "Choice",
+          "required": true,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "起案中",
+            "契約済",
+            "取消"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "TotalAmountIncTax",
+          "type": "Currency",
+          "required": true,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "CustomerLookup",
+          "type": "Lookup",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "CustomersV1",
+          "lookupField": "CustomerId"
+        },
+        {
+          "name": "OpportunityLookup",
+          "type": "Lookup",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "Opportunities",
+          "lookupField": "OpportunityId"
+        },
+        {
+          "name": "PropertyLookup",
+          "type": "Lookup",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "Properties",
+          "lookupField": "PropertyId"
+        },
+        {
+          "name": "NumberingRecoveryStatus",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "Pending",
+            "Completed",
+            "RecoveryRequired"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        }
+      ]
+    },
+    "OpportunityCategoryMaster": {
+      "urlName": "Lists/OpportunityCategoryMaster",
+      "keyField": "Id",
+      "keyPattern": null,
+      "select": "Id,Title,Category,SortOrder,IsActive",
+      "expand": "",
+      "fields": [
+        {
+          "name": "Category",
+          "type": "Text",
+          "required": true,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "SortOrder",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "IsActive",
+          "type": "Boolean",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        }
+      ]
     }
   }
 }

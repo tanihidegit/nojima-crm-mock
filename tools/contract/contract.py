@@ -31,11 +31,13 @@ KEY_PATTERN = {"CustomersV1": r"C[0-9]{4,}", "Properties": r"B[0-9]{4,}", "WorkH
                "PropertyInspection": r"IN-[0-9]{4,}",
                "Payments": r"PAY-[0-9]{4,}", "CustomerImportLedger": r"CIL-[0-9A-F]{32}",
                "MonthlyPaymentsSnapshot": r"[0-9]{6}-[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
+               "Contracts": r"[A-Za-z0-9_-]+", "OpportunityCategoryMaster": None,   # Contracts ID format is not yet fixed; master list keyed by item Id
                "MonthlyPaymentsSnapshotLine": r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"}
 KEY_FIELD = {"CustomersV1": "CustomerId", "Properties": "PropertyId", "WorkHistory": "WorkId", "ActivityLogs": "Id",
              "Opportunities": "OpportunityId", "AfterService": "AfterServiceId", "Vendors": "VendorId",
              "SubcontractAssignments": "AssignmentId", "PropertyEquipment": "EquipmentId", "PropertyInspection": "InspectionId", "Payments": "PaymentId",
-             "MonthlyPaymentsSnapshot": "SnapshotId", "MonthlyPaymentsSnapshotLine": "SnapshotLineId", "CustomerImportLedger": "LedgerId"}
+             "MonthlyPaymentsSnapshot": "SnapshotId", "MonthlyPaymentsSnapshotLine": "SnapshotLineId", "CustomerImportLedger": "LedgerId",
+             "Contracts": "ContractId", "OpportunityCategoryMaster": "Id"}
 DEFAULT_TOP, MAX_TOP, MAX_PAGES, MAX_SEARCH_LEN, MAX_TEXT = 50, 100, 50, 60, 2000
 MAX_NOTE = 20000                 # multi-line Note column (CustomersV1.LastContactNote); generous, still bounded
 LIST_URL = "Lists/%s"            # list URL name = internalName; confirm with the first real snapshot (docs/contract)

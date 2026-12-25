@@ -13,6 +13,9 @@ CODE_EXCEPTIONS = {
     ("ActivityLogs", "WorkId"),
     ("Opportunities", "WorkId"),
     ("CustomerImportLedger", "TargetCustomerId"),  # destination is carried by the required Lookup itself
+    ("Contracts", "CustomerLookup"),     # text business-ID columns (CustomerId/OpportunityId/PropertyId) sit beside the Lookups
+    ("Contracts", "OpportunityLookup"),
+    ("Contracts", "PropertyLookup"),
 }
 
 
