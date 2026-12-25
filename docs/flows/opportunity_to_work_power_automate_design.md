@@ -105,7 +105,7 @@ Power Automate の実行回数浪費・無限ループ・ロック中の状態�
 
 | List 内部名（表示名） | 列数（+`Title`） | 索引数 / 上限20 | 一意列 | Lookup / User 列 | 本フローでの役割 |
 |---|---:|---:|---|---|---|
-| `CustomersV1`（顧客V1(検証用)） | 21 (+`Title`) | 8 / 20 | `CustomerId` | 0 | 顧客存在確認・`CustomerId` 照合・`Title`（顧客名）取得 |
+| `CustomersV1`（顧客V1(検証用)） | 22 (+`Title`) | 8 / 20 | `CustomerId` | 0 | 顧客存在確認・`CustomerId` 照合・`Title`（顧客名）取得 |
 | `Properties`（物件） | 22 (+`Title`) | 8 / 20 | `PropertyId` | 1 (`Customer`) | 物件存在確認・`PropertyId` ミラー照合・所有顧客一致検証 |
 | `WorkHistory`（工事履歴） | 29 (+`Title`) | **19 / 20（残1）** | `WorkId` | 6 (`Customer`, `Property`, `Opportunity`, `AssignedToPerson`, `PlannerPerson`, `DesignerPerson`) | 既存検索・新規作成・行 ETag 採用/廃棄マーク・2段階後片付け |
 | `ActivityLogs`（活動履歴） | 11 (+`Title`) | 4 / 20 | なし | 3 (`AssignedTo`[User], `CustomerId`, `WorkId`) | 失敗・警告・競合・ロールバックの監査記録（schema は main 反映済。テナント適用状況は別途確認） |

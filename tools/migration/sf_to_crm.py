@@ -241,7 +241,7 @@ def convert(rows, schema, value_map=None, run_id="SF-DRYRUN-001"):
             ("RegisteredOn", reg), ("LastContactOn", last_on), ("NameNormalized", normalize_name(acc["name"])),
             ("DedupState", dedup), ("MergedIntoId", ""), ("RunId", run_id), ("LastContactNote", last_note),
             ("ImportVersion", ""), ("PostalCode", ""), ("Address", ""), ("Phone", ""), ("MobilePhone", ""),
-            ("CustomerNotes", ""), ("ContractedFlag", ""), ("ReferredByCustomerId", ""), ("CustomerAlert", ""),
+            ("CustomerNotes", ""), ("ContractedFlag", ""), ("ReferredByCustomerId", ""), ("CustomerAlert", ""), ("Furigana", ""),
         ]))
 
         if area:

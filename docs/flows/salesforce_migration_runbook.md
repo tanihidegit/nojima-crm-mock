@@ -22,7 +22,7 @@ Excel由来の実顧客は `C1031`〜`C1074` の44件、実物件は `B0031`〜`
 
 ### 2.1 CustomersV1
 
-`CustomersV1` の `lists.json` 定義は21列である。顧客名は定義外の SharePoint 標準 `Title` 列に格納するため、`CustomerName` というInternalNameは使用しない。
+`CustomersV1` の `lists.json` 定義は22列である。顧客名は定義外の SharePoint 標準 `Title` 列に格納するため、`CustomerName` というInternalNameは使用しない。
 
 | CustomersV1 InternalName | Salesforce候補／移行時の扱い |
 |---|---|
