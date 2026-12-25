@@ -202,7 +202,7 @@
                   },
                   {
                     "equals": [
-                      "@empty(triggerOutputs()?['body/ID'])",
+                      "@empty(string(coalesce(triggerOutputs()?['body/ID'],'')))",
                       true
                     ]
                   }
