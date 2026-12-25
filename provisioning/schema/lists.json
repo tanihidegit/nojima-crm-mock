@@ -258,28 +258,6 @@
           ],
           "lookupList": null,
           "lookupField": null
-        },
-        {
-          "internalName": "Furigana",
-          "displayName": "ふりがな",
-          "type": "Text",
-          "required": false,
-          "indexed": false,
-          "unique": false,
-          "choices": [],
-          "lookupList": null,
-          "lookupField": null
-        },
-        {
-          "internalName": "ReferredByCustomerName",
-          "displayName": "紹介元顧客名",
-          "type": "Lookup",
-          "required": false,
-          "indexed": true,
-          "unique": false,
-          "choices": [],
-          "lookupList": "CustomersV1",
-          "lookupField": "Title"
         }
       ],
       "views": [
@@ -2094,39 +2072,6 @@
           ],
           "lookupList": null,
           "lookupField": null
-        },
-        {
-          "internalName": "InvoiceNumber",
-          "displayName": "インボイス番号",
-          "type": "Text",
-          "required": false,
-          "indexed": false,
-          "unique": false,
-          "choices": [],
-          "lookupList": null,
-          "lookupField": null
-        },
-        {
-          "internalName": "PostalCode",
-          "displayName": "郵便番号",
-          "type": "Text",
-          "required": false,
-          "indexed": false,
-          "unique": false,
-          "choices": [],
-          "lookupList": null,
-          "lookupField": null
-        },
-        {
-          "internalName": "Address",
-          "displayName": "住所",
-          "type": "Text",
-          "required": false,
-          "indexed": false,
-          "unique": false,
-          "choices": [],
-          "lookupList": null,
-          "lookupField": null
         }
       ],
       "views": [
@@ -3626,7 +3571,7 @@
           "unique": false,
           "choices": [],
           "lookupList": "CustomersV1",
-          "lookupField": "Title"
+          "lookupField": "CustomerId"
         },
         {
           "internalName": "OpportunityLookup",
@@ -3637,7 +3582,7 @@
           "unique": false,
           "choices": [],
           "lookupList": "Opportunities",
-          "lookupField": "Title"
+          "lookupField": "OpportunityId"
         },
         {
           "internalName": "PropertyLookup",
@@ -3648,7 +3593,7 @@
           "unique": false,
           "choices": [],
           "lookupList": "Properties",
-          "lookupField": "Title"
+          "lookupField": "PropertyId"
         },
         {
           "internalName": "NumberingRecoveryStatus",

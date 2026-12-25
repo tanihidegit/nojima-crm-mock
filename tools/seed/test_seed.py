@@ -113,9 +113,7 @@ class SchemaTests(unittest.TestCase):
                 if f["type"] == "Lookup":
                     self.assertIn(f["lookupList"], LISTS, f["internalName"])
                     tgt = {x["internalName"] for x in LISTS[f["lookupList"]]["fields"]}
-                    # Title (SharePoint built-in) is allowed only for the lookups added in the sandbox sync (#274); existing lists stay strict.
-                    title_ok = l["internalName"] in ("Contracts", "OpportunityCategoryMaster") or (l["internalName"], f["internalName"]) == ("CustomersV1", "ReferredByCustomerName")
-                    self.assertIn(f["lookupField"], tgt | ({"Title"} if title_ok else set()))
+                    self.assertIn(f["lookupField"], tgt)
                     if l["internalName"] == "AfterService":
                         code_col = {"Customer": "CustomerCode", "Property": "PropertyCode", "RelatedWork": "RelatedWorkCode"}[f["internalName"]]
                         self.assertEqual(f["internalName"] == "RelatedWork", f["indexed"], "AfterService lookup indexing is explicit")

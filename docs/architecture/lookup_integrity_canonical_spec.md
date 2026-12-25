@@ -64,8 +64,11 @@ Lookup 列名は `Customer`（Properties / WorkHistory / AfterService）、`Cust
 | PropertyEquipment | `Property` | Properties（`PropertyId`） | `PropertyCode` | ○ | ○ | — | 設備仕様は必ず物件に紐づく |
 | PropertyEquipment | `Vendor` | Vendors（`VendorId`） | `VendorCode` | 任意 | 任意 | — | 仕入先（販売・仕入業者）の業者マスタ登録がある場合に紐づける（製造元メーカー名は `Manufacturer` 列） |
 | PropertyInspection | `Property` | Properties（`PropertyId`） | `PropertyCode` | ○ | ○ | — | 点検記録は必ず物件に紐づく |
+| Contracts | `CustomerLookup` | CustomersV1（`CustomerId`） | — | 任意 | — | — | 契約の顧客参照（lists.json は業務キー `CustomerId` を参照。実環境の Lookup 先は `Title` で相違）。業務ID列 `CustomerId` はテキストで併存 |
+| Contracts | `OpportunityLookup` | Opportunities（`OpportunityId`） | — | 任意 | — | — | 契約の商談参照。業務ID列 `OpportunityId` はテキストで併存 |
+| Contracts | `PropertyLookup` | Properties（`PropertyId`） | — | 任意 | — | — | 契約の物件参照。業務ID列 `PropertyId` はテキストで併存 |
 
-**集計**: Lookup 22 本 = 対あり 18 本＋Code なし 4 本。Lookup 先は `CustomersV1`・`Properties`・`WorkHistory`・`Opportunities`・`Vendors` の 5 リスト。各先リストの業務キー（`CustomerId` / `PropertyId` / `WorkId` / `OpportunityId` / `VendorId`）は `unique=true`・索引付き【現行】。
+**集計**: Lookup 25 本 = 対あり 18 本＋Code なし 7 本（Contracts の 3 本を含む）。Lookup 先は `CustomersV1`・`Properties`・`WorkHistory`・`Opportunities`・`Vendors` の 5 リスト。各先リストの業務キー（`CustomerId` / `PropertyId` / `WorkId` / `OpportunityId` / `VendorId`）は `unique=true`・索引付き【現行】。
 
 **検証主体が「—」の組（現行コードに値一致の検査がない）**: `SubcontractAssignments` の 3 組、`Payments.Opportunity`、`AfterService.RelatedWork`、`PropertyEquipment.Property`、`PropertyEquipment.Vendor`、`PropertyInspection.Property`（D は存在確認が中心で値一致は部分的）。これらは §4 の保証が**実装未確認**であり、§7（テスト）で穴として扱う。
 

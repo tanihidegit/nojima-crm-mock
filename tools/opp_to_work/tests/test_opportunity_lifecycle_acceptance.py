@@ -646,8 +646,8 @@ class OpportunityLifecycleAcceptanceTests(unittest.TestCase):
         schema = json.loads(DEFAULT_SCHEMA_PATH.read_text(encoding="utf-8-sig"))
         by_name = {lst["internalName"]: lst for lst in schema["lists"]}
 
-        # Contracts list is still design-only (not in provisioning/schema/lists.json).
-        self.assertNotIn("Contracts", by_name)
+        # Contracts list was added to provisioning/schema/lists.json by the sandbox sync (#274).
+        self.assertIn("Contracts", by_name)
 
         # Properties has no Contract/Opportunity idempotency key column yet (PR #208 audit gap).
         prop_fields = {f["internalName"] for f in by_name["Properties"]["fields"]}

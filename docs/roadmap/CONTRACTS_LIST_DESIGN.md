@@ -28,9 +28,9 @@ List 名: `契約`(内部 `Contracts` / 実環境 URL `Lists/List4`)。
 | `ContractDate` | 契約日 | DateTime | いいえ | |
 | `ContractStatus` | 契約状態 | Choice | はい | 起案中(既定)／契約済／取消 |
 | `TotalAmountIncTax` | 税込金額 | Currency | はい | |
-| `CustomerLookup` | 顧客参照 | Lookup → 顧客V1 `Title` | いいえ | index |
-| `OpportunityLookup` | 商談参照 | Lookup → 商談 `Title` | いいえ | index |
-| `PropertyLookup` | 物件参照 | Lookup → 物件 `Title` | いいえ | index |
+| `CustomerLookup` | 顧客参照 | Lookup → 顧客V1 `CustomerId`(実環境は `Title`) | いいえ | index |
+| `OpportunityLookup` | 商談参照 | Lookup → 商談 `OpportunityId`(実環境は `Title`) | いいえ | index |
+| `PropertyLookup` | 物件参照 | Lookup → 物件 `PropertyId`(実環境は `Title`) | いいえ | index |
 | `NumberingRecoveryStatus` | 採番回復状態 | Choice | いいえ | Pending(既定)／Completed／RecoveryRequired |
 
 `Title` は標準列。ビュー「すべてのアイテム」の行数上限は 30。

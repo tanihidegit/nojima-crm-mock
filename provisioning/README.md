@@ -9,3 +9,5 @@
 - 既存環境は手動作成済みのため **再プロビジョニング不要**。`lists.json` は新規環境にのみ適用する。
   既存環境に対し lists.json をそのまま適用・突合すると契約リストは別列として扱われるので注意。
 - 商談の `CustomerLookup`/`ContractDate` など、実環境にあって lists.json 未反映の列は別PRで扱う。
+- **Lookup 先の相違**: 実環境の契約リストの Lookup 列は参照先 `Title` だが、lists.json は lookup integrity の規約
+  (参照先は unique な業務キー)に合わせ `CustomerId` / `OpportunityId` / `PropertyId` を参照する。
