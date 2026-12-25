@@ -258,6 +258,28 @@
           ],
           "lookupList": null,
           "lookupField": null
+        },
+        {
+          "internalName": "Furigana",
+          "displayName": "ふりがな",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "ReferredByCustomerName",
+          "displayName": "紹介元顧客名",
+          "type": "Lookup",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "CustomersV1",
+          "lookupField": "Title"
         }
       ],
       "views": [
@@ -2072,6 +2094,39 @@
           ],
           "lookupList": null,
           "lookupField": null
+        },
+        {
+          "internalName": "InvoiceNumber",
+          "displayName": "インボイス番号",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "PostalCode",
+          "displayName": "郵便番号",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Address",
+          "displayName": "住所",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
         }
       ],
       "views": [
@@ -3459,6 +3514,224 @@
             "ScheduledOn",
             "PerformedOn",
             "Inspector"
+          ],
+          "rowLimit": 100
+        }
+      ]
+    },
+    {
+      "name": "契約",
+      "internalName": "Contracts",
+      "template": "genericList",
+      "fields": [
+        {
+          "internalName": "ContractId",
+          "displayName": "ContractId",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": true,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "ClientRequestId",
+          "displayName": "ClientRequestId",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": true,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "CustomerId",
+          "displayName": "顧客ID",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "OpportunityId",
+          "displayName": "商談ID",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "PropertyId",
+          "displayName": "物件ID",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "ContractDate",
+          "displayName": "契約日",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "ContractStatus",
+          "displayName": "契約状態",
+          "type": "Choice",
+          "required": true,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "起案中",
+            "契約済",
+            "取消"
+          ],
+          "lookupList": null,
+          "lookupField": null,
+          "default": "起案中"
+        },
+        {
+          "internalName": "TotalAmountIncTax",
+          "displayName": "税込金額",
+          "type": "Currency",
+          "required": true,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "CustomerLookup",
+          "displayName": "顧客参照",
+          "type": "Lookup",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "CustomersV1",
+          "lookupField": "Title"
+        },
+        {
+          "internalName": "OpportunityLookup",
+          "displayName": "商談参照",
+          "type": "Lookup",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "Opportunities",
+          "lookupField": "Title"
+        },
+        {
+          "internalName": "PropertyLookup",
+          "displayName": "物件参照",
+          "type": "Lookup",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "Properties",
+          "lookupField": "Title"
+        },
+        {
+          "internalName": "NumberingRecoveryStatus",
+          "displayName": "採番回復状態",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "Pending",
+            "Completed",
+            "RecoveryRequired"
+          ],
+          "lookupList": null,
+          "lookupField": null,
+          "default": "Pending"
+        }
+      ],
+      "views": [
+        {
+          "name": "すべての契約",
+          "query": "<OrderBy><FieldRef Name=\"ContractId\"/></OrderBy>",
+          "fields": [
+            "ContractId",
+            "Title",
+            "CustomerId",
+            "OpportunityId",
+            "PropertyId",
+            "ContractDate",
+            "ContractStatus",
+            "TotalAmountIncTax"
+          ],
+          "rowLimit": 30
+        }
+      ]
+    },
+    {
+      "name": "商談区分マスタ",
+      "internalName": "OpportunityCategoryMaster",
+      "template": "genericList",
+      "fields": [
+        {
+          "internalName": "Category",
+          "displayName": "Category",
+          "type": "Text",
+          "required": true,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "SortOrder",
+          "displayName": "SortOrder",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "IsActive",
+          "displayName": "IsActive",
+          "type": "Boolean",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        }
+      ],
+      "views": [
+        {
+          "name": "すべての区分",
+          "query": "",
+          "fields": [
+            "Category",
+            "SortOrder",
+            "IsActive"
           ],
           "rowLimit": 100
         }
