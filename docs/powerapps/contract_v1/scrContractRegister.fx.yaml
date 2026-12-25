@@ -1,0 +1,621 @@
+scrContractRegister As screen:
+    ContentLanguage: =""
+    CopilotContext: |-
+        ={ ScreenName: Self.Name }
+    CopilotPromptSuggestions: =[]
+    Fill: =RGBA(241, 245, 249, 1)
+    LoadingSpinnerColor: =RGBA(24, 54, 96, 1)
+    OnVisible: |-
+        =Set(varCtSaving, false); Set(varCtBusy, false); Set(varCtError, ""); Set(varCtSaved, false); Set(varCtSavedRec, Blank()); Set(varCtRequestId, GUID()); Refresh(契約); Set(varCtNextId, "CT-" & Text(Coalesce(IfError(Value(Mid(First(SortByColumns(契約, "ID", SortOrder.Descending)).ContractId, 4)), 0), 0) + 1, "000000")); Reset(cbCtCustomer); Reset(cbCtOpportunity); Reset(cbCtProperty); Reset(txtCtTitle); Reset(dpCtDate); Reset(txtCtAmount)
+
+    rectCtHeader As rectangle:
+        BorderColor: =App.Theme.Colors.Darker40
+        Fill: =RGBA(24, 54, 96, 1)
+        Height: =68
+        Width: =1366
+        X: =0
+        Y: =0
+        ZIndex: =2
+
+    btnCtBackHeader As button:
+        AccessibleLabel: ="← 顧客カルテへ戻る"
+        BorderColor: =App.Theme.Colors.Darker40
+        BorderThickness: =1
+        Color: =RGBA(255, 255, 255, 1)
+        DisabledBorderColor: =RGBA(203, 213, 225, 1)
+        DisabledFill: =RGBA(203, 213, 225, 1)
+        Fill: =RGBA(255, 255, 255, 0.12)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Bold
+        Height: =40
+        HoverFill: =App.Theme.Colors.Darker10
+        OnSelect: =Set(varCtError, ""); Navigate(Screen1, ScreenTransition.None)
+        RadiusBottomLeft: =6
+        RadiusBottomRight: =6
+        RadiusTopLeft: =6
+        RadiusTopRight: =6
+        Size: =13
+        Text: ="← 顧客カルテへ戻る"
+        Width: =196
+        X: =20
+        Y: =14
+        ZIndex: =3
+
+    lblCtHeaderTitle As label:
+        AccessibleLabel: ="契約 新規登録"
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(255, 255, 255, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Bold
+        Height: =32
+        Size: =19
+        Text: ="契約 新規登録"
+        Width: =420
+        X: =234
+        Y: =8
+        ZIndex: =4
+
+    lblCtHeaderSub As label:
+        AccessibleLabel: ="顧客・商談・物件を紐づけて契約リストへ登録します（契約IDは自動採番／検証環境）"
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(205, 224, 248, 1)
+        Font: =App.Theme.Font
+        Height: =22
+        Size: =11
+        Text: ="顧客・商談・物件を紐づけて契約リストへ登録します（契約IDは自動採番／検証環境）"
+        Width: =900
+        X: =234
+        Y: =40
+        ZIndex: =5
+
+    rectCtBody As rectangle:
+        BorderColor: =App.Theme.Colors.Darker40
+        Fill: =RGBA(255, 255, 255, 1)
+        Height: =640
+        Width: =1318
+        X: =24
+        Y: =84
+        ZIndex: =6
+
+    lblCtSecRel As label:
+        AccessibleLabel: ="① 紐づけ（顧客 → 商談 / 物件）"
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(24, 54, 96, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Bold
+        Height: =26
+        Size: =14
+        Text: ="① 紐づけ（顧客 → 商談 / 物件）"
+        Width: =560
+        X: =48
+        Y: =96
+        ZIndex: =7
+
+    lblCtCust As label:
+        AccessibleLabel: ="顧客（必須）"
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(51, 65, 85, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Bold
+        Height: =22
+        Size: =11
+        Text: ="顧客（必須）"
+        Width: =300
+        X: =48
+        Y: =130
+        ZIndex: =8
+
+    cbCtCustomer As combobox:
+        AccessibleLabel: ="顧客"
+        BorderColor: =RGBA(148, 163, 184, 1)
+        DefaultSelectedItems: =Blank()
+        DisplayFields: =["顧客ID", "タイトル"]
+        Font: =App.Theme.Font
+        Height: =44
+        InputTextPlaceholder: ="検索して選択"
+        Items: ='顧客V1(検証用)'
+        SearchFields: =["顧客ID", "タイトル"]
+        SelectMultiple: =false
+        Size: =13
+        Width: =560
+        X: =48
+        Y: =154
+        ZIndex: =9
+
+    lblCtOpp As label:
+        AccessibleLabel: ="商談（必須・選択した顧客の商談のみ）"
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(51, 65, 85, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Bold
+        Height: =22
+        Size: =11
+        Text: ="商談（必須・選択した顧客の商談のみ）"
+        Width: =520
+        X: =48
+        Y: =214
+        ZIndex: =10
+
+    cbCtOpportunity As combobox:
+        AccessibleLabel: ="商談"
+        BorderColor: =RGBA(148, 163, 184, 1)
+        DefaultSelectedItems: =Blank()
+        DisplayFields: =["商談ID", "タイトル"]
+        Font: =App.Theme.Font
+        Height: =44
+        InputTextPlaceholder: ="検索して選択"
+        Items: =Filter(商談, '顧客ID(文字列)' = cbCtCustomer.Selected.顧客ID)
+        SearchFields: =["商談ID", "タイトル"]
+        SelectMultiple: =false
+        Size: =13
+        Width: =560
+        X: =48
+        Y: =238
+        ZIndex: =11
+
+    lblCtProp As label:
+        AccessibleLabel: ="物件（必須・選択した顧客の物件のみ）"
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(51, 65, 85, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Bold
+        Height: =22
+        Size: =11
+        Text: ="物件（必須・選択した顧客の物件のみ）"
+        Width: =520
+        X: =48
+        Y: =298
+        ZIndex: =12
+
+    cbCtProperty As combobox:
+        AccessibleLabel: ="物件"
+        BorderColor: =RGBA(148, 163, 184, 1)
+        DefaultSelectedItems: =Blank()
+        DisplayFields: =["物件ID", "タイトル"]
+        Font: =App.Theme.Font
+        Height: =44
+        InputTextPlaceholder: ="検索して選択"
+        Items: =Filter(物件, '顧客ID(文字列)' = cbCtCustomer.Selected.顧客ID)
+        SearchFields: =["物件ID", "タイトル"]
+        SelectMultiple: =false
+        Size: =13
+        Width: =560
+        X: =48
+        Y: =322
+        ZIndex: =13
+
+    lblCtRelHint As label:
+        AccessibleLabel: ="顧客を変更すると商談・物件の候補が絞り込まれます。"
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(100, 116, 139, 1)
+        Font: =App.Theme.Font
+        Height: =22
+        Size: =10
+        Text: ="顧客を変更すると商談・物件の候補が絞り込まれます。"
+        Width: =560
+        X: =48
+        Y: =376
+        ZIndex: =14
+
+    lblCtSecData As label:
+        AccessibleLabel: ="② 契約内容"
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(24, 54, 96, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Bold
+        Height: =26
+        Size: =14
+        Text: ="② 契約内容"
+        Width: =560
+        X: =680
+        Y: =96
+        ZIndex: =15
+
+    lblCtId As label:
+        AccessibleLabel: ="契約ID（自動採番）"
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(51, 65, 85, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Bold
+        Height: =22
+        Size: =11
+        Text: ="契約ID（自動採番）"
+        Width: =300
+        X: =680
+        Y: =130
+        ZIndex: =16
+
+    txtCtIdAuto As text:
+        AccessibleLabel: ="契約ID"
+        BorderColor: =RGBA(148, 163, 184, 1)
+        BorderThickness: =1.5
+        Default: =Coalesce(varCtNextId, "算出中...")
+        DisplayMode: =DisplayMode.Disabled
+        DisabledBorderColor: =RGBA(203, 213, 225, 1)
+        DisabledColor: =RGBA(15, 23, 42, 1)
+        DisabledFill: =RGBA(241, 245, 249, 1)
+        Font: =App.Theme.Font
+        Height: =44
+        HintText: =""
+        Size: =14
+        Width: =300
+        X: =680
+        Y: =154
+        ZIndex: =17
+
+    lblCtStatus As label:
+        AccessibleLabel: ="契約状態（新規は起案中固定）"
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(51, 65, 85, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Bold
+        Height: =22
+        Size: =11
+        Text: ="契約状態（新規は起案中固定）"
+        Width: =300
+        X: =1000
+        Y: =130
+        ZIndex: =18
+
+    txtCtStatusFixed As text:
+        AccessibleLabel: ="契約状態"
+        BorderColor: =RGBA(148, 163, 184, 1)
+        BorderThickness: =1.5
+        Default: ="起案中"
+        DisplayMode: =DisplayMode.Disabled
+        DisabledBorderColor: =RGBA(203, 213, 225, 1)
+        DisabledColor: =RGBA(15, 23, 42, 1)
+        DisabledFill: =RGBA(241, 245, 249, 1)
+        Font: =App.Theme.Font
+        Height: =44
+        HintText: =""
+        Size: =14
+        Width: =300
+        X: =1000
+        Y: =154
+        ZIndex: =19
+
+    lblCtTitle As label:
+        AccessibleLabel: ="契約名（必須）"
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(51, 65, 85, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Bold
+        Height: =22
+        Size: =11
+        Text: ="契約名（必須）"
+        Width: =300
+        X: =680
+        Y: =214
+        ZIndex: =20
+
+    txtCtTitle As text:
+        AccessibleLabel: ="契約名"
+        BorderColor: =RGBA(148, 163, 184, 1)
+        BorderThickness: =1.5
+        Default: =""
+        DisabledBorderColor: =RGBA(203, 213, 225, 1)
+        DisabledColor: =RGBA(15, 23, 42, 1)
+        DisabledFill: =RGBA(241, 245, 249, 1)
+        Font: =App.Theme.Font
+        Height: =44
+        HintText: ="例：野島邸 新築工事請負契約"
+        Size: =14
+        Width: =620
+        X: =680
+        Y: =238
+        ZIndex: =21
+
+    lblCtDate As label:
+        AccessibleLabel: ="契約日（必須・未来日不可）"
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(51, 65, 85, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Bold
+        Height: =22
+        Size: =11
+        Text: ="契約日（必須・未来日不可）"
+        Width: =300
+        X: =680
+        Y: =298
+        ZIndex: =22
+
+    dpCtDate As datepicker:
+        AccessibleLabel: ="契約日"
+        BorderColor: =RGBA(148, 163, 184, 1)
+        DefaultDate: =Today()
+        Font: =App.Theme.Font
+        Format: ="yyyy/mm/dd"
+        Height: =44
+        IconBackground: =App.Theme.Colors.Primary
+        IconFill: =App.Theme.Colors.PrimaryForeground
+        Size: =13
+        Width: =300
+        X: =680
+        Y: =322
+        ZIndex: =23
+
+    lblCtAmount As label:
+        AccessibleLabel: ="税込金額（必須・1〜999,999,999,999の整数円）"
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(51, 65, 85, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Bold
+        Height: =22
+        Size: =11
+        Text: ="税込金額（必須・1〜999,999,999,999の整数円）"
+        Width: =330
+        X: =1000
+        Y: =298
+        ZIndex: =24
+
+    txtCtAmount As text:
+        AccessibleLabel: ="税込金額"
+        BorderColor: =RGBA(148, 163, 184, 1)
+        BorderThickness: =1.5
+        Default: =""
+        DisabledBorderColor: =RGBA(203, 213, 225, 1)
+        DisabledColor: =RGBA(15, 23, 42, 1)
+        DisabledFill: =RGBA(241, 245, 249, 1)
+        Font: =App.Theme.Font
+        Height: =44
+        HintText: ="例：35000000"
+        Size: =14
+        Width: =300
+        X: =1000
+        Y: =322
+        Format: =TextFormat.Number
+        ZIndex: =25
+
+    lblCtAmountView As label:
+        AccessibleLabel: |-
+            ="¥" & Text(Value(Coalesce(Trim(txtCtAmount.Text), "0")), "#,##0")
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(100, 116, 139, 1)
+        Font: =App.Theme.Font
+        Height: =22
+        Size: =11
+        Text: |-
+            ="¥" & Text(Value(Coalesce(Trim(txtCtAmount.Text), "0")), "#,##0")
+        Width: =300
+        X: =1000
+        Y: =370
+        ZIndex: =26
+
+    lblCtValidation As label:
+        AccessibleLabel: =If(varCtSaving, "", If(IsBlank(cbCtCustomer.Selected), "顧客を選択してください。", If(IsBlank(cbCtOpportunity.Selected), "商談を選択してください。", If(IsBlank(cbCtProperty.Selected), "物件を選択してください。", If(IsBlank(Trim(txtCtTitle.Text)), "契約名を入力してください。", If(dpCtDate.SelectedDate > Today(), "契約日は未来日にできません。", If(!IsMatch(Trim(txtCtAmount.Text), "^[1-9][0-9]{0,11}$"), "税込金額は1〜999,999,999,999の整数円で入力してください。", "")))))))
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(180, 83, 9, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Bold
+        Height: =24
+        Size: =11
+        Text: =If(varCtSaving, "", If(IsBlank(cbCtCustomer.Selected), "顧客を選択してください。", If(IsBlank(cbCtOpportunity.Selected), "商談を選択してください。", If(IsBlank(cbCtProperty.Selected), "物件を選択してください。", If(IsBlank(Trim(txtCtTitle.Text)), "契約名を入力してください。", If(dpCtDate.SelectedDate > Today(), "契約日は未来日にできません。", If(!IsMatch(Trim(txtCtAmount.Text), "^[1-9][0-9]{0,11}$"), "税込金額は1〜999,999,999,999の整数円で入力してください。", "")))))))
+        Width: =1250
+        X: =48
+        Y: =600
+        ZIndex: =27
+
+    lblCtError As label:
+        AccessibleLabel: =varCtError
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(185, 28, 28, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Bold
+        Height: =44
+        Size: =11
+        Text: =varCtError
+        Width: =1250
+        X: =48
+        Y: =626
+        Visible: =!IsBlank(varCtError)
+        ZIndex: =28
+
+    btnCtSave As button:
+        AccessibleLabel: =If(varCtSaving, "登録中...", If(varCtSaved, "登録済み", "契約を登録する"))
+        BorderColor: =App.Theme.Colors.Darker40
+        BorderThickness: =1
+        Color: =RGBA(255, 255, 255, 1)
+        DisabledBorderColor: =RGBA(203, 213, 225, 1)
+        DisabledFill: =RGBA(203, 213, 225, 1)
+        DisplayMode: =If(varCtSaving || !IsBlank(lblCtValidation.Text) || varCtSaved, DisplayMode.Disabled, DisplayMode.Edit)
+        Fill: =RGBA(24, 54, 96, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Bold
+        Height: =44
+        HoverFill: =App.Theme.Colors.Darker10
+        OnSelect: |-
+            =Set(varCtSaving, true); Set(varCtError, "");
+            With({_last: First(SortByColumns(契約, "ID", SortOrder.Descending))},
+            With({_newId: "CT-" & Text(Coalesce(IfError(Value(Mid(_last.ContractId, 4)), 0), 0) + 1, "000000")},
+            IfError(
+                Set(varCtSavedRec, Patch(契約, Defaults(契約), {タイトル: Trim(txtCtTitle.Text), ContractId: _newId, ClientRequestId: varCtRequestId, 顧客ID: cbCtCustomer.Selected.顧客ID, 商談ID: cbCtOpportunity.Selected.商談ID, 物件ID: cbCtProperty.Selected.物件ID, 契約日: dpCtDate.SelectedDate, 契約状態: LookUp(Choices(契約.契約状態), Value = "起案中"), 税込金額: Value(Trim(txtCtAmount.Text))}));
+                Set(varCtSaved, true);
+                Notify("契約（" & _newId & "）を登録しました", NotificationType.Success),
+                Set(varCtError, "保存に失敗しました：" & FirstError.Message & "（契約IDが競合した場合は、もう一度保存してください）")
+            )));
+            Set(varCtSaving, false)
+        RadiusBottomLeft: =6
+        RadiusBottomRight: =6
+        RadiusTopLeft: =6
+        RadiusTopRight: =6
+        Size: =13
+        Text: =If(varCtSaving, "登録中...", If(varCtSaved, "登録済み", "契約を登録する"))
+        Width: =280
+        X: =1040
+        Y: =672
+        ZIndex: =29
+
+    btnCtClear As button:
+        AccessibleLabel: ="入力をクリア"
+        BorderColor: =App.Theme.Colors.Darker40
+        BorderThickness: =1
+        Color: =RGBA(255, 255, 255, 1)
+        DisabledBorderColor: =RGBA(203, 213, 225, 1)
+        DisabledFill: =RGBA(203, 213, 225, 1)
+        DisplayMode: =If(varCtSaving, DisplayMode.Disabled, DisplayMode.Edit)
+        Fill: =RGBA(100, 116, 139, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Bold
+        Height: =44
+        HoverFill: =App.Theme.Colors.Darker10
+        OnSelect: =Reset(cbCtCustomer); Reset(cbCtOpportunity); Reset(cbCtProperty); Reset(txtCtTitle); Reset(dpCtDate); Reset(txtCtAmount); Set(varCtError, ""); Set(varCtSaved, false); Set(varCtSavedRec, Blank()); Set(varCtRequestId, GUID())
+        RadiusBottomLeft: =6
+        RadiusBottomRight: =6
+        RadiusTopLeft: =6
+        RadiusTopRight: =6
+        Size: =13
+        Text: ="入力をクリア"
+        Width: =180
+        X: =840
+        Y: =672
+        ZIndex: =30
+
+    rectCtSaved As rectangle:
+        BorderColor: =App.Theme.Colors.Darker40
+        Fill: =RGBA(238, 244, 251, 1)
+        Height: =180
+        Width: =1250
+        X: =48
+        Y: =410
+        ZIndex: =31
+
+    lblCtSavedTitle As label:
+        AccessibleLabel: =If(varCtSaved, "登録結果と契約状態の更新", "登録後、ここで契約状態を更新できます（起案中 → 契約済 / 取消、契約済 → 取消）")
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(24, 54, 96, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Bold
+        Height: =26
+        Size: =13
+        Text: =If(varCtSaved, "登録結果と契約状態の更新", "登録後、ここで契約状態を更新できます（起案中 → 契約済 / 取消、契約済 → 取消）")
+        Width: =1200
+        X: =64
+        Y: =418
+        ZIndex: =32
+
+    lblCtSavedInfo As label:
+        AccessibleLabel: |-
+            =If(varCtSaved, "契約ID：" & varCtSavedRec.ContractId & "　／　状態：" & varCtSavedRec.契約状態.Value & "　／　税込金額：¥" & Text(varCtSavedRec.税込金額, "#,##0"), "")
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(15, 23, 42, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Bold
+        Height: =26
+        Size: =12
+        Text: |-
+            =If(varCtSaved, "契約ID：" & varCtSavedRec.ContractId & "　／　状態：" & varCtSavedRec.契約状態.Value & "　／　税込金額：¥" & Text(varCtSavedRec.税込金額, "#,##0"), "")
+        Width: =1200
+        X: =64
+        Y: =452
+        ZIndex: =33
+
+    btnCtToContracted As button:
+        AccessibleLabel: ="契約確定（起案中 → 契約済）"
+        BorderColor: =App.Theme.Colors.Darker40
+        BorderThickness: =1
+        Color: =RGBA(255, 255, 255, 1)
+        DisabledBorderColor: =RGBA(203, 213, 225, 1)
+        DisabledFill: =RGBA(203, 213, 225, 1)
+        DisplayMode: =If(varCtSaved && varCtBusy = false && (varCtSavedRec.契約状態.Value = "起案中"), DisplayMode.Edit, DisplayMode.Disabled)
+        Fill: =RGBA(21, 128, 61, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Bold
+        Height: =44
+        HoverFill: =App.Theme.Colors.Darker10
+        OnSelect: |-
+            =Set(varCtBusy, true); Set(varCtError, "");
+            With({_cur: LookUp(契約, ID = varCtSavedRec.ID)},
+            If(_cur.契約状態.Value = "起案中",
+                IfError(
+                    Set(varCtSavedRec, Patch(契約, _cur, {契約状態: LookUp(Choices(契約.契約状態), Value = "契約済")}));
+                    Notify("契約状態を「契約済」に更新しました", NotificationType.Success),
+                    Set(varCtError, "状態の更新に失敗しました：" & FirstError.Message)
+                ),
+                Set(varCtError, "現在の状態（" & _cur.契約状態.Value & "）から「契約済」へは遷移できません。")
+            ));
+            Set(varCtBusy, false)
+        RadiusBottomLeft: =6
+        RadiusBottomRight: =6
+        RadiusTopLeft: =6
+        RadiusTopRight: =6
+        Size: =13
+        Text: ="契約確定（起案中 → 契約済）"
+        Width: =300
+        X: =64
+        Y: =494
+        ZIndex: =34
+
+    btnCtToCancelled As button:
+        AccessibleLabel: ="取消（→ 取消）"
+        BorderColor: =App.Theme.Colors.Darker40
+        BorderThickness: =1
+        Color: =RGBA(255, 255, 255, 1)
+        DisabledBorderColor: =RGBA(203, 213, 225, 1)
+        DisabledFill: =RGBA(203, 213, 225, 1)
+        DisplayMode: =If(varCtSaved && varCtBusy = false && (varCtSavedRec.契約状態.Value = "起案中" || varCtSavedRec.契約状態.Value = "契約済"), DisplayMode.Edit, DisplayMode.Disabled)
+        Fill: =RGBA(185, 28, 28, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Bold
+        Height: =44
+        HoverFill: =App.Theme.Colors.Darker10
+        OnSelect: |-
+            =Set(varCtBusy, true); Set(varCtError, "");
+            With({_cur: LookUp(契約, ID = varCtSavedRec.ID)},
+            If(_cur.契約状態.Value = "起案中" || _cur.契約状態.Value = "契約済",
+                IfError(
+                    Set(varCtSavedRec, Patch(契約, _cur, {契約状態: LookUp(Choices(契約.契約状態), Value = "取消")}));
+                    Notify("契約状態を「取消」に更新しました", NotificationType.Success),
+                    Set(varCtError, "状態の更新に失敗しました：" & FirstError.Message)
+                ),
+                Set(varCtError, "現在の状態（" & _cur.契約状態.Value & "）から「取消」へは遷移できません。")
+            ));
+            Set(varCtBusy, false)
+        RadiusBottomLeft: =6
+        RadiusBottomRight: =6
+        RadiusTopLeft: =6
+        RadiusTopRight: =6
+        Size: =13
+        Text: ="取消（→ 取消）"
+        Width: =220
+        X: =384
+        Y: =494
+        ZIndex: =35
+
+    btnCtBackAfterSave As button:
+        AccessibleLabel: ="顧客カルテへ戻る"
+        BorderColor: =App.Theme.Colors.Darker40
+        BorderThickness: =1
+        Color: =RGBA(255, 255, 255, 1)
+        DisabledBorderColor: =RGBA(203, 213, 225, 1)
+        DisabledFill: =RGBA(203, 213, 225, 1)
+        DisplayMode: =If(varCtSaved, DisplayMode.Edit, DisplayMode.Disabled)
+        Fill: =RGBA(29, 78, 216, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Bold
+        Height: =44
+        HoverFill: =App.Theme.Colors.Darker10
+        OnSelect: =Navigate(Screen1, ScreenTransition.None)
+        RadiusBottomLeft: =6
+        RadiusBottomRight: =6
+        RadiusTopLeft: =6
+        RadiusTopRight: =6
+        Size: =13
+        Text: ="顧客カルテへ戻る"
+        Width: =220
+        X: =624
+        Y: =494
+        ZIndex: =36
+
+    lblCtTransHint As label:
+        AccessibleLabel: ="取消は終端状態です（取消後は変更できません）。状態更新は最新の状態を再取得して検証してから行います。"
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(100, 116, 139, 1)
+        Font: =App.Theme.Font
+        Height: =22
+        Size: =10
+        Text: ="取消は終端状態です（取消後は変更できません）。状態更新は最新の状態を再取得して検証してから行います。"
+        Width: =1200
+        X: =64
+        Y: =548
+        ZIndex: =37
