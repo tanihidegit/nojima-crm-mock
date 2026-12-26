@@ -1,16 +1,16 @@
 {
-  "_note": "参考定義(未インポート・未適用)。接続/サイトURLはプレースホルダー。設計: docs/flows/after_service_inspection_board_runbook.md。起算日は Properties.CompletionDate(竣工年月日)。旧 flow05(PropertyInspection版)は廃止しこのフローへ統合。Properties.CompletionDate と AfterService.InspectionClass の実テナント追加後に有効化すること。実テナントでの互換は未確認。【導入前必須】(1) dataset/table はプレースホルダー: サイト https://nojimak.sharepoint.com/sites/nojima-crm-sandbox、Properties=274d16a4-25c7-426c-9df6-236f291cb48e、AfterService=6d279634-c169-4acd-9e54-212dd861bd5a(対応表は runbook 参照)。(2) Lookup 書込パラメータ item/PropertyId・item/CustomerId は実機コネクタの動的スキーマでは item/Property#Id・item/Customer#Id になる可能性あり。インポート後に1件テストで実ペイロードを確認し、必要ならデザイナーで再マッピングすること(式は現行のまま)。(3) shared_office365 接続は環境に未作成。インポート前に接続作成と失敗通知の宛先(emailMessage/To の <flow-owner@example.invalid>)設定が必須。",
+  "_note": "検証専用・オフでインポートする Flow 定義。接続先は nojima-crm-sandbox のみであり、本番 URL・実顧客データには触れない。AfterServiceId は全件の数値 suffix を再読取して採番し、HTTP 409 のみ初回+最大3回再試行する。",
   "properties": {
     "displayName": "CRM - 点検予定自動生成",
     "connectionReferences": {
       "shared_sharepointonline": {
-        "connectionName": "<placeholder>",
-        "source": "Invoker",
+        "connectionName": "da13587112b84606911abfd361a96fe4",
+        "source": "Embedded",
         "id": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"
       },
       "shared_office365": {
-        "connectionName": "<placeholder>",
-        "source": "Invoker",
+        "connectionName": "3466eafe2a944b92a0b90ecfafacb185",
+        "source": "Embedded",
         "id": "/providers/Microsoft.PowerApps/apis/shared_office365"
       }
     },
@@ -40,8 +40,8 @@
               "operationId": "GetOnUpdatedItems"
             },
             "parameters": {
-              "dataset": "https://<tenant>.sharepoint.com/sites/<sandbox-site>",
-              "table": "Properties"
+              "dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
+              "table": "274d16a4-25c7-426c-9df6-236f291cb48e"
             },
             "authentication": "@parameters('$authentication')"
           },
@@ -205,6 +205,12 @@
                       "@empty(string(coalesce(triggerOutputs()?['body/ID'],'')))",
                       true
                     ]
+                  },
+                  {
+                    "equals": [
+                      "@empty(string(coalesce(triggerOutputs()?['body/Customer/Id'],triggerOutputs()?['body/CustomerId'],'')))",
+                      true
+                    ]
                   }
                 ]
               },
@@ -214,7 +220,7 @@
                   "type": "AppendToArrayVariable",
                   "inputs": {
                     "name": "varErrors",
-                    "value": "@concat('InvalidPropertyKeys: PropertyId/CustomerCode/ID のいずれかが空 (Title=',coalesce(triggerOutputs()?['body/Title'],''),')')"
+                    "value": "@concat('InvalidPropertyKeys: PropertyId/CustomerCode/ID/CustomerLookup のいずれかが空 (Title=',coalesce(triggerOutputs()?['body/Title'],''),')')"
                   },
                   "runAfter": {}
                 }
@@ -247,6 +253,50 @@
                     ],
                     "runAfter": {}
                   },
+                  "Get_CustomerByLookupAndCode": {
+                    "type": "OpenApiConnection",
+                    "inputs": {
+                      "host": {
+                        "connectionName": "shared_sharepointonline",
+                        "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                        "operationId": "GetItems"
+                      },
+                      "parameters": {
+                        "dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
+                        "table": "CustomersV1",
+                        "$filter": "ID eq @{coalesce(triggerOutputs()?['body/Customer/Id'],triggerOutputs()?['body/CustomerId'])} and CustomerId eq '@{triggerOutputs()?['body/CustomerCode']}'",
+                        "$top": 1
+                      },
+                      "authentication": "@parameters('$authentication')"
+                    },
+                    "runAfter": {
+                      "Compose_Milestones": [
+                        "Succeeded"
+                      ]
+                    }
+                  },
+                  "Validate_CustomerLookupCode": {
+                    "type": "If",
+                    "expression": "@equals(length(coalesce(outputs('Get_CustomerByLookupAndCode')?['body/value'],json('[]'))),1)",
+                    "runAfter": {
+                      "Get_CustomerByLookupAndCode": [
+                        "Succeeded"
+                      ]
+                    },
+                    "actions": {},
+                    "else": {
+                      "actions": {
+                        "Append_LookupCodeMismatch": {
+                          "type": "AppendToArrayVariable",
+                          "inputs": {
+                            "name": "varErrors",
+                            "value": "@concat('CustomerLookupCodeMismatch: ',variables('varPropertyCode'),' ',triggerOutputs()?['body/CustomerCode'])"
+                          },
+                          "runAfter": {}
+                        }
+                      }
+                    }
+                  },
                   "Apply_to_each_マイルストーン": {
                     "type": "Foreach",
                     "foreach": "@outputs('Compose_Milestones')",
@@ -256,7 +306,7 @@
                       }
                     },
                     "runAfter": {
-                      "Compose_Milestones": [
+                      "Validate_CustomerLookupCode": [
                         "Succeeded"
                       ]
                     },
@@ -271,22 +321,7 @@
                       },
                       "Condition_Eligible": {
                         "type": "If",
-                        "expression": {
-                          "or": [
-                            {
-                              "equals": [
-                                "@parameters('skipPastMilestones')",
-                                false
-                              ]
-                            },
-                            {
-                              "greaterOrEquals": [
-                                "@variables('dueDate')",
-                                "@variables('varToday')"
-                              ]
-                            }
-                          ]
-                        },
+                        "expression": "@and(or(equals(parameters('skipPastMilestones'),false),greaterOrEquals(variables('dueDate'),variables('varToday'))),equals(length(coalesce(outputs('Get_CustomerByLookupAndCode')?['body/value'],json('[]'))),1))",
                         "runAfter": {
                           "Set_dueDate": [
                             "Succeeded"
@@ -302,8 +337,8 @@
                                 "operationId": "GetItems"
                               },
                               "parameters": {
-                                "dataset": "https://<tenant>.sharepoint.com/sites/<sandbox-site>",
-                                "table": "AfterService",
+                                "dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
+                                "table": "6d279634-c169-4acd-9e54-212dd861bd5a",
                                 "$filter": "PropertyCode eq '@{variables('varPropertyCode')}' and InspectionClass eq '@{items('Apply_to_each_マイルストーン')?['cls']}'",
                                 "$top": 1
                               },
@@ -347,9 +382,9 @@
                               },
                               "Until_Create": {
                                 "type": "Until",
-                                "expression": "@or(equals(variables('varCreated'),true),greaterOrEquals(variables('varAttempt'),3))",
+                                "expression": "@or(equals(variables('varCreated'),true),greaterOrEquals(variables('varAttempt'),4))",
                                 "limit": {
-                                  "count": 3,
+                                  "count": 4,
                                   "timeout": "PT10M"
                                 },
                                 "runAfter": {
@@ -358,7 +393,7 @@
                                   ]
                                 },
                                 "actions": {
-                                  "Get_MaxAfterService": {
+                                  "Get_AllAfterServiceIds": {
                                     "type": "OpenApiConnection",
                                     "inputs": {
                                       "host": {
@@ -367,20 +402,49 @@
                                         "operationId": "GetItems"
                                       },
                                       "parameters": {
-                                        "dataset": "https://<tenant>.sharepoint.com/sites/<sandbox-site>",
-                                        "table": "AfterService",
-                                        "$orderby": "ID desc",
-                                        "$top": 1
+                                        "dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
+                                        "table": "6d279634-c169-4acd-9e54-212dd861bd5a",
+                                        "$select": "AfterServiceId",
+                                        "$top": 5000
                                       },
                                       "authentication": "@parameters('$authentication')"
                                     },
+                                    "runtimeConfiguration": {
+                                      "pagination": {
+                                        "minimumItemCount": 100000
+                                      }
+                                    },
                                     "runAfter": {}
+                                  },
+                                  "Filter_ValidAfterServiceIds": {
+                                    "type": "Query",
+                                    "inputs": {
+                                      "from": "@coalesce(outputs('Get_AllAfterServiceIds')?['body/value'],json('[]'))",
+                                      "where": "@and(startsWith(coalesce(item()?['AfterServiceId'],''),'AS-'),greater(length(coalesce(item()?['AfterServiceId'],'')),3),isInt(substring(coalesce(item()?['AfterServiceId'],''),3)))"
+                                    },
+                                    "runAfter": {
+                                      "Get_AllAfterServiceIds": [
+                                        "Succeeded"
+                                      ]
+                                    }
+                                  },
+                                  "Select_NumericSuffix": {
+                                    "type": "Select",
+                                    "inputs": {
+                                      "from": "@body('Filter_ValidAfterServiceIds')",
+                                      "select": "@int(substring(item()?['AfterServiceId'],3))"
+                                    },
+                                    "runAfter": {
+                                      "Filter_ValidAfterServiceIds": [
+                                        "Succeeded"
+                                      ]
+                                    }
                                   },
                                   "Compose_NextId": {
                                     "type": "Compose",
-                                    "inputs": "@concat('AS-',formatNumber(add(add(int(substring(coalesce(first(outputs('Get_MaxAfterService')?['body/value'])?['AfterServiceId'],'AS-0000'),3)),1),variables('varAttempt')),'0000'))",
+                                    "inputs": "@concat('AS-',formatNumber(add(max(union(createArray(0),body('Select_NumericSuffix'))),1),'0000'))",
                                     "runAfter": {
-                                      "Get_MaxAfterService": [
+                                      "Select_NumericSuffix": [
                                         "Succeeded"
                                       ]
                                     }
@@ -406,8 +470,8 @@
                                         "operationId": "PostItem"
                                       },
                                       "parameters": {
-                                        "dataset": "https://<tenant>.sharepoint.com/sites/<sandbox-site>",
-                                        "table": "AfterService",
+                                        "dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
+                                        "table": "6d279634-c169-4acd-9e54-212dd861bd5a",
                                         "item/Title": "@{triggerOutputs()?['body/Title']} @{items('Apply_to_each_マイルストーン')?['cls']}",
                                         "item/AfterServiceId": "@variables('varNewId')",
                                         "item/CustomerCode": "@{triggerOutputs()?['body/CustomerCode']}",
@@ -443,17 +507,47 @@
                                       ]
                                     }
                                   },
-                                  "Increment_attempt": {
-                                    "type": "IncrementVariable",
-                                    "inputs": {
-                                      "name": "varAttempt",
-                                      "value": 1
-                                    },
+                                  "Retry_only_http_409": {
+                                    "type": "If",
+                                    "expression": "@equals(string(actions('Create_AfterService')?['outputs']?['statusCode']),'409')",
                                     "runAfter": {
                                       "Create_AfterService": [
-                                        "Succeeded",
                                         "Failed"
                                       ]
+                                    },
+                                    "actions": {
+                                      "Increment_attempt_after_409": {
+                                        "type": "IncrementVariable",
+                                        "inputs": {
+                                          "name": "varAttempt",
+                                          "value": 1
+                                        },
+                                        "runAfter": {}
+                                      }
+                                    },
+                                    "else": {
+                                      "actions": {
+                                        "Append_non409_create_failure": {
+                                          "type": "AppendToArrayVariable",
+                                          "inputs": {
+                                            "name": "varErrors",
+                                            "value": "@concat('AfterServiceCreateNonRetryable: ',variables('varPropertyCode'),' ',string(actions('Create_AfterService')?['outputs']?['statusCode']))"
+                                          },
+                                          "runAfter": {}
+                                        },
+                                        "Stop_retry_after_non409": {
+                                          "type": "SetVariable",
+                                          "inputs": {
+                                            "name": "varAttempt",
+                                            "value": 4
+                                          },
+                                          "runAfter": {
+                                            "Append_non409_create_failure": [
+                                              "Succeeded"
+                                            ]
+                                          }
+                                        }
+                                      }
                                     }
                                   }
                                 }
@@ -551,7 +645,7 @@
                   "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365"
                 },
                 "parameters": {
-                  "emailMessage/To": "<flow-owner@example.invalid>",
+                  "emailMessage/To": "taniguchi@nojimak.onmicrosoft.com",
                   "emailMessage/Subject": "[CRM通知] 点検予定自動生成フロー失敗",
                   "emailMessage/Body": "@concat('<p>点検予定自動生成フローの実行に失敗しました。実行履歴を確認してください。</p><p>',join(variables('varErrors'),'; '),'</p>')"
                 },
