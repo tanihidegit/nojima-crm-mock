@@ -2,6 +2,7 @@ name: tests
 
 on:
   pull_request:
+  workflow_dispatch:
   push:
     branches: [main]   # main 自体の健全性も検証する（PR 後のマージ競合・drift 検知）
 
