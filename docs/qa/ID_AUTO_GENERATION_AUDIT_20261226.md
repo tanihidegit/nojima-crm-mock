@@ -16,9 +16,9 @@ Power Apps/Power Automate アダプターがこの契約を実装するまで、
 
 | 対象（リスト/画面・作成経路） | ID | 形式 | 生成時点 | 今回の状態 |
 |---|---|---|---|---|
-| 顧客 (`CustomersV1` / 顧客カルテ) | `CustomerId` | `C` + 最低4桁 | 新規顧客作成 | 修正済み（採番契約追加、画面は既存の読取専用自動表示） |
-| 物件 (`Properties` / 顧客カルテ) | `PropertyId` | `B` + 最低4桁 | 新規物件作成 | 修正済み（採番契約追加、画面は既存の自動生成） |
-| 商談 (`Opportunities` / P1 Screen2) | `OpportunityId` | `OPP-` + 最低4桁 | 新規商談作成 | 修正済み（SSOT/入力ゲート）。公開済みP1の旧 `OP-` 経路は未適用のv43要件に従い置換が必要 |
+| 顧客 (`CustomersV1` / 顧客カルテ) | `CustomerId` | `C` + 最低4桁 | 新規顧客作成 | 修正済み（Canvas は採番アダプターへ委譲） |
+| 物件 (`Properties` / 顧客カルテ) | `PropertyId` | `B` + 最低4桁 | 新規物件作成 | 修正済み（Canvas は採番アダプターへ委譲） |
+| 商談 (`Opportunities` / P1 Screen2) | `OpportunityId` | `OPP-` + 最低4桁 | 新規商談作成 | 修正済み（旧 `OP-` の画面内採番をアダプターへ置換） |
 | 工事履歴 (`WorkHistory` / 承認済み入力アダプター) | `WorkId` | `W` + 最低5桁 | 新規工事作成 | 既存（採番契約・再試行モデルあり） |
 | アフター (`AfterService` / 承認済み入力アダプター) | `AfterServiceId` | `AS-` + 最低4桁 | 新規アフター作成 | 既存（採番契約・再試行モデルあり） |
 | 業者・設備メーカー (`Vendors`) | `VendorId` | `V` + 最低4桁 | 新規業者/メーカー作成 | 修正済み（採番契約・入力ゲート追加） |
@@ -38,13 +38,13 @@ Power Apps/Power Automate アダプターがこの契約を実装するまで、
 
 ## 検証
 
-- `tools/crm_intake/tests/test_intake.py` で10種類の連番業務IDについて、空IDからの生成、手入力拒否、Lookup/Codeミラー、一意競合の最大3回再試行、既存顧客・物件を更新しないことを確認する。
-- `tools/powerapps/tests/test_id_generation_check.py` で商談画面の `OPP-`、顧客・物件の読取専用自動ID、契約 v76 の `CT-` + item ID と GUID 冪等性キーを静的検査する。
+- `tools/crm_intake/tests/test_intake.py` で10種類の連番業務IDについて、空IDからの生成、手入力拒否、Lookup/Codeミラー、一意競合の最大3回再試行、既存顧客・物件を更新しないことを確認する。さらに `C9999` / `B9999` / `OPP-9999` の同時競合を模し、数値順の再読取後に `10000` / `10001` を採番することを確認する。
+- `tools/powerapps/tests/test_id_generation_check.py` で顧客・物件・商談の全Canvas作成経路が採番アダプターを呼び、クライアント側 `Max+1` を含まないこと、契約 v76 の `CT-` + item ID と GUID 冪等性キーを静的検査する。
 - 実SharePoint、Power Apps Studio公開、既存行の更新は実施しない。sandboxへの適用は、独立レビュー・PO承認・競合409受入試験後に限る。
 
-公開記録 v40 / export v41 の商談画面は、旧 `OP-` を画面内で最大値+1するため
-上記契約を満たさない。`P1_OPPORTUNITY_ID_V43_ADAPTER_REQUIREMENT.md` のアダプター
-適用まで、当該画面の新規商談作成は承認済み入力アダプターへ迂回する。
+公開記録 v40 / export v41 / v42 のソースはアダプター呼出へ更新済みである。Studioで
+Flow接続を保存・公開するまでは実テナントへ反映されないため、新規作成は承認済み
+アダプターを通す運用を維持する。
 
 ## レビュー上の注意
 
