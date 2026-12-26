@@ -25,7 +25,7 @@
 2. 3 リストと公開済み顧客カルテへ直接アクセスできることを確認する:
    - 顧客一覧（顧客V1）: https://nojimak.sharepoint.com/sites/nojima-crm-sandbox/Lists/V1
    - 物件一覧: https://nojimak.sharepoint.com/sites/nojima-crm-sandbox/Lists/List
-   - 工事履歴（ホーム・上部ナビ表記: 進行中物件）: https://nojimak.sharepoint.com/sites/nojima-crm-sandbox/Lists/List1
+   - 進行中物件（旧称: 工事履歴）: https://nojimak.sharepoint.com/sites/nojima-crm-sandbox/Lists/List1
    - 顧客カルテ（検証用）: https://nojimak.sharepoint.com/sites/nojima-crm-sandbox/SitePages/顧客カルテ（検証用）.aspx
 
 **期待される見え方**
