@@ -2,7 +2,7 @@
   "generator": "tools/views_gen/generate.py",
   "status": "unverified: not applied to or checked against any SharePoint tenant",
   "schemaSha256": "c93330e86c16223f46fca6bb469f0e440a26e34b9877402f7eef12fc4d2d1811",
-  "specSha256": "8795360315ce712e944ffe38910e4998b5c676345fd4266ab8f18b23b00ac6e8",
+  "specSha256": "1658a7c6ac529c0a966e6008bb1a4ac0e6479ae0e6d59da3d61df698ecf18fa3",
   "lists": [
     {
       "list": "CustomersV1",
@@ -1432,7 +1432,7 @@
               "ascending": true
             }
           ],
-          "rowLimit": 500,
+          "rowLimit": 1000,
           "caml": "<Where><Eq><FieldRef Name=\"Category\"/><Value Type=\"Text\">定期点検</Value></Eq></Where><GroupBy Collapse=\"TRUE\" GroupLimit=\"30\"><FieldRef Name=\"InspectionClass\"/></GroupBy><OrderBy><FieldRef Name=\"ScheduledOn\"/></OrderBy>",
           "specStatus": "PROPOSED",
           "safety": {
