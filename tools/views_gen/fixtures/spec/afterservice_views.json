@@ -146,7 +146,7 @@
     {
       "name": "対応状況別ボード",
       "status": "PROPOSED",
-      "purpose": "案件を対応状況ごとに確認するボード。",
+      "purpose": "案件を対応状況ごとに確認するボード。自動生成の定期点検は点検予定ボードで見るため、定期点検以外（不具合・修繕/クレーム/保証請求/設備トラブル/その他）のみ表示する（Neq は索引を使えないため Eq の Or で表現）。実機の表示名は「アフター対応ボード」。",
       "fields": [
         "AfterServiceId",
         "Title",
@@ -158,7 +158,37 @@
         "AssignedTo",
         "ScheduledOn"
       ],
-      "filters": [],
+      "filters": [
+        {
+          "field": "Category",
+          "op": "Eq",
+          "value": "不具合・修繕"
+        },
+        {
+          "field": "Category",
+          "op": "Eq",
+          "value": "クレーム",
+          "join": "Or"
+        },
+        {
+          "field": "Category",
+          "op": "Eq",
+          "value": "保証請求",
+          "join": "Or"
+        },
+        {
+          "field": "Category",
+          "op": "Eq",
+          "value": "設備トラブル",
+          "join": "Or"
+        },
+        {
+          "field": "Category",
+          "op": "Eq",
+          "value": "その他",
+          "join": "Or"
+        }
+      ],
       "groupBy": "Status",
       "orderBy": [],
       "rowLimit": 100,
@@ -192,7 +222,7 @@
           "ascending": true
         }
       ],
-      "rowLimit": 500,
+      "rowLimit": 1000,
       "viewType": "board",
       "isPublic": true
     }
