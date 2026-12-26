@@ -1141,7 +1141,7 @@ class AfterServiceContractTests(unittest.TestCase):
         self.assertFalse(C.is_key("AfterService", "C1001"))
         self.assertFalse(C.is_key("AfterService", "AS-123"))
         self.assertEqual(21, len(a["fields"]))
-        self.assertEqual(11, sum(1 for f in a["fields"] if f["indexed"]))
+        self.assertEqual(12, sum(1 for f in a["fields"] if f["indexed"]))
         self.assertEqual(3, sum(1 for f in a["fields"] if f["type"] == "Lookup"))
         by = {f["name"]: f for f in a["fields"]}
         self.assertEqual(self.STATUSES, by["Status"]["choices"])
