@@ -1,0 +1,570 @@
+{
+  "_note": "検証専用・オフでインポートする Flow 定義(CRM_ID_AllocateAndCreate)。接続先は nojima-crm-sandbox のみ。業務IDは全件の数値 suffix を再読取して採番し、HTTP 409 のみ初回+最大3回再試行する。クライアント送信のID・Lookup/Code不整合は拒否し、既存行は更新しない。",
+  "properties": {
+    "displayName": "CRM_ID_AllocateAndCreate",
+    "connectionReferences": {
+      "shared_sharepointonline": {
+        "connectionName": "da13587112b84606911abfd361a96fe4",
+        "source": "Embedded",
+        "id": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"
+      }
+    },
+    "definition": {
+      "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+      "contentVersion": "1.0.0.0",
+      "parameters": {
+        "$authentication": {
+          "defaultValue": {},
+          "type": "SecureObject"
+        }
+      },
+      "triggers": {
+        "manual": {
+          "type": "Request",
+          "kind": "PowerApp",
+          "inputs": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "title": "listName",
+                  "type": "string",
+                  "x-ms-dynamically-added": true,
+                  "description": "CustomersV1 / Properties / Opportunities",
+                  "x-ms-content-hint": "TEXT"
+                },
+                "text_1": {
+                  "title": "payloadJson",
+                  "type": "string",
+                  "x-ms-dynamically-added": true,
+                  "description": "ID列を含まない作成値のJSON",
+                  "x-ms-content-hint": "TEXT"
+                }
+              },
+              "required": [
+                "text",
+                "text_1"
+              ]
+            }
+          }
+        }
+      },
+      "actions": {
+        "Init_varAttempt": {
+          "type": "InitializeVariable",
+          "inputs": {
+            "variables": [
+              {
+                "name": "varAttempt",
+                "type": "integer",
+                "value": 0
+              }
+            ]
+          },
+          "runAfter": {}
+        },
+        "Init_varCreated": {
+          "type": "InitializeVariable",
+          "inputs": {
+            "variables": [
+              {
+                "name": "varCreated",
+                "type": "boolean",
+                "value": false
+              }
+            ]
+          },
+          "runAfter": {
+            "Init_varAttempt": [
+              "Succeeded"
+            ]
+          }
+        },
+        "Init_varNewId": {
+          "type": "InitializeVariable",
+          "inputs": {
+            "variables": [
+              {
+                "name": "varNewId",
+                "type": "string",
+                "value": ""
+              }
+            ]
+          },
+          "runAfter": {
+            "Init_varCreated": [
+              "Succeeded"
+            ]
+          }
+        },
+        "Init_varError": {
+          "type": "InitializeVariable",
+          "inputs": {
+            "variables": [
+              {
+                "name": "varError",
+                "type": "string",
+                "value": ""
+              }
+            ]
+          },
+          "runAfter": {
+            "Init_varNewId": [
+              "Succeeded"
+            ]
+          }
+        },
+        "Compose_Config": {
+          "type": "Compose",
+          "inputs": {
+            "CustomersV1": {
+              "listTitle": "顧客V1(検証用)",
+              "idField": "CustomerId",
+              "prefix": "C",
+              "pad": "0000",
+              "lookupRestField": "",
+              "lookup": false
+            },
+            "Properties": {
+              "listTitle": "物件",
+              "idField": "PropertyId",
+              "prefix": "B",
+              "pad": "0000",
+              "lookupRestField": "CustomerId",
+              "lookup": true
+            },
+            "Opportunities": {
+              "listTitle": "商談",
+              "idField": "OpportunityId",
+              "prefix": "OPP-",
+              "pad": "0000",
+              "lookupRestField": "CustomerIdId",
+              "lookup": true
+            }
+          },
+          "runAfter": {
+            "Init_varError": [
+              "Succeeded"
+            ]
+          }
+        },
+        "Compose_Cfg": {
+          "type": "Compose",
+          "inputs": "@outputs('Compose_Config')?[triggerBody()?['text']]",
+          "runAfter": {
+            "Compose_Config": [
+              "Succeeded"
+            ]
+          }
+        },
+        "Validate_ListName": {
+          "type": "If",
+          "expression": {
+            "equals": [
+              "@empty(outputs('Compose_Cfg'))",
+              true
+            ]
+          },
+          "actions": {
+            "Terminate_ListNotSupported": {
+              "type": "Terminate",
+              "inputs": {
+                "runStatus": "Failed",
+                "runError": {
+                  "code": "LIST_NOT_SUPPORTED",
+                  "message": "listName は CustomersV1 / Properties / Opportunities のいずれかである必要があります。"
+                }
+              }
+            }
+          },
+          "else": {
+            "actions": {}
+          },
+          "runAfter": {
+            "Compose_Cfg": [
+              "Succeeded"
+            ]
+          }
+        },
+        "Compose_Payload": {
+          "type": "Compose",
+          "inputs": "@json(coalesce(triggerBody()?['text_1'],'{}'))",
+          "runAfter": {
+            "Validate_ListName": [
+              "Succeeded"
+            ]
+          }
+        },
+        "Validate_NoClientBusinessId": {
+          "type": "If",
+          "expression": {
+            "equals": [
+              "@empty(string(coalesce(outputs('Compose_Payload')?[outputs('Compose_Cfg')?['idField']],'')))",
+              false
+            ]
+          },
+          "actions": {
+            "Terminate_IdManaged": {
+              "type": "Terminate",
+              "inputs": {
+                "runStatus": "Failed",
+                "runError": {
+                  "code": "ID_MANAGED",
+                  "message": "業務IDは Flow が採番します。クライアントからIDを送らないでください。"
+                }
+              }
+            }
+          },
+          "else": {
+            "actions": {}
+          },
+          "runAfter": {
+            "Compose_Payload": [
+              "Succeeded"
+            ]
+          }
+        },
+        "Validate_LookupInputs": {
+          "type": "If",
+          "expression": {
+            "and": [
+              {
+                "equals": [
+                  "@outputs('Compose_Cfg')?['lookup']",
+                  true
+                ]
+              },
+              {
+                "or": [
+                  {
+                    "equals": [
+                      "@empty(string(coalesce(outputs('Compose_Payload')?['CustomerItemId'],'')))",
+                      true
+                    ]
+                  },
+                  {
+                    "equals": [
+                      "@empty(string(coalesce(outputs('Compose_Payload')?['CustomerCode'],'')))",
+                      true
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "actions": {
+            "Terminate_LookupRequired": {
+              "type": "Terminate",
+              "inputs": {
+                "runStatus": "Failed",
+                "runError": {
+                  "code": "LOOKUP_REQUIRED",
+                  "message": "CustomerItemId と CustomerCode は必須です。"
+                }
+              }
+            }
+          },
+          "else": {
+            "actions": {}
+          },
+          "runAfter": {
+            "Validate_NoClientBusinessId": [
+              "Succeeded"
+            ]
+          }
+        },
+        "Get_CustomerByLookupAndCode": {
+          "type": "If",
+          "expression": {
+            "equals": [
+              "@outputs('Compose_Cfg')?['lookup']",
+              true
+            ]
+          },
+          "actions": {
+            "Get_CustomerItem": {
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_sharepointonline",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                  "operationId": "GetItems"
+                },
+                "parameters": {
+                  "dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
+                  "table": "顧客V1(検証用)",
+                  "$filter": "ID eq @{coalesce(outputs('Compose_Payload')?['CustomerItemId'],'')} and CustomerId eq '@{replace(string(coalesce(outputs('Compose_Payload')?['CustomerCode'],'')),'''','''''')}'",
+                  "$select": "ID,CustomerId",
+                  "$top": 1
+                },
+                "authentication": "@parameters('$authentication')"
+              },
+              "runAfter": {}
+            },
+            "Validate_CustomerLookupCode": {
+              "type": "If",
+              "expression": {
+                "equals": [
+                  "@length(coalesce(outputs('Get_CustomerItem')?['body/value'],json('[]')))",
+                  1
+                ]
+              },
+              "actions": {},
+              "else": {
+                "actions": {
+                  "Terminate_LookupCodeMismatch": {
+                    "type": "Terminate",
+                    "inputs": {
+                      "runStatus": "Failed",
+                      "runError": {
+                        "code": "LOOKUP_CODE_MISMATCH",
+                        "message": "CustomerItemId と CustomerCode が一致しません。"
+                      }
+                    }
+                  }
+                }
+              },
+              "runAfter": {
+                "Get_CustomerItem": [
+                  "Succeeded"
+                ]
+              }
+            }
+          },
+          "else": {
+            "actions": {}
+          },
+          "runAfter": {
+            "Validate_LookupInputs": [
+              "Succeeded"
+            ]
+          }
+        },
+        "Until_Create": {
+          "type": "Until",
+          "expression": "@or(equals(variables('varCreated'),true),greaterOrEquals(variables('varAttempt'),4))",
+          "limit": {
+            "count": 4,
+            "timeout": "PT10M"
+          },
+          "actions": {
+            "Get_AllIds": {
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_sharepointonline",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                  "operationId": "GetItems"
+                },
+                "parameters": {
+                  "dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
+                  "table": "@outputs('Compose_Cfg')?['listTitle']",
+                  "$select": "@outputs('Compose_Cfg')?['idField']",
+                  "$top": 5000
+                },
+                "authentication": "@parameters('$authentication')"
+              },
+              "runtimeConfiguration": {
+                "pagination": {
+                  "minimumItemCount": 100000
+                }
+              },
+              "runAfter": {}
+            },
+            "Filter_ValidIds": {
+              "type": "Query",
+              "inputs": {
+                "from": "@coalesce(outputs('Get_AllIds')?['body/value'],json('[]'))",
+                "where": "@and(startsWith(coalesce(item()?[outputs('Compose_Cfg')?['idField']],''),outputs('Compose_Cfg')?['prefix']),greater(length(coalesce(item()?[outputs('Compose_Cfg')?['idField']],'')),length(outputs('Compose_Cfg')?['prefix'])),isInt(substring(coalesce(item()?[outputs('Compose_Cfg')?['idField']],''),length(outputs('Compose_Cfg')?['prefix']))))"
+              },
+              "runAfter": {
+                "Get_AllIds": [
+                  "Succeeded"
+                ]
+              }
+            },
+            "Select_NumericSuffix": {
+              "type": "Select",
+              "inputs": {
+                "from": "@body('Filter_ValidIds')",
+                "select": "@int(substring(item()?[outputs('Compose_Cfg')?['idField']],length(outputs('Compose_Cfg')?['prefix'])))"
+              },
+              "runAfter": {
+                "Filter_ValidIds": [
+                  "Succeeded"
+                ]
+              }
+            },
+            "Compose_NextId": {
+              "type": "Compose",
+              "inputs": "@concat(outputs('Compose_Cfg')?['prefix'],formatNumber(add(max(union(createArray(0),body('Select_NumericSuffix'))),1),outputs('Compose_Cfg')?['pad']))",
+              "runAfter": {
+                "Select_NumericSuffix": [
+                  "Succeeded"
+                ]
+              }
+            },
+            "Set_varNewId": {
+              "type": "SetVariable",
+              "inputs": {
+                "name": "varNewId",
+                "value": "@outputs('Compose_NextId')"
+              },
+              "runAfter": {
+                "Compose_NextId": [
+                  "Succeeded"
+                ]
+              }
+            },
+            "Compose_CreateBody": {
+              "type": "Compose",
+              "inputs": "@union(removeProperty(outputs('Compose_Payload'),'CustomerItemId'),if(empty(outputs('Compose_Cfg')?['lookupRestField']),json('{}'),json(concat('{\"',outputs('Compose_Cfg')?['lookupRestField'],'\":',string(outputs('Compose_Payload')?['CustomerItemId']),'}'))),json(concat('{\"',outputs('Compose_Cfg')?['idField'],'\":\"',variables('varNewId'),'\"}')))",
+              "runAfter": {
+                "Set_varNewId": [
+                  "Succeeded"
+                ]
+              }
+            },
+            "Create_Item": {
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_sharepointonline",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                  "operationId": "HttpRequest"
+                },
+                "parameters": {
+                  "dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
+                  "parameters/method": "POST",
+                  "parameters/uri": "@concat('_api/web/lists/getbytitle(''',replace(outputs('Compose_Cfg')?['listTitle'],'''',''''''),''')/items')",
+                  "parameters/headers": {
+                    "Accept": "application/json;odata=nometadata",
+                    "Content-Type": "application/json;odata=nometadata"
+                  },
+                  "parameters/body": "@string(outputs('Compose_CreateBody'))"
+                },
+                "authentication": "@parameters('$authentication')"
+              },
+              "runAfter": {
+                "Compose_CreateBody": [
+                  "Succeeded"
+                ]
+              }
+            },
+            "Set_created_true": {
+              "type": "SetVariable",
+              "inputs": {
+                "name": "varCreated",
+                "value": true
+              },
+              "runAfter": {
+                "Create_Item": [
+                  "Succeeded"
+                ]
+              }
+            },
+            "Retry_only_http_409": {
+              "type": "If",
+              "expression": "@equals(string(actions('Create_Item')?['outputs']?['statusCode']),'409')",
+              "runAfter": {
+                "Create_Item": [
+                  "Failed"
+                ]
+              },
+              "actions": {
+                "Increment_attempt_after_409": {
+                  "type": "IncrementVariable",
+                  "inputs": {
+                    "name": "varAttempt",
+                    "value": 1
+                  },
+                  "runAfter": {}
+                }
+              },
+              "else": {
+                "actions": {
+                  "Set_error_non409": {
+                    "type": "SetVariable",
+                    "inputs": {
+                      "name": "varError",
+                      "value": "@concat('CREATE_FAILED:',string(actions('Create_Item')?['outputs']?['statusCode']))"
+                    },
+                    "runAfter": {}
+                  },
+                  "Stop_retry_after_non409": {
+                    "type": "SetVariable",
+                    "inputs": {
+                      "name": "varAttempt",
+                      "value": 4
+                    },
+                    "runAfter": {
+                      "Set_error_non409": [
+                        "Succeeded"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "runAfter": {
+            "Get_CustomerByLookupAndCode": [
+              "Succeeded"
+            ]
+          }
+        },
+        "Finish": {
+          "type": "If",
+          "expression": {
+            "equals": [
+              "@variables('varCreated')",
+              true
+            ]
+          },
+          "actions": {
+            "Respond_businessId": {
+              "type": "Response",
+              "kind": "PowerApp",
+              "inputs": {
+                "statusCode": 200,
+                "body": {
+                  "businessId": "@variables('varNewId')"
+                },
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "businessid": {
+                      "title": "businessId",
+                      "type": "string",
+                      "x-ms-dynamically-added": true
+                    }
+                  }
+                }
+              },
+              "runAfter": {}
+            }
+          },
+          "else": {
+            "actions": {
+              "Terminate_Failed": {
+                "type": "Terminate",
+                "inputs": {
+                  "runStatus": "Failed",
+                  "runError": {
+                    "code": "@if(empty(variables('varError')),'ID_ALLOCATION_RETRY_EXHAUSTED',variables('varError'))",
+                    "message": "採番に失敗しました。既存行は更新していません。"
+                  }
+                }
+              }
+            }
+          },
+          "runAfter": {
+            "Until_Create": [
+              "Succeeded"
+            ]
+          }
+        }
+      }
+    }
+  }
+}
