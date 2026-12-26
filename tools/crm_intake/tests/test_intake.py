@@ -9,6 +9,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from tools.crm_intake.intake import CrmIntake, IntakeValidationError
+from tools.crm_intake.tenant_adapter import AllocationError, allocate_and_create
 from tools.opp_to_work.store import JST, SandboxStore, SchemaViolationError
 
 
@@ -185,6 +186,47 @@ class CrmIntakeTests(unittest.TestCase):
         maximum = max(int(row["WorkId"][1:]) for row in existing)
         self.assertEqual(maximum + 1, int(created["WorkId"][1:]))
         self.assertNotIn(created["WorkId"], {row["WorkId"] for row in existing})
+
+    def test_tenant_adapter_rereads_after_concurrent_conflict_and_keeps_existing_rows_unchanged(self):
+        """C9999/B9999 must roll over numerically, not lexically or by truncation."""
+        for list_name, field, prefix in (("CustomersV1", "CustomerId", "C"), ("Properties", "PropertyId", "B"),
+                                         ("Opportunities", "OpportunityId", "OPP-")):
+            with self.subTest(list=list_name):
+                rows = [{field: prefix + "9999"}]
+                before = [dict(row) for row in rows]
+                calls = []
+
+                def list_all(_name):
+                    return [dict(row) for row in rows]
+
+                def create(_name, payload):
+                    calls.append(dict(payload))
+                    if len(calls) == 1:  # a concurrent approved writer wins C/B10000
+                        rows.append({field: payload[field]})
+                        return 409, {}
+                    rows.append(dict(payload))
+                    return 201, {"fields": dict(payload)}
+
+                item = allocate_and_create(
+                    list_name, field,
+                    {"prefix": prefix, "width": 4, "mode": "tenant-adapter-retry-required", "retryLimit": 3},
+                    {"Title": "競合テスト(架空)"}, list_all, create,
+                )
+                self.assertEqual(prefix + "10001", item["fields"][field])
+                self.assertEqual([prefix + "10000", prefix + "10001"], [call[field] for call in calls])
+                self.assertEqual(before, rows[:1])
+
+    def test_tenant_adapter_rejects_manual_id_and_stops_after_three_rereads(self):
+        rule = {"prefix": "OPP-", "width": 4, "mode": "tenant-adapter-retry-required", "retryLimit": 3}
+        with self.assertRaisesRegex(AllocationError, "ID_MANAGED"):
+            allocate_and_create("Opportunities", "OpportunityId", rule, {"OpportunityId": "OPP-1"}, lambda _: [], lambda *_: (201, {}))
+        reads = []
+        with self.assertRaisesRegex(AllocationError, "ID_ALLOCATION_RETRY_EXHAUSTED"):
+            allocate_and_create(
+                "Opportunities", "OpportunityId", rule, {},
+                lambda _: reads.append(1) or [], lambda *_: (409, {}),
+            )
+        self.assertEqual(4, len(reads))
 
 
 if __name__ == "__main__":

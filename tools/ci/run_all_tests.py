@@ -65,7 +65,9 @@ SUITES = [
     Suite(name="karte_bundle", path="tools/karte_bundle/test_bundle.py"),
     Suite(name="sandbox_client_graph", path="tools/sandbox_client/tests/test_graph_client.py"),
     Suite(name="sandbox_client_hardening", path="tools/sandbox_client/tests/test_hardening.py"),
-    Suite(name="sandbox_client_operator_lock", path="tools/sandbox_client/tests/test_operator_lock.py"),
+    # One test is intentionally Windows-only; keep the platform skip visible but
+    # do not fail the cross-platform aggregate runner on the other OS.
+    Suite(name="sandbox_client_operator_lock", path="tools/sandbox_client/tests/test_operator_lock.py", allow_skip=True),
     Suite(name="sandbox_client_idem", path="tools/sandbox_client/tests/test_idempotency.py"),
     Suite(name="sandbox_client_r2", path="tools/sandbox_client/tests/test_round2.py"),
     Suite(name="sandbox_client_r3", path="tools/sandbox_client/tests/test_round3.py", allow_skip=True),
@@ -97,6 +99,7 @@ SUITES = [
     Suite(name="powerapps_inspection_spec", path="tools/powerapps/tests/test_inspection_spec_check.py", min_tests=9),
     Suite(name="powerapps_equipment_spec", path="tools/powerapps/tests/test_equipment_spec_check.py", min_tests=3),
     Suite(name="powerapps_linkage_title", path="tools/powerapps/tests/test_linkage_title_check.py", min_tests=11),
+    Suite(name="powerapps_id_generation", path="tools/powerapps/tests/test_id_generation_check.py", min_tests=3),
     Suite(name="opp_lifecycle_acceptance", path="tools/opp_to_work/tests/test_opportunity_lifecycle_acceptance.py", min_tests=5),
     Suite(name="sandbox_client_watchdog", path="tools/sandbox_client/tests/test_watchdog.py", min_tests=9),
 ]

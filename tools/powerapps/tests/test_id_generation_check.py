@@ -31,20 +31,24 @@ class IdGenerationChecks(unittest.TestCase):
                     field.get("autoNumber"),
                 )
 
-    def test_opportunity_adapter_requirement_records_the_historical_canvas_mismatch(self):
-        old_screen = (ROOT / "docs" / "powerapps" / "p1_export_v40" / "Screen2.fx.yaml").read_text(encoding="utf-8")
-        requirement = (ROOT / "docs" / "powerapps" / "P1_OPPORTUNITY_ID_V43_ADAPTER_REQUIREMENT.md").read_text(encoding="utf-8")
-        self.assertIn('StartsWith(商談ID, "OP-")', old_screen)
-        self.assertIn("`OPP-NNNN`", requirement)
-        self.assertIn("最大3回", requirement)
+    def test_canvas_creation_routes_delegate_to_the_managed_id_adapter(self):
+        for version in ("p1_export_v40", "p1_export_v41", "p1_export_v42"):
+            with self.subTest(version=version):
+                customer = (ROOT / "docs" / "powerapps" / version / "Screen3.fx.yaml").read_text(encoding="utf-8")
+                property_screen = (ROOT / "docs" / "powerapps" / version / "Screen1.fx.yaml").read_text(encoding="utf-8")
+                self.assertIn('CRM_ID_AllocateAndCreate.Run("CustomersV1"', customer)
+                self.assertIn('CRM_ID_AllocateAndCreate.Run("Properties"', property_screen)
+                self.assertNotIn("With({_latest: First(SortByColumns('顧客V1(検証用)'", customer)
+                self.assertNotIn('First(SortByColumns(物件, "PropertyId"', property_screen)
+        for version in ("p1_export_v40", "p1_export_v41"):
+            with self.subTest(version=version):
+                opportunity = (ROOT / "docs" / "powerapps" / version / "Screen2.fx.yaml").read_text(encoding="utf-8")
+                self.assertIn('CRM_ID_AllocateAndCreate.Run("Opportunities"', opportunity)
+                self.assertNotIn('Max(Filter(商談', opportunity)
+                self.assertNotIn('"OP-"', opportunity)
 
     def test_customer_property_and_contract_routes_do_not_accept_a_typed_business_id(self):
-        customer = (ROOT / "docs" / "powerapps" / "p1_export_v42" / "Screen3.fx.yaml").read_text(encoding="utf-8")
-        property_screen = (ROOT / "docs" / "powerapps" / "p1_export_v42" / "Screen1.fx.yaml").read_text(encoding="utf-8")
         contract = (ROOT / "docs" / "powerapps" / "contract_v1" / "scrContractRegister.published-v76-20261226.pa.yaml").read_text(encoding="utf-8")
-        self.assertIn('"C" & Text(', customer)
-        self.assertIn("DisplayMode: =DisplayMode.Disabled", customer)
-        self.assertIn('"B" & Text(', property_screen)
         self.assertIn('ContractId: "CT-" & Text(_fresh.ID)', contract)
         self.assertIn("Set(varClientRequestId, Text(GUID()))", contract)
 

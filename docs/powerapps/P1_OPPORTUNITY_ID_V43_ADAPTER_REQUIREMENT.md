@@ -2,8 +2,8 @@
 
 ## 状態
 
-未適用の設計。Power Apps Studio での保存・公開、SharePoint の既存行更新、
-本番操作は含まない。
+リポジトリ上のCanvasエクスポートは `CRM_ID_AllocateAndCreate` 呼出へ更新済み。
+Power Apps Studio での保存・公開、SharePoint の既存行更新、本番操作は含まない。
 
 ## 検出事項
 
@@ -26,4 +26,5 @@ SSOT `Opportunities.OpportunityId` と既存サンプルの正規形式は `OPP-
    ミラーする。Codeだけの入力または不一致は保存しない。
 
 `OPP-` への文字列置換だけでは競合再試行がないため、この要件を満たさない。
-Studio での適用前に独立レビューと sandbox の同時二重送信試験を行う。
+Studio での適用前に独立レビューと sandbox の同時二重送信試験を行う。アダプターの
+共通契約は [`CRM_ID_ALLOCATE_AND_CREATE_ADAPTER.md`](CRM_ID_ALLOCATE_AND_CREATE_ADAPTER.md) を参照する。
