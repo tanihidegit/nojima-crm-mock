@@ -710,44 +710,29 @@ Screen2 As screen:
                     IsBlank(Trim(DataCardValue1.Text)),
                     Notify("商談名を入力してください。", NotificationType.Error, 6000),
                     Set(varDealSaving, true);
-                    Refresh(商談);
                     With(
                         {
-                            _latestId: First(
-                                SortByColumns(
-                                    Filter(商談, StartsWith(商談ID, "OP-")),
-                                    "OpportunityId",
-                                    SortOrder.Descending
-                                )
-                            ).商談ID,
-                            _code: LookUp('顧客V1(検証用)', ID = DataCardValue2.Selected.Id).顧客ID
-                        },
-                        With(
-                            {
-                                _nextNum: If(IsBlank(_latestId), 0, IfError(Value(Mid(_latestId, 4, 10)), 0)) + 1
-                            },
-                            With(
-                                {_id: "OP-" & Text(_nextNum, "0000")},
-                                If(
-                                    IsBlank(_code),
-                                    Notify("顧客IDを解決できません。登録を中止しました。", NotificationType.Error, 6000),
-                                    !IsBlank(LookUp(商談, 商談ID = _id)),
-                                    Notify("商談IDの採番が競合しました（" & _id & "）。再度登録ボタンを押してください。", NotificationType.Error, 6000),
-                                    IfError(
+                            _result: IfError(
+                                CRM_ID_AllocateAndCreate.Run(
+                                    "Opportunities",
+                                    JSON(
                                         Patch(
-                                            商談,
-                                            Defaults(商談),
                                             Form1.Updates,
-                                            {商談ID: _id, '顧客ID(文字列)': _code}
-                                        );
-                                        Refresh(商談);
-                                        Notify("商談を登録しました: " & _id, NotificationType.Success, 5000);
-                                        NewForm(Form1);
-                                        Reset(TextInput1),
-                                        Notify("登録に失敗しました: " & FirstError.Message, NotificationType.Error, 8000)
+                                            {CustomerItemId: DataCardValue2.Selected.Id}
+                                        ),
+                                        JSONFormat.Compact
                                     )
-                                )
+                                ),
+                                Blank()
                             )
+                        },
+                        If(
+                            IsBlank(_result) || IsBlank(_result.businessId),
+                            Notify("商談IDを採番できませんでした。接続または競合を確認して再試行してください。IDなしでは登録していません。", NotificationType.Error, 8000),
+                            Refresh(商談);
+                            Notify("商談を登録しました: " & _result.businessId, NotificationType.Success, 5000);
+                            NewForm(Form1);
+                            Reset(TextInput1)
                         )
                     );
                     Set(varDealSaving, false)

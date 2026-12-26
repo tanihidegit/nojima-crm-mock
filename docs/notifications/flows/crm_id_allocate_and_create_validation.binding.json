@@ -1,0 +1,58 @@
+{
+  "displayName": "CRM_ID_AllocateAndCreate",
+  "environment": {
+    "kind": "validation-only",
+    "dataverseUrl": "https://org6d54f206.crm7.dynamics.com/",
+    "sharePointSite": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox"
+  },
+  "connectionReferences": {
+    "shared_sharepointonline": {
+      "connectionName": "da13587112b84606911abfd361a96fe4",
+      "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+      "source": "Embedded"
+    }
+  },
+  "canvasContract": {
+    "app": "野島建設CRM_顧客カルテ_検証v01",
+    "screen": "Screen2",
+    "operation": "CRM_ID_AllocateAndCreate.Run(listName, payloadJson)",
+    "payloadMappings": {
+      "Properties": {
+        "lookupItemId": "CustomerItemId",
+        "lookupTarget": "CustomersV1.CustomerId",
+        "code": "CustomerCode"
+      },
+      "Opportunities": {
+        "lookupItemId": "CustomerItemId",
+        "targetField": "CustomerId",
+        "lookupTarget": "CustomersV1.CustomerId",
+        "code": "CustomerCode"
+      }
+    },
+    "failClosed": true
+  },
+  "allocationContract": {
+    "readScope": "all-pages",
+    "numericSuffixOnly": true,
+    "initialAttempt": 1,
+    "max409Retries": 3,
+    "maxAttempts": 4,
+    "retryStatusCodes": [409],
+    "rejectsClientBusinessId": true,
+    "rejectsLookupCodeMismatch": true,
+    "createWithoutBusinessId": false
+  },
+  "deployment": {
+    "state": "validation-binding-approved-not-imported",
+    "publishTarget": "validation-only",
+    "productionAllowed": false,
+    "existingCustomerDataMutation": false,
+    "requiredAcceptance": [
+      "synthetic-only",
+      "delete-synthetic-records-after-test",
+      "verify-Properties-CustomerItemId-to-Customer-and-CustomerCode",
+      "verify-Opportunities-CustomerItemId-to-CustomerId-and-CustomerCode",
+      "verify-409-initial-plus-three-rereads"
+    ]
+  }
+}

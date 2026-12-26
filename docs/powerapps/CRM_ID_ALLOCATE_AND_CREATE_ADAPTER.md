@@ -25,9 +25,16 @@ Lookup/Code不整合、必須参照の欠落、4回目の一意競合は失敗�
 
 ## Power Apps 側
 
-`p1_export_v40` / `v41` / `v42` の顧客・物件・商談の新規作成は
+`p1_export_v40` / `v41`、および公開済み検証 v01 の v77 Screen2 の商談新規作成は
 `CRM_ID_AllocateAndCreate.Run(...)` を呼ぶ。編集時は従来どおり対象行を更新できるが、
-業務IDを送らず変更もしない。StudioでFlow接続を追加するまでは公開しないこと。
+業務IDを送らず変更もしない。v77 は Flow が未接続・失敗・業務ID空欄のいずれでも
+直接 Patch へフォールバックせず、IDなし登録を禁止する。
+
+検証環境への接続先・Canvas payload の対応は
+[`crm_id_allocate_and_create_validation.binding.json`](../notifications/flows/crm_id_allocate_and_create_validation.binding.json)
+で固定する。これは `nojima-crm-sandbox` 専用で、`Properties.CustomerItemId → Customer / CustomerCode` と
+`Opportunities.CustomerItemId → CustomerId / CustomerCode` を Flow 側で検証する。接続先を別環境へ
+置換する変更、本番公開、権限変更はこの契約の対象外である。
 
 この文書とコードは sandbox 用の実装契約であり、実テナントへの接続・公開・既存データ
 更新は含まない。適用には独立レビュー、PO承認、sandboxでの競合試験が必要である。

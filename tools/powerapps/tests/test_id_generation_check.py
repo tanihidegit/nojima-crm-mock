@@ -52,6 +52,65 @@ class IdGenerationChecks(unittest.TestCase):
         self.assertIn('ContractId: "CT-" & Text(_fresh.ID)', contract)
         self.assertIn("Set(varClientRequestId, Text(GUID()))", contract)
 
+    def test_published_v77_opportunity_route_is_fail_closed_and_uses_the_shared_adapter(self):
+        """Guard the actual published-v77 source, not only older exported screens."""
+        screen = (ROOT / "docs" / "powerapps" / "screen2_salesowner_v77" / "Screen2.published-v77-20261226.fx.yaml").read_text(encoding="utf-8")
+        self.assertIn('CRM_ID_AllocateAndCreate.Run(', screen)
+        self.assertIn('"Opportunities"', screen)
+        self.assertIn('CustomerItemId: DataCardValue2.Selected.Id', screen)
+        self.assertIn('IsBlank(_result) || IsBlank(_result.businessId)', screen)
+        self.assertIn('IDなしでは登録していません', screen)
+        self.assertNotIn('Defaults(商談)', screen)
+        self.assertNotIn('Patch(\n                                            商談,', screen)
+        self.assertNotIn('StartsWith(商談ID, "OP-")', screen)
+        self.assertNotIn('"OP-" & Text(', screen)
+
+    def test_validation_adapter_binding_is_sandbox_only_and_has_lookup_mappings(self):
+        binding = json.loads((ROOT / "docs" / "notifications" / "flows" / "crm_id_allocate_and_create_validation.binding.json").read_text(encoding="utf-8"))
+        self.assertEqual("validation-only", binding["environment"]["kind"])
+        self.assertEqual("https://nojimak.sharepoint.com/sites/nojima-crm-sandbox", binding["environment"]["sharePointSite"])
+        self.assertTrue(binding["canvasContract"]["failClosed"])
+        self.assertEqual("CustomerItemId", binding["canvasContract"]["payloadMappings"]["Properties"]["lookupItemId"])
+        self.assertEqual("CustomerId", binding["canvasContract"]["payloadMappings"]["Opportunities"]["targetField"])
+        contract = binding["allocationContract"]
+        self.assertEqual((1, 3, 4, [409]), (contract["initialAttempt"], contract["max409Retries"], contract["maxAttempts"], contract["retryStatusCodes"]))
+        self.assertFalse(binding["deployment"]["productionAllowed"])
+        self.assertFalse(binding["deployment"]["existingCustomerDataMutation"])
+        for ref in binding["connectionReferences"].values():
+            self.assertEqual("Embedded", ref["source"])
+            self.assertNotIn("placeholder", ref["connectionName"].lower())
+
+    def test_afterservice_flow_reads_all_numeric_suffixes_and_retries_only_409(self):
+        flow = json.loads((ROOT / "docs" / "notifications" / "flows" / "flow06_inspection_schedule_generate.json").read_text(encoding="utf-8"))
+        props = flow["properties"]
+        self.assertEqual("da13587112b84606911abfd361a96fe4", props["connectionReferences"]["shared_sharepointonline"]["connectionName"])
+        self.assertEqual("3466eafe2a944b92a0b90ecfafacb185", props["connectionReferences"]["shared_office365"]["connectionName"])
+        actions = props["definition"]["actions"]
+        main = actions["Scope_Main"]["actions"]["Validate_Keys"]["else"]["actions"]
+        self.assertIn("Get_CustomerByLookupAndCode", main)
+        self.assertIn("Validate_CustomerLookupCode", main)
+        self.assertIn("CustomerId eq", main["Get_CustomerByLookupAndCode"]["inputs"]["parameters"]["$filter"])
+        milestone = main["Apply_to_each_マイルストーン"]["actions"]
+        until = milestone["Condition_Eligible"]["actions"]["Condition_NotExists"]["actions"]["Until_Create"]
+        self.assertEqual("@or(equals(variables('varCreated'),true),greaterOrEquals(variables('varAttempt'),4))", until["expression"])
+        self.assertEqual(4, until["limit"]["count"])
+        retry_actions = until["actions"]
+        self.assertIn("Get_AllAfterServiceIds", retry_actions)
+        self.assertIn("Filter_ValidAfterServiceIds", retry_actions)
+        self.assertIn("Select_NumericSuffix", retry_actions)
+        self.assertNotIn("Get_MaxAfterService", retry_actions)
+        all_ids = retry_actions["Get_AllAfterServiceIds"]
+        self.assertEqual("AfterServiceId", all_ids["inputs"]["parameters"]["$select"])
+        self.assertEqual(100000, all_ids["runtimeConfiguration"]["pagination"]["minimumItemCount"])
+        self.assertIn("isInt", retry_actions["Filter_ValidAfterServiceIds"]["inputs"]["where"])
+        self.assertIn("max(union(createArray(0),body('Select_NumericSuffix')))", retry_actions["Compose_NextId"]["inputs"])
+        self.assertIn("statusCode']),'409'", retry_actions["Retry_only_http_409"]["expression"])
+        serialized = json.dumps(flow, ensure_ascii=False)
+        self.assertNotIn("<placeholder>", serialized)
+        self.assertNotIn("<tenant>", serialized)
+        self.assertNotIn("<sandbox-site>", serialized)
+        self.assertNotIn("$orderby\": \"ID desc", serialized)
+
 
 if __name__ == "__main__":
     unittest.main()

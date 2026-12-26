@@ -1,6 +1,6 @@
 # アフター管理「点検予定ボード」runbook
 
-> 状態: **リポジトリ定義のみ（テナント未適用）**。2026-12-24 の事前確認ゲート結果（条件付き）を §6 に反映済み。竣工年月日列の新設と flow05 の廃止統合を含む。スキーマ・ビュー定義・フロー定義 JSON は作成済み。SharePoint 実テナントへの列追加、フローのインポート、ボードビュー作成は未実施で、実テナントでの挙動は未確認。
+> 状態: **検証専用のリポジトリ定義（Flow は未インポート・オフ運用）**。2026-12-26 に接続参照を `nojima-crm-sandbox` 用へ固定し、全件数値 suffix 採番と 409 再試行を是正した。SharePoint 実テナントへの列追加、Flow のインポート、有効化、既存データ更新は未実施であり、本番環境には接続しない。
 > 関連: [定期点検リマインド設計（PropertyInspection 版）](property_inspection_reminder.md)、[アフター管理運用フロー設計](afterservice_workflow_design.md)、フロー定義 `docs/notifications/flows/flow06_inspection_schedule_generate.json`。
 
 ## 1. 成果物
@@ -41,7 +41,7 @@
 - 本処理は `Scope_Main`。`Foreach`/`Scope` 内では `Terminate` が使えない／後続通知がスキップされるため、`PropertyId`・`CustomerCode`・`ID` の欠損やリトライ上限（3 回）超過の未作成は配列変数 `varErrors` に追記するのみとし、`Scope_Main` 直後のトップレベル `Condition_FailureOrErrors`（Scope_Main が成功以外、または `varErrors` が非空）で所有者へメール通知（エラー内容を含む）し `Terminate(Failed)` する（サイレント成功しない）。
 - 各区分で `AfterService` を `PropertyCode eq 物件ID and InspectionClass eq 区分` で検索し、無ければ作成する（重複防止。物件ID は OData 用にシングルクォートをエスケープ）。
 - 作成値: `Title` = `{物件タイトル} {点検区分}` / `Category` = 定期点検 / `InspectionClass` / `CustomerCode`（物件から）/ `PropertyCode` = 物件ID / `Property`(Lookup, 書込は `item/PropertyId`) = 物件アイテム ID / `Customer`(Lookup, 書込は `item/CustomerId`) = 物件の顧客 Lookup ID（非空時のみ）/ `ScheduledOn` = 点検日 / `Status` = 未対応 / `IsBillable` = 無償 / `ReceivedOn` = 実行日(JST) / `Summary` = `{Title}（自動生成）`（`ReceivedOn`・`Summary`・`IsBillable` は `lists.json` で必須のため設定）。
-- `AfterServiceId` 採番: `AS-` + 4 桁連番（9,999 超は `AS-10000` と桁が増える）。文字列ソート・`startswith` フィルターは使わず（辞書順破綻・5,000 件閾値回避）、索引付きの `ID desc` 先頭 1 件の番号 + 1 + リトライ回数で採番し、一意制約違反時は番号をずらして最大 3 回リトライ（`lists.json` の `autoNumber.retryLimit` と同じ。ループ並列度 1・トリガー同時実行 1 で競合を避ける）。
+- `AfterServiceId` 採番: `AS-` + 4 桁連番（9,999 超は `AS-10000` と桁が増える）。`AfterServiceId` をページング付きで全件読取り、`AS-` に続く数値 suffix のみを整数として最大化する。文字列ソート・SharePoint item ID 順・手動の試行回数加算は使わない。一意制約の HTTP 409 のみ、候補を再読取して**初回 + 最大3回**（最大4作成試行）まで再試行する。409 以外、Lookup/Code 不一致、ID空欄は fail-closed で作成しない（`lists.json` の `autoNumber.retryLimit` と同じ。ループ並列度 1・トリガー同時実行 1で競合を抑制）。
 - パラメータ `skipPastMilestones`（**既定 `true`**・オーナー推奨）: 点検日が今日より前のマイルストーンを生成しない。`false` にすると過去分も生成し、翌朝の期限超過フローで一斉に期限超過化されるため実機導入では使わない。
 
 ## 4. 既存フローとの競合回避
@@ -80,7 +80,7 @@
 2. 既存フロー `アフター管理_点検予定日超過_期限超過自動設定` の `$filter` が `Status ne '期限超過' and Status ne '完了（入金済）'` に修正済みである（旧 `完了`/`クローズ` 除外では完了済み案件が翌朝 `期限超過` に上書きされる）。
 3. `skipPastMilestones=true`（既定）で運用する。実機 861 件の竣工日からは将来分 **795 件**（1ヶ月・1年点検 0、2年 3、10年 271、20年 521）のみ生成され、過去分 3,510 件は生成しない（2026-12-24 基準の試算）。
 4. 既存テストレコード `AS-9001`（`ID=12`）が残存するため、flow06 の採番（`ID desc` 先頭 + 1）は **`AS-9002` から開始**する（`AS-0001` にはならない）。許容する前提で運用する。
-5. `Office 365 Outlook`（`shared_office365`）接続は**環境に未作成**。失敗通知メールの宛先 `<flow-owner@example.invalid>` はプレースホルダーのため、**インポート前に接続作成と宛先設定が必須**。
+5. `shared_sharepointonline` / `shared_office365` は検証環境の埋込み接続参照へ固定している。接続 ID と sandbox URL は `flow06_inspection_schedule_generate.json` で静的検査する。Flow は未インポートのため、本番接続への置換・本番公開・権限変更は行わない。
 6. 物件 `築年帯年次更新`（次回 2027-01-01 00:05 JST）は差分なしで全件更新するため、有効化後は flow06 が一斉起動する（冪等で重複作成はしないが API コールが集中する）。
 
 ### 6.3 実適用手順（Phase 2・PO 承認後・非破壊）
