@@ -225,6 +225,24 @@
       "rowLimit": 1000,
       "viewType": "board",
       "isPublic": true
+    },
+    {
+      "name": "未実施点検",
+      "status": "PROPOSED",
+      "purpose": "対応予定日を過ぎても点検完了チェックが付いていない定期点検の一覧(古い順)。Status が 未対応/調査中/手配中/対応中 のものに限定(完了系は除外。Neq は使わない)。CAML は (InspectionCompleted=いいえ OR 未設定) を表現するため verbatim 指定。",
+      "fields": ["Title","CustomerCode","PropertyCode","InspectionClass","ScheduledOn","Status"],
+      "filters": [
+        {"field": "Category", "op": "Eq", "value": "定期点検"},
+        {"field": "ScheduledOn", "op": "Lt", "value": {"today_offset_days": 0}},
+        {"field": "Status", "op": "Eq", "value": "未対応"},
+        {"field": "Status", "op": "Eq", "value": "調査中", "join": "Or"},
+        {"field": "Status", "op": "Eq", "value": "手配中", "join": "Or"},
+        {"field": "Status", "op": "Eq", "value": "対応中", "join": "Or"}
+      ],
+      "groupBy": null,
+      "orderBy": [{"field": "ScheduledOn", "ascending": true}],
+      "rowLimit": 100,
+      "caml": "<Where><And><And><And><Eq><FieldRef Name=\"Category\"/><Value Type=\"Choice\">定期点検</Value></Eq><Lt><FieldRef Name=\"ScheduledOn\"/><Value Type=\"DateTime\"><Today/></Value></Lt></And><Or><Eq><FieldRef Name=\"InspectionCompleted\"/><Value Type=\"Boolean\">0</Value></Eq><IsNull><FieldRef Name=\"InspectionCompleted\"/></IsNull></Or></And><Or><Or><Or><Eq><FieldRef Name=\"Status\"/><Value Type=\"Choice\">未対応</Value></Eq><Eq><FieldRef Name=\"Status\"/><Value Type=\"Choice\">調査中</Value></Eq></Or><Eq><FieldRef Name=\"Status\"/><Value Type=\"Choice\">手配中</Value></Eq></Or><Eq><FieldRef Name=\"Status\"/><Value Type=\"Choice\">対応中</Value></Eq></Or></And></Where><OrderBy><FieldRef Name=\"ScheduledOn\"/></OrderBy>"
     }
   ]
 }

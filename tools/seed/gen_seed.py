@@ -64,7 +64,7 @@ HEADERS = {
     "activity_logs": ["Title", "ActivityType", "ActivityDateTime", "AssignedTo", "CustomerId", "WorkId",
                       "DurationMinutes", "Summary", "NextActionDate", "NextActionNote", "Outcome", "ErrorCode"],
     "after_service": ["Title", "AfterServiceId", "CustomerCode", "PropertyCode", "RelatedWorkCode",
-                      "Customer", "Property", "Status", "Category", "InspectionClass", "Priority", "AssignedTo",
+                      "Customer", "Property", "Status", "Category", "InspectionClass", "InspectionCompleted", "Priority", "AssignedTo",
                       "ReceivedOn", "ScheduledOn", "CompletedOn", "WarrantyType", "IsBillable",
                       "Summary", "ResolutionNote", "RelatedWork", "AssignedToPerson"],
     "payments": ["Title", "PaymentId", "WorkId", "CustomerId", "WorkCode", "CustomerCode", "Opportunity", "OpportunityCode",

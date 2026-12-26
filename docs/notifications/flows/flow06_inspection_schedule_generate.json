@@ -414,6 +414,7 @@
                                         "item/PropertyCode": "@{triggerOutputs()?['body/PropertyId']}",
                                         "item/Category/Value": "定期点検",
                                         "item/InspectionClass/Value": "@{items('Apply_to_each_マイルストーン')?['cls']}",
+                                        "item/InspectionCompleted": false,
                                         "item/Status/Value": "未対応",
                                         "item/IsBillable/Value": "無償",
                                         "item/ReceivedOn": "@{variables('varToday')}",

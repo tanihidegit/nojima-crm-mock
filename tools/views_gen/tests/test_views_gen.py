@@ -251,7 +251,7 @@ class GeneratorTests(Base):
         views = {entry["list"]: entry["views"] for entry in self.views["lists"]}["AfterService"]
         by_name = {view["name"]: view for view in views}
         self.assertEqual(
-            ["定期点検予定", "未完了アフター", "物件別アフター履歴", "対応状況別ボード", "点検予定ボード"],
+            ["定期点検予定", "未完了アフター", "物件別アフター履歴", "対応状況別ボード", "点検予定ボード", "未実施点検"],
             list(by_name),
         )
         schema_views = {view["name"]: view for view in self.lists["AfterService"]["views"]}

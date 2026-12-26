@@ -1,8 +1,8 @@
 {
   "generator": "tools/views_gen/generate.py",
   "status": "unverified: not applied to or checked against any SharePoint tenant",
-  "schemaSha256": "c93330e86c16223f46fca6bb469f0e440a26e34b9877402f7eef12fc4d2d1811",
-  "specSha256": "4bba814662e13bae43aced4acd8b19af029ee3782c40b7ad70ffe13f568e55d0",
+  "schemaSha256": "44b86383d336ad771ef5f34ebf68de1f61525d6cf1a59971588a3912c57fb9f5",
+  "specSha256": "2c18b9217d9f542c7856f0afd2ce9eba47f4bb026b824eeffcfda9e886fac913",
   "lists": [
     {
       "list": "CustomersV1",
@@ -1482,6 +1482,81 @@
           "viewType": "board",
           "isPublic": true,
           "viewFormatting": "view_formatting/AfterService.InspectionBoard.board.json"
+        },
+        {
+          "name": "未実施点検",
+          "isDefaultCandidate": false,
+          "fields": [
+            "Title",
+            "CustomerCode",
+            "PropertyCode",
+            "InspectionClass",
+            "ScheduledOn",
+            "Status"
+          ],
+          "filters": [
+            {
+              "field": "Category",
+              "op": "Eq",
+              "value": "定期点検"
+            },
+            {
+              "field": "ScheduledOn",
+              "op": "Lt",
+              "value": {
+                "today_offset_days": 0
+              }
+            },
+            {
+              "field": "Status",
+              "op": "Eq",
+              "value": "未対応"
+            },
+            {
+              "field": "Status",
+              "op": "Eq",
+              "value": "調査中",
+              "join": "Or"
+            },
+            {
+              "field": "Status",
+              "op": "Eq",
+              "value": "手配中",
+              "join": "Or"
+            },
+            {
+              "field": "Status",
+              "op": "Eq",
+              "value": "対応中",
+              "join": "Or"
+            }
+          ],
+          "groupBy": null,
+          "orderBy": [
+            {
+              "field": "ScheduledOn",
+              "ascending": true
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<Where><And><And><And><Eq><FieldRef Name=\"Category\"/><Value Type=\"Choice\">定期点検</Value></Eq><Lt><FieldRef Name=\"ScheduledOn\"/><Value Type=\"DateTime\"><Today/></Value></Lt></And><Or><Eq><FieldRef Name=\"InspectionCompleted\"/><Value Type=\"Boolean\">0</Value></Eq><IsNull><FieldRef Name=\"InspectionCompleted\"/></IsNull></Or></And><Or><Or><Or><Eq><FieldRef Name=\"Status\"/><Value Type=\"Choice\">未対応</Value></Eq><Eq><FieldRef Name=\"Status\"/><Value Type=\"Choice\">調査中</Value></Eq></Or><Eq><FieldRef Name=\"Status\"/><Value Type=\"Choice\">手配中</Value></Eq></Or><Eq><FieldRef Name=\"Status\"/><Value Type=\"Choice\">対応中</Value></Eq></Or></And></Where><OrderBy><FieldRef Name=\"ScheduledOn\"/></OrderBy>",
+          "specStatus": "PROPOSED",
+          "safety": {
+            "firstFilterField": "Category",
+            "firstFilterIndexed": true,
+            "firstFilterOpIndexable": true,
+            "orderByIndexed": {
+              "ScheduledOn": true
+            },
+            "groupByIndexed": null,
+            "lookupColumnsInView": 0,
+            "lookupColumnLimit": 12,
+            "notes": [
+              "Or filter: index use for Or queries is unverified"
+            ],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant"
         }
       ]
     },
