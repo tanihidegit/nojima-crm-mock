@@ -597,6 +597,7 @@ class AfterServiceSampleTests(unittest.TestCase):
         ("Status", "対応状況", "Choice", True, True, False),
         ("Category", "種別", "Choice", True, True, False),
         ("InspectionClass", "点検区分", "Choice", False, True, False),
+        ("InspectionCompleted", "点検完了", "Boolean", False, True, False),
         ("Priority", "優先度", "Choice", False, False, False),
         ("AssignedTo", "担当者", "Text", False, False, False),
         ("ReceivedOn", "受付日", "DateTime", True, True, False),
@@ -620,7 +621,7 @@ class AfterServiceSampleTests(unittest.TestCase):
         self.assertEqual("アフター管理", lst["name"])
         self.assertEqual("genericList", lst["template"])
         fields = lst["fields"]
-        self.assertEqual(20, len(fields))
+        self.assertEqual(21, len(fields))
         self.assertEqual(
             self.EXPECTED_FIELDS,
             [(f["internalName"], f["displayName"], f["type"], f["required"], f["indexed"], f["unique"]) for f in fields],
@@ -639,7 +640,7 @@ class AfterServiceSampleTests(unittest.TestCase):
         self.assertEqual(self.BILLABLE, by["IsBillable"]["choices"])
         self.assertEqual("無償", by["IsBillable"]["default"])
         indexed_count = sum(1 for f in fields if f["indexed"])
-        self.assertEqual(11, indexed_count)
+        self.assertEqual(12, indexed_count)
         self.assertLessEqual(indexed_count, 20)
         lookup_count = sum(1 for f in fields if f["type"] == "Lookup")
         self.assertEqual(3, lookup_count)

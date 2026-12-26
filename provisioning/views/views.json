@@ -1,8 +1,8 @@
 {
   "generator": "tools/views_gen/generate.py",
   "status": "unverified: not applied to or checked against any SharePoint tenant",
-  "schemaSha256": "71175fb2a4f71d83bb052d2a01f3524eff38e6185fc382186e8be9ea185ebfcc",
-  "specSha256": "344e2a2ccaf3f97db11e8ef4c277bb2b2c1d70ebbba1c980e59294efb0be8688",
+  "schemaSha256": "44b86383d336ad771ef5f34ebf68de1f61525d6cf1a59971588a3912c57fb9f5",
+  "specSha256": "2c18b9217d9f542c7856f0afd2ce9eba47f4bb026b824eeffcfda9e886fac913",
   "lists": [
     {
       "list": "CustomersV1",
@@ -1509,13 +1509,26 @@
             },
             {
               "field": "Status",
-              "op": "Neq",
-              "value": "完了"
+              "op": "Eq",
+              "value": "未対応"
             },
             {
               "field": "Status",
-              "op": "Neq",
-              "value": "クローズ"
+              "op": "Eq",
+              "value": "調査中",
+              "join": "Or"
+            },
+            {
+              "field": "Status",
+              "op": "Eq",
+              "value": "手配中",
+              "join": "Or"
+            },
+            {
+              "field": "Status",
+              "op": "Eq",
+              "value": "対応中",
+              "join": "Or"
             }
           ],
           "groupBy": null,
@@ -1526,7 +1539,7 @@
             }
           ],
           "rowLimit": 100,
-          "caml": "<Where><And><And><And><Eq><FieldRef Name=\"Category\"/><Value Type=\"Choice\">定期点検</Value></Eq><Lt><FieldRef Name=\"ScheduledOn\"/><Value Type=\"DateTime\"><Today/></Value></Lt></And><Or><Eq><FieldRef Name=\"InspectionCompleted\"/><Value Type=\"Boolean\">0</Value></Eq><IsNull><FieldRef Name=\"InspectionCompleted\"/></IsNull></Or></And><And><Neq><FieldRef Name=\"Status\"/><Value Type=\"Choice\">完了</Value></Neq><Neq><FieldRef Name=\"Status\"/><Value Type=\"Choice\">クローズ</Value></Neq></And></And></Where><OrderBy><FieldRef Name=\"ScheduledOn\"/></OrderBy>",
+          "caml": "<Where><And><And><And><Eq><FieldRef Name=\"Category\"/><Value Type=\"Choice\">定期点検</Value></Eq><Lt><FieldRef Name=\"ScheduledOn\"/><Value Type=\"DateTime\"><Today/></Value></Lt></And><Or><Eq><FieldRef Name=\"InspectionCompleted\"/><Value Type=\"Boolean\">0</Value></Eq><IsNull><FieldRef Name=\"InspectionCompleted\"/></IsNull></Or></And><Or><Or><Or><Eq><FieldRef Name=\"Status\"/><Value Type=\"Choice\">未対応</Value></Eq><Eq><FieldRef Name=\"Status\"/><Value Type=\"Choice\">調査中</Value></Eq></Or><Eq><FieldRef Name=\"Status\"/><Value Type=\"Choice\">手配中</Value></Eq></Or><Eq><FieldRef Name=\"Status\"/><Value Type=\"Choice\">対応中</Value></Eq></Or></And></Where><OrderBy><FieldRef Name=\"ScheduledOn\"/></OrderBy>",
           "specStatus": "PROPOSED",
           "safety": {
             "firstFilterField": "Category",
@@ -1538,7 +1551,9 @@
             "groupByIndexed": null,
             "lookupColumnsInView": 0,
             "lookupColumnLimit": 12,
-            "notes": [],
+            "notes": [
+              "Or filter: index use for Or queries is unverified"
+            ],
             "threshold": "unverified"
           },
           "status": "unverified: not applied to or checked against any SharePoint tenant"

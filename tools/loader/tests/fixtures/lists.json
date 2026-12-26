@@ -1694,7 +1694,6 @@
           "indexed": true,
           "unique": false,
           "choices": [],
-          "default": "0",
           "lookupList": null,
           "lookupField": null
         },
