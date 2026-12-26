@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[2]
 # 改行コード差(CRLF/LF)を吸収するためファイルバイトではなく内容で固定する。
 # スキーマを意図して変更したら、独立レビューのうえここを更新する。P1 の顧客既定値と
 # 自動採番は HIGH 領域であり、この pin 更新は独立レビューを受ける PR 内の変更である。
-EXPECTED_CONTRACT_HASH = "25425bb1a8e4ff086a608db53934f8eaca5f983aaa182bfabbe04e9bfda420f3"
+EXPECTED_CONTRACT_HASH = "c25a6b08b1f6e9141a9e6bb6f6bbc5c43387fd48c0e544978d86ab7676e1b9e2"
 SAMPLE_FILES = ("customers.csv", "properties.csv", "work_history.csv")
 DEFAULT_SAMPLE_ROWS = 30
 REQUIRED_DOCS = (

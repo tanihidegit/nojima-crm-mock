@@ -640,7 +640,7 @@
         },
         {
           "internalName": "WorkClass",
-          "displayName": "工事区分",
+          "displayName": "工事規模",
           "type": "Choice",
           "required": true,
           "indexed": true,
@@ -1017,7 +1017,7 @@
         },
         {
           "internalName": "CustomerId",
-          "displayName": "顧客ID",
+          "displayName": "顧客",
           "type": "Lookup",
           "required": true,
           "indexed": true,
@@ -1159,7 +1159,7 @@
         },
         {
           "internalName": "CustomerId",
-          "displayName": "取引先名",
+          "displayName": "顧客",
           "type": "Lookup",
           "required": true,
           "indexed": true,
@@ -1322,14 +1322,21 @@
         {
           "internalName": "DecisionMaker",
           "displayName": "決定権者",
-          "type": "Text",
+          "type": "Choice",
           "required": false,
           "indexed": false,
           "unique": false,
-          "choices": [],
+          "choices": [
+            "本人",
+            "妻",
+            "夫",
+            "夫婦",
+            "親族",
+            "法人代表",
+            "その他"
+          ],
           "lookupList": null,
-          "lookupField": null,
-          "maxLength": 255
+          "lookupField": null
         },
         {
           "internalName": "LeadSource",
@@ -2353,7 +2360,7 @@
         },
         {
           "internalName": "CustomerId",
-          "displayName": "取引先名",
+          "displayName": "顧客",
           "type": "Lookup",
           "required": true,
           "indexed": true,

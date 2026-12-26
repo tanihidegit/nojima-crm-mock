@@ -504,9 +504,8 @@ class OpportunitiesSampleTests(unittest.TestCase):
         self.assertTrue(not f["WorkCategory"]["required"] and f["WorkCategory"]["indexed"])
         self.assertEqual(self.LEAD_SOURCES, f["LeadSource"]["choices"])
         self.assertTrue(not f["LeadSource"]["required"] and f["LeadSource"]["indexed"])
-        self.assertEqual("Text", f["DecisionMaker"]["type"])
-        self.assertEqual(255, f["DecisionMaker"]["maxLength"])
-        self.assertEqual([], f["DecisionMaker"]["choices"])
+        self.assertEqual("Choice", f["DecisionMaker"]["type"])
+        self.assertEqual(["本人", "妻", "夫", "夫婦", "親族", "法人代表", "その他"], f["DecisionMaker"]["choices"])
         self.assertFalse(f["DecisionMaker"]["required"])
 
     def test_lookups_key_and_index_budget(self):

@@ -585,7 +585,8 @@ EXISTING_COLUMNS = {   # sha256 of the canonical JSON of the fields as of main e
     # Power Automate 連携同期: Source に『Opportunity転記(廃棄)』を追加（choices のみ、非破壊）。
     # P1: WorkId autoNumber={prefix: W, width: 5} is an explicitly reviewed
     # HIGH schema change that removes manual identifier entry.
-    "WorkHistory": ("627599a7aa9ad8687816ae2c226e9dfd7f3650701577ac9d4d0a92fea7f48656", 16),
+    # 統一性修正(HIGH): WorkClass の displayName を「工事区分」→「工事規模」へ改名（商談 WorkCategory「工事区分」との同名別体系解消。internalName/型/choices は不変）。
+    "WorkHistory": ("56195c7af73e0778b4b44e2b749ce4ef0857c14f13bf7fa2672899d985189006", 16),
 }
 # (list, internalName, type, indexed, choices)
 ADDED_COLUMNS = [
@@ -960,7 +961,7 @@ class OpportunitiesContractTests(unittest.TestCase):
             "Probability": 20,
             "ExpectedCloseOn": "2027-03-31T00:00:00Z",
             "DesiredTiming": "1年以内",
-            "DecisionMaker": "夫婦共同決定",
+            "DecisionMaker": "夫婦",
             "LeadSource": "WEB検索",
             "EstimatedAmount": 30000000,
             "NextActionNote": "次回打合せ日程調整(架空)",
@@ -999,9 +1000,8 @@ class OpportunitiesContractTests(unittest.TestCase):
                          (by_name["PaymentsLockToken"]["type"], by_name["PaymentsLockToken"]["required"],
                           by_name["PaymentsLockToken"]["indexed"], by_name["PaymentsLockToken"]["unique"],
                           by_name["PaymentsLockToken"]["min"]))
-        self.assertEqual("Text", by_name["DecisionMaker"]["type"])
-        self.assertEqual(255, by_name["DecisionMaker"]["maxLength"])
-        self.assertEqual([], by_name["DecisionMaker"]["choices"])
+        self.assertEqual("Choice", by_name["DecisionMaker"]["type"])
+        self.assertEqual(["本人", "妻", "夫", "夫婦", "親族", "法人代表", "その他"], by_name["DecisionMaker"]["choices"])
         self.assertEqual(self.PHASES, by_name["Phase"]["choices"])
         self.assertEqual(self.OUTCOMES, by_name["Outcome"]["choices"])
         self.assertEqual(self.LOST_REASONS, by_name["LostReason"]["choices"])
@@ -1014,7 +1014,7 @@ class OpportunitiesContractTests(unittest.TestCase):
 
     def test_phase_outcome_sf_choices_and_validation_are_enforced(self):
         dto = C.validate_item("Opportunities", self._opp())
-        self.assertEqual(("2.初回接客", "進行中", "C1001", "夫婦共同決定"),
+        self.assertEqual(("2.初回接客", "進行中", "C1001", "夫婦"),
                          (dto["Phase"], dto["Outcome"], dto["CustomerCode"], dto["DecisionMaker"]))
         for p in self.PHASES:
             C.validate_item("Opportunities", self._opp(Phase=p))
@@ -1030,7 +1030,7 @@ class OpportunitiesContractTests(unittest.TestCase):
             C.validate_item("Opportunities", self._opp(WorkCategory=wc))
         for ls in self.LEAD_SOURCES:
             C.validate_item("Opportunities", self._opp(LeadSource=ls))
-        C.validate_item("Opportunities", self._opp(DecisionMaker="あ" * 255))
+        C.validate_item("Opportunities", self._opp(DecisionMaker="その他"))
         C.validate_item("Opportunities", self._opp(WorkCreationLock="F1:OPP2WORK-20261202090000|2026-12-02T09:10:00+09:00", LockToken=1))
         C.validate_item("Opportunities", self._opp(WorkCreationLock="", LockToken=0))
         for bad, code in (
@@ -1044,7 +1044,7 @@ class OpportunitiesContractTests(unittest.TestCase):
             ({"DesiredTiming": "2年以内"}, "CHOICE_UNKNOWN"),
             ({"WorkCategory": "その他"}, "CHOICE_UNKNOWN"),
             ({"LeadSource": "不明媒体"}, "CHOICE_UNKNOWN"),
-            ({"DecisionMaker": "あ" * 256}, "FIELD_TYPE"),
+            ({"DecisionMaker": "夫婦共同決定"}, "CHOICE_UNKNOWN"),
             ({"DecisionMaker": 123}, "FIELD_TYPE"),
             ({"CustomerCode": None}, "REQUIRED_MISSING"),
             ({"CustomerCode": "C9999"}, "LOOKUP_INCONSISTENT"),

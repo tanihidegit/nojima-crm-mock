@@ -800,7 +800,7 @@ Screen1 As screen:
         DelayItemLoading: =true
         Fill: =RGBA(255, 255, 255, 1)
         Height: =416
-        Items: =SortByColumns(Filter(colDealsAll, 取引先名.Id = galCustomers.Selected.ID), "ExpectedCloseOn", SortOrder.Descending)
+        Items: =SortByColumns(Filter(colDealsAll, 顧客.Id = galCustomers.Selected.ID), "ExpectedCloseOn", SortOrder.Descending)
         Layout: =Layout.Vertical
         LoadingSpinner: =LoadingSpinner.Data
         TemplatePadding: =4
