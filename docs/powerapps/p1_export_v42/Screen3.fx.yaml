@@ -239,7 +239,7 @@ Screen3 As screen:
             DataCardValue12 As text:
                 BorderColor: =If(IsBlank(Parent.Error), Parent.BorderColor, Color.Red)
                 Default: |-
-                    =If(Form2.Mode = FormMode.New, "C" & Text(With({_latest: First(SortByColumns('顧客V1(検証用)', "CustomerId", SortOrder.Descending)).顧客ID}, If(IsBlank(_latest), 1, IfError(Value(Mid(_latest, 2, 4)), 0) + 1)), "0000"), Parent.Default)
+                    =If(Form2.Mode = FormMode.New, Blank(), Parent.Default)
                 DelayOutput: =true
                 DisplayMode: =DisplayMode.Disabled
                 HintText: ="自動採番（例：C1031）"
@@ -756,7 +756,7 @@ Screen3 As screen:
                 ZIndex: =4
 
     Button4_1 As button:
-        OnSelect: =SubmitForm(Form2)
+        OnSelect: =If(Form2.Mode = FormMode.Edit, SubmitForm(Form2), IfError(With({_result: CRM_ID_AllocateAndCreate.Run("CustomersV1", JSON(Patch(Form2.Updates, {Title: Trim(DataCardValue11.Text)}), JSONFormat.Compact))}, Refresh('顧客V1(検証用)'); ResetForm(Form2); Notify("顧客を登録しました: " & _result.businessId, NotificationType.Success, 5000); Navigate(Screen1, ScreenTransition.None)), Notify("登録に失敗しました: " & FirstError.Message, NotificationType.Error, 8000)))
         Text: ="保存"
         X: =1170
         Y: =45

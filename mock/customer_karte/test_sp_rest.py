@@ -641,6 +641,8 @@ class NodeUnitAndIntegrationTests(unittest.TestCase):
 
 
 def _find_browser():
+    if os.environ.get("CRM_SKIP_BROWSER_TESTS") == "1":
+        return None
     env = os.environ.get("CRM_TEST_BROWSER")
     if env and Path(env).exists():
         return env

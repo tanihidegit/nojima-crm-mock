@@ -1320,16 +1320,13 @@ Screen1 As screen:
                         _propId: If(
                             varPropModalMode = "edit",
                             varEditPropRecord.物件ID,
-                            With(
-                                { _latest: First(SortByColumns(物件, "PropertyId", SortOrder.Descending)).物件ID },
-                                "B" & Text(If(IsBlank(_latest), 1, IfError(Value(Substitute(_latest, "B", "")), 0) + 1), "0000")
-                            )
+                            CRM_ID_AllocateAndCreate.Run("Properties", JSON({Title: Left(Trim(txtPropTitle.Text), 255), CustomerItemId: galCustomers.Selected.ID, CustomerCode: galCustomers.Selected.顧客ID, City: Trim(txtPropCity.Text)}, JSONFormat.Compact)).businessId
                         )
                     },
                     IfError(
                         Patch(
                             物件,
-                            If(varPropModalMode = "edit", varEditPropRecord, Defaults(物件)),
+                            If(varPropModalMode = "edit", varEditPropRecord, LookUp(物件, 物件ID = _propId)),
                             {
                                 タイトル: Left(Trim(txtPropTitle.Text), 255),
                                 物件ID: _propId,

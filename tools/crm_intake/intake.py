@@ -16,11 +16,18 @@ from tools.opp_to_work.store import SandboxStore, SchemaViolationError
 
 # (Lookup internal name, text mirror, required for a new record through this gate)
 MIRRORS = {
+    "Properties": (("Customer", "CustomerCode", True),),
     "Opportunities": (("CustomerId", "CustomerCode", True),),
     "WorkHistory": (("Customer", "CustomerCode", True), ("Property", "PropertyCode", True),
                     ("Opportunity", "OpportunityCode", False)),
     "AfterService": (("Customer", "CustomerCode", True), ("Property", "PropertyCode", True),
                      ("RelatedWork", "RelatedWorkCode", False)),
+    "SubcontractAssignments": (("Property", "PropertyCode", True), ("Work", "WorkCode", False),
+                                ("Vendor", "VendorCode", True)),
+    "Payments": (("WorkId", "WorkCode", True), ("CustomerId", "CustomerCode", True),
+                 ("Opportunity", "OpportunityCode", False)),
+    "PropertyEquipment": (("Property", "PropertyCode", True), ("Vendor", "VendorCode", False)),
+    "PropertyInspection": (("Property", "PropertyCode", True),),
 }
 
 
@@ -37,7 +44,12 @@ def _nonblank(value: Any) -> bool:
 
 
 class CrmIntake:
-    """One creation boundary for new Opportunities, WorkHistory, and AfterService rows."""
+    """One creation boundary for every sequential business-ID list.
+
+    Lists without Lookup/Code mirrors (for example CustomersV1 and Vendors)
+    are still supported.  Technical/idempotency keys deliberately have no
+    ``autoNumber`` rule and remain outside this boundary.
+    """
 
     def __init__(self, store: SandboxStore):
         self.store = store
@@ -90,8 +102,6 @@ class CrmIntake:
         A unique violation is the only retryable failure.  The next candidate is
         re-read on every retry; all other validation failures are fail-closed.
         """
-        if list_name not in MIRRORS:
-            raise IntakeValidationError("LIST_NOT_SUPPORTED")
         key_name, key_field = self._key_field(list_name)
         if _nonblank(fields.get(key_name)):
             raise IntakeValidationError("ID_MANAGED")

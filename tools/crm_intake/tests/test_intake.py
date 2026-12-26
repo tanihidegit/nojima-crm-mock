@@ -9,6 +9,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from tools.crm_intake.intake import CrmIntake, IntakeValidationError
+from tools.crm_intake.tenant_adapter import AllocationError, allocate_and_create
 from tools.opp_to_work.store import JST, SandboxStore, SchemaViolationError
 
 
@@ -90,6 +91,66 @@ class CrmIntakeTests(unittest.TestCase):
         after2 = self.gate.create("AfterService", {"Title": "アフター2(架空)", "Customer": self.customer["Id"], "Property": self.property["Id"], "Status": "未対応", "Category": "定期点検", "ReceivedOn": "2026-12-22", "Summary": "点検受付2(架空)"})
         self.assertEqual(6, len({first["OpportunityId"], second["OpportunityId"], work1["WorkId"], work2["WorkId"], after1["AfterServiceId"], after2["AfterServiceId"]}))
 
+    def test_all_sequential_business_ids_are_allocated_and_existing_rows_are_unchanged(self):
+        """All user-facing sequence keys share the same blank/manual-ID gate.
+
+        Snapshot, import-ledger, and request keys are deliberately omitted: they
+        are deterministic idempotency/technical keys, not user-entered sequence
+        numbers.  This checks that adding a new item never mutates the existing
+        customer or property used as the Lookup source.
+        """
+        before_customer = dict(self.customer)
+        before_property = dict(self.property)
+        customer = self.gate.create("CustomersV1", {"Title": "新規顧客(架空)"})
+        property_item = self.gate.create("Properties", {
+            "Title": "新規物件(架空)", "Customer": customer["Id"], "City": "架空市",
+        })
+        vendor = self.gate.create("Vendors", {
+            "Title": "新規業者(架空)", "VendorName": "新規業者(架空)",
+            "VendorNameNormalized": "しんきぎょうしゃ", "VendorType": "法人", "Status": "有効",
+        })
+        work = self.gate.create("WorkHistory", {
+            "Title": "関連工事(架空)", "Customer": customer["Id"], "Property": property_item["Id"],
+            "WorkClass": "通常", "WorkStatus": "図面確定",
+        })
+        assignment = self.gate.create("SubcontractAssignments", {
+            "Title": "業者割当(架空)", "Property": property_item["Id"], "Work": work["Id"],
+            "TradeCategory": "大工", "Vendor": vendor["Id"],
+        })
+        payment = self.gate.create("Payments", {
+            "Title": "入金(架空)", "WorkId": work["Id"], "CustomerId": customer["Id"],
+            "PaymentType": "契約金", "PaymentStatus": "請求前",
+        })
+        equipment = self.gate.create("PropertyEquipment", {
+            "Title": "設備(架空)", "Property": property_item["Id"], "Vendor": vendor["Id"],
+            "EquipmentCategory": "キッチン",
+        })
+        inspection = self.gate.create("PropertyInspection", {
+            "Title": "点検(架空)", "Property": property_item["Id"],
+            "InspectionType": "12ヶ月点検", "InspectionStatus": "予定",
+        })
+        self.assertRegex(customer["CustomerId"], r"^C\d{4,}$")
+        self.assertRegex(property_item["PropertyId"], r"^B\d{4,}$")
+        self.assertEqual((vendor["VendorId"], assignment["AssignmentId"], payment["PaymentId"]),
+                         ("V0001", "SA-0001", "PAY-0001"))
+        self.assertEqual((equipment["EquipmentId"], inspection["InspectionId"]), ("EQ-0001", "IN-0001"))
+        self.assertEqual((property_item["CustomerCode"], assignment["VendorCode"], payment["WorkCode"]),
+                         (customer["CustomerId"], vendor["VendorId"], work["WorkId"]))
+        self.assertEqual((equipment["PropertyCode"], inspection["PropertyCode"]),
+                         (property_item["PropertyId"], property_item["PropertyId"]))
+        self.assertEqual(self.customer, before_customer)
+        self.assertEqual(self.property, before_property)
+
+    def test_all_sequential_business_ids_reject_manual_input(self):
+        for list_name, key_name in (
+            ("CustomersV1", "CustomerId"), ("Properties", "PropertyId"),
+            ("Vendors", "VendorId"), ("SubcontractAssignments", "AssignmentId"),
+            ("Payments", "PaymentId"), ("PropertyEquipment", "EquipmentId"),
+            ("PropertyInspection", "InspectionId"),
+        ):
+            with self.subTest(list=list_name), self.assertRaisesRegex(IntakeValidationError, "ID_MANAGED"):
+                self.gate.create(list_name, {key_name: "MANUAL"})
+
     def test_unique_conflict_rereads_and_retries(self):
         store = OneUniqueConflictStore(clock=lambda: datetime(2026, 12, 22, 9, 0, tzinfo=JST))
         customer = store.create_item("CustomersV1", {"Title": "競合顧客(架空)", "CustomerId": "C2062"})
@@ -125,6 +186,47 @@ class CrmIntakeTests(unittest.TestCase):
         maximum = max(int(row["WorkId"][1:]) for row in existing)
         self.assertEqual(maximum + 1, int(created["WorkId"][1:]))
         self.assertNotIn(created["WorkId"], {row["WorkId"] for row in existing})
+
+    def test_tenant_adapter_rereads_after_concurrent_conflict_and_keeps_existing_rows_unchanged(self):
+        """C9999/B9999 must roll over numerically, not lexically or by truncation."""
+        for list_name, field, prefix in (("CustomersV1", "CustomerId", "C"), ("Properties", "PropertyId", "B"),
+                                         ("Opportunities", "OpportunityId", "OPP-")):
+            with self.subTest(list=list_name):
+                rows = [{field: prefix + "9999"}]
+                before = [dict(row) for row in rows]
+                calls = []
+
+                def list_all(_name):
+                    return [dict(row) for row in rows]
+
+                def create(_name, payload):
+                    calls.append(dict(payload))
+                    if len(calls) == 1:  # a concurrent approved writer wins C/B10000
+                        rows.append({field: payload[field]})
+                        return 409, {}
+                    rows.append(dict(payload))
+                    return 201, {"fields": dict(payload)}
+
+                item = allocate_and_create(
+                    list_name, field,
+                    {"prefix": prefix, "width": 4, "mode": "tenant-adapter-retry-required", "retryLimit": 3},
+                    {"Title": "競合テスト(架空)"}, list_all, create,
+                )
+                self.assertEqual(prefix + "10001", item["fields"][field])
+                self.assertEqual([prefix + "10000", prefix + "10001"], [call[field] for call in calls])
+                self.assertEqual(before, rows[:1])
+
+    def test_tenant_adapter_rejects_manual_id_and_stops_after_three_rereads(self):
+        rule = {"prefix": "OPP-", "width": 4, "mode": "tenant-adapter-retry-required", "retryLimit": 3}
+        with self.assertRaisesRegex(AllocationError, "ID_MANAGED"):
+            allocate_and_create("Opportunities", "OpportunityId", rule, {"OpportunityId": "OPP-1"}, lambda _: [], lambda *_: (201, {}))
+        reads = []
+        with self.assertRaisesRegex(AllocationError, "ID_ALLOCATION_RETRY_EXHAUSTED"):
+            allocate_and_create(
+                "Opportunities", "OpportunityId", rule, {},
+                lambda _: reads.append(1) or [], lambda *_: (409, {}),
+            )
+        self.assertEqual(4, len(reads))
 
 
 if __name__ == "__main__":
