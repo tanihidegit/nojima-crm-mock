@@ -1,5 +1,12 @@
 # P1 商談ID採番（v43適用要件）
 
+> **2026-12-27 方針変更**: Flow（`CRM_ID_AllocateAndCreate`）が未作成で Flow 権限もないため、
+> Canvas の ID 採番は Flow 無しの Max+1 数式方式へ復元した（v40–v42 export / v77 Screen2）。
+> プレフィックスは `lists.json` 準拠（顧客 `C`+4桁 / 物件 `B`+4桁 / 商談 `OPP-`+4桁）。
+> 競合時は既存の重複チェックで通知し再押下させる（同時登録は稀なため追加リトライなし）。
+> `lists.json` の `autoNumber`（tenant-adapter-retry-required）は CI ツール用契約で変更しない。
+> 以下の Power Apps 側の記述はこの方針で置き換えられる。
+
 ## 状態
 
 リポジトリ上のCanvasエクスポートは `CRM_ID_AllocateAndCreate` 呼出へ更新済み。
