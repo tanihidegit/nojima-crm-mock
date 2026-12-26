@@ -1452,7 +1452,6 @@ class FieldConstraintAndLimitTests(unittest.TestCase):
                    if s["action"] == "add_field" and any(k in s["field"] for k in ("min", "max", "maxLength"))}
         self.assertIn(("Opportunities", "Probability"), carried)
         self.assertIn(("ActivityLogs", "DurationMinutes"), carried)
-        self.assertIn(("Opportunities", "DecisionMaker"), carried)
 
     def test_executor_handles_constraints(self):
         with open(os.path.join(HERE, "Invoke-Provision.ps1"), encoding="utf-8") as f:

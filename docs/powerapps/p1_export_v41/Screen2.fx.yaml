@@ -153,10 +153,10 @@ Screen2 As screen:
                 Y: =DataCardKey1.Y
                 ZIndex: =4
 
-        取引先名_DataCard1 As typedDataCard.comboBoxEditCard:
+        顧客_DataCard1 As typedDataCard.comboBoxEditCard:
             BorderStyle: =BorderStyle.Solid
             DataField: ="CustomerLookup"
-            Default: =ThisItem.取引先名
+            Default: =ThisItem.顧客
             DisplayMode: =Parent.DisplayMode
             DisplayName: |
                 ="顧客"
@@ -182,14 +182,14 @@ Screen2 As screen:
             DataCardValue2 As combobox:
                 BorderColor: =If(IsBlank(Parent.Error), Parent.BorderColor, Color.Red)
                 DefaultSelectedItems: |
-                    =Filter(Choices([@商談].取引先名), Id = galCustomers.Selected.ID)
+                    =Filter(Choices([@商談].顧客), Id = galCustomers.Selected.ID)
                 DisplayFields: =["Value"]
                 DisplayMode: =Parent.DisplayMode
                 Items: |
-                    =Choices([@商談].取引先名)
+                    =Choices([@商談].顧客)
                 PaddingLeft: =If(Self.DisplayMode = DisplayMode.Edit, 5, 0)
                 SearchFields: =["Value"]
-                SearchItems: =Choices(商談.取引先名,DataCardValue2.SearchText)
+                SearchItems: =Choices(商談.顧客,DataCardValue2.SearchText)
                 SelectMultiple: =false
                 Tooltip: =Parent.DisplayName
                 Width: =Parent.Width - 60
