@@ -70,7 +70,7 @@
 | 物件 `Properties` | 表示名 `物件` / URL `/Lists/List` / GUID `274d16a4-25c7-426c-9df6-236f291cb48e` | トリガー `table` を GUID（または表示名）へ置換 |
 | アフター管理 `AfterService` | 表示名 `アフター管理` / URL `/Lists/AfterService` / GUID `6d279634-c169-4acd-9e54-212dd861bd5a` | `Get_items`/`PostItem` の `table` を GUID（または表示名）へ置換 |
 | `AfterService.Status` | **5 段階**: `未対応` / `返事待ち（見積り提示済）` / `手配済み（工事中、手配中）` / `完了（入金済）` / `期限超過`（既定 `未対応`） | `lists.json` は 6 段階（未対応/調査中/手配中/対応中/完了/クローズ）で**乖離あり**。flow06 の初期値 `未対応` は実機にも存在するため整合。**完了値は `完了（入金済）`**（旧記述の「完了/クローズ」は誤り） |
-| `Properties.BuiltAgeBand` | 実機: 築2年未満 / 2〜10年 / 10〜20年 / 20年以上 / 平成6年以前 | `lists.json` は 築5年未満 / 5〜10年 等で乖離あり |
+| `Properties.BuiltAgeBand` | 築5年未満 / 5〜10年 / 10〜20年 / 20年以上 | `lists.json` と実機は一致 |
 
 - `lists.json` の `AfterService.Status`・`Properties.BuiltAgeBand` の実機同期は HIGH 領域のため**本変更では行わない**（別 PR で独立 HIGH レビュー付きで実施）。既存ビュー `定期点検予定` の ViewQuery も旧 6 段階を参照しており、実機の新 Status を抽出できない（本変更の対象外）。
 

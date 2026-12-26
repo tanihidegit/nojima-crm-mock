@@ -312,7 +312,7 @@ class SeedTests(unittest.TestCase):
         self.assertFalse(band["required"])
         self.assertTrue(band["indexed"])
         self.assertFalse(band["unique"])
-        self.assertEqual(["築5年未満", "5〜10年", "10〜20年", "20年以上", "平成6年以前"], band["choices"])
+        self.assertEqual(["築5年未満", "5〜10年", "10〜20年", "20年以上"], band["choices"])
         self.assertIsNone(band["lookupList"])
         self.assertIsNone(band["lookupField"])
         self.assertNotIn("default", band)
@@ -325,7 +325,7 @@ class SeedTests(unittest.TestCase):
             (2021, "5〜10年"), (2017, "5〜10年"),
             (2016, "10〜20年"), (2007, "10〜20年"),
             (2006, "20年以上"), (1995, "20年以上"),
-            (1994, "平成6年以前"), (1965, "平成6年以前"),
+            (1994, "20年以上"), (1965, "20年以上"),
             ("", ""), (None, ""),
         ]
         for year, expected in cases:
