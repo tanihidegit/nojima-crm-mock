@@ -166,7 +166,12 @@ def evaluate_suite(
 
 def run_suite(path: str) -> Tuple[int, str]:
     """指定パスのテストスイートを独立プロセスで実行する。"""
-    env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8", PYTHONPATH=str(ROOT))  # tools.* を import するスイート用
+    # Browser-derived mock tests are explicitly optional in this aggregate suite.
+    # Hosted Windows runners may expose Edge but cannot reliably launch an
+    # isolated headless profile; opt out deterministically while preserving
+    # direct, explicitly configured browser-test execution.
+    env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8", PYTHONPATH=str(ROOT),
+               CRM_SKIP_BROWSER_TESTS="1")  # tools.* を import するスイート用
     proc = subprocess.run(
         [sys.executable, "-X", "utf8", str(ROOT / path)],
         cwd=ROOT, env=env, capture_output=True, text=True,

@@ -200,6 +200,19 @@ class TestRunAllTests(unittest.TestCase):
         finally:
             Path(temp_path).unlink(missing_ok=True)
 
+    def test_aggregate_runner_disables_optional_browser_tests(self):
+        """CI aggregate runs must not hang on an unusable hosted Edge profile."""
+        with tempfile.NamedTemporaryFile("w", suffix=".py", delete=False, encoding="utf-8") as f:
+            f.write("import os\nprint(os.environ.get('CRM_SKIP_BROWSER_TESTS'))\n")
+            temp_path = f.name
+        try:
+            rel_path = Path(temp_path)
+            rc, out = run_suite(str(rel_path))
+            self.assertEqual(rc, 0)
+            self.assertIn("1", out)
+        finally:
+            Path(temp_path).unlink(missing_ok=True)
+
     # tools/ 配下のテストファイルは SUITES に登録するか、理由付きで除外しなければならない。
     # 未登録だと CI で一度も実行されないまま陳腐化する（powerapps equipment / watchdog 等が実際に漏れていた）。
     UNREGISTERED_ALLOWLIST = {
