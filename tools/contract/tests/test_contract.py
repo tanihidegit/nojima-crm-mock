@@ -576,9 +576,10 @@ class ContractFileTests(unittest.TestCase):
 # Issue #95 phase 1 (Salesforce retirement): add-only schema extension. Existing columns are pinned by fingerprint.
 EXISTING_COLUMNS = {   # sha256 of the canonical JSON of the fields as of main e8e0642 (before this change)
     # P1: CustomerStatus default=見込み and RegisteredOn default=[today] are an
-    # explicitly reviewed HIGH schema change; no columns were added or reordered.
-    "CustomersV1": ("56acbd156a27d100be269a3767fd46a19711535af15dd0a3d23448042de1411d", 11),
-    "Properties": ("5a362ba7cfd587082615aebe31a0e7c143cafe560e92327df0f4eaa6c4beb0c2", 7),
+    # explicitly reviewed HIGH schema change.  CustomerId / PropertyId gained
+    # the reviewed autoNumber contract; no columns were added or reordered.
+    "CustomersV1": ("c7ddcad301d7b69241c854231cf1bc21e76397c1db461c168876ebd391b00d89", 11),
+    "Properties": ("f1986fafb94be0b6081957a07bdef7116beb1121b1d3712214bc2669b40c4332", 7),
     # WorkHistory: 8フェーズ化(WorkStatus.choices を 計画/施工中/完成引渡済 → 図面確定〜引き渡し の8値へ)に伴い再計測。変更はこの1列の choices のみ。
     # 商談↔工事紐づき: Source に『Opportunity転記』、WorkType に『新築』を追加（choices のみ）。Q1/Q2 PO承認(HIGH, Refs #60 #45)。
     # Power Automate 連携同期: Source に『Opportunity転記(廃棄)』を追加（choices のみ、非破壊）。

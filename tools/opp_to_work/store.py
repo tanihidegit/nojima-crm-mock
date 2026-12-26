@@ -40,6 +40,11 @@ KEY_FIELDS = {
     "AfterService": "AfterServiceId",
     "ActivityLogs": None,
     "Opportunities": "OpportunityId",
+    "Vendors": "VendorId",
+    "SubcontractAssignments": "AssignmentId",
+    "Payments": "PaymentId",
+    "PropertyEquipment": "EquipmentId",
+    "PropertyInspection": "InspectionId",
 }
 
 KEY_PATTERNS = {
@@ -48,6 +53,11 @@ KEY_PATTERNS = {
     "WorkHistory": re.compile(r"^W[0-9]{4,}$"),
     "AfterService": re.compile(r"^AS-[0-9]{4,}$"),
     "Opportunities": re.compile(r"^OPP-[0-9]{4,}$"),
+    "Vendors": re.compile(r"^V[0-9]{4,}$"),
+    "SubcontractAssignments": re.compile(r"^SA-[0-9]{4,}$"),
+    "Payments": re.compile(r"^PAY-[0-9]{4,}$"),
+    "PropertyEquipment": re.compile(r"^EQ-[0-9]{4,}$"),
+    "PropertyInspection": re.compile(r"^IN-[0-9]{4,}$"),
 }
 
 SAMPLE_CSVS = (

@@ -14,6 +14,12 @@
           "indexed": true,
           "unique": true,
           "choices": [],
+          "autoNumber": {
+            "prefix": "C",
+            "width": 4,
+            "mode": "tenant-adapter-retry-required",
+            "retryLimit": 3
+          },
           "lookupList": null,
           "lookupField": null
         },
@@ -284,6 +290,12 @@
           "indexed": true,
           "unique": true,
           "choices": [],
+          "autoNumber": {
+            "prefix": "B",
+            "width": 4,
+            "mode": "tenant-adapter-retry-required",
+            "retryLimit": 3
+          },
           "lookupList": null,
           "lookupField": null
         },
@@ -562,6 +574,12 @@
           "indexed": true,
           "unique": true,
           "choices": [],
+          "autoNumber": {
+            "prefix": "W",
+            "width": 4,
+            "mode": "tenant-adapter-retry-required",
+            "retryLimit": 3
+          },
           "lookupList": null,
           "lookupField": null
         },
@@ -1130,6 +1148,12 @@
           "indexed": true,
           "unique": true,
           "choices": [],
+          "autoNumber": {
+            "prefix": "OPP-",
+            "width": 4,
+            "mode": "tenant-adapter-retry-required",
+            "retryLimit": 3
+          },
           "lookupList": null,
           "lookupField": null
         },
@@ -1528,6 +1552,12 @@
           "indexed": true,
           "unique": true,
           "choices": [],
+          "autoNumber": {
+            "prefix": "AS-",
+            "width": 4,
+            "mode": "tenant-adapter-retry-required",
+            "retryLimit": 3
+          },
           "lookupList": null,
           "lookupField": null
         },
@@ -1861,6 +1891,12 @@
           "indexed": true,
           "unique": true,
           "choices": [],
+          "autoNumber": {
+            "prefix": "V",
+            "width": 4,
+            "mode": "tenant-adapter-retry-required",
+            "retryLimit": 3
+          },
           "lookupList": null,
           "lookupField": null
         },
@@ -2065,6 +2101,12 @@
           "indexed": true,
           "unique": true,
           "choices": [],
+          "autoNumber": {
+            "prefix": "SA-",
+            "width": 4,
+            "mode": "tenant-adapter-retry-required",
+            "retryLimit": 3
+          },
           "lookupList": null,
           "lookupField": null
         },
@@ -2289,6 +2331,12 @@
           "indexed": true,
           "unique": true,
           "choices": [],
+          "autoNumber": {
+            "prefix": "PAY-",
+            "width": 4,
+            "mode": "tenant-adapter-retry-required",
+            "retryLimit": 3
+          },
           "lookupList": null,
           "lookupField": null
         },
@@ -3025,6 +3073,12 @@
           "indexed": true,
           "unique": true,
           "choices": [],
+          "autoNumber": {
+            "prefix": "EQ-",
+            "width": 4,
+            "mode": "tenant-adapter-retry-required",
+            "retryLimit": 3
+          },
           "lookupList": null,
           "lookupField": null
         },
@@ -3173,6 +3227,12 @@
           "indexed": true,
           "unique": true,
           "choices": [],
+          "autoNumber": {
+            "prefix": "IN-",
+            "width": 4,
+            "mode": "tenant-adapter-retry-required",
+            "retryLimit": 3
+          },
           "lookupList": null,
           "lookupField": null
         },
