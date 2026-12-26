@@ -18,7 +18,7 @@
       "urlName": "Lists/CustomersV1",
       "keyField": "CustomerId",
       "keyPattern": "^C[0-9]{4,}$",
-      "select": "Id,Title,CustomerId,CustomerType,CustomerStatus,SalesRep,Area,RegisteredOn,LastContactOn,NameNormalized,DedupState,MergedIntoId,RunId,LastContactNote,ImportVersion,PostalCode,Address,Phone,MobilePhone,CustomerNotes,ContractedFlag,ReferredByCustomerId,CustomerAlert",
+      "select": "Id,Title,CustomerId,CustomerType,CustomerStatus,SalesRep,Area,RegisteredOn,LastContactOn,NameNormalized,DedupState,MergedIntoId,RunId,LastContactNote,ImportVersion,PostalCode,Address,Phone,MobilePhone,CustomerNotes,ContractedFlag,ReferredByCustomerId,CustomerAlert,Furigana",
       "expand": "",
       "fields": [
         {
@@ -247,6 +247,16 @@
             "クレーマー",
             "要注意"
           ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "Furigana",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
           "lookupList": null,
           "lookupField": null
         }
@@ -1544,7 +1554,7 @@
       "urlName": "Lists/Vendors",
       "keyField": "VendorId",
       "keyPattern": "^V[0-9]{4,}$",
-      "select": "Id,Title,VendorId,VendorName,VendorNameNormalized,VendorType,Status,VendorRole,MainTrades,ContactPerson,Phone,MobilePhone,Email,Notes,VendorTradeCategory",
+      "select": "Id,Title,VendorId,VendorName,VendorNameNormalized,VendorType,Status,VendorRole,MainTrades,ContactPerson,Phone,MobilePhone,Email,Notes,VendorTradeCategory,InvoiceNumber,PostalCode,Address",
       "expand": "",
       "fields": [
         {
@@ -1727,6 +1737,36 @@
             "造成",
             "その他"
           ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "InvoiceNumber",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "PostalCode",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "Address",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
           "lookupList": null,
           "lookupField": null
         }

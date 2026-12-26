@@ -11,3 +11,8 @@
 - 商談の `CustomerLookup`/`ContractDate` など、実環境にあって lists.json 未反映の列は別PRで扱う。
 - **Lookup 先の相違**: 実環境の契約リストの Lookup 列は参照先 `Title` だが、lists.json は lookup integrity の規約
   (参照先は unique な業務キー)に合わせ `CustomerId` / `OpportunityId` / `PropertyId` を参照する。
+- **顧客V1/業者マスタの追加列(実環境同期, 2026-12-26 確認)**: 顧客V1 に `Furigana`(Text)、業者マスタ に `InvoiceNumber`・`PostalCode`・`Address`(いずれも Text) を追加。実環境の最大長は Furigana/InvoiceNumber/Address=255、業者マスタ PostalCode=10 だが、既存列の制約キー規約(maxLength は新規リスト限定)に合わせ `lists.json` には maxLength を記載しない。
+  実環境の業者マスタ「インボイス番号」の内部名は日本語エンコード名 `_x30a4__x30f3__x30dc__x30a4__x30` (SharePoint の32文字切詰め) で、`lists.json` の `InvoiceNumber` とは一致しない。新規環境のみ ASCII 名で作成される。
+  顧客V1 の実環境「紹介元顧客名」(`ReferredByCustomerName`) は `ReferredByCustomerId` (実環境は Lookup 型) に付随して SharePoint が自動生成する読取専用の射影列 (参照先 Title) のため、独立列としては `lists.json` に追加しない。
+  なお実環境の `ReferredByCustomerId` は Lookup 型、`lists.json` は Text 型で型が乖離しており、本変更では触れない(別途対応)。
+  業者マスタの `Status`(実環境の表示名「ANDPAD ID」・選択肢 有/無)、`VendorNameNormalized`(表示名「担当者又は代表」) も `lists.json` と乖離しているが本変更の対象外。

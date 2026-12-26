@@ -16,7 +16,7 @@
 
 ## 1. CustomersV1
 
-次表は `CustomersV1` の `lists.json` 定義21列をすべて記載する。先頭の標準 `Title` は定義21列に含まれないが、Account名の格納先として併記する。
+次表は `CustomersV1` の `lists.json` 定義22列をすべて記載する。先頭の標準 `Title` は定義22列に含まれないが、Account名の格納先として併記する。
 
 | CRM InternalName | Salesforce候補 | 変換規則／オーナー確認事項 |
 |---|---|---|
@@ -42,6 +42,7 @@
 | `ContractedFlag` | 契約済を表すカスタム項目、または承認済み商談状態 | `契約済` / `未契約`。標準列に確定対応はない。 |
 | `ReferredByCustomerId` | 紹介元を示す承認済みカスタム項目 | CRM顧客IDへ解決できる場合のみ設定する。 |
 | `CustomerAlert` | なし | 顧客注意区分。`故人` / `クレーマー` / `要注意`。空欄＝通常顧客。Salesforceからは移行せず、オーナー判断で人手設定する。 |
+| `Furigana` | なし(実環境で手動追加された列) | 顧客名のふりがな。Salesforceからは移行せず、必要に応じ人手で設定する。 |
 
 ## 2. Opportunities
 
