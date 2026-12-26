@@ -1,8 +1,8 @@
 {
   "generator": "tools/views_gen/generate.py",
   "status": "unverified: not applied to or checked against any SharePoint tenant",
-  "schemaSha256": "c93330e86c16223f46fca6bb469f0e440a26e34b9877402f7eef12fc4d2d1811",
-  "specSha256": "4bba814662e13bae43aced4acd8b19af029ee3782c40b7ad70ffe13f568e55d0",
+  "schemaSha256": "71175fb2a4f71d83bb052d2a01f3524eff38e6185fc382186e8be9ea185ebfcc",
+  "specSha256": "344e2a2ccaf3f97db11e8ef4c277bb2b2c1d70ebbba1c980e59294efb0be8688",
   "lists": [
     {
       "list": "CustomersV1",
@@ -1482,6 +1482,66 @@
           "viewType": "board",
           "isPublic": true,
           "viewFormatting": "view_formatting/AfterService.InspectionBoard.board.json"
+        },
+        {
+          "name": "未実施点検",
+          "isDefaultCandidate": false,
+          "fields": [
+            "Title",
+            "CustomerCode",
+            "PropertyCode",
+            "InspectionClass",
+            "ScheduledOn",
+            "Status"
+          ],
+          "filters": [
+            {
+              "field": "Category",
+              "op": "Eq",
+              "value": "定期点検"
+            },
+            {
+              "field": "ScheduledOn",
+              "op": "Lt",
+              "value": {
+                "today_offset_days": 0
+              }
+            },
+            {
+              "field": "Status",
+              "op": "Neq",
+              "value": "完了"
+            },
+            {
+              "field": "Status",
+              "op": "Neq",
+              "value": "クローズ"
+            }
+          ],
+          "groupBy": null,
+          "orderBy": [
+            {
+              "field": "ScheduledOn",
+              "ascending": true
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<Where><And><And><And><Eq><FieldRef Name=\"Category\"/><Value Type=\"Choice\">定期点検</Value></Eq><Lt><FieldRef Name=\"ScheduledOn\"/><Value Type=\"DateTime\"><Today/></Value></Lt></And><Or><Eq><FieldRef Name=\"InspectionCompleted\"/><Value Type=\"Boolean\">0</Value></Eq><IsNull><FieldRef Name=\"InspectionCompleted\"/></IsNull></Or></And><And><Neq><FieldRef Name=\"Status\"/><Value Type=\"Choice\">完了</Value></Neq><Neq><FieldRef Name=\"Status\"/><Value Type=\"Choice\">クローズ</Value></Neq></And></And></Where><OrderBy><FieldRef Name=\"ScheduledOn\"/></OrderBy>",
+          "specStatus": "PROPOSED",
+          "safety": {
+            "firstFilterField": "Category",
+            "firstFilterIndexed": true,
+            "firstFilterOpIndexable": true,
+            "orderByIndexed": {
+              "ScheduledOn": true
+            },
+            "groupByIndexed": null,
+            "lookupColumnsInView": 0,
+            "lookupColumnLimit": 12,
+            "notes": [],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant"
         }
       ]
     },

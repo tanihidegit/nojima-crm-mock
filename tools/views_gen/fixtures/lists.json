@@ -1641,6 +1641,18 @@
           "lookupField": null
         },
         {
+          "internalName": "InspectionCompleted",
+          "displayName": "点検完了",
+          "type": "Boolean",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "default": "0",
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
           "internalName": "Priority",
           "displayName": "優先度",
           "type": "Choice",
