@@ -1,0 +1,56 @@
+{
+  "_note": "検証専用・初期 Off。契約済みで Lookup/業務ID が全一致する合成契約だけを商談の成約ゲートへ同期する。工事作成は既存の商談→工事フローの責務であり、本フローは工事・物件・契約を新規作成または削除しない。",
+  "properties": {
+    "displayName": "CRM自動連携_07_契約済みを成約へ同期",
+    "connectionReferences": {
+      "shared_sharepointonline": {
+        "connectionName": "da13587112b84606911abfd361a96fe4",
+        "source": "Embedded",
+        "id": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"
+      }
+    },
+    "definition": {
+      "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+      "contentVersion": "1.0.0.0",
+      "parameters": {"$authentication": {"defaultValue": {}, "type": "SecureObject"}},
+      "triggers": {
+        "When_contract_created_or_modified": {
+          "type": "OpenApiConnection",
+          "inputs": {"host": {"connectionName": "shared_sharepointonline", "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline", "operationId": "GetOnUpdatedItems"}, "parameters": {"dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox", "table": "a2e71d8b-d8dc-405b-ab80-763a36dc44f2"}, "authentication": "@parameters('$authentication')"},
+          "splitOn": "@triggerOutputs()?['body/value']",
+          "recurrence": {"frequency": "Minute", "interval": 5},
+          "runtimeConfiguration": {"concurrency": {"runs": 1}},
+          "conditions": [
+            {"expression": "@equals(triggerOutputs()?['body/ContractStatus/Value'],'契約済')"},
+            {"expression": "@startsWith(coalesce(triggerOutputs()?['body/Title'],''),'[AUTO-LINK-TEST]')"}
+          ]
+        }
+      },
+      "actions": {
+        "Get_Opportunity": {
+          "type": "OpenApiConnection",
+          "inputs": {"host": {"connectionName": "shared_sharepointonline", "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline", "operationId": "GetItems"}, "parameters": {"dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox", "table": "a4717e2c-6ae4-4927-abcb-416e927bc396", "$filter": "@concat('OpportunityId eq ''',triggerOutputs()?['body/OpportunityId'],'''')", "$top": 2}, "authentication": "@parameters('$authentication')"},
+          "runAfter": {}
+        },
+        "Get_Property": {
+          "type": "OpenApiConnection",
+          "inputs": {"host": {"connectionName": "shared_sharepointonline", "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline", "operationId": "GetItems"}, "parameters": {"dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox", "table": "274d16a4-25c7-426c-9df6-236f291cb48e", "$filter": "@concat('PropertyId eq ''',triggerOutputs()?['body/PropertyId'],'''')", "$top": 2}, "authentication": "@parameters('$authentication')"},
+          "runAfter": {"Get_Opportunity": ["Succeeded"]}
+        },
+        "Condition_Canonical_Links_And_Eligible_Opportunity": {
+          "type": "If",
+          "expression": "@and(equals(length(body('Get_Opportunity')?['value']),1),equals(length(body('Get_Property')?['value']),1),equals(first(body('Get_Opportunity')?['value'])?['CustomerCode'],triggerOutputs()?['body/CustomerId']),equals(first(body('Get_Opportunity')?['value'])?['PropertyCode'],triggerOutputs()?['body/PropertyId']),equals(first(body('Get_Property')?['value'])?['CustomerCode'],triggerOutputs()?['body/CustomerId']),empty(first(body('Get_Opportunity')?['value'])?['WorkId']),not(equals(first(body('Get_Opportunity')?['value'])?['Outcome']?['Value'],'失注')),not(equals(first(body('Get_Opportunity')?['value'])?['Outcome']?['Value'],'契約解除'))) ",
+          "actions": {
+            "Update_Opportunity_To_Won": {
+              "type": "OpenApiConnection",
+              "inputs": {"host": {"connectionName": "shared_sharepointonline", "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline", "operationId": "PatchItem"}, "parameters": {"dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox", "table": "a4717e2c-6ae4-4927-abcb-416e927bc396", "id": "@first(body('Get_Opportunity')?['value'])?['ID']", "item/Phase/Value": "7.契約", "item/Outcome/Value": "成約"}, "authentication": "@parameters('$authentication')"},
+              "runAfter": {}
+            }
+          },
+          "else": {"actions": {}}
+          ,"runAfter": {"Get_Property": ["Succeeded"]}
+        }
+      }
+    }
+  }
+}
