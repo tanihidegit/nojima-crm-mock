@@ -81,7 +81,38 @@
         "ExpectedCloseOn",
         "WorkId"
       ],
-      "filters": [],
+      "filters": [
+        {
+          "field": "ExpectedCloseOn",
+          "op": "Geq",
+          "value": {
+            "today_offset_days": -730
+          }
+        },
+        {
+          "field": "ExpectedCloseOn",
+          "op": "IsNull",
+          "join": "Or"
+        },
+        {
+          "field": "Outcome",
+          "op": "Eq",
+          "value": "進行中",
+          "join": "Or"
+        },
+        {
+          "field": "Outcome",
+          "op": "Eq",
+          "value": "失注",
+          "join": "Or"
+        },
+        {
+          "field": "Outcome",
+          "op": "Eq",
+          "value": "契約解除",
+          "join": "Or"
+        }
+      ],
       "orderBy": [
         {
           "field": "CustomerCode",
@@ -92,7 +123,8 @@
           "ascending": true
         }
       ],
-      "rowLimit": 100
+      "rowLimit": 100,
+      "note": "2年経過の自動非表示: 成約(Outcome=成約)かつ完了予定日(ExpectedCloseOn。成約日の専用列が無いため代用)が730日より前の商談を除外。データは削除しない。全件は「全件表示(アーカイブ含む)」ビュー。"
     },
     {
       "name": "終了商談一覧",
@@ -136,7 +168,9 @@
           "ascending": false
         }
       ],
-      "rowLimit": 100
+      "rowLimit": 100,
+      "caml": "<Where><Or><Or><Eq><FieldRef Name=\"Outcome\"/><Value Type=\"Text\">失注</Value></Eq><Eq><FieldRef Name=\"Outcome\"/><Value Type=\"Text\">契約解除</Value></Eq></Or><And><Eq><FieldRef Name=\"Outcome\"/><Value Type=\"Text\">成約</Value></Eq><Or><Geq><FieldRef Name=\"ExpectedCloseOn\"/><Value Type=\"DateTime\"><Today OffsetDays=\"-730\"/></Value></Geq><IsNull><FieldRef Name=\"ExpectedCloseOn\"/></IsNull></Or></And></Or></Where><OrderBy><FieldRef Name=\"ExpectedCloseOn\" Ascending=\"FALSE\"/></OrderBy>",
+      "note": "2年経過の自動非表示: 成約(Outcome=成約)かつ完了予定日(ExpectedCloseOn。成約日の専用列が無いため代用)が730日より前の商談を除外。データは削除しない。全件は「全件表示(アーカイブ含む)」ビュー。"
     },
     {
       "name": "営業フェーズ別ボード",
@@ -168,6 +202,35 @@
         {
           "field": "ExpectedCloseOn",
           "ascending": true
+        }
+      ],
+      "rowLimit": 100
+    },
+    {
+      "name": "全件表示(アーカイブ含む)",
+      "status": "PROPOSED",
+      "purpose": "2年経過で自動非表示になった成約商談を含む全件。フィルターなし。顧客ID順。URLフィルターで1顧客に絞る前提。",
+      "fields": [
+        "OpportunityId",
+        "Title",
+        "CustomerCode",
+        "CustomerId",
+        "Phase",
+        "Outcome",
+        "WorkCategory",
+        "SalesOwner",
+        "ExpectedCloseOn",
+        "WorkId"
+      ],
+      "filters": [],
+      "orderBy": [
+        {
+          "field": "CustomerCode",
+          "ascending": true
+        },
+        {
+          "field": "ExpectedCloseOn",
+          "ascending": false
         }
       ],
       "rowLimit": 100

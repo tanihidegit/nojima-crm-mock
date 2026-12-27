@@ -16,7 +16,62 @@
         "CompletedOn",
         "WorkStatus"
       ],
-      "filters": [],
+      "filters": [
+        {
+          "field": "CompletedOn",
+          "op": "Geq",
+          "value": {
+            "today_offset_days": -730
+          }
+        },
+        {
+          "field": "CompletedOn",
+          "op": "IsNull",
+          "join": "Or"
+        },
+        {
+          "field": "WorkStatus",
+          "op": "Eq",
+          "value": "図面確定",
+          "join": "Or"
+        },
+        {
+          "field": "WorkStatus",
+          "op": "Eq",
+          "value": "建築確認申請許可済み",
+          "join": "Or"
+        },
+        {
+          "field": "WorkStatus",
+          "op": "Eq",
+          "value": "デザイナー打合せ完了",
+          "join": "Or"
+        },
+        {
+          "field": "WorkStatus",
+          "op": "Eq",
+          "value": "発注会完了",
+          "join": "Or"
+        },
+        {
+          "field": "WorkStatus",
+          "op": "Eq",
+          "value": "着工",
+          "join": "Or"
+        },
+        {
+          "field": "WorkStatus",
+          "op": "Eq",
+          "value": "上棟",
+          "join": "Or"
+        },
+        {
+          "field": "WorkStatus",
+          "op": "Eq",
+          "value": "大工完了",
+          "join": "Or"
+        }
+      ],
       "orderBy": [
         {
           "field": "CustomerCode",
@@ -27,7 +82,8 @@
           "ascending": false
         }
       ],
-      "rowLimit": 100
+      "rowLimit": 100,
+      "note": "2年経過の自動非表示: 引き渡し完了(WorkStatus=引き渡し)かつ完成日(CompletedOn)が730日より前の工事を除外。データは削除せず、全件表示は「全件表示(アーカイブ含む)」ビューで確認する。"
     },
     {
       "name": "建物別工事履歴",
@@ -201,12 +257,95 @@
         "CompletedOn",
         "WorkStatus"
       ],
-      "filters": [],
+      "filters": [
+        {
+          "field": "CompletedOn",
+          "op": "Geq",
+          "value": {
+            "today_offset_days": -730
+          }
+        },
+        {
+          "field": "CompletedOn",
+          "op": "IsNull",
+          "join": "Or"
+        },
+        {
+          "field": "WorkStatus",
+          "op": "Eq",
+          "value": "図面確定",
+          "join": "Or"
+        },
+        {
+          "field": "WorkStatus",
+          "op": "Eq",
+          "value": "建築確認申請許可済み",
+          "join": "Or"
+        },
+        {
+          "field": "WorkStatus",
+          "op": "Eq",
+          "value": "デザイナー打合せ完了",
+          "join": "Or"
+        },
+        {
+          "field": "WorkStatus",
+          "op": "Eq",
+          "value": "発注会完了",
+          "join": "Or"
+        },
+        {
+          "field": "WorkStatus",
+          "op": "Eq",
+          "value": "着工",
+          "join": "Or"
+        },
+        {
+          "field": "WorkStatus",
+          "op": "Eq",
+          "value": "上棟",
+          "join": "Or"
+        },
+        {
+          "field": "WorkStatus",
+          "op": "Eq",
+          "value": "大工完了",
+          "join": "Or"
+        }
+      ],
       "groupBy": "WorkStatus",
       "orderBy": [
         {
           "field": "StartDate",
           "ascending": true
+        }
+      ],
+      "rowLimit": 100,
+      "note": "2年経過の自動非表示: 引き渡し完了(WorkStatus=引き渡し)かつ完成日(CompletedOn)が730日より前の工事を除外。データは削除せず、全件表示は「全件表示(アーカイブ含む)」ビューで確認する。"
+    },
+    {
+      "name": "全件表示(アーカイブ含む)",
+      "status": "PROPOSED",
+      "purpose": "2年経過で自動非表示になった引き渡し完了工事を含む全件。フィルターなし。顧客ID順・完成日の新しい順。URLフィルターで1顧客に絞る前提。",
+      "fields": [
+        "PropertyCode",
+        "Title",
+        "Customer",
+        "Property",
+        "WorkClass",
+        "WorkType",
+        "CompletedOn",
+        "WorkStatus"
+      ],
+      "filters": [],
+      "orderBy": [
+        {
+          "field": "CustomerCode",
+          "ascending": true
+        },
+        {
+          "field": "CompletedOn",
+          "ascending": false
         }
       ],
       "rowLimit": 100
