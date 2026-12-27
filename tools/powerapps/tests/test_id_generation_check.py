@@ -57,15 +57,33 @@ class IdGenerationChecks(unittest.TestCase):
 
     def test_published_v77_opportunity_route_uses_max_plus_one_with_opp_prefix(self):
         screen = (ROOT / "docs" / "powerapps" / "screen2_salesowner_v77" / "Screen2.published-v77-20261226.fx.yaml").read_text(encoding="utf-8")
+        settings = json.loads((ROOT / "docs" / "powerapps" / "screen2_salesowner_v77" / "AppSettings.id-allocation-v77.json").read_text(encoding="utf-8"))
         create_action = screen[screen.index("Set(varDealSaving, true);"):screen.index('Text: ="商談を登録"')]
         self.assertNotIn("CRM_ID_AllocateAndCreate", screen)
         self.assertIn('StartsWith(商談ID, "OPP-")', screen)
         self.assertIn('"OPP-" & Text(_nextNum, "00000")', screen)
+        self.assertEqual("Screen2.published-v77-20261226.fx.yaml", settings["artifact"])
+        published = settings["publishedAppEvidence"]
+        self.assertEqual("10158858-4777-463e-9f0d-d21a582b28d3", published["canvasAppId"])
+        self.assertEqual("read-only pac canvas download", published["downloadMethod"])
+        self.assertEqual("Properties.json", published["propertiesFile"])
+        self.assertEqual("player", published["publishTarget"])
+        self.assertEqual(2000, settings["dataRowLimit"])
+        self.assertEqual(settings["dataRowLimit"], published["DefaultConnectedDataSourceMaxGetRowsCount"])
+        self.assertGreaterEqual(settings["dataRowLimit"], settings["minimumSafeDataRowLimit"])
+        self.assertEqual(500, settings["minimumSafeDataRowLimit"])
+        self.assertIn("_readLimit: 500", create_action)
+        self.assertEqual(settings["opportunityIdAllocationReadLimit"], 500)
+        self.assertLessEqual(settings["opportunityIdAllocationReadLimit"], settings["dataRowLimit"])
+        self.assertIn("CountRows(_opportunityRows) >= _readLimit", create_action)
+        self.assertIn("サーバー側採番方式の導入を依頼してください", create_action)
         self.assertIn("Max(", create_action)
+        self.assertIn("_opportunityRows,", create_action)
         self.assertIn("IfError(Value(Mid(商談ID, 5, 10)), 0)", create_action)
         self.assertIn("_nextNum: _max + 1", create_action)
         self.assertNotIn("_latestId", create_action)
         self.assertNotIn("SortByColumns(", create_action)
+        self.assertLess(create_action.index("CountRows(_opportunityRows)"), create_action.index("Patch("))
         self.assertIn("商談IDの採番が競合しました", screen)
         self.assertNotIn('"OP-"', screen)
 
@@ -74,6 +92,27 @@ class IdGenerationChecks(unittest.TestCase):
         opportunity_ids = ("OPP-0001", "OPP-00002")
         next_number = max(int(opportunity_id[4:]) for opportunity_id in opportunity_ids) + 1
         self.assertEqual(3, next_number)
+
+    def test_published_v77_blocks_allocation_at_or_above_the_safe_read_limit(self):
+        """The v77 formula guard blocks Patch at the 500/501 boundary before a partial read can allocate."""
+        screen = (ROOT / "docs" / "powerapps" / "screen2_salesowner_v77" / "Screen2.published-v77-20261226.fx.yaml").read_text(encoding="utf-8")
+        settings = json.loads((ROOT / "docs" / "powerapps" / "screen2_salesowner_v77" / "AppSettings.id-allocation-v77.json").read_text(encoding="utf-8"))
+        create_action = screen[screen.index("Set(varDealSaving, true);"):screen.index('Text: ="商談を登録"')]
+        safe_read_limit = settings["opportunityIdAllocationReadLimit"]
+        self.assertGreaterEqual(settings["dataRowLimit"], safe_read_limit)
+        self.assertIn(f"_readLimit: {safe_read_limit}", create_action)
+        self.assertLess(create_action.index("CountRows(_opportunityRows)"), create_action.index("Patch("))
+
+        def next_number_or_block(opportunity_ids):
+            if len(opportunity_ids) >= safe_read_limit:
+                return None
+            return max(int(opportunity_id[4:]) for opportunity_id in opportunity_ids) + 1
+
+        boundary = tuple(f"OPP-{number:05d}" for number in range(1, safe_read_limit + 1))
+        above_boundary = boundary + ("OPP-00501",)
+        self.assertEqual(3, next_number_or_block(("OPP-0001", "OPP-00002")))
+        self.assertIsNone(next_number_or_block(boundary))
+        self.assertIsNone(next_number_or_block(above_boundary))
 
     def test_validation_adapter_binding_is_sandbox_only_and_has_lookup_mappings(self):
         binding = json.loads((ROOT / "docs" / "notifications" / "flows" / "crm_id_allocate_and_create_validation.binding.json").read_text(encoding="utf-8"))
