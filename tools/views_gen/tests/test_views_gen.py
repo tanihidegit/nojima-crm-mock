@@ -295,8 +295,27 @@ class GeneratorTests(Base):
         ongoing = next(v for v in wh if v["name"] == "進行中の工事")
         self.assertEqual(len(ongoing["filters"]), 7)  # 引き渡し以外の7フェーズ(インデックスが使えるよう Neq でなく Eq の Or)
         self.assertTrue(ongoing["caml"].startswith("<Where><Or>"))
-        recent = next(v for v in wh if any(isinstance(f.get("value"), dict) for f in v["filters"]))
+        recent = next(v for v in wh if v["name"] == "直近1年の完成")
         self.assertIn('<Today OffsetDays="-365"/>', recent["caml"])
+
+    def test_two_year_auto_hide_and_archive_views(self):
+        """商談・進行中物件: 完了から2年経過(-730日)を既定ビュー/ボードで非表示、全件表示ビューは無フィルター。"""
+        by = {e["list"]: {v["name"]: v for v in e["views"]} for e in self.views["lists"]}
+        wh, op = by["WorkHistory"], by["Opportunities"]
+        for v in (wh["顧客別工事履歴"], wh["進捗管理ボード"]):
+            self.assertIn('<Geq><FieldRef Name="CompletedOn"/><Value Type="DateTime"><Today OffsetDays="-730"/>', v["caml"])
+            self.assertIn('<Neq><FieldRef Name="WorkStatus"/><Value Type="Text">引き渡し</Value></Neq>', v["caml"])
+        for v in (op["顧客別商談"], op["終了商談一覧"]):
+            self.assertIn('<Today OffsetDays="-730"/>', v["caml"])
+            self.assertIn("成約", v["caml"])
+        for lname in ("WorkHistory", "Opportunities"):
+            arch = by[lname]["全件表示(アーカイブ含む)"]
+            self.assertEqual([], arch["filters"])
+            self.assertNotIn("<Where>", arch["caml"])
+            self.assertFalse(arch["isDefaultCandidate"])
+        # 顧客名簿(CustomersV1)には2年フィルターを入れない
+        for v in by["CustomersV1"].values():
+            self.assertNotIn("-730", v["caml"])
 
     def test_new_lists_and_real_data_views(self):
         by = {e["list"]: e["views"] for e in self.views["lists"]}

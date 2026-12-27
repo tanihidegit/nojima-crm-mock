@@ -2,7 +2,7 @@
   "generator": "tools/views_gen/generate.py",
   "status": "unverified: not applied to or checked against any SharePoint tenant",
   "schemaSha256": "d0e220d39a2416e8f010183735c676e28bb88f7ddabfdcdaa3274bee37b85f53",
-  "specSha256": "06d4cd95ac4df9e5b3da2af6849cbef7f5d397505566f189f1bd75a7dbbdd66a",
+  "specSha256": "4c1ae9c687618fa50365fa5eec000f08cc280b3ba06b12571bb4429715d66988",
   "lists": [
     {
       "list": "CustomersV1",
@@ -613,7 +613,26 @@
             "CompletedOn",
             "WorkStatus"
           ],
-          "filters": [],
+          "filters": [
+            {
+              "field": "CompletedOn",
+              "op": "Geq",
+              "value": {
+                "today_offset_days": -730
+              }
+            },
+            {
+              "field": "CompletedOn",
+              "op": "IsNull",
+              "join": "Or"
+            },
+            {
+              "field": "WorkStatus",
+              "op": "Neq",
+              "value": "引き渡し",
+              "join": "Or"
+            }
+          ],
           "groupBy": null,
           "orderBy": [
             {
@@ -626,12 +645,12 @@
             }
           ],
           "rowLimit": 100,
-          "caml": "<OrderBy><FieldRef Name=\"CustomerCode\"/><FieldRef Name=\"CompletedOn\" Ascending=\"FALSE\"/></OrderBy>",
+          "caml": "<Where><Or><Or><Geq><FieldRef Name=\"CompletedOn\"/><Value Type=\"DateTime\"><Today OffsetDays=\"-730\"/></Value></Geq><IsNull><FieldRef Name=\"CompletedOn\"/></IsNull></Or><Neq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">引き渡し</Value></Neq></Or></Where><OrderBy><FieldRef Name=\"CustomerCode\"/><FieldRef Name=\"CompletedOn\" Ascending=\"FALSE\"/></OrderBy>",
           "specStatus": "EXISTS_IN_25",
           "safety": {
-            "firstFilterField": null,
-            "firstFilterIndexed": null,
-            "firstFilterOpIndexable": null,
+            "firstFilterField": "CompletedOn",
+            "firstFilterIndexed": true,
+            "firstFilterOpIndexable": true,
             "orderByIndexed": {
               "CustomerCode": true,
               "CompletedOn": true
@@ -640,7 +659,7 @@
             "lookupColumnsInView": 2,
             "lookupColumnLimit": 12,
             "notes": [
-              "no static filter: opening this view unfiltered relies on the row limit; above the list view threshold it must be narrowed by a URL filter on an indexed column (unverified)"
+              "Or filter: index use for Or queries is unverified"
             ],
             "threshold": "unverified"
           },
@@ -883,7 +902,26 @@
             "CompletedOn",
             "WorkStatus"
           ],
-          "filters": [],
+          "filters": [
+            {
+              "field": "CompletedOn",
+              "op": "Geq",
+              "value": {
+                "today_offset_days": -730
+              }
+            },
+            {
+              "field": "CompletedOn",
+              "op": "IsNull",
+              "join": "Or"
+            },
+            {
+              "field": "WorkStatus",
+              "op": "Neq",
+              "value": "引き渡し",
+              "join": "Or"
+            }
+          ],
           "groupBy": "WorkStatus",
           "orderBy": [
             {
@@ -892,12 +930,12 @@
             }
           ],
           "rowLimit": 100,
-          "caml": "<GroupBy Collapse=\"TRUE\" GroupLimit=\"30\"><FieldRef Name=\"WorkStatus\"/></GroupBy><OrderBy><FieldRef Name=\"StartDate\"/></OrderBy>",
+          "caml": "<Where><Or><Or><Geq><FieldRef Name=\"CompletedOn\"/><Value Type=\"DateTime\"><Today OffsetDays=\"-730\"/></Value></Geq><IsNull><FieldRef Name=\"CompletedOn\"/></IsNull></Or><Neq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">引き渡し</Value></Neq></Or></Where><GroupBy Collapse=\"TRUE\" GroupLimit=\"30\"><FieldRef Name=\"WorkStatus\"/></GroupBy><OrderBy><FieldRef Name=\"StartDate\"/></OrderBy>",
           "specStatus": "PROPOSED",
           "safety": {
-            "firstFilterField": null,
-            "firstFilterIndexed": null,
-            "firstFilterOpIndexable": null,
+            "firstFilterField": "CompletedOn",
+            "firstFilterIndexed": true,
+            "firstFilterOpIndexable": true,
             "orderByIndexed": {
               "StartDate": false
             },
@@ -906,7 +944,7 @@
             "lookupColumnLimit": 12,
             "notes": [
               "orderBy StartDate is not indexed: sorting may fail above the list view threshold (unverified)",
-              "no static filter: opening this view unfiltered relies on the row limit; above the list view threshold it must be narrowed by a URL filter on an indexed column (unverified)"
+              "Or filter: index use for Or queries is unverified"
             ],
             "threshold": "unverified"
           },
@@ -914,6 +952,52 @@
           "viewType": "board",
           "isPublic": true,
           "viewFormatting": "view_formatting/WorkHistory.ProgressBoard.board.json"
+        },
+        {
+          "name": "全件表示(アーカイブ含む)",
+          "isDefaultCandidate": false,
+          "fields": [
+            "PropertyCode",
+            "Title",
+            "Customer",
+            "Property",
+            "WorkClass",
+            "WorkType",
+            "CompletedOn",
+            "WorkStatus"
+          ],
+          "filters": [],
+          "groupBy": null,
+          "orderBy": [
+            {
+              "field": "CustomerCode",
+              "ascending": true
+            },
+            {
+              "field": "CompletedOn",
+              "ascending": false
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<OrderBy><FieldRef Name=\"CustomerCode\"/><FieldRef Name=\"CompletedOn\" Ascending=\"FALSE\"/></OrderBy>",
+          "specStatus": "PROPOSED",
+          "safety": {
+            "firstFilterField": null,
+            "firstFilterIndexed": null,
+            "firstFilterOpIndexable": null,
+            "orderByIndexed": {
+              "CustomerCode": true,
+              "CompletedOn": true
+            },
+            "groupByIndexed": null,
+            "lookupColumnsInView": 2,
+            "lookupColumnLimit": 12,
+            "notes": [
+              "no static filter: opening this view unfiltered relies on the row limit; above the list view threshold it must be narrowed by a URL filter on an indexed column (unverified)"
+            ],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant"
         }
       ]
     },
@@ -1029,7 +1113,26 @@
             "ExpectedCloseOn",
             "WorkId"
           ],
-          "filters": [],
+          "filters": [
+            {
+              "field": "ExpectedCloseOn",
+              "op": "Geq",
+              "value": {
+                "today_offset_days": -730
+              }
+            },
+            {
+              "field": "ExpectedCloseOn",
+              "op": "IsNull",
+              "join": "Or"
+            },
+            {
+              "field": "Outcome",
+              "op": "Neq",
+              "value": "成約",
+              "join": "Or"
+            }
+          ],
           "groupBy": null,
           "orderBy": [
             {
@@ -1042,12 +1145,12 @@
             }
           ],
           "rowLimit": 100,
-          "caml": "<OrderBy><FieldRef Name=\"CustomerCode\"/><FieldRef Name=\"ExpectedCloseOn\"/></OrderBy>",
+          "caml": "<Where><Or><Or><Geq><FieldRef Name=\"ExpectedCloseOn\"/><Value Type=\"DateTime\"><Today OffsetDays=\"-730\"/></Value></Geq><IsNull><FieldRef Name=\"ExpectedCloseOn\"/></IsNull></Or><Neq><FieldRef Name=\"Outcome\"/><Value Type=\"Text\">成約</Value></Neq></Or></Where><OrderBy><FieldRef Name=\"CustomerCode\"/><FieldRef Name=\"ExpectedCloseOn\"/></OrderBy>",
           "specStatus": "EXISTS_IN_25",
           "safety": {
-            "firstFilterField": null,
-            "firstFilterIndexed": null,
-            "firstFilterOpIndexable": null,
+            "firstFilterField": "ExpectedCloseOn",
+            "firstFilterIndexed": true,
+            "firstFilterOpIndexable": true,
             "orderByIndexed": {
               "CustomerCode": true,
               "ExpectedCloseOn": true
@@ -1056,7 +1159,7 @@
             "lookupColumnsInView": 2,
             "lookupColumnLimit": 12,
             "notes": [
-              "no static filter: opening this view unfiltered relies on the row limit; above the list view threshold it must be narrowed by a URL filter on an indexed column (unverified)"
+              "Or filter: index use for Or queries is unverified"
             ],
             "threshold": "unverified"
           },
@@ -1105,7 +1208,7 @@
             }
           ],
           "rowLimit": 100,
-          "caml": "<Where><Or><Or><Eq><FieldRef Name=\"Outcome\"/><Value Type=\"Text\">成約</Value></Eq><Eq><FieldRef Name=\"Outcome\"/><Value Type=\"Text\">失注</Value></Eq></Or><Eq><FieldRef Name=\"Outcome\"/><Value Type=\"Text\">契約解除</Value></Eq></Or></Where><OrderBy><FieldRef Name=\"ExpectedCloseOn\" Ascending=\"FALSE\"/></OrderBy>",
+          "caml": "<Where><Or><Or><Eq><FieldRef Name=\"Outcome\"/><Value Type=\"Text\">失注</Value></Eq><Eq><FieldRef Name=\"Outcome\"/><Value Type=\"Text\">契約解除</Value></Eq></Or><And><Eq><FieldRef Name=\"Outcome\"/><Value Type=\"Text\">成約</Value></Eq><Or><Geq><FieldRef Name=\"ExpectedCloseOn\"/><Value Type=\"DateTime\"><Today OffsetDays=\"-730\"/></Value></Geq><IsNull><FieldRef Name=\"ExpectedCloseOn\"/></IsNull></Or></And></Or></Where><OrderBy><FieldRef Name=\"ExpectedCloseOn\" Ascending=\"FALSE\"/></OrderBy>",
           "specStatus": "EXISTS_IN_25",
           "safety": {
             "firstFilterField": "Outcome",
@@ -1173,6 +1276,54 @@
           "viewType": "board",
           "isPublic": true,
           "viewFormatting": "view_formatting/Opportunities.SalesPhaseBoard.board.json"
+        },
+        {
+          "name": "全件表示(アーカイブ含む)",
+          "isDefaultCandidate": false,
+          "fields": [
+            "OpportunityId",
+            "Title",
+            "CustomerCode",
+            "CustomerId",
+            "Phase",
+            "Outcome",
+            "WorkCategory",
+            "SalesOwner",
+            "ExpectedCloseOn",
+            "WorkId"
+          ],
+          "filters": [],
+          "groupBy": null,
+          "orderBy": [
+            {
+              "field": "CustomerCode",
+              "ascending": true
+            },
+            {
+              "field": "ExpectedCloseOn",
+              "ascending": false
+            }
+          ],
+          "rowLimit": 100,
+          "caml": "<OrderBy><FieldRef Name=\"CustomerCode\"/><FieldRef Name=\"ExpectedCloseOn\" Ascending=\"FALSE\"/></OrderBy>",
+          "specStatus": "PROPOSED",
+          "safety": {
+            "firstFilterField": null,
+            "firstFilterIndexed": null,
+            "firstFilterOpIndexable": null,
+            "orderByIndexed": {
+              "CustomerCode": true,
+              "ExpectedCloseOn": true
+            },
+            "groupByIndexed": null,
+            "lookupColumnsInView": 2,
+            "lookupColumnLimit": 12,
+            "notes": [
+              "no static filter: opening this view unfiltered relies on the row limit; above the list view threshold it must be narrowed by a URL filter on an indexed column (unverified)"
+            ],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant"
         }
       ]
     },
