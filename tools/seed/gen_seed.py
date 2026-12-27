@@ -97,15 +97,18 @@ def calc_built_age_band(built_year, base_year=AGE_BAND_BASE_YEAR):
     if built_year is None or str(built_year).strip() == "":
         return ""
     age = base_year - int(built_year)
+    # Year-granularity approximation: 0y=1ヶ月点検, 1y=1年点検, 2y=2年点検,
+    # 3-10y=10年点検, 11-20y=20年点検, >20y=20年以上.
+    # "未実施" / "要望なし" are never derived here (flow / manual).
     if age < 1:
         return "1ヶ月点検"
     if age < 2:
         return "1年点検"
-    if age < 10:
+    if age < 3:
         return "2年点検"
-    if age < 20:
+    if age <= 10:
         return "10年点検"
-    if age == 20:
+    if age <= 20:
         return "20年点検"
     return "20年以上"
 
