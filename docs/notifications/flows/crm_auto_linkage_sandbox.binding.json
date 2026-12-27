@@ -47,7 +47,7 @@
       "Contracts.ContractStatus", "Contracts.CustomerId", "Contracts.OpportunityId", "Contracts.PropertyId",
       "Opportunities.CustomerId", "Opportunities.CustomerCode", "Opportunities.Property", "Opportunities.PropertyCode", "Opportunities.WorkId",
       "WorkHistory.WorkId", "WorkHistory.Opportunity", "WorkHistory.OpportunityCode", "WorkHistory.ContractCode", "WorkHistory.WorkStatus",
-      "AfterService.AfterServiceId", "AfterService.RelatedWork", "AfterService.RelatedWorkCode", "AfterService.CustomerCode", "AfterService.PropertyCode"
+      "AfterService.AfterServiceId", "AfterService.RelatedWorkCode", "AfterService.CustomerCode", "AfterService.PropertyCode"
     ],
     "requiredUniqueIndexes": ["WorkHistory.WorkId", "AfterService.AfterServiceId"],
     "requiredSyntheticPrefix": "[AUTO-LINK-TEST]"

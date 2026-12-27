@@ -25,7 +25,7 @@
 
 ## 停止条件と未解決事項
 
-- `RelatedWork` / `RelatedWorkCode`、商談の `Property` / `PropertyCode`、または一意制約が未適用なら08を有効にしない。スキーマや権限の変更はこの手順の対象外。
+- `RelatedWorkCode`、商談の `Property` / `PropertyCode`、または一意制約が未適用なら08を有効にしない。`RelatedWorkCode` は検証環境のアフター管理リストにある「関連工事ID」列（文字列）の内部名であり、重複判定と工事関連の唯一のキーにする。`RelatedWork` / `RelatedWorkId` Lookup は要求しない。スキーマや権限の変更はこの手順の対象外。
 - 07は契約の文字列IDと既存 Lookup の両方を比較する。既存の `Contracts` 内部列名が binding と異なる場合は、管理者が実行履歴の動的コンテンツ名を確認し、定義を修正するまで有効化しない。
 - 07は既存の商談→工事フローを呼び出す前段であり、そのコア未配備・停止・失敗を回復しない。そこは既存の `opportunity_to_work_*` 手順で復旧する。
 - 本番移送、実顧客データ、所有者/接続/権限の変更は別承認と別 runbook が必要である。

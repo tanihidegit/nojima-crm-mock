@@ -63,7 +63,8 @@ class AutoLinkageFlowChecks(unittest.TestCase):
         create = gate["actions"]["Create_Handover_AfterService"]["inputs"]["parameters"]
         self.assertEqual("定期点検", create["item/Category/Value"])
         self.assertEqual("無償", create["item/IsBillable/Value"])
-        self.assertIn("item/RelatedWorkId", create)
+        self.assertNotIn("item/RelatedWorkId", create)
+        self.assertIn("item/RelatedWorkCode", create)
         self.assertIn("max(union(createArray(0)", create["item/AfterServiceId"])
         serialized = json.dumps(self.handover, ensure_ascii=False)
         self.assertNotIn("DeleteItem", serialized)
