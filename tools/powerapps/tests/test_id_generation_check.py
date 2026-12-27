@@ -63,7 +63,13 @@ class IdGenerationChecks(unittest.TestCase):
         self.assertIn('StartsWith(商談ID, "OPP-")', screen)
         self.assertIn('"OPP-" & Text(_nextNum, "00000")', screen)
         self.assertEqual("Screen2.published-v77-20261226.fx.yaml", settings["artifact"])
+        published = settings["publishedAppEvidence"]
+        self.assertEqual("10158858-4777-463e-9f0d-d21a582b28d3", published["canvasAppId"])
+        self.assertEqual("read-only pac canvas download", published["downloadMethod"])
+        self.assertEqual("Properties.json", published["propertiesFile"])
+        self.assertEqual("player", published["publishTarget"])
         self.assertEqual(2000, settings["dataRowLimit"])
+        self.assertEqual(settings["dataRowLimit"], published["DefaultConnectedDataSourceMaxGetRowsCount"])
         self.assertGreaterEqual(settings["dataRowLimit"], settings["minimumSafeDataRowLimit"])
         self.assertEqual(500, settings["minimumSafeDataRowLimit"])
         self.assertIn("_readLimit: 500", create_action)

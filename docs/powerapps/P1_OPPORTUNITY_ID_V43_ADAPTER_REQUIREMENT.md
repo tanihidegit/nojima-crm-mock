@@ -26,8 +26,9 @@ SSOT `Opportunities.OpportunityId` と公開済み検証 v01 の正規形式は 
 1. `Refresh(商談)` の後、`StartsWith(商談ID, "OPP-")` の候補件数が500件以上なら、保存を停止する。
    `Mid`/`Value` の数値suffix変換は SharePoint 非委任のため、最小行取得上限の500件以上では
    全件最大値を保証できない。画面は管理者へサーバー側採番方式の導入を依頼する明確なエラーを表示し、`Patch` を実行しない。
-2. v77成果物の [`AppSettings.id-allocation-v77.json`](screen2_salesowner_v77/AppSettings.id-allocation-v77.json) で、
-   Canvasの **Data row limit** を2000へ固定する（最低500）。この設定は採番安全条件であり、
+2. v77成果物の [`AppSettings.id-allocation-v77.json`](screen2_salesowner_v77/AppSettings.id-allocation-v77.json) は、
+   公開済み検証v01から read-only `pac canvas download` で取得した `Properties.json` の
+   `DefaultConnectedDataSourceMaxGetRowsCount=2000` を読む。Canvasの **Data row limit** を2000へ固定する（最低500）。この設定は採番安全条件であり、
    値を変更する場合は独立した委任レビューと500/501境界回帰テストの再検証を要する。
 3. 候補が500件未満の場合のみ、全候補から `IfError(Value(Mid(商談ID, 5, 10)), 0)` を取り、
    `Max` で数値 suffix を求める。`OPP-` + `Text(_max + 1, "00000")` を生成し、既存の4桁／5桁 IDは再採番・更新しない。

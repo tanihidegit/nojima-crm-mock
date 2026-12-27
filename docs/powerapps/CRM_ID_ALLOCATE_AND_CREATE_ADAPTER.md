@@ -17,8 +17,10 @@
 ## 現行のCanvas採番
 
 1. `Refresh(商談)` の後、`StartsWith(商談ID, "OPP-")` の候補を読む。
-2. v77成果物の [`AppSettings.id-allocation-v77.json`](screen2_salesowner_v77/AppSettings.id-allocation-v77.json) は
-   Canvasの **Data row limit** を推奨値の2000（最低500）へ固定する。この設定は採番安全条件であり、
+2. v77成果物の [`AppSettings.id-allocation-v77.json`](screen2_salesowner_v77/AppSettings.id-allocation-v77.json) は、
+   公開済み検証v01から read-only `pac canvas download` で取得した `Properties.json` の
+   `DefaultConnectedDataSourceMaxGetRowsCount=2000` を証跡として保持する。Canvasの **Data row limit** は
+   推奨値の2000（最低500）に固定する。この設定は採番安全条件であり、
    500未満への変更を含む値の変更時は独立した委任レビューと回帰テストの再検証を必須とする。
 3. 候補が500件以上なら保存を fail-closed する。`Mid`/`Value` による数値suffix変換は
    SharePoint に委任できず、最小のアプリ行取得上限である500件以上では全件最大値を保証できないためである。
