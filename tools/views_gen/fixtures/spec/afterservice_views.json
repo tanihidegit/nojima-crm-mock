@@ -213,6 +213,20 @@
           "field": "Category",
           "op": "Eq",
           "value": "定期点検"
+        },
+        {
+          "field": "ScheduledOn",
+          "op": "Geq",
+          "value": {
+            "today_offset_days": 0
+          }
+        },
+        {
+          "field": "ScheduledOn",
+          "op": "Leq",
+          "value": {
+            "today_offset_days": 365
+          }
         }
       ],
       "groupBy": "InspectionClass",
