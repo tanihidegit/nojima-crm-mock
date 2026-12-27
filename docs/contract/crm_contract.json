@@ -2982,10 +2982,9 @@
           "indexed": true,
           "unique": false,
           "choices": [
-            "仮契約",
-            "本契約",
+            "起案中",
             "契約済",
-            "解約"
+            "取消"
           ],
           "lookupList": null,
           "lookupField": null

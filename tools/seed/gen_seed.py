@@ -103,7 +103,7 @@ OPPORTUNITY_CATEGORIES = ["新築工事", "リフォーム工事(100万円以上
 OPPORTUNITY_TIMINGS = ["すぐにでも", "半年以内", "1年以内", "2,3年以内", "未定"]
 OPPORTUNITY_SOURCES = ["WEB検索", "LINE", "Instagram", "YouTube", "知人の紹介", "業者からの紹介",
                        "イエタッグ", "折込チラシ", "建築現場を見て", "その他"]
-CONTRACT_STATUSES = ["仮契約", "本契約", "契約済", "解約"]
+CONTRACT_STATUSES = ["起案中", "契約済", "取消"]
 LEGACY_OPPORTUNITY_MAX = 18
 
 

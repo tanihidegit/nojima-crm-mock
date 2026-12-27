@@ -580,7 +580,7 @@ class OpportunitiesSampleTests(unittest.TestCase):
 class ContractsSampleTests(unittest.TestCase):
     """Contracts: generated fictional records mirror Customer/Opportunity/Property business keys."""
 
-    STATUSES = ["仮契約", "本契約", "契約済", "解約"]
+    STATUSES = ["起案中", "契約済", "取消"]
     RECOVERY = ["Pending", "Completed", "RecoveryRequired"]
 
     @staticmethod
@@ -592,7 +592,7 @@ class ContractsSampleTests(unittest.TestCase):
         contract = LISTS["Contracts"]
         fields = {f["internalName"]: f for f in contract["fields"]}
         self.assertEqual(self.STATUSES, fields["ContractStatus"]["choices"])
-        self.assertEqual("仮契約", fields["ContractStatus"]["default"])
+        self.assertEqual("起案中", fields["ContractStatus"]["default"])
         self.assertEqual(("CustomersV1", "CustomerId"), (fields["CustomerLookup"]["lookupList"], fields["CustomerLookup"]["lookupField"]))
         self.assertEqual(("Opportunities", "OpportunityId"), (fields["OpportunityLookup"]["lookupList"], fields["OpportunityLookup"]["lookupField"]))
         self.assertEqual(("Properties", "PropertyId"), (fields["PropertyLookup"]["lookupList"], fields["PropertyLookup"]["lookupField"]))
