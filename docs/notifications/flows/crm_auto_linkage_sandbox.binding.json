@@ -33,7 +33,7 @@
       "file": "flow08_work_handover_to_afterservice.json",
       "displayName": "CRM自動連携_08_引渡工事からアフターを起票",
       "initialState": "Off",
-      "purpose": "引渡済み工事ごとに、重複しない初回アフター受付を関連工事付きで作成する"
+      "purpose": "引渡済み工事ごとに、CustomerCode・PropertyCode・RelatedWorkCodeだけで重複しない初回アフター受付を作成する"
     },
     {
       "file": "flow06_inspection_schedule_generate.json",

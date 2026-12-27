@@ -14,6 +14,7 @@ class AutoLinkageFlowChecks(unittest.TestCase):
         self.binding = json.loads((FLOWS / "crm_auto_linkage_sandbox.binding.json").read_text(encoding="utf-8"))
         self.contract = json.loads((FLOWS / "flow07_contract_to_opportunity_won.json").read_text(encoding="utf-8"))
         self.handover = json.loads((FLOWS / "flow08_work_handover_to_afterservice.json").read_text(encoding="utf-8"))
+        self.runbook = (ROOT / "docs" / "flows" / "crm_auto_linkage_sandbox_runbook.md").read_text(encoding="utf-8")
 
     def test_binding_is_sandbox_only_and_off_by_default(self):
         env = self.binding["environment"]
@@ -63,12 +64,28 @@ class AutoLinkageFlowChecks(unittest.TestCase):
         create = gate["actions"]["Create_Handover_AfterService"]["inputs"]["parameters"]
         self.assertEqual("定期点検", create["item/Category/Value"])
         self.assertEqual("無償", create["item/IsBillable/Value"])
-        self.assertNotIn("item/RelatedWorkId", create)
-        self.assertIn("item/RelatedWorkCode", create)
+        self.assertEqual("@triggerOutputs()?['body/CustomerCode']", create["item/CustomerCode"])
+        self.assertEqual("@triggerOutputs()?['body/PropertyCode']", create["item/PropertyCode"])
+        self.assertEqual("@triggerOutputs()?['body/WorkId']", create["item/RelatedWorkCode"])
         self.assertIn("max(union(createArray(0)", create["item/AfterServiceId"])
         serialized = json.dumps(self.handover, ensure_ascii=False)
+        for forbidden in (
+            "item/CustomerId", "item/PropertyId", "item/RelatedWorkId",
+            "item/Customer/", "item/Property/", "item/RelatedWork/",
+            "body/Customer/", "body/Property/", "body/RelatedWork/",
+            "body/CustomerId", "body/PropertyId", "body/RelatedWorkId",
+        ):
+            self.assertNotIn(forbidden, serialized, forbidden)
         self.assertNotIn("DeleteItem", serialized)
         self.assertNotIn("<placeholder>", serialized)
+
+    def test_handover_runbook_accepts_only_existing_code_columns(self):
+        step_six = self.runbook.split("6. ", 1)[1].split("\n7. ", 1)[0]
+        self.assertIn("`CustomerCode`・`PropertyCode`・`RelatedWorkCode`", step_six)
+        self.assertIn("元の工事の `CustomerCode`・`PropertyCode`・`WorkId`", step_six)
+        self.assertIn("Lookup、ID、または `RelatedWork` 列の値は受入条件に含めない", step_six)
+        for forbidden in ("CustomerId", "PropertyId", "RelatedWorkId"):
+            self.assertNotIn(forbidden, step_six)
 
 
 if __name__ == "__main__":
