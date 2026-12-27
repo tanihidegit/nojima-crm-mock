@@ -304,10 +304,10 @@ class GeneratorTests(Base):
         wh, op = by["WorkHistory"], by["Opportunities"]
         for v in (wh["顧客別工事履歴"], wh["進捗管理ボード"]):
             self.assertIn('<Geq><FieldRef Name="CompletedOn"/><Value Type="DateTime"><Today OffsetDays="-730"/>', v["caml"])
-            self.assertIn('<Neq><FieldRef Name="WorkStatus"/><Value Type="Text">引き渡し</Value></Neq>', v["caml"])
+            self.assertNotIn("<Neq", v["caml"])  # Neq禁止: 引き渡し以外のEq Or結合
         for v in (op["顧客別商談"], op["終了商談一覧"]):
             self.assertIn('<Today OffsetDays="-730"/>', v["caml"])
-            self.assertIn("成約", v["caml"])
+            self.assertIn("契約解除", v["caml"])  # 成約以外(進行中/失注/契約解除)はEqのOr結合で常に表示
         for lname in ("WorkHistory", "Opportunities"):
             arch = by[lname]["全件表示(アーカイブ含む)"]
             self.assertEqual([], arch["filters"])

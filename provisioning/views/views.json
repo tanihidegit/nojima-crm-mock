@@ -2,7 +2,7 @@
   "generator": "tools/views_gen/generate.py",
   "status": "unverified: not applied to or checked against any SharePoint tenant",
   "schemaSha256": "d0e220d39a2416e8f010183735c676e28bb88f7ddabfdcdaa3274bee37b85f53",
-  "specSha256": "4c1ae9c687618fa50365fa5eec000f08cc280b3ba06b12571bb4429715d66988",
+  "specSha256": "44f74cb926731f9e66ea7a7db47451755e338c9af4fb6f8eb68d81a0df43635f",
   "lists": [
     {
       "list": "CustomersV1",
@@ -628,8 +628,44 @@
             },
             {
               "field": "WorkStatus",
-              "op": "Neq",
-              "value": "引き渡し",
+              "op": "Eq",
+              "value": "図面確定",
+              "join": "Or"
+            },
+            {
+              "field": "WorkStatus",
+              "op": "Eq",
+              "value": "建築確認申請許可済み",
+              "join": "Or"
+            },
+            {
+              "field": "WorkStatus",
+              "op": "Eq",
+              "value": "デザイナー打合せ完了",
+              "join": "Or"
+            },
+            {
+              "field": "WorkStatus",
+              "op": "Eq",
+              "value": "発注会完了",
+              "join": "Or"
+            },
+            {
+              "field": "WorkStatus",
+              "op": "Eq",
+              "value": "着工",
+              "join": "Or"
+            },
+            {
+              "field": "WorkStatus",
+              "op": "Eq",
+              "value": "上棟",
+              "join": "Or"
+            },
+            {
+              "field": "WorkStatus",
+              "op": "Eq",
+              "value": "大工完了",
               "join": "Or"
             }
           ],
@@ -645,7 +681,7 @@
             }
           ],
           "rowLimit": 100,
-          "caml": "<Where><Or><Or><Geq><FieldRef Name=\"CompletedOn\"/><Value Type=\"DateTime\"><Today OffsetDays=\"-730\"/></Value></Geq><IsNull><FieldRef Name=\"CompletedOn\"/></IsNull></Or><Neq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">引き渡し</Value></Neq></Or></Where><OrderBy><FieldRef Name=\"CustomerCode\"/><FieldRef Name=\"CompletedOn\" Ascending=\"FALSE\"/></OrderBy>",
+          "caml": "<Where><Or><Or><Or><Or><Or><Or><Or><Or><Geq><FieldRef Name=\"CompletedOn\"/><Value Type=\"DateTime\"><Today OffsetDays=\"-730\"/></Value></Geq><IsNull><FieldRef Name=\"CompletedOn\"/></IsNull></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">図面確定</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">建築確認申請許可済み</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">デザイナー打合せ完了</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">発注会完了</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">着工</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">上棟</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">大工完了</Value></Eq></Or></Where><OrderBy><FieldRef Name=\"CustomerCode\"/><FieldRef Name=\"CompletedOn\" Ascending=\"FALSE\"/></OrderBy>",
           "specStatus": "EXISTS_IN_25",
           "safety": {
             "firstFilterField": "CompletedOn",
@@ -917,8 +953,44 @@
             },
             {
               "field": "WorkStatus",
-              "op": "Neq",
-              "value": "引き渡し",
+              "op": "Eq",
+              "value": "図面確定",
+              "join": "Or"
+            },
+            {
+              "field": "WorkStatus",
+              "op": "Eq",
+              "value": "建築確認申請許可済み",
+              "join": "Or"
+            },
+            {
+              "field": "WorkStatus",
+              "op": "Eq",
+              "value": "デザイナー打合せ完了",
+              "join": "Or"
+            },
+            {
+              "field": "WorkStatus",
+              "op": "Eq",
+              "value": "発注会完了",
+              "join": "Or"
+            },
+            {
+              "field": "WorkStatus",
+              "op": "Eq",
+              "value": "着工",
+              "join": "Or"
+            },
+            {
+              "field": "WorkStatus",
+              "op": "Eq",
+              "value": "上棟",
+              "join": "Or"
+            },
+            {
+              "field": "WorkStatus",
+              "op": "Eq",
+              "value": "大工完了",
               "join": "Or"
             }
           ],
@@ -930,7 +1002,7 @@
             }
           ],
           "rowLimit": 100,
-          "caml": "<Where><Or><Or><Geq><FieldRef Name=\"CompletedOn\"/><Value Type=\"DateTime\"><Today OffsetDays=\"-730\"/></Value></Geq><IsNull><FieldRef Name=\"CompletedOn\"/></IsNull></Or><Neq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">引き渡し</Value></Neq></Or></Where><GroupBy Collapse=\"TRUE\" GroupLimit=\"30\"><FieldRef Name=\"WorkStatus\"/></GroupBy><OrderBy><FieldRef Name=\"StartDate\"/></OrderBy>",
+          "caml": "<Where><Or><Or><Or><Or><Or><Or><Or><Or><Geq><FieldRef Name=\"CompletedOn\"/><Value Type=\"DateTime\"><Today OffsetDays=\"-730\"/></Value></Geq><IsNull><FieldRef Name=\"CompletedOn\"/></IsNull></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">図面確定</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">建築確認申請許可済み</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">デザイナー打合せ完了</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">発注会完了</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">着工</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">上棟</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">大工完了</Value></Eq></Or></Where><GroupBy Collapse=\"TRUE\" GroupLimit=\"30\"><FieldRef Name=\"WorkStatus\"/></GroupBy><OrderBy><FieldRef Name=\"StartDate\"/></OrderBy>",
           "specStatus": "PROPOSED",
           "safety": {
             "firstFilterField": "CompletedOn",
@@ -1128,8 +1200,20 @@
             },
             {
               "field": "Outcome",
-              "op": "Neq",
-              "value": "成約",
+              "op": "Eq",
+              "value": "進行中",
+              "join": "Or"
+            },
+            {
+              "field": "Outcome",
+              "op": "Eq",
+              "value": "失注",
+              "join": "Or"
+            },
+            {
+              "field": "Outcome",
+              "op": "Eq",
+              "value": "契約解除",
               "join": "Or"
             }
           ],
@@ -1145,7 +1229,7 @@
             }
           ],
           "rowLimit": 100,
-          "caml": "<Where><Or><Or><Geq><FieldRef Name=\"ExpectedCloseOn\"/><Value Type=\"DateTime\"><Today OffsetDays=\"-730\"/></Value></Geq><IsNull><FieldRef Name=\"ExpectedCloseOn\"/></IsNull></Or><Neq><FieldRef Name=\"Outcome\"/><Value Type=\"Text\">成約</Value></Neq></Or></Where><OrderBy><FieldRef Name=\"CustomerCode\"/><FieldRef Name=\"ExpectedCloseOn\"/></OrderBy>",
+          "caml": "<Where><Or><Or><Or><Or><Geq><FieldRef Name=\"ExpectedCloseOn\"/><Value Type=\"DateTime\"><Today OffsetDays=\"-730\"/></Value></Geq><IsNull><FieldRef Name=\"ExpectedCloseOn\"/></IsNull></Or><Eq><FieldRef Name=\"Outcome\"/><Value Type=\"Text\">進行中</Value></Eq></Or><Eq><FieldRef Name=\"Outcome\"/><Value Type=\"Text\">失注</Value></Eq></Or><Eq><FieldRef Name=\"Outcome\"/><Value Type=\"Text\">契約解除</Value></Eq></Or></Where><OrderBy><FieldRef Name=\"CustomerCode\"/><FieldRef Name=\"ExpectedCloseOn\"/></OrderBy>",
           "specStatus": "EXISTS_IN_25",
           "safety": {
             "firstFilterField": "ExpectedCloseOn",

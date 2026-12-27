@@ -96,8 +96,20 @@
         },
         {
           "field": "Outcome",
-          "op": "Neq",
-          "value": "成約",
+          "op": "Eq",
+          "value": "進行中",
+          "join": "Or"
+        },
+        {
+          "field": "Outcome",
+          "op": "Eq",
+          "value": "失注",
+          "join": "Or"
+        },
+        {
+          "field": "Outcome",
+          "op": "Eq",
+          "value": "契約解除",
           "join": "Or"
         }
       ],

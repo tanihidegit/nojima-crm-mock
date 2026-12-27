@@ -31,8 +31,44 @@
         },
         {
           "field": "WorkStatus",
-          "op": "Neq",
-          "value": "引き渡し",
+          "op": "Eq",
+          "value": "図面確定",
+          "join": "Or"
+        },
+        {
+          "field": "WorkStatus",
+          "op": "Eq",
+          "value": "建築確認申請許可済み",
+          "join": "Or"
+        },
+        {
+          "field": "WorkStatus",
+          "op": "Eq",
+          "value": "デザイナー打合せ完了",
+          "join": "Or"
+        },
+        {
+          "field": "WorkStatus",
+          "op": "Eq",
+          "value": "発注会完了",
+          "join": "Or"
+        },
+        {
+          "field": "WorkStatus",
+          "op": "Eq",
+          "value": "着工",
+          "join": "Or"
+        },
+        {
+          "field": "WorkStatus",
+          "op": "Eq",
+          "value": "上棟",
+          "join": "Or"
+        },
+        {
+          "field": "WorkStatus",
+          "op": "Eq",
+          "value": "大工完了",
           "join": "Or"
         }
       ],
@@ -236,8 +272,44 @@
         },
         {
           "field": "WorkStatus",
-          "op": "Neq",
-          "value": "引き渡し",
+          "op": "Eq",
+          "value": "図面確定",
+          "join": "Or"
+        },
+        {
+          "field": "WorkStatus",
+          "op": "Eq",
+          "value": "建築確認申請許可済み",
+          "join": "Or"
+        },
+        {
+          "field": "WorkStatus",
+          "op": "Eq",
+          "value": "デザイナー打合せ完了",
+          "join": "Or"
+        },
+        {
+          "field": "WorkStatus",
+          "op": "Eq",
+          "value": "発注会完了",
+          "join": "Or"
+        },
+        {
+          "field": "WorkStatus",
+          "op": "Eq",
+          "value": "着工",
+          "join": "Or"
+        },
+        {
+          "field": "WorkStatus",
+          "op": "Eq",
+          "value": "上棟",
+          "join": "Or"
+        },
+        {
+          "field": "WorkStatus",
+          "op": "Eq",
+          "value": "大工完了",
           "join": "Or"
         }
       ],
