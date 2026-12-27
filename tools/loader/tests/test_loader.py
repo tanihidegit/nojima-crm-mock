@@ -70,10 +70,10 @@ class DryRunTests(Workspace):
         rows, manifest = self.loaded()
         plan = loader.build_plan(rows, manifest, SITE)
         self.assertEqual("dry-run", plan["mode"])
-        self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Payments"], [l["list"] for l in plan["lists"]])
-        self.assertEqual([1, 2, 3, 4, 5], [l["order"] for l in plan["lists"]])
-        self.assertEqual([30, 30, 30, 30, 33], [l["rows"] for l in plan["lists"]])
-        self.assertEqual([30, 30, 30, 0, 0], [l["wouldCreate"] for l in plan["lists"]])   # ActivityLogs/Payments: plan-only, never written
+        self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Payments", "Opportunities", "Contracts"], [l["list"] for l in plan["lists"]])
+        self.assertEqual([1, 2, 3, 4, 5, 6, 7], [l["order"] for l in plan["lists"]])
+        self.assertEqual([30, 30, 30, 30, 33, 70, 11], [l["rows"] for l in plan["lists"]])
+        self.assertEqual([30, 30, 30, 0, 0, 0, 0], [l["wouldCreate"] for l in plan["lists"]])   # plan-only lists are never written
         self.assertEqual(30, len(plan["lists"][0]["ids"]))
         self.assertEqual(["C1001", "C1002", "C1003"], plan["lists"][0]["ids"][:3])
 
@@ -878,7 +878,8 @@ class ActivityLogsLoaderTests(Workspace):
 class RepoSampleTests(unittest.TestCase):
     def test_real_sample_validates_and_loads_into_fake(self):
         rows, manifest = loader.validate()  # also runs tools/dq/validate_seed.py when present
-        self.assertEqual({"CustomersV1": 30, "Properties": 30, "WorkHistory": 30, "ActivityLogs": 30, "Payments": 33}, manifest["rowCounts"])
+        self.assertEqual({"CustomersV1": 30, "Properties": 30, "WorkHistory": 30, "ActivityLogs": 30,
+                          "Payments": 33, "Opportunities": 70, "Contracts": 11}, manifest["rowCounts"])
         d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, d, True)
         allow = Path(d) / "allow.txt"
@@ -1006,10 +1007,6 @@ class CliRobustnessTests(Workspace):
         self.assertIn("could not be written", out)
 
 
-if __name__ == "__main__":
-    unittest.main(verbosity=1)
-
-
 class PaymentsLoaderTests(Workspace):
     """Payments (入金管理): plan-only list keyed PAY-NNNN; Lookups WorkHistory/CustomersV1 mirrored by WorkCode/CustomerCode."""
 
@@ -1036,8 +1033,8 @@ class PaymentsLoaderTests(Workspace):
         self.assertEqual({"WorkId": ("WorkHistory", "W00001"), "CustomerId": ("CustomersV1", "C1001")}, first["lookups"])
         self.assertEqual(("Currency", True), ("Currency", isinstance(first["fields"]["Amount"], int)))
         plan = loader.build_plan(rows, manifest, SITE)
-        last = plan["lists"][-1]
-        self.assertEqual(("Payments", 5, 33, 0, False), (last["list"], last["order"], last["rows"], last["wouldCreate"], last["executeSupported"]))
+        payment = plan["lists"][4]
+        self.assertEqual(("Payments", 5, 33, 0, False), (payment["list"], payment["order"], payment["rows"], payment["wouldCreate"], payment["executeSupported"]))
         c = FakeClient()
         loader.execute(c, SITE, APPROVAL)
         self.assertEqual(0, [x[1] for x in c.calls].count("Payments"))
@@ -1060,3 +1057,43 @@ class PaymentsLoaderTests(Workspace):
         self.assertNotIn("Amount", rows["Payments"][0]["fields"])   # Amount is optional since #231: blank is omitted
         self.fails_with("VALUE_INVALID", PaymentStatus="支払済")
         self.fails_with("VALUE_INVALID", PaymentType="頭金")
+
+
+class ContractsLoaderTests(Workspace):
+    """Contracts are plan-only until a separately approved production client exists."""
+
+    def edit(self, **cols):
+        p = self.sample / "contracts.csv"
+        with p.open(encoding="utf-8-sig", newline="") as fh:
+            rows = list(csv.DictReader(fh))
+            header = list(rows[0])
+        rows[0].update(cols)
+        with p.open("w", encoding="utf-8-sig", newline="") as fh:
+            w = csv.DictWriter(fh, fieldnames=header, lineterminator="\n")
+            w.writeheader()
+            w.writerows(rows)
+
+    def test_contract_lookups_are_loaded_into_plan_only_rows(self):
+        rows, manifest = self.loaded()
+        first = rows["Contracts"][0]
+        self.assertEqual("CON-00001", first["key"])
+        self.assertEqual({"CustomerLookup": ("CustomersV1", "C1007"),
+                          "OpportunityLookup": ("Opportunities", "OPP-0007"),
+                          "PropertyLookup": ("Properties", "B0012")}, first["lookups"])
+        plan = loader.build_plan(rows, manifest, SITE)
+        last = plan["lists"][-1]
+        self.assertEqual(("Contracts", 7, 11, 0, False),
+                         (last["list"], last["order"], last["rows"], last["wouldCreate"], last["executeSupported"]))
+
+    def test_contract_lookup_mirrors_and_opportunity_relationships_fail_closed(self):
+        self.edit(CustomerId="C1001")
+        codes, _ = self.codes()
+        self.assertIn("CODE_MIRROR_MISMATCH", codes)
+        self.setUp()
+        self.edit(CustomerId="C1001", CustomerLookup="C1001")
+        codes, _ = self.codes()
+        self.assertIn("CONTRACT_OPPORTUNITY_MISMATCH", codes)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)

@@ -3636,7 +3636,7 @@
           "displayName": "契約日",
           "type": "DateTime",
           "required": false,
-          "indexed": false,
+          "indexed": true,
           "unique": false,
           "choices": [],
           "lookupList": null,
@@ -3647,7 +3647,7 @@
           "displayName": "契約状態",
           "type": "Choice",
           "required": true,
-          "indexed": false,
+          "indexed": true,
           "unique": false,
           "choices": [
             "起案中",
@@ -3734,6 +3734,53 @@
             "TotalAmountIncTax"
           ],
           "rowLimit": 30
+        },
+        {
+          "name": "契約状態別ボード",
+          "viewType": "board",
+          "query": "<Where><IsNotNull><FieldRef Name=\"ContractStatus\"/></IsNotNull></Where><GroupBy Collapse=\"TRUE\"><FieldRef Name=\"ContractStatus\"/></GroupBy><OrderBy><FieldRef Name=\"ContractDate\" Ascending=\"FALSE\"/></OrderBy>",
+          "fields": [
+            "ContractId",
+            "Title",
+            "ContractStatus",
+            "CustomerLookup",
+            "OpportunityLookup",
+            "PropertyLookup",
+            "ContractDate",
+            "TotalAmountIncTax"
+          ],
+          "rowLimit": 100
+        },
+        {
+          "name": "顧客別契約一覧",
+          "query": "<OrderBy><FieldRef Name=\"CustomerLookup\"/><FieldRef Name=\"ContractDate\" Ascending=\"FALSE\"/></OrderBy>",
+          "fields": [
+            "ContractId",
+            "Title",
+            "CustomerId",
+            "CustomerLookup",
+            "OpportunityId",
+            "PropertyId",
+            "ContractStatus",
+            "ContractDate",
+            "TotalAmountIncTax"
+          ],
+          "rowLimit": 100
+        },
+        {
+          "name": "月別契約一覧",
+          "query": "<Where><IsNotNull><FieldRef Name=\"ContractDate\"/></IsNotNull></Where><OrderBy><FieldRef Name=\"ContractDate\" Ascending=\"FALSE\"/></OrderBy>",
+          "fields": [
+            "ContractId",
+            "Title",
+            "ContractDate",
+            "ContractStatus",
+            "CustomerLookup",
+            "OpportunityLookup",
+            "PropertyLookup",
+            "TotalAmountIncTax"
+          ],
+          "rowLimit": 100
         }
       ]
     },
