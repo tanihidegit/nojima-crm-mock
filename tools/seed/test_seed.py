@@ -29,7 +29,7 @@ TYPES = {"Text", "Note", "Choice", "DateTime", "Number", "Currency", "Lookup", "
 FIELD_KEYS = {"internalName", "displayName", "type", "required", "indexed", "unique", "choices", "lookupList", "lookupField"}
 LIMIT_KEYS = {"min", "max", "maxLength"}  # optional value limits (ActivityLogs only)
 AUTO_NUMBER_KEYS = {"prefix", "width", "mode", "retryLimit"}
-VIEW_KEYS = {"name", "query", "fields", "rowLimit"}
+VIEW_KEYS = {"name", "query", "fields", "rowLimit", "viewType"}
 LIST_KEYS = {"name", "internalName", "template", "fields", "views"}
 NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,31}$")
 SCHEMA_DOC = json.loads(SCHEMA.read_text(encoding="utf-8"))
@@ -133,7 +133,7 @@ class SchemaTests(unittest.TestCase):
             fnames = {f["internalName"] for f in l["fields"]} | {"Title"}
             for v in l["views"]:
                 have.add(v["name"])
-                self.assertEqual(set(v), VIEW_KEYS)
+                self.assertTrue(set(v) in (VIEW_KEYS, VIEW_KEYS - {"viewType"}))
                 self.assertIsInstance(v["rowLimit"], int)
                 self.assertTrue(0 < v["rowLimit"] <= 5000)
                 self.assertTrue(v["fields"] and set(v["fields"]) <= fnames, v["name"])
@@ -547,6 +547,8 @@ class OpportunitiesSampleTests(unittest.TestCase):
         customers = {r["CustomerId"] for r in self.read("customers.csv")}
         works = {r["WorkId"]: r["CustomerCode"] for r in self.read("work_history.csv")}
         self.assertEqual(len(rows), len({r["OpportunityId"] for r in rows}))
+        self.assertTrue(50 <= len(rows) <= 100, "manual verification sample is sized for list-view testing")
+        self.assertTrue(all(sum(1 for r in rows if r["Phase"] == phase) >= 7 for phase in self.PHASES))
         self.assertEqual(set(self.PHASES), {r["Phase"] for r in rows}, "every phase is represented")
         self.assertEqual(set(self.OUTCOMES), {r["Outcome"] for r in rows}, "every outcome is represented")
         self.assertEqual(set(self.LOST_REASONS), {r["LostReason"] for r in rows if r["LostReason"]}, "every lost reason is represented")
@@ -573,6 +575,56 @@ class OpportunitiesSampleTests(unittest.TestCase):
                     self.assertIn(r[k], f["choices"], k)
             if r["Probability"]:
                 self.assertTrue(0 <= int(r["Probability"]) <= 100)
+
+
+class ContractsSampleTests(unittest.TestCase):
+    """Contracts: generated fictional records mirror Customer/Opportunity/Property business keys."""
+
+    STATUSES = ["仮契約", "本契約", "契約済", "解約"]
+    RECOVERY = ["Pending", "Completed", "RecoveryRequired"]
+
+    @staticmethod
+    def read(name):
+        with open(SAMPLE / name, encoding="utf-8-sig", newline="") as fh:
+            return list(csv.DictReader(fh))
+
+    def test_schema_and_views(self):
+        contract = LISTS["Contracts"]
+        fields = {f["internalName"]: f for f in contract["fields"]}
+        self.assertEqual(self.STATUSES, fields["ContractStatus"]["choices"])
+        self.assertEqual("仮契約", fields["ContractStatus"]["default"])
+        self.assertEqual(("CustomersV1", "CustomerId"), (fields["CustomerLookup"]["lookupList"], fields["CustomerLookup"]["lookupField"]))
+        self.assertEqual(("Opportunities", "OpportunityId"), (fields["OpportunityLookup"]["lookupList"], fields["OpportunityLookup"]["lookupField"]))
+        self.assertEqual(("Properties", "PropertyId"), (fields["PropertyLookup"]["lookupList"], fields["PropertyLookup"]["lookupField"]))
+        views = {v["name"]: v for v in contract["views"]}
+        self.assertEqual({"すべての契約", "契約状態別ボード", "顧客別契約一覧", "月別契約一覧"}, set(views))
+        self.assertEqual("board", views["契約状態別ボード"]["viewType"])
+        self.assertIn('<GroupBy Collapse="TRUE"><FieldRef Name="ContractStatus"/></GroupBy>', views["契約状態別ボード"]["query"])
+
+    def test_sample_rows_are_referentially_consistent(self):
+        rows = self.read("contracts.csv")
+        customers = {r["CustomerId"] for r in self.read("customers.csv")}
+        properties = {r["PropertyId"]: r for r in self.read("properties.csv")}
+        opportunities = {r["OpportunityId"]: r for r in self.read("opportunities.csv")}
+        self.assertGreaterEqual(len(rows), 8)
+        self.assertEqual(set(self.STATUSES), {r["ContractStatus"] for r in rows})
+        self.assertEqual(set(self.RECOVERY), {r["NumberingRecoveryStatus"] for r in rows})
+        self.assertEqual(len(rows), len({r["ContractId"] for r in rows}))
+        self.assertEqual(len(rows), len({r["ClientRequestId"] for r in rows}))
+        for row in rows:
+            self.assertIn("(架空)", row["Title"])
+            self.assertRegex(row["ContractId"], r"^CON-[0-9]{5,}$")
+            self.assertIn(row["CustomerId"], customers)
+            self.assertIn(row["OpportunityId"], opportunities)
+            self.assertIn(row["PropertyId"], properties)
+            self.assertEqual(row["CustomerId"], row["CustomerLookup"])
+            self.assertEqual(row["OpportunityId"], row["OpportunityLookup"])
+            self.assertEqual(row["PropertyId"], row["PropertyLookup"])
+            opportunity = opportunities[row["OpportunityId"]]
+            self.assertEqual((row["CustomerId"], row["PropertyId"]), (opportunity["CustomerId"], opportunity["Property"]))
+            self.assertEqual(row["CustomerId"], properties[row["PropertyId"]]["CustomerCode"])
+            self.assertGreater(int(row["TotalAmountIncTax"]), 0)
+            date.fromisoformat(row["ContractDate"])
 
 
 class AfterServiceSampleTests(unittest.TestCase):

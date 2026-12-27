@@ -70,6 +70,14 @@ HEADERS = {
     "payments": ["Title", "PaymentId", "WorkId", "CustomerId", "WorkCode", "CustomerCode", "Opportunity", "OpportunityCode",
                  "PaymentType", "PaymentStatus", "InvoiceDate", "DueDate", "ReceivedDate", "Amount", "Source", "ReceivedAmount",
                  "PaymentMethod", "BankAccount", "Memo", "RunId", "GenerationId"],
+    "opportunities": ["Title", "OpportunityId", "CustomerId", "CustomerCode", "Phase", "Outcome", "LostReason",
+                      "WorkCategory", "SalesOwner", "YomiRank", "Probability", "ExpectedCloseOn", "DesiredTiming",
+                      "DecisionMaker", "LeadSource", "EstimatedAmount", "NextActionNote", "WorkId", "Property",
+                      "PropertyCode", "PaymentsCreationLock", "PaymentsLockToken", "WorkCreationLock", "LockToken",
+                      "SalesOwnerPerson"],
+    "contracts": ["Title", "ContractId", "ClientRequestId", "CustomerId", "OpportunityId", "PropertyId",
+                  "ContractDate", "ContractStatus", "TotalAmountIncTax", "CustomerLookup", "OpportunityLookup",
+                  "PropertyLookup", "NumberingRecoveryStatus"],
 }
 
 # ActivityLogs (Issue #95 Sprint 1).  Fictional activities; every Title/Summary/Note carries the (架空) marker.
@@ -87,6 +95,16 @@ ACT_OUTCOMES = {"訪問": ["成果あり", "情報収集", "不在", "継続"], 
                 "メール": ["情報収集", "継続", "その他"], "商談": ["成果あり", "情報収集", "継続"],
                 "契約": ["成果あり"], "その他": ["情報収集", "その他"]}
 ACT_NEXT = ["見積書を持参する", "資料を再送する", "日程を再調整する", "現地を再確認する", "提案内容を修正して説明する"]
+
+OPPORTUNITY_PHASES = ["1.資料請求/問い合わせ", "2.初回接客", "3.資金計画", "4.土地提案/決定",
+                      "5.プラン申込/概算見積り", "6.プラン修正/本見積り", "7.契約"]
+OPPORTUNITY_CATEGORIES = ["新築工事", "リフォーム工事(100万円以上)", "小口工事(100万円未満)",
+                          "増改築工事", "大規模リノベーション"]
+OPPORTUNITY_TIMINGS = ["すぐにでも", "半年以内", "1年以内", "2,3年以内", "未定"]
+OPPORTUNITY_SOURCES = ["WEB検索", "LINE", "Instagram", "YouTube", "知人の紹介", "業者からの紹介",
+                       "イエタッグ", "折込チラシ", "建築現場を見て", "その他"]
+CONTRACT_STATUSES = ["仮契約", "本契約", "契約済", "解約"]
+LEGACY_OPPORTUNITY_MAX = 18
 
 
 AGE_BAND_BASE_YEAR = 2026
@@ -156,6 +174,91 @@ def make_activities(customers, works, count=None, seed=SEED + 1):
                      "NextActionDate": nxt, "NextActionNote": ("%s(架空)" % r.choice(ACT_NEXT)) if has_next else "",
                      "Outcome": outcome, "ErrorCode": ""})
     rows.sort(key=lambda a: (a["ActivityDateTime"], a["CustomerId"], a["Title"]))
+    return rows
+
+
+def make_opportunities(customers, properties, existing_rows=(), target_count=70, seed=SEED + 2):
+    """Extend a sample with deterministic, fictional opportunities linked to its customers/properties.
+
+    Existing rows are preserved so hand-maintained WorkHistory reciprocal links remain intact.
+    New rows have no WorkHistory link; a contract is linked through its own Opportunity/Property lookups.
+    """
+    if target_count < len(existing_rows):
+        raise ValueError("target_count cannot remove existing opportunities")
+    r = random.Random(seed)
+    by_customer = {}
+    for prop in properties:
+        by_customer.setdefault(prop["CustomerCode"], []).append(prop)
+    eligible = [c for c in customers if by_customer.get(c["CustomerId"])]
+    if not eligible:
+        raise ValueError("opportunity generation needs customers with properties")
+    rows = [dict(row) for row in existing_rows]
+    used = {row["OpportunityId"] for row in rows}
+    occupied_properties = {row.get("Property") for row in rows if row.get("Property")}
+    start = max([int(row["OpportunityId"].split("-")[1]) for row in rows] or [0]) + 1
+    probabilities = [10, 20, 40, 50, 70, 85, 100]
+    for number in range(start, target_count + 1):
+        phase_index = (number - 1) % len(OPPORTUNITY_PHASES)
+        phase = OPPORTUNITY_PHASES[phase_index]
+        customer = eligible[(number - 1) % len(eligible)]
+        prop = by_customer[customer["CustomerId"]][(number - 1) % len(by_customer[customer["CustomerId"]])]
+        # Preserve the legacy sample's property history where this customer has
+        # another usable property.  This keeps generated opportunities from
+        # masking an existing lifecycle row during transition verification.
+        available = [p for p in by_customer[customer["CustomerId"]]
+                     if p["PropertyId"] not in occupied_properties]
+        if available:
+            prop = available[(number - 1) % len(available)]
+        outcome = "進行中"
+        lost_reason = ""
+        if number % 17 == 0:
+            outcome, lost_reason = "失注", ["融資不可", "競合", "家族の反対", "計画中止", "連絡不通", "その他"][number % 6]
+        elif number % 29 == 0:
+            outcome = "契約解除"
+        category = OPPORTUNITY_CATEGORIES[(number - 1) % len(OPPORTUNITY_CATEGORIES)]
+        oid = "OPP-%05d" % number
+        if oid in used:
+            raise ValueError("duplicate opportunity id")
+        rows.append({
+            "Title": "【%s】%s / %s" % (category, customer["Title"], phase),
+            "OpportunityId": oid, "CustomerId": customer["CustomerId"], "CustomerCode": customer["CustomerId"],
+            "Phase": phase, "Outcome": outcome, "LostReason": lost_reason, "WorkCategory": category,
+            "SalesOwner": customer["SalesRep"], "YomiRank": "Close" if outcome == "成約" else ["C", "C", "B", "B", "A", "A", "Close"][phase_index],
+            "Probability": "0" if outcome in ("失注", "契約解除") else str(probabilities[phase_index]),
+            "ExpectedCloseOn": (date(2026, 12, 1) + timedelta(days=number * 11)).isoformat(),
+            "DesiredTiming": OPPORTUNITY_TIMINGS[(number - 1) % len(OPPORTUNITY_TIMINGS)],
+            "DecisionMaker": ["本人", "夫婦", "法人代表", "親族"][number % 4],
+            "LeadSource": OPPORTUNITY_SOURCES[(number - 1) % len(OPPORTUNITY_SOURCES)],
+            "EstimatedAmount": str((80 + (number % 45) * 20) * 10000),
+            "NextActionNote": "次回提案の準備を進める(架空)", "WorkId": "",
+            "Property": prop["PropertyId"], "PropertyCode": prop["PropertyId"],
+            "PaymentsCreationLock": "", "PaymentsLockToken": "", "WorkCreationLock": "", "LockToken": "",
+            "SalesOwnerPerson": "",
+        })
+        occupied_properties.add(prop["PropertyId"])
+    return rows
+
+
+def make_contracts(opportunities, seed=SEED + 3):
+    """Create fictional contracts that mirror their opportunity's customer and property references."""
+    r = random.Random(seed)
+    candidates = [o for o in opportunities if o["Phase"] == "7.契約" and o["Property"]]
+    if not candidates:
+        raise ValueError("contract generation needs won phase-7 opportunities")
+    rows = []
+    for i, opp in enumerate(candidates, 1):
+        status = CONTRACT_STATUSES[(i - 1) % len(CONTRACT_STATUSES)]
+        rows.append({
+            "Title": "契約 %s (架空)" % opp["OpportunityId"],
+            "ContractId": "CON-%05d" % i,
+            "ClientRequestId": "contract-seed-%05d" % i,
+            "CustomerId": opp["CustomerId"], "OpportunityId": opp["OpportunityId"], "PropertyId": opp["Property"],
+            "ContractDate": (date(2026, 1, 15) + timedelta(days=i * 19)).isoformat(),
+            "ContractStatus": status, "TotalAmountIncTax": str((1200 + r.randint(0, 2400)) * 10000),
+            "CustomerLookup": opp["CustomerId"], "OpportunityLookup": opp["OpportunityId"],
+            "PropertyLookup": opp["Property"],
+            "NumberingRecoveryStatus": ["Completed", "Completed", "Pending", "RecoveryRequired"][i % 4],
+        })
     return rows
 
 
@@ -341,6 +444,8 @@ def main():
     ap.add_argument("--sample", default=str(here.parent.parent / "provisioning" / "sample"))
     ap.add_argument("--count", type=int, default=None, help="customers (default 1000); with --activity-only: activity rows (default 30)")
     ap.add_argument("--activity-only", action="store_true", help="write only the ActivityLogs sample CSV")
+    ap.add_argument("--deals-contracts-only", action="store_true",
+                    help="extend sample opportunities and regenerate linked fictional contracts")
     a = ap.parse_args()
     sample = Path(a.sample)
     if a.activity_only:
@@ -350,6 +455,19 @@ def main():
         rows = make_activities(cust, read_csv_rows(sample / "work_history.csv"), count=a.count or 30)
         write_csv(sample / "activity_logs.csv", HEADERS["activity_logs"], rows)
         print("activity_logs sample:", len(rows))
+        return
+    if a.deals_contracts_only:
+        customers = read_csv_rows(sample / "customers.csv")
+        properties = read_csv_rows(sample / "properties.csv")
+        # The committed first 18 rows have reciprocal WorkHistory links.  Rebuild
+        # only the generated extension so this command is deterministic on rerun.
+        existing = [row for row in read_csv_rows(sample / "opportunities.csv")
+                    if int(row["OpportunityId"].split("-")[1]) <= LEGACY_OPPORTUNITY_MAX]
+        opportunities = make_opportunities(customers, properties, existing, target_count=a.count or 70)
+        contracts = make_contracts(opportunities)
+        write_csv(sample / "opportunities.csv", HEADERS["opportunities"], opportunities)
+        write_csv(sample / "contracts.csv", HEADERS["contracts"], contracts)
+        print("opportunities:", len(opportunities), "contracts:", len(contracts))
         return
     data = generate(a.count or 1000)
     for k, rows in data.items():

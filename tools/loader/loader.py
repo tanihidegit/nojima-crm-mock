@@ -37,12 +37,21 @@ DATASETS = (
 PLAN_ONLY = (
     ("ActivityLogs", "activity_logs.csv", None),
     ("Payments", "payments.csv", "PaymentId"),
+    # These are validated with their lookup dependencies but remain plan-only:
+    # no production client is approved for either list.
+    ("Opportunities", "opportunities.csv", "OpportunityId"),
+    ("Contracts", "contracts.csv", "ContractId"),
 )
 ALL_DATASETS = DATASETS + PLAN_ONLY
 _LOADED_LISTS = {d[0] for d in ALL_DATASETS}
+_WRITABLE_LISTS = {d[0] for d in DATASETS}
 FICTION_MARKER = "架空"
 ID_RE = re.compile(r"[CBW][0-9]{4,}")
-KEY_RE = {"Payments": re.compile(r"PAY-[0-9]{4,}")}  # lists whose business key is not C/B/W + digits
+KEY_RE = {
+    "Payments": re.compile(r"PAY-[0-9]{4,}"),
+    "Opportunities": re.compile(r"OPP-[0-9]{4,}"),
+    "Contracts": re.compile(r"CON-[0-9]{5,}"),
+}  # lists whose business key is not C/B/W + digits
 PII_RE = re.compile(r"@|(?<![0-9])0[0-9]{1,4}-[0-9]{1,4}-[0-9]{3,4}(?![0-9])|〒|[0-9]{3}-[0-9]{4}")
 
 
@@ -193,13 +202,23 @@ def validate(schema_path=DEFAULT_SCHEMA, sample_dir=DEFAULT_SAMPLE, use_dq=None)
     # referential integrity (parents first, in load order)
     prop_customer = {r["key"]: r["lookups"].get("Customer", (None, None))[1] for r in out["Properties"]}
     work_customer = {r["key"]: r["lookups"].get("Customer", (None, None))[1] for r in out["WorkHistory"]}
-    for name in ("Properties", "WorkHistory", "ActivityLogs", "Payments"):
+    opportunity_customer = {r["key"]: r["lookups"].get("CustomerId", (None, None))[1]
+                            for r in out["Opportunities"]}
+    opportunity_property = {r["key"]: r["lookups"].get("Property", (None, None))[1]
+                            for r in out["Opportunities"]}
+    for name in ("Properties", "WorkHistory", "ActivityLogs", "Payments", "Opportunities", "Contracts"):
         for r in out[name]:
             row = r["_row"]
             for fname, (plist, pkey) in r["lookups"].items():
                 if pkey not in keys.get(plist, ()):
                     findings.append(("ORPHAN_REFERENCE", name, r["key"]))
-            mirrors = (("CustomerId", "CustomerCode"), ("WorkId", "WorkCode")) if name == "Payments" else (("Customer", "CustomerCode"), ("Property", "PropertyCode"))
+            if name == "Payments":
+                mirrors = (("CustomerId", "CustomerCode"), ("WorkId", "WorkCode"))
+            elif name == "Contracts":
+                mirrors = (("CustomerLookup", "CustomerId"), ("OpportunityLookup", "OpportunityId"),
+                           ("PropertyLookup", "PropertyId"))
+            else:
+                mirrors = (("Customer", "CustomerCode"), ("Property", "PropertyCode"))
             for fname, code in mirrors:
                 if fname in r["lookups"] and (row.get(code) or "") != r["lookups"][fname][1]:
                     findings.append(("CODE_MIRROR_MISMATCH", name, r["key"]))
@@ -211,6 +230,16 @@ def validate(schema_path=DEFAULT_SCHEMA, sample_dir=DEFAULT_SAMPLE, use_dq=None)
                 pk = r["lookups"]["Property"][1]
                 if pk in prop_customer and prop_customer[pk] != r["lookups"].get("Customer", (None, None))[1]:
                     findings.append(("PROPERTY_CUSTOMER_MISMATCH", name, r["key"]))
+            if name == "Opportunities" and "Property" in r["lookups"]:
+                pk = r["lookups"]["Property"][1]
+                if pk in prop_customer and prop_customer[pk] != r["lookups"].get("CustomerId", (None, None))[1]:
+                    findings.append(("PROPERTY_CUSTOMER_MISMATCH", name, r["key"]))
+            if name == "Contracts" and "OpportunityLookup" in r["lookups"]:
+                oid = r["lookups"]["OpportunityLookup"][1]
+                customer = r["lookups"].get("CustomerLookup", (None, None))[1]
+                prop = r["lookups"].get("PropertyLookup", (None, None))[1]
+                if oid in opportunity_customer and (customer != opportunity_customer[oid] or prop != opportunity_property[oid]):
+                    findings.append(("CONTRACT_OPPORTUNITY_MISMATCH", name, r["key"]))
 
     # reuse the data-quality gate from PR #36 when present and checking the repo's own inputs
     dq_path = ROOT / "tools" / "dq" / "validate_seed.py"
@@ -330,12 +359,17 @@ def _load(rows, client):
     for name, _, _ in DATASETS:
         s = summary[name] = {"attempted": 0, "created": 0, "skippedIdentical": 0, "conflicts": 0, "failed": 0}
         for r in rows[name]:
+            # Optional links to plan-only lists are deliberately not emitted by
+            # the approved writer; keep the wire hash aligned with that payload.
+            writable_lookups = {field: parent for field, parent in r["lookups"].items()
+                                if parent[0] in _WRITABLE_LISTS}
+            writable_hash = row_hash(r["fields"], writable_lookups)
             ok, existing = _attempt(client.get_row_hash, name, r["key"])
             if not ok:
                 raise LoaderError("preflight read failed", [("PREFLIGHT_FAILED", name, r["key"])])
             if existing is None:
-                todo.append((name, r))
-            elif existing == r["hash"]:
+                todo.append((name, r, writable_lookups, writable_hash))
+            elif existing == writable_hash:
                 s["skippedIdentical"] += 1
             else:
                 s["conflicts"] += 1
@@ -343,10 +377,10 @@ def _load(rows, client):
     if conflicts:
         raise LoaderError("conflicting existing items; nothing was written", conflicts)
 
-    for name, r in todo:  # already in dependency order
+    for name, r, writable_lookups, writable_hash in todo:  # already in dependency order
         s = summary[name]
         s["attempted"] += 1
-        ok, _ = _attempt(client.create_item, name, r["key"], r["fields"], r["lookups"], r["hash"])
+        ok, _ = _attempt(client.create_item, name, r["key"], r["fields"], writable_lookups, writable_hash)
         if not ok:
             s["failed"] += 1
             raise LoaderError("write failed; later items were not attempted", [("WRITE_FAILED", name, r["key"])])

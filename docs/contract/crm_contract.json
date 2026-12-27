@@ -2969,7 +2969,7 @@
           "name": "ContractDate",
           "type": "DateTime",
           "required": false,
-          "indexed": false,
+          "indexed": true,
           "unique": false,
           "choices": [],
           "lookupList": null,
@@ -2979,12 +2979,13 @@
           "name": "ContractStatus",
           "type": "Choice",
           "required": true,
-          "indexed": false,
+          "indexed": true,
           "unique": false,
           "choices": [
-            "起案中",
+            "仮契約",
+            "本契約",
             "契約済",
-            "取消"
+            "解約"
           ],
           "lookupList": null,
           "lookupField": null
