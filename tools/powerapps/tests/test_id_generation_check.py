@@ -31,20 +31,23 @@ class IdGenerationChecks(unittest.TestCase):
                     field.get("autoNumber"),
                 )
 
-    def test_canvas_creation_routes_delegate_to_the_managed_id_adapter(self):
+    def test_canvas_creation_routes_use_max_plus_one_without_flow(self):
+        """Flow-free Max+1 routes; prefixes follow lists.json (Opportunities = OPP-)."""
         for version in ("p1_export_v40", "p1_export_v41", "p1_export_v42"):
             with self.subTest(version=version):
-                customer = (ROOT / "docs" / "powerapps" / version / "Screen3.fx.yaml").read_text(encoding="utf-8")
-                property_screen = (ROOT / "docs" / "powerapps" / version / "Screen1.fx.yaml").read_text(encoding="utf-8")
-                self.assertIn('CRM_ID_AllocateAndCreate.Run("CustomersV1"', customer)
-                self.assertIn('CRM_ID_AllocateAndCreate.Run("Properties"', property_screen)
-                self.assertNotIn("With({_latest: First(SortByColumns('顧客V1(検証用)'", customer)
-                self.assertNotIn('First(SortByColumns(物件, "PropertyId"', property_screen)
+                base = ROOT / "docs" / "powerapps" / version
+                customer = (base / "Screen3.fx.yaml").read_text(encoding="utf-8")
+                property_screen = (base / "Screen1.fx.yaml").read_text(encoding="utf-8")
+                self.assertIn('"C" & Text(', customer)
+                self.assertIn('"B" & Text(', property_screen)
+                self.assertNotIn("CRM_ID_AllocateAndCreate", customer)
+                self.assertNotIn("CRM_ID_AllocateAndCreate", property_screen)
         for version in ("p1_export_v40", "p1_export_v41"):
             with self.subTest(version=version):
                 opportunity = (ROOT / "docs" / "powerapps" / version / "Screen2.fx.yaml").read_text(encoding="utf-8")
-                self.assertIn('CRM_ID_AllocateAndCreate.Run("Opportunities"', opportunity)
-                self.assertNotIn('Max(Filter(商談', opportunity)
+                self.assertNotIn("CRM_ID_AllocateAndCreate", opportunity)
+                self.assertIn('"OPP-" & Text(_max + 1, "0000")', opportunity)
+                self.assertIn("Mid(商談ID, 5, 10)", opportunity)
                 self.assertNotIn('"OP-"', opportunity)
 
     def test_customer_property_and_contract_routes_do_not_accept_a_typed_business_id(self):
@@ -52,18 +55,14 @@ class IdGenerationChecks(unittest.TestCase):
         self.assertIn('ContractId: "CT-" & Text(_fresh.ID)', contract)
         self.assertIn("Set(varClientRequestId, Text(GUID()))", contract)
 
-    def test_published_v77_opportunity_route_is_fail_closed_and_uses_the_shared_adapter(self):
-        """Guard the actual published-v77 source, not only older exported screens."""
+    def test_published_v77_opportunity_route_uses_max_plus_one_with_opp_prefix(self):
         screen = (ROOT / "docs" / "powerapps" / "screen2_salesowner_v77" / "Screen2.published-v77-20261226.fx.yaml").read_text(encoding="utf-8")
-        self.assertIn('CRM_ID_AllocateAndCreate.Run(', screen)
-        self.assertIn('"Opportunities"', screen)
-        self.assertIn('CustomerItemId: DataCardValue2.Selected.Id', screen)
-        self.assertIn('IsBlank(_result) || IsBlank(_result.businessId)', screen)
-        self.assertIn('IDなしでは登録していません', screen)
-        self.assertNotIn('Defaults(商談)', screen)
-        self.assertNotIn('Patch(\n                                            商談,', screen)
-        self.assertNotIn('StartsWith(商談ID, "OP-")', screen)
-        self.assertNotIn('"OP-" & Text(', screen)
+        self.assertNotIn("CRM_ID_AllocateAndCreate", screen)
+        self.assertIn('StartsWith(商談ID, "OPP-")', screen)
+        self.assertIn('"OPP-" & Text(_nextNum, "0000")', screen)
+        self.assertIn("Mid(_latestId, 5, 10)", screen)
+        self.assertIn("商談IDの採番が競合しました", screen)
+        self.assertNotIn('"OP-"', screen)
 
     def test_validation_adapter_binding_is_sandbox_only_and_has_lookup_mappings(self):
         binding = json.loads((ROOT / "docs" / "notifications" / "flows" / "crm_id_allocate_and_create_validation.binding.json").read_text(encoding="utf-8"))
