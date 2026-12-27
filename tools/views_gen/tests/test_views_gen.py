@@ -278,7 +278,9 @@ class GeneratorTests(Base):
         views = {entry["list"]: entry["views"] for entry in self.views["lists"]}["AfterService"]
         board = next(v for v in views if v["name"] == "点検予定ボード")
         self.assertEqual(("board", "InspectionClass"), (board["viewType"], board["groupBy"]))
-        self.assertEqual([{"field": "Category", "op": "Eq", "value": "定期点検"}], board["filters"])
+        self.assertEqual([{"field": "Category", "op": "Eq", "value": "定期点検"},
+                          {"field": "ScheduledOn", "op": "Geq", "value": {"today_offset_days": 0}},
+                          {"field": "ScheduledOn", "op": "Leq", "value": {"today_offset_days": 365}}], board["filters"])
         for col in ("Title", "CustomerCode", "PropertyCode", "ScheduledOn", "Status"):
             self.assertIn(col, board["fields"])
         field = next(f for f in self.lists["AfterService"]["fields"] if f["internalName"] == "InspectionClass")
