@@ -713,18 +713,15 @@ Screen2 As screen:
                     Refresh(商談);
                     With(
                         {
-                            _latestId: First(
-                                SortByColumns(
-                                    Filter(商談, StartsWith(商談ID, "OPP-")),
-                                    "OpportunityId",
-                                    SortOrder.Descending
-                                )
-                            ).商談ID,
+                            _max: Max(
+                                Filter(商談, StartsWith(商談ID, "OPP-")),
+                                IfError(Value(Mid(商談ID, 5, 10)), 0)
+                            ),
                             _code: LookUp('顧客V1(検証用)', ID = DataCardValue2.Selected.Id).顧客ID
                         },
                         With(
                             {
-                                _nextNum: If(IsBlank(_latestId), 0, IfError(Value(Mid(_latestId, 5, 10)), 0)) + 1
+                                _nextNum: _max + 1
                             },
                             With(
                                 {_id: "OPP-" & Text(_nextNum, "00000")},

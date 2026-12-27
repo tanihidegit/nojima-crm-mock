@@ -1149,7 +1149,7 @@
           "choices": [],
           "autoNumber": {
             "prefix": "OPP-",
-            "width": 4,
+            "width": 5,
             "mode": "tenant-adapter-retry-required",
             "retryLimit": 3
           },
