@@ -5,43 +5,32 @@
 > プレフィックスは `lists.json` 準拠（顧客 `C`+4桁 / 物件 `B`+4桁 / 商談 `OPP-`+5桁）。公開済み検証 v01 の読み取り取得物も `OPP-00001` 形式を使用する。
 > 競合時は既存の重複チェックで通知し再押下させる（同時登録は稀なため追加リトライなし）。
 > `lists.json` の `autoNumber.mode=tenant-adapter-retry-required` と retryLimit は CI ツール用契約として維持し、商談の最小桁数だけを公開済み検証 v01 に合わせて5へ更新する。
-> 以下の Power Apps 側の記述はこの方針で置き換えられる。
+> この文書内の旧来のアダプター委譲・`Run(...)` 記述は現行方針ではない。
 
-Power Apps の顧客・物件・商談の新規作成は、画面内の `Max+1` ではなく、この
-アダプターにのみ委譲する。実装コアは
-[`tools/crm_intake/tenant_adapter.py`](../../tools/crm_intake/tenant_adapter.py) の
-`allocate_and_create` であり、Power Automate から呼ぶサービス/承認済み接続は
-同じ入出力・失敗コードを守る。
+## 現行状態
 
-## 入力・出力
+`CRM_ID_AllocateAndCreate` Flow は未作成であり、Canvas からの
+`CRM_ID_AllocateAndCreate.Run(...)` 呼出、承認済み接続、Flow 権限はいずれも存在しない。
+[`tools/crm_intake/tenant_adapter.py`](../../tools/crm_intake/tenant_adapter.py) は CI 用のローカル契約実装で、
+テナントにデプロイ済みのFlowや接続先を表さない。
 
-| 入力 | 内容 |
-|---|---|
-| `listName` | `CustomersV1` / `Properties` / `Opportunities` 等、SSOTに `autoNumber` があるリスト |
-| `payloadJson` | ID列を含まない作成値。Lookup は item IDで渡し、アダプターが `*Code` をミラーする。 |
+## 現行のCanvas採番
 
-成功時は `{ "businessId": "C10000" }` のように確定業務IDを返す。IDを含む入力、
-Lookup/Code不整合、必須参照の欠落、4回目の一意競合は失敗にし、既存行を更新しない。
+1. `Refresh(商談)` の後、`StartsWith(商談ID, "OPP-")` の候補を読む。
+2. 候補が500件以上なら保存を fail-closed する。`Mid`/`Value` による数値suffix変換は
+   SharePoint に委任できず、最小のアプリ行取得上限である500件以上では全件最大値を保証できないためである。
+   画面は管理者へサーバー側採番方式の導入を依頼するエラーを表示し、`Patch` を実行しない。
+3. 候補が500件未満の場合だけ、全候補の `Value(Mid(商談ID, 5, 10))` の数値 `Max` に1を加え、
+   `OPP-` + 最低5桁で作成する。文字列の降順は使わないため、`OPP-0001` と `OPP-00002` の混在では
+   次番は `OPP-00003` となる。
+4. 生成候補が既存の `商談ID` と重なる場合は保存せず、利用者に再押下を求める。この方式には
+   自動リトライがなく、同時登録の競合を解消しない。
 
-## 採番・競合処理
+既存の4桁／5桁IDは再採番・更新しない。Power Apps Studioでの保存・公開、SharePointの実データ、
+権限、実テナント接続はこのリポジトリ変更の対象外である。
 
-1. リストを再読取し、SSOTの prefix と数値suffixで最大値を算出する。文字列ソートは使わないため、`C9999` の次は `C10000`、`B9999` の次は `B10000` になる。
-2. required / indexed / unique のID列を含めて作成する。
-3. HTTP 409 / 一意制約違反なら最大3回、必ず再読取して候補を作り直す。4回目は `ID_ALLOCATION_RETRY_EXHAUSTED` で停止する。
-4. 成功以外で既存行へのPatch・再採番・自動修正を行わない。
+## 将来のサーバー側採番
 
-## Power Apps 側
-
-`p1_export_v40` / `v41`、および公開済み検証 v01 の v77 Screen2 の商談新規作成は
-`CRM_ID_AllocateAndCreate.Run(...)` を呼ぶ。編集時は従来どおり対象行を更新できるが、
-業務IDを送らず変更もしない。v77 は Flow が未接続・失敗・業務ID空欄のいずれでも
-直接 Patch へフォールバックせず、IDなし登録を禁止する。
-
-検証環境への接続先・Canvas payload の対応は
-[`crm_id_allocate_and_create_validation.binding.json`](../notifications/flows/crm_id_allocate_and_create_validation.binding.json)
-で固定する。これは `nojima-crm-sandbox` 専用で、`Properties.CustomerItemId → Customer / CustomerCode` と
-`Opportunities.CustomerItemId → CustomerId / CustomerCode` を Flow 側で検証する。接続先を別環境へ
-置換する変更、本番公開、権限変更はこの契約の対象外である。
-
-この文書とコードは sandbox 用の実装契約であり、実テナントへの接続・公開・既存データ
-更新は含まない。適用には独立レビュー、PO承認、sandboxでの競合試験が必要である。
+500件以上の候補を扱うには、サーバー側で全件を安全に走査・採番できる実装が必要である。
+将来 Flow またはサービスを導入する場合は、専用の設計・権限レビュー・独立テストを行い、
+Canvas 側の `Run(...)` 呼出を追加する前に別途承認を得る。

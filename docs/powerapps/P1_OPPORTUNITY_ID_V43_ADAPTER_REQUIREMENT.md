@@ -9,7 +9,7 @@
 
 ## 状態
 
-リポジトリ上の Canvas エクスポートは Flow を呼ばず、画面内で数値 suffix の全件 `Max+1` を計算する。
+リポジトリ上の Canvas エクスポートは Flow を呼ばず、候補が500件未満のときだけ画面内で数値 suffix の全件 `Max+1` を計算する。
 Power Apps Studio での保存・公開、SharePoint の既存行更新、本番操作は含まない。
 
 ## 検出事項
@@ -23,9 +23,11 @@ SSOT `Opportunities.OpportunityId` と公開済み検証 v01 の正規形式は 
 商談の新規作成は、画面で次の Flow 無しの `Max+1` 方式を使う。テナントアダプター／Power Automate は
 未作成であり、この経路には存在しない。
 
-1. `Refresh(商談)` の後、`StartsWith(商談ID, "OPP-")` の全行から
-   `IfError(Value(Mid(商談ID, 5, 10)), 0)` を取り、`Max` で数値 suffix を求める。
-2. `OPP-` + `Text(_max + 1, "00000")` を生成する。既存の4桁／5桁 IDは再採番・更新しない。
+1. `Refresh(商談)` の後、`StartsWith(商談ID, "OPP-")` の候補件数が500件以上なら、保存を停止する。
+   `Mid`/`Value` の数値suffix変換は SharePoint 非委任のため、最小行取得上限の500件以上では
+   全件最大値を保証できない。画面は管理者へサーバー側採番方式の導入を依頼する明確なエラーを表示し、`Patch` を実行しない。
+2. 候補が500件未満の場合のみ、全候補から `IfError(Value(Mid(商談ID, 5, 10)), 0)` を取り、
+   `Max` で数値 suffix を求める。`OPP-` + `Text(_max + 1, "00000")` を生成し、既存の4桁／5桁 IDは再採番・更新しない。
 3. 生成候補が既存の `商談ID` と重なる場合は保存せず通知し、利用者に再押下を求める。
    この画面内方式には自動リトライがないため、同時登録の競合を解消しない。
 4. `CustomerId` Lookup を必須とし、`CustomerCode` は参照先 `CustomerId` からのみ
