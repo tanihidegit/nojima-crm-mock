@@ -39,7 +39,7 @@
         },
         "Condition_Canonical_Links_And_Eligible_Opportunity": {
           "type": "If",
-          "expression": "@and(equals(length(body('Get_Opportunity')?['value']),1),equals(length(body('Get_Property')?['value']),1),equals(first(body('Get_Opportunity')?['value'])?['CustomerCode'],triggerOutputs()?['body/CustomerId']),equals(first(body('Get_Opportunity')?['value'])?['PropertyCode'],triggerOutputs()?['body/PropertyId']),equals(first(body('Get_Property')?['value'])?['CustomerCode'],triggerOutputs()?['body/CustomerId']),empty(first(body('Get_Opportunity')?['value'])?['WorkId']),not(equals(first(body('Get_Opportunity')?['value'])?['Outcome']?['Value'],'失注')),not(equals(first(body('Get_Opportunity')?['value'])?['Outcome']?['Value'],'契約解除'))) ",
+          "expression": "@and(equals(length(body('Get_Opportunity')?['value']),1),equals(length(body('Get_Property')?['value']),1),equals(first(body('Get_Opportunity')?['value'])?['CustomerCode'],triggerOutputs()?['body/CustomerId']),equals(first(body('Get_Opportunity')?['value'])?['PropertyCode'],triggerOutputs()?['body/PropertyId']),equals(first(body('Get_Property')?['value'])?['CustomerCode'],triggerOutputs()?['body/CustomerId']),empty(first(body('Get_Opportunity')?['value'])?['WorkId']),not(equals(first(body('Get_Opportunity')?['value'])?['Outcome']?['Value'],'失注')),not(equals(first(body('Get_Opportunity')?['value'])?['Outcome']?['Value'],'契約解除')))",
           "actions": {
             "Update_Opportunity_To_Won": {
               "type": "OpenApiConnection",
