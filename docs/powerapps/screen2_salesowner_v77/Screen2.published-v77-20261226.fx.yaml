@@ -727,7 +727,7 @@ Screen2 As screen:
                                 _nextNum: If(IsBlank(_latestId), 0, IfError(Value(Mid(_latestId, 5, 10)), 0)) + 1
                             },
                             With(
-                                {_id: "OPP-" & Text(_nextNum, "0000")},
+                                {_id: "OPP-" & Text(_nextNum, "00000")},
                                 If(
                                     IsBlank(_code),
                                     Notify("顧客IDを解決できません。登録を中止しました。", NotificationType.Error, 6000),

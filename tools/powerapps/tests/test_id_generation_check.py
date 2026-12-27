@@ -14,7 +14,7 @@ class IdGenerationChecks(unittest.TestCase):
             "CustomersV1": ("CustomerId", "C", 4),
             "Properties": ("PropertyId", "B", 4),
             "WorkHistory": ("WorkId", "W", 5),
-            "Opportunities": ("OpportunityId", "OPP-", 4),
+            "Opportunities": ("OpportunityId", "OPP-", 5),
             "AfterService": ("AfterServiceId", "AS-", 4),
             "Vendors": ("VendorId", "V", 4),
             "SubcontractAssignments": ("AssignmentId", "SA-", 4),
@@ -46,7 +46,7 @@ class IdGenerationChecks(unittest.TestCase):
             with self.subTest(version=version):
                 opportunity = (ROOT / "docs" / "powerapps" / version / "Screen2.fx.yaml").read_text(encoding="utf-8")
                 self.assertNotIn("CRM_ID_AllocateAndCreate", opportunity)
-                self.assertIn('"OPP-" & Text(_max + 1, "0000")', opportunity)
+                self.assertIn('"OPP-" & Text(_max + 1, "00000")', opportunity)
                 self.assertIn("Mid(商談ID, 5, 10)", opportunity)
                 self.assertNotIn('"OP-"', opportunity)
 
@@ -59,7 +59,7 @@ class IdGenerationChecks(unittest.TestCase):
         screen = (ROOT / "docs" / "powerapps" / "screen2_salesowner_v77" / "Screen2.published-v77-20261226.fx.yaml").read_text(encoding="utf-8")
         self.assertNotIn("CRM_ID_AllocateAndCreate", screen)
         self.assertIn('StartsWith(商談ID, "OPP-")', screen)
-        self.assertIn('"OPP-" & Text(_nextNum, "0000")', screen)
+        self.assertIn('"OPP-" & Text(_nextNum, "00000")', screen)
         self.assertIn("Mid(_latestId, 5, 10)", screen)
         self.assertIn("商談IDの採番が競合しました", screen)
         self.assertNotIn('"OP-"', screen)

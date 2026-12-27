@@ -1,5 +1,10 @@
 # CRM ID自動生成 総点検（2026-12-26）
 
+> **2026-12-27 追補**: 公開済み検証 v01 の読み取り取得物で商談IDが
+> `OPP-00001`（5桁）であることを確認したため、リポジトリ正本の
+> `Opportunities.OpportunityId` も最低5桁へ更新した。以下の商談行・検証記述は
+> この追補後の現行契約を示し、既存4桁IDの再採番は行わない。
+
 ## 結論
 
 ユーザーが新規作成する連番業務IDは、SSOT
@@ -18,7 +23,7 @@ Power Apps/Power Automate アダプターがこの契約を実装するまで、
 |---|---|---|---|---|
 | 顧客 (`CustomersV1` / 顧客カルテ) | `CustomerId` | `C` + 最低4桁 | 新規顧客作成 | 修正済み（Canvas は採番アダプターへ委譲） |
 | 物件 (`Properties` / 顧客カルテ) | `PropertyId` | `B` + 最低4桁 | 新規物件作成 | 修正済み（Canvas は採番アダプターへ委譲） |
-| 商談 (`Opportunities` / P1 Screen2) | `OpportunityId` | `OPP-` + 最低4桁 | 新規商談作成 | 修正済み（旧 `OP-` の画面内採番をアダプターへ置換） |
+| 商談 (`Opportunities` / P1 Screen2) | `OpportunityId` | `OPP-` + 最低5桁 | 新規商談作成 | 公開済み検証 v01 と統一済み（Flow無しの Max+1、競合時は再押下を通知） |
 | 工事履歴 (`WorkHistory` / 承認済み入力アダプター) | `WorkId` | `W` + 最低5桁 | 新規工事作成 | 既存（採番契約・再試行モデルあり） |
 | アフター (`AfterService` / 承認済み入力アダプター) | `AfterServiceId` | `AS-` + 最低4桁 | 新規アフター作成 | 既存（採番契約・再試行モデルあり） |
 | 業者・設備メーカー (`Vendors`) | `VendorId` | `V` + 最低4桁 | 新規業者/メーカー作成 | 修正済み（採番契約・入力ゲート追加） |
@@ -38,13 +43,13 @@ Power Apps/Power Automate アダプターがこの契約を実装するまで、
 
 ## 検証
 
-- `tools/crm_intake/tests/test_intake.py` で10種類の連番業務IDについて、空IDからの生成、手入力拒否、Lookup/Codeミラー、一意競合の最大3回再試行、既存顧客・物件を更新しないことを確認する。さらに `C9999` / `B9999` / `OPP-9999` の同時競合を模し、数値順の再読取後に `10000` / `10001` を採番することを確認する。
-- `tools/powerapps/tests/test_id_generation_check.py` で顧客・物件・商談の全Canvas作成経路が採番アダプターを呼び、クライアント側 `Max+1` を含まないこと、契約 v76 の `CT-` + item ID と GUID 冪等性キーを静的検査する。
+- `tools/crm_intake/tests/test_intake.py` で10種類の連番業務IDについて、空IDからの生成、手入力拒否、Lookup/Codeミラー、一意競合の最大3回再試行、既存顧客・物件を更新しないことを確認する。さらに `C9999` / `B9999` / `OPP-99999` の同時競合を模し、数値順の再読取後に顧客・物件は `10000` / `10001`、商談は `100000` / `100001` を採番することを確認する。
+- `tools/powerapps/tests/test_id_generation_check.py` で顧客・物件・商談のCanvas作成経路が公開済み検証 v01 と同じ最小桁数を使用し、契約 v76 の `CT-` + item ID と GUID 冪等性キーを静的検査する。
 - 実SharePoint、Power Apps Studio公開、既存行の更新は実施しない。sandboxへの適用は、独立レビュー・PO承認・競合409受入試験後に限る。
 
-公開記録 v40 / export v41 / v42 のソースはアダプター呼出へ更新済みである。Studioで
-Flow接続を保存・公開するまでは実テナントへ反映されないため、新規作成は承認済み
-アダプターを通す運用を維持する。
+公開記録 v40 / export v41 / v42 および v77 のリポジトリソースは、公開済み検証 v01 と同じ
+`OPP-` + 最低5桁へ更新した。Power Apps Studio、SharePoint、Flow の保存・公開は本書の範囲外であり、
+この記録は公開済みアプリを変更するものではない。
 
 ## レビュー上の注意
 
