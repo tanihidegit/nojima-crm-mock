@@ -734,11 +734,11 @@ class ActivityLogsTests(unittest.TestCase):
 
     def test_existing_lists_are_untouched(self):
         doc = json.loads(C.SCHEMA_PATH.read_text(encoding="utf-8-sig"))
-        self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService", "Vendors", "SubcontractAssignments", "Payments", "MonthlyPaymentsSnapshot", "MonthlyPaymentsSnapshotLine", "CustomerImportLedger", "PropertyEquipment", "PropertyInspection", "Contracts", "OpportunityCategoryMaster"], [l["internalName"] for l in doc["lists"]])
+        self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService", "Vendors", "SubcontractAssignments", "Payments", "MonthlyPaymentsSnapshot", "MonthlyPaymentsSnapshotLine", "CustomerImportLedger", "PropertyEquipment", "PropertyInspection", "Contracts", "OpportunityCategoryMaster", "InternalStaffMaster"], [l["internalName"] for l in doc["lists"]])
         by = {l["internalName"]: l for l in doc["lists"]}
         self.assertEqual({"CustomersV1": 22, "Properties": 22, "WorkHistory": 29, "ActivityLogs": 11,
                           "Opportunities": 24, "AfterService": 21, "Vendors": 16, "SubcontractAssignments": 14, "Payments": 20,
-                          "MonthlyPaymentsSnapshot": 11, "MonthlyPaymentsSnapshotLine": 12, "CustomerImportLedger": 11, "PropertyEquipment": 12, "PropertyInspection": 12, "Contracts": 12, "OpportunityCategoryMaster": 3},
+                          "MonthlyPaymentsSnapshot": 11, "MonthlyPaymentsSnapshotLine": 12, "CustomerImportLedger": 11, "PropertyEquipment": 12, "PropertyInspection": 12, "Contracts": 12, "OpportunityCategoryMaster": 3, "InternalStaffMaster": 4},
                          {name: len(lst["fields"]) for name, lst in by.items()})
         for name, (_digest, n) in EXISTING_COLUMNS.items():
             self.assertEqual(n + sum(1 for c in ADDED_COLUMNS + LINKAGE_COLUMNS if c[0] == name) +
@@ -1392,6 +1392,61 @@ class MonthlyPaymentsSnapshotContractTests(unittest.TestCase):
         self.assertTrue(C.is_key("MonthlyPaymentsSnapshotLine", "123e4567-e89b-12d3-a456-426614174000"))
         self.assertFalse(C.is_key("MonthlyPaymentsSnapshotLine", "not-a-guid"))
 
+
+
+class InternalStaffMasterContractTests(unittest.TestCase):
+    EXPECTED_ROLES = [
+        "物件所有者",
+        "営業担当",
+        "プランナー担当",
+        "デザイナー担当",
+        "ディレクター担当",
+        "コンシェルジュ担当",
+    ]
+
+    def _staff(self, **over):
+        d = {
+            "Id": 1,
+            "Title": "担当サンプル(架空)",
+            "Roles": ["コンシェルジュ担当", "営業担当"],
+            "IsActive": True,
+            "SortOrder": 10,
+            "Notes": "検証用サンプル",
+        }
+        d.update(over)
+        return d
+
+    def test_contract_exposes_internal_staff_master_and_roles(self):
+        c = C.build_contract()
+        m = c["lists"]["InternalStaffMaster"]
+        self.assertEqual(("Lists/InternalStaffMaster", "Id", None), (m["urlName"], m["keyField"], m["keyPattern"]))
+        self.assertEqual("Id,Title,Roles,IsActive,SortOrder,Notes", m["select"])
+        self.assertEqual("", m["expand"])
+        by = {f["name"]: f for f in m["fields"]}
+        self.assertEqual(("MultiChoice", True, False), (by["Roles"]["type"], by["Roles"]["required"], by["Roles"]["indexed"]))
+        self.assertEqual(self.EXPECTED_ROLES, by["Roles"]["choices"])
+
+    def test_validate_item_multichoice_and_boolean(self):
+        dto = C.validate_item("InternalStaffMaster", self._staff())
+        self.assertEqual(["コンシェルジュ担当", "営業担当"], dto["Roles"])
+        self.assertIs(True, dto["IsActive"])
+
+        verbose = C.validate_item("InternalStaffMaster", self._staff(Roles={"results": ["コンシェルジュ担当"]}))
+        self.assertEqual(["コンシェルジュ担当"], verbose["Roles"])
+
+        for bad, code in (
+            ({"Roles": None}, "REQUIRED_MISSING"),
+            ({"Roles": []}, "REQUIRED_MISSING"),
+            ({"Roles": {"results": []}}, "REQUIRED_MISSING"),
+            ({"Roles": "コンシェルジュ担当"}, "FIELD_TYPE"),
+            ({"Roles": [123]}, "FIELD_TYPE"),
+            ({"Roles": ["営業担当", "営業担当"]}, "FIELD_TYPE"),
+            ({"Roles": ["未知の役割"]}, "CHOICE_UNKNOWN"),
+            ({"IsActive": "true"}, "FIELD_TYPE"),
+        ):
+            with self.assertRaises(C.ContractError) as ctx:
+                C.validate_item("InternalStaffMaster", self._staff(**bad))
+            self.assertEqual(code, str(ctx.exception), bad)
 
 
 if __name__ == "__main__":

@@ -3083,6 +3083,62 @@
           "lookupField": null
         }
       ]
+    },
+    "InternalStaffMaster": {
+      "urlName": "Lists/InternalStaffMaster",
+      "keyField": "Id",
+      "keyPattern": null,
+      "select": "Id,Title,Roles,IsActive,SortOrder,Notes",
+      "expand": "",
+      "fields": [
+        {
+          "name": "Roles",
+          "type": "MultiChoice",
+          "required": true,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "物件所有者",
+            "営業担当",
+            "プランナー担当",
+            "デザイナー担当",
+            "ディレクター担当",
+            "コンシェルジュ担当"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "IsActive",
+          "type": "Boolean",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "SortOrder",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "Notes",
+          "type": "Note",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        }
+      ]
     }
   }
 }

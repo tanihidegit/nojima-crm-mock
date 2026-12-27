@@ -5,8 +5,9 @@
  *   https://nojimak.sharepoint.com/sites/nojima-crm-sandbox
  *
  * 実施内容:
- *   1. 「社内担当者マスタ」（/Lists/InternalStaffMaster）を新設し、
- *      担当者名(Title)・役割(Roles: MultiChoice 5役割)・有効(IsActive)・表示順(SortOrder)・備考(Notes) を構成。
+ *   1. 「社内担当者マスタ」（/Lists/InternalStaffMaster）を新設または更新し、
+ *      担当者名(Title)・役割(Roles: MultiChoice 6役割)・有効(IsActive)・表示順(SortOrder)・備考(Notes) を構成。
+ *      既存の Roles 列がある場合は既存選択肢を保持したまま不足選択肢（コンシェルジュ担当等）のみを冪等に追記。
  *   2. 商談リスト（/Lists/Opportunities）の既存 Text 列 SalesOwner を削除せず
  *      表示名「商談所有者(旧テキスト)」へ変更＋フォーム非表示とし、
  *      社内担当者マスタ(Title) を参照する Lookup 列 SalesOwnerLookup（表示名「商談所有者」）を追加。
@@ -61,18 +62,37 @@ async function applyInternalStaffMaster({ seedSamples = false } = {}) {
   };
 
   // --- (1) 社内担当者マスタ（InternalStaffMaster）の作成・構成 ---
+  const REQUIRED_ROLE_CHOICES = [
+    '物件所有者',
+    '営業担当',
+    'プランナー担当',
+    'デザイナー担当',
+    'ディレクター担当',
+    'コンシェルジュ担当'
+  ];
+  const STAFF_LIST_DESCRIPTION =
+    '社内の担当者名および役割（物件所有者・営業担当・プランナー担当・デザイナー担当・ディレクター担当・コンシェルジュ担当）を管理するマスタ';
+  const escapeXml = (s) =>
+    String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
   let staffListId = null;
   const existingStaff = await spFetch(
-    "/_api/web/lists?$filter=Title eq '社内担当者マスタ' or EntityTypeName eq 'InternalStaffMasterList'&$select=Id,Title,EntityTypeName,RootFolder/ServerRelativeUrl&$expand=RootFolder"
+    "/_api/web/lists?$filter=Title eq '社内担当者マスタ' or EntityTypeName eq 'InternalStaffMasterList'&$select=Id,Title,Description,EntityTypeName,RootFolder/ServerRelativeUrl&$expand=RootFolder"
   );
   if (existingStaff.data.d.results.length > 0) {
     staffListId = existingStaff.data.d.results[0].Id;
+    if (existingStaff.data.d.results[0].Description !== STAFF_LIST_DESCRIPTION) {
+      await spFetch(`/_api/web/lists(guid'${staffListId}')`, 'POST', {
+        '__metadata': { 'type': 'SP.List' },
+        'Description': STAFF_LIST_DESCRIPTION
+      }, { 'IF-MATCH': '*', 'X-HTTP-Method': 'MERGE' });
+    }
   } else {
     const created = await spFetch('/_api/web/lists', 'POST', {
       '__metadata': { 'type': 'SP.List' },
       'BaseTemplate': 100,
       'Title': 'InternalStaffMaster',
-      'Description': '社内の担当者名および役割（物件所有者・営業担当・プランナー担当・デザイナー担当・ディレクター担当）を管理するマスタ',
+      'Description': STAFF_LIST_DESCRIPTION,
       'EnableVersioning': true
     });
     staffListId = created.data.d.Id;
@@ -91,10 +111,11 @@ async function applyInternalStaffMaster({ seedSamples = false } = {}) {
   const curStaffFields = await spFetch(`/_api/web/lists(guid'${staffListId}')/fields?$select=InternalName`);
   const existingStaffNames = new Set(curStaffFields.data.d.results.map(f => f.InternalName));
 
+  const rolesChoicesXml = REQUIRED_ROLE_CHOICES.map(c => `<CHOICE>${escapeXml(c)}</CHOICE>`).join('');
   const staffFieldDefs = [
     {
       name: 'Roles',
-      xml: '<Field Type="MultiChoice" DisplayName="役割" Name="Roles" StaticName="Roles" Required="TRUE" FillInChoice="FALSE"><CHOICES><CHOICE>物件所有者</CHOICE><CHOICE>営業担当</CHOICE><CHOICE>プランナー担当</CHOICE><CHOICE>デザイナー担当</CHOICE><CHOICE>ディレクター担当</CHOICE></CHOICES></Field>'
+      xml: `<Field Type="MultiChoice" DisplayName="役割" Name="Roles" StaticName="Roles" Required="TRUE" FillInChoice="FALSE"><CHOICES>${rolesChoicesXml}</CHOICES></Field>`
     },
     {
       name: 'IsActive',
@@ -120,6 +141,30 @@ async function applyInternalStaffMaster({ seedSamples = false } = {}) {
         }
       });
     }
+  }
+
+  // 既存の Roles 列に対して不足選択肢を非破壊・冪等に追記（既存選択肢は削除・変更しない）
+  const rolesFieldRes = await spFetch(
+    `/_api/web/lists(guid'${staffListId}')/fields/getbyinternalnameortitle('Roles')?$select=InternalName,TypeAsString,Choices`
+  );
+  const rolesField = rolesFieldRes.data.d;
+  if (rolesField.TypeAsString !== 'MultiChoice') {
+    throw new Error(`ABORT: Roles 列の型が想定外です (expected=MultiChoice, actual=${rolesField.TypeAsString})`);
+  }
+  if (!Array.isArray(rolesField.Choices?.results)) {
+    throw new Error('ABORT: Roles 列の既存選択肢を取得できませんでした');
+  }
+  const currentRoleChoices = rolesField.Choices.results;
+  const rolesChoicesAdded = REQUIRED_ROLE_CHOICES.filter(c => !currentRoleChoices.includes(c));
+  const mergedRoleChoices = [...currentRoleChoices, ...rolesChoicesAdded];
+  if (rolesChoicesAdded.length > 0) {
+    await spFetch(`/_api/web/lists(guid'${staffListId}')/fields/getbyinternalnameortitle('Roles')`, 'POST', {
+      '__metadata': { 'type': 'SP.FieldMultiChoice' },
+      'Choices': {
+        '__metadata': { 'type': 'Collection(Edm.String)' },
+        'results': mergedRoleChoices
+      }
+    }, { 'IF-MATCH': '*', 'X-HTTP-Method': 'MERGE' });
   }
 
   // 既定ビュー列順・ソート順（SortOrder 昇順 → ID 昇順）
@@ -225,6 +270,8 @@ async function applyInternalStaffMaster({ seedSamples = false } = {}) {
     site: base,
     staffListId,
     oppListId,
+    rolesChoices: mergedRoleChoices,
+    rolesChoicesAdded,
     oppItemCount: oppItemsRes.data.d.results.length,
     nonEmptyLegacyOwnersCount: nonEmptyLegacyOwners.length,
     nonEmptyLegacyOwners

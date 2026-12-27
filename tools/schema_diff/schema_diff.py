@@ -28,7 +28,7 @@ MAX_DEPTH = 24
 MAX_LISTS, MAX_COLUMNS, MAX_STR, MAX_CHOICES = 200, 1000, 2000, 1000
 MAX_INDEXED_COLUMNS, MAX_VIEW_LOOKUP_PERSON_COLUMNS = 20, 12
 EXIT_OK, EXIT_DIFF, EXIT_INVALID = 0, 1, 2
-TYPES = {"Text", "Note", "Choice", "DateTime", "Number", "Currency", "Lookup", "Boolean", "User"}
+TYPES = {"Text", "Note", "Choice", "MultiChoice", "DateTime", "Number", "Currency", "Lookup", "Boolean", "User"}
 BUILTIN = {"Title", "ID", "Created", "Modified", "Author", "Editor", "ContentType", "ContentTypeId", "Attachments", "LinkTitle",
            "LinkTitleNoMenu", "Edit", "DocIcon", "ItemChildCount", "FolderChildCount", "AppAuthor", "AppEditor", "ComplianceAssetId",
            "_UIVersionString", "_ColorTag", "_ComplianceFlags", "_ComplianceTag", "_ComplianceTagWrittenTime", "_ComplianceTagUserId",
@@ -174,7 +174,7 @@ def parse_rest(data):
             ftype = _s(f.get("TypeAsString"))
             cols.append(_col(_s(f.get("InternalName")), _s(f.get("Title"), True), ftype, _b(f.get("Required")), _b(f.get("Indexed")),
                              _b(f.get("EnforceUniqueValues")),
-                             None if ch is None else [_s(x) for x in _list(ch, MAX_CHOICES)] if ftype == "Choice" else None,
+                             None if ch is None else [_s(x) for x in _list(ch, MAX_CHOICES)] if ftype in ("Choice", "MultiChoice") else None,
                              _s(f.get("DefaultValue"), True) or None, target, _s(f.get("LookupField"), True) or None,
                              bool(_b(f.get("Hidden")) or _b(f.get("ReadOnlyField")))))
         out.append({"names": [_s(item.get("internalName"))], "id": None, "columns": cols, "views": None})
@@ -182,7 +182,10 @@ def parse_rest(data):
 
 
 def _graph_type(c):
-    for facet, name in (("choice", "Choice"), ("dateTime", "DateTime"), ("number", "Number"), ("currency", "Currency"),
+    ch = c.get("choice")
+    if type(ch) is dict:
+        return "MultiChoice" if ch.get("displayAs") == "checkBoxes" else "Choice"
+    for facet, name in (("dateTime", "DateTime"), ("number", "Number"), ("currency", "Currency"),
                         ("lookup", "Lookup"), ("boolean", "Boolean"), ("personOrGroup", "User")):
         if type(c.get(facet)) is dict:
             return name
@@ -224,7 +227,7 @@ def parse_graph(data):
                 raise InputError("INPUT_INVALID_FIELD")
             ctype = _graph_type(c)
             choices = default = lk_list = lk_field = lk_names = None
-            if ctype == "Choice":
+            if ctype in ("Choice", "MultiChoice"):
                 choices = [_s(x) for x in _list(c["choice"].get("choices", []), MAX_CHOICES)]
             if ctype == "Lookup":
                 lk = c["lookup"]
@@ -264,7 +267,7 @@ def load_expected(path):
             for f in _list(l.get("fields"), MAX_COLUMNS):
                 cols.append(_col(_s(f["internalName"]), _s(f.get("displayName"), True), _s(f["type"]), bool(_b(f.get("required"))),
                                  bool(_b(f.get("indexed"))), bool(_b(f.get("unique"))),
-                                 [_s(x) for x in _list(f.get("choices") or [], MAX_CHOICES)] if f["type"] == "Choice" else None,
+                                 [_s(x) for x in _list(f.get("choices") or [], MAX_CHOICES)] if f["type"] in ("Choice", "MultiChoice") else None,
                                  _s(f.get("default"), True), _s(f.get("lookupList"), True), _s(f.get("lookupField"), True)))
             views = _list(l.get("views", []), MAX_COLUMNS)
             parsed_views = []
@@ -377,7 +380,7 @@ def _compare_column(diffs, lst, ec, ac, list_names, allow_unknown):
         diffs.append(_d("diff", "REQUIRED_DIFF", lst, col))
     elif ec["required"] is False and ac["required"] is True:
         diffs.append(_d("diff", "REQUIRED_UNEXPECTED", lst, col))
-    if ec["type"] == "Choice":
+    if ec["type"] in ("Choice", "MultiChoice"):
         if ac["choices"] is None:
             diffs.append(_d(unknown, "CHOICES_UNVERIFIABLE", lst, col))
         else:

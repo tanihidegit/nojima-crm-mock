@@ -118,7 +118,7 @@ def validate_views(doc, lists):
                     continue
                 ftype = fields.get(f["field"], {}).get("type")
                 val = f.get("value")
-                if ftype == "Choice" and f["op"] in ("Eq", "Neq") and val not in fields[f["field"]].get("choices", []):
+                if ftype in ("Choice", "MultiChoice") and f["op"] in ("Eq", "Neq") and val not in fields[f["field"]].get("choices", []):
                     errs.append(where + ": filter %d value is not one of the column's choices" % (i + 1))
                 if f["op"] in ("IsNull", "IsNotNull") and "value" in f:
                     errs.append(where + ": filter %d op %s must omit value" % (i + 1, f["op"]))

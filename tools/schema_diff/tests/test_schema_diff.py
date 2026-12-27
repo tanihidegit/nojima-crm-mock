@@ -46,7 +46,7 @@ def model():
         cols = []
         for f in l["fields"]:
             cols.append({"internal": f["internalName"], "display": f["displayName"], "type": f["type"], "required": f["required"],
-                         "indexed": f["indexed"], "unique": f["unique"], "choices": list(f["choices"]) if f["type"] == "Choice" else None,
+                         "indexed": f["indexed"], "unique": f["unique"], "choices": list(f["choices"]) if f["type"] in ("Choice", "MultiChoice") else None,
                          "default": f.get("default"), "lookup_list": f.get("lookupList"), "lookup_field": f.get("lookupField"),
                          "hidden": False})
         out.append({"name": l["internalName"], "id": "0000000%d-aaaa-4aaa-8aaa-aaaaaaaaaaaa" % (i + 1), "columns": cols})
@@ -90,6 +90,8 @@ def render_graph(m, drop_keys=()):
             t = c["type"]
             if t == "Choice":
                 d["choice"] = {"choices": list(c["choices"] or []), "allowTextEntry": False}
+            elif t == "MultiChoice":
+                d["choice"] = {"choices": list(c["choices"] or []), "allowTextEntry": False, "displayAs": "checkBoxes"}
             elif t == "Lookup":
                 d["lookup"] = {"columnName": c["lookup_field"], "listId": ids.get(c["lookup_list"], "99999999-0000-0000-0000-000000000000")}
             elif t == "Note":
@@ -185,8 +187,8 @@ class CleanMatchTests(Base):
 
     def test_the_committed_schema_has_the_expected_shape(self):
         m = model()
-        self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService", "Vendors", "SubcontractAssignments", "Payments", "MonthlyPaymentsSnapshot", "MonthlyPaymentsSnapshotLine", "CustomerImportLedger", "PropertyEquipment", "PropertyInspection", "Contracts", "OpportunityCategoryMaster"], [l["name"] for l in m])
-        self.assertEqual(252, sum(len(l["columns"]) for l in m))  # latest main plus additive high schema extensions
+        self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService", "Vendors", "SubcontractAssignments", "Payments", "MonthlyPaymentsSnapshot", "MonthlyPaymentsSnapshotLine", "CustomerImportLedger", "PropertyEquipment", "PropertyInspection", "Contracts", "OpportunityCategoryMaster", "InternalStaffMaster"], [l["name"] for l in m])
+        self.assertEqual(256, sum(len(l["columns"]) for l in m))  # latest main plus additive high schema extensions
         payments = listof(m, "Payments")
         self.assertEqual(("Lookup", False, True, "Opportunities", "OpportunityId"),
                          (find(m, "Payments", "Opportunity")["type"], find(m, "Payments", "Opportunity")["required"],
@@ -197,6 +199,24 @@ class CleanMatchTests(Base):
                                                    find(m, "Payments", "OpportunityCode")["indexed"]))
         self.assertFalse(find(m, "Payments", "Amount")["required"])
         self.assertEqual(["Opportunity自動", "手動", "過去取込"], find(m, "Payments", "Source")["choices"])
+
+    def test_pre_concierge_role_snapshot_gets_additive_add_choices_fix_plan(self):
+        for fmt in RENDERERS:
+            with self.subTest(fmt=fmt):
+                m = model()
+                roles = find(m, "InternalStaffMaster", "Roles")
+                self.assertEqual("MultiChoice", roles["type"])
+                self.assertIn("コンシェルジュ担当", roles["choices"])
+                roles["choices"].remove("コンシェルジュ担当")
+                plan_path = self.tmp / f"fix_roles_{fmt}.json"
+                code, _ = self.run_tool(self.write(RENDERERS[fmt](m), f"snap_{fmt}.json"), "--fix-plan", str(plan_path))
+                self.assertEqual(1, code)
+                plan = json.loads(plan_path.read_text(encoding="utf-8"))
+                self.assertEqual([("add_choices", "InternalStaffMaster", "Roles")],
+                                 [(a["action"], a["list"], a["column"]) for a in plan["actions"]])
+                self.assertEqual(["コンシェルジュ担当"], plan["actions"][0]["detail"]["values"])
+                self.assertFalse(plan["destructive"] or any(a["destructive"] for a in plan["actions"]))
+                self.assertEqual([], plan["manual"])
 
     def test_pre_built_age_band_snapshot_gets_additive_only_fix_plan(self):
         m = model()

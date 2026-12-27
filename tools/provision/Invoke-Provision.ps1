@@ -38,9 +38,10 @@ param(
     [Parameter(ParameterSetName = 'Plan')][Parameter(ParameterSetName = 'PreflightTestOnly')][string]$ChangeLogPath,
     [Parameter(ParameterSetName = 'Plan')][Parameter(ParameterSetName = 'PreflightTestOnly')][string[]]$Lists,
     [Parameter(Mandatory = $true, ParameterSetName = 'ChoiceXmlOnly')][switch]$TestChoiceXml,
+    [Parameter(Mandatory = $true, ParameterSetName = 'MultiChoiceXmlOnly')][switch]$TestMultiChoiceXml,
     [Parameter(Mandatory = $true, ParameterSetName = 'DateTimeXmlOnly')][switch]$TestDateTimeXml,
     [Parameter(Mandatory = $true, ParameterSetName = 'ConstraintXmlOnly')][switch]$TestConstraintXml,
-    [Parameter(Mandatory = $true, ParameterSetName = 'ChoiceXmlOnly')][Parameter(Mandatory = $true, ParameterSetName = 'DateTimeXmlOnly')][Parameter(Mandatory = $true, ParameterSetName = 'ConstraintXmlOnly')][psobject]$TestField,
+    [Parameter(Mandatory = $true, ParameterSetName = 'ChoiceXmlOnly')][Parameter(Mandatory = $true, ParameterSetName = 'MultiChoiceXmlOnly')][Parameter(Mandatory = $true, ParameterSetName = 'DateTimeXmlOnly')][Parameter(Mandatory = $true, ParameterSetName = 'ConstraintXmlOnly')][psobject]$TestField,
     [Parameter(Mandatory = $true, ParameterSetName = 'RedirectGuardOnly')][switch]$TestRedirectGuard,
     [Parameter(Mandatory = $true, ParameterSetName = 'RedirectGuardOnly')][string]$TestTargetUrl,
     [Parameter(Mandatory = $true, ParameterSetName = 'RedirectGuardOnly')][string]$TestFinalUrl,
@@ -66,6 +67,16 @@ function Get-ChoiceFieldXml {
         $Field.internalName, `
         ([string][bool]$Field.required).ToUpperInvariant(), `
         $defaultNode, `
+        $choiceNodes
+}
+
+function Get-MultiChoiceFieldXml {
+    param([Parameter(Mandatory = $true)]$Field)
+    $choiceNodes = @($Field.choices | ForEach-Object { "<CHOICE>{0}</CHOICE>" -f [System.Security.SecurityElement]::Escape($_) }) -join ''
+    return '<Field Type="MultiChoice" DisplayName="{0}" Name="{1}" StaticName="{1}" Required="{2}" FillInChoice="FALSE"><CHOICES>{3}</CHOICES></Field>' -f `
+        [System.Security.SecurityElement]::Escape($Field.displayName), `
+        $Field.internalName, `
+        ([string][bool]$Field.required).ToUpperInvariant(), `
         $choiceNodes
 }
 
@@ -111,6 +122,9 @@ function Test-FieldHasConstraint {
 
 if ($PSCmdlet.ParameterSetName -eq 'ChoiceXmlOnly') {
     return (Get-ChoiceFieldXml -Field $TestField)
+}
+if ($PSCmdlet.ParameterSetName -eq 'MultiChoiceXmlOnly') {
+    return (Get-MultiChoiceFieldXml -Field $TestField)
 }
 if ($PSCmdlet.ParameterSetName -eq 'DateTimeXmlOnly') {
     return (Get-DateTimeFieldXml -Field $TestField)
@@ -176,7 +190,7 @@ function Read-StrictUtf8 {
 $script:NameRx = '^[A-Za-z][A-Za-z0-9_]{0,31}$'
 function Assert-PlanValues {
     param($Steps)
-    $types = @('Text', 'Note', 'Choice', 'DateTime', 'Number', 'Currency', 'Lookup', 'Boolean', 'User')
+    $types = @('Text', 'Note', 'Choice', 'MultiChoice', 'DateTime', 'Number', 'Currency', 'Lookup', 'Boolean', 'User')
     $builtin = @('Title', 'ID', 'Created', 'Modified', 'Author', 'Editor', 'LinkTitle')
     foreach ($s in $Steps) {
         if ($s.PSObject.Properties['list'] -and $s.list -cnotmatch $script:NameRx) { throw 'PLAN_INVALID_LIST_NAME' }
@@ -222,6 +236,22 @@ function Assert-PlanValues {
                         if (@($f.choices) -cnotcontains $def) {
                             throw 'PLAN_CHOICE_DEFAULT_NOT_IN_CHOICES'
                         }
+                    }
+                }
+                elseif ($f.type -eq 'MultiChoice') {
+                    if (-not $f.PSObject.Properties['choices'] -or @($f.choices).Count -eq 0) {
+                        throw 'Plan value rejected (MultiChoice options required)'
+                    }
+                    $seenChoices = @{}
+                    foreach ($c in @($f.choices)) {
+                        $cs = [string]$c
+                        if ($cs -match '[\x00-\x1f]' -or [string]::IsNullOrWhiteSpace($cs) -or $seenChoices.ContainsKey($cs)) {
+                            throw 'Plan value rejected (MultiChoice option)'
+                        }
+                        $seenChoices[$cs] = $true
+                    }
+                    if ($f.PSObject.Properties['default'] -and $null -ne $f.default) {
+                        throw 'PLAN_DEFAULT_ONLY_VALID_FOR_CHOICE_OR_DATETIME'
                     }
                 }
                 elseif ($f.type -eq 'DateTime') {
@@ -445,7 +475,7 @@ function Assert-ConnectedWebMatchesTarget {
 
 function Get-PnPType {
     param([string]$Type)
-    $map = @{ Text = 'Text'; Note = 'Note'; Choice = 'Choice'; DateTime = 'DateTime'; Number = 'Number'; Currency = 'Currency'; Boolean = 'Boolean'; User = 'User' }
+    $map = @{ Text = 'Text'; Note = 'Note'; Choice = 'Choice'; MultiChoice = 'MultiChoice'; DateTime = 'DateTime'; Number = 'Number'; Currency = 'Currency'; Boolean = 'Boolean'; User = 'User' }
     if (-not $map.ContainsKey($Type)) { throw "Unsupported field type: $Type" }
     return $map[$Type]
 }
@@ -522,7 +552,7 @@ if ($TestPreflight) {
         if ([string]$Identity -ceq 'DisplayOnly') { return [pscustomobject]@{ Title = 'DisplayOnly'; InternalName = 'OtherInternal' } }
         if ([string]$Identity -ceq 'Customer') { return $null }
         if ($TestPreflightCase -eq 'lookup-field-type') { return [pscustomobject]@{ InternalName = [string]$Identity; TypeAsString = 'Lookup' } }
-        if ($TestPreflightCase -match '^type-(Note|Choice|Currency|Boolean|User)$') { return [pscustomobject]@{ InternalName = [string]$Identity; TypeAsString = $Matches[1] } }
+        if ($TestPreflightCase -match '^type-(Note|Choice|MultiChoice|Currency|Boolean|User)$') { return [pscustomobject]@{ InternalName = [string]$Identity; TypeAsString = $Matches[1] } }
         if ($TestPreflightCase -eq 'unsupported-field-type') { return [pscustomobject]@{ InternalName = [string]$Identity; TypeAsString = 'TaxonomyFieldType' } }
         if ($TestPreflightCase -eq 'missing-field-type') { return [pscustomobject]@{ InternalName = [string]$Identity } }
         return [pscustomobject]@{ InternalName = [string]$Identity; TypeAsString = 'Text' }
@@ -654,6 +684,10 @@ foreach ($s in $steps) {
                 }
                 if ($null -eq $listId) { throw 'PREFLIGHT_LOOKUP_TARGET_LIST_MISSING: target list could not be resolved' }
                 $xml = '<Field Type="Lookup" DisplayName="{0}" Name="{1}" StaticName="{1}" List="{{{2}}}" ShowField="{3}" Required="{4}" />' -f [System.Security.SecurityElement]::Escape($f.displayName), $f.internalName, $listId, $f.lookupField, ([string]$f.required).ToUpperInvariant()
+                Add-PnPFieldFromXml -List (Resolve-ListRef $s.list) -FieldXml $xml | Out-Null
+            }
+            elseif ($f.type -eq 'MultiChoice') {
+                $xml = Get-MultiChoiceFieldXml -Field $f
                 Add-PnPFieldFromXml -List (Resolve-ListRef $s.list) -FieldXml $xml | Out-Null
             }
             elseif ($f.type -eq 'Choice' -and $f.PSObject.Properties['default'] -and $null -ne $f.default -and [string]$f.default -ne '') {

@@ -22,7 +22,7 @@ ASCII URL 名 `InternalStaffMaster` で汎用リストを作成後、表示名�
 | 内部名 | 表示名 | 型 | 必須 | 設定・選択肢 |
 |---|---|---|---|---|
 | `Title` | 担当者名 | 1 行テキスト (`Text`) | 必須 | Lookup 表示対象列 |
-| `Roles` | 役割 | 選択肢・複数選択可 (`MultiChoice`) | 必須 | `物件所有者` / `営業担当` / `プランナー担当` / `デザイナー担当` / `ディレクター担当`（自由入力不可。兼務に対応し、Lookup 候補の重複を防止） |
+| `Roles` | 役割 | 選択肢・複数選択可 (`MultiChoice`) | 必須 | `物件所有者` / `営業担当` / `プランナー担当` / `デザイナー担当` / `ディレクター担当` / `コンシェルジュ担当`（2026-12-28 スキーマ正本・スクリプトへ追加、実機反映は別途実施。自由入力不可。兼務に対応し、Lookup 候補の重複を防止） |
 | `IsActive` | 有効 | はい/いいえ (`Boolean`) | 任意 | 既定値: `はい`（退職・異動時の非破壊無効化用） |
 | `SortOrder` | 表示順 | 数値 (`Number`) | 任意 | 小数点 0 桁。既定ビューは `SortOrder` 昇順 → `ID` 昇順 |
 | `Notes` | 備考 | 複数行テキスト (`Note`) | 任意 | 3 行・プレーンテキスト |
@@ -113,7 +113,7 @@ ASCII URL 名 `InternalStaffMaster` で汎用リストを作成後、表示名�
 4. **検証サンプル担当者の実データ差し替え**:
    - 現在 `社内担当者マスタ` に入っている 5 件は動作確認用の合成サンプル（`（検証サンプル）` 表記）である。運用確認時には実担当者へ差し替え・不要サンプル削除を行うこと。
 5. **スキーマ正本 `provisioning/schema/lists.json` への同期**:
-   - 本変更は検証環境先行実装のため、契約ハッシュ・テストフィクスチャ・ルックアップ整合仕様（`lookup_integrity_canonical_spec.md`）と連動する `lists.json` 本体の更新は別スキーマ PR で実施する（`provisioning/README.md` に差分を明記済み）。
+   - `社内担当者マスタ`（`InternalStaffMaster`、役割 6 選択肢＝`コンシェルジュ担当` 含む）自体は 2026-12-28 に `provisioning/schema/lists.json`・`crm_contract.json`・`provision`・`schema_diff` へ同期済み（`tools/sandbox_setup/apply_internal_staff_master.js` も既存 `Roles` 列への不足選択肢追記を冪等化済み）。一方、`商談`（`Opportunities`）側の `SalesOwnerLookup` およびルックアップ整合仕様（`lookup_integrity_canonical_spec.md`）の同期は別スキーマ PR で実施する（`provisioning/README.md` に差分を明記済み）。
 
 ---
 
