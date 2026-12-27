@@ -589,7 +589,7 @@
       ]
     },
     {
-      "name": "工事履歴",
+      "name": "進行中物件",
       "internalName": "WorkHistory",
       "template": "genericList",
       "fields": [
