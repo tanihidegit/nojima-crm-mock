@@ -27,7 +27,7 @@
       "file": "flow07_contract_to_opportunity_won.json",
       "displayName": "CRM自動連携_07_契約済みを成約へ同期",
       "initialState": "Off",
-      "purpose": "契約済みの合成契約だけを、同一顧客・同一物件の商談の成約ゲートへ進める"
+      "purpose": "契約済の合成契約だけを、Contracts 実内部列（OData_ 経由のコード列）と商談・物件の CustomerCode・PropertyCode 全一致で成約ゲートへ進める"
     },
     {
       "file": "flow08_work_handover_to_afterservice.json",
@@ -44,11 +44,45 @@
   ],
   "preflight": {
     "requiredColumns": [
-      "Contracts.ContractStatus", "Contracts.CustomerId", "Contracts.OpportunityId", "Contracts.PropertyId",
-      "Opportunities.CustomerId", "Opportunities.CustomerCode", "Opportunities.Property", "Opportunities.PropertyCode", "Opportunities.WorkId",
+      "Contracts._x5951__x7d04__x72b6__x614b_", "Contracts._x9867__x5ba2_ID", "Contracts._x5546__x8ac7_ID", "Contracts._x7269__x4ef6_ID", "Contracts._x7a0e__x8fbc__x91d1__x984d_",
+      "Opportunities.CustomerCode", "Opportunities.Property", "Opportunities.PropertyCode", "Opportunities.WorkId",
       "WorkHistory.WorkId", "WorkHistory.Opportunity", "WorkHistory.OpportunityCode", "WorkHistory.ContractCode", "WorkHistory.WorkStatus",
       "AfterService.AfterServiceId", "AfterService.RelatedWorkCode", "AfterService.CustomerCode", "AfterService.PropertyCode"
     ],
+    "contractsConnectorKeyMap": {
+      "_x5951__x7d04__x72b6__x614b_": {
+        "displayName": "契約状態",
+        "connectorKey": "OData__x5951__x7d04__x72b6__x614b_",
+        "type": "Choice",
+        "required": true,
+        "choices": ["起案中", "契約済", "取消"],
+        "note": "先頭アンダースコアの SharePoint 内部名は shared_sharepointonline コネクタ出力で OData_ 接頭辞が付与され、Choice 値は /Value で参照する"
+      },
+      "_x9867__x5ba2_ID": {
+        "displayName": "顧客ID",
+        "connectorKey": "OData__x9867__x5ba2_ID",
+        "type": "Text",
+        "required": false
+      },
+      "_x5546__x8ac7_ID": {
+        "displayName": "商談ID",
+        "connectorKey": "OData__x5546__x8ac7_ID",
+        "type": "Text",
+        "required": false
+      },
+      "_x7269__x4ef6_ID": {
+        "displayName": "物件ID",
+        "connectorKey": "OData__x7269__x4ef6_ID",
+        "type": "Text",
+        "required": false
+      },
+      "_x7a0e__x8fbc__x91d1__x984d_": {
+        "displayName": "税込金額",
+        "connectorKey": "OData__x7a0e__x8fbc__x91d1__x984d_",
+        "type": "Currency",
+        "required": true
+      }
+    },
     "requiredUniqueIndexes": ["WorkHistory.WorkId", "AfterService.AfterServiceId"],
     "requiredSyntheticPrefix": "[AUTO-LINK-TEST]"
   }
