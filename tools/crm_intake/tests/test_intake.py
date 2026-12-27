@@ -61,7 +61,7 @@ class CrmIntakeTests(unittest.TestCase):
             "Title": "アフター(架空)", "Customer": self.customer["Id"], "Property": self.property["Id"],
             "RelatedWork": work["Id"], "Status": "未対応", "Category": "定期点検", "ReceivedOn": "2026-12-22", "Summary": "点検受付(架空)",
         })
-        self.assertRegex(opp["OpportunityId"], r"^OPP-\d{4,}$")
+        self.assertRegex(opp["OpportunityId"], r"^OPP-\d{5,}$")
         self.assertRegex(work["WorkId"], r"^W\d{5,}$")
         self.assertRegex(after["AfterServiceId"], r"^AS-\d{4,}$")
         self.assertEqual((opp["CustomerCode"], work["CustomerCode"], after["CustomerCode"]), ("C2061",) * 3)
@@ -157,8 +157,8 @@ class CrmIntakeTests(unittest.TestCase):
         gate = CrmIntake(store)
         created = gate.create("Opportunities", {"Title": "競合商談(架空)", "CustomerId": customer["Id"]})
         self.assertTrue(store.injected_conflict)
-        self.assertEqual("OPP-0002", created["OpportunityId"])
-        self.assertEqual(["OPP-0001", "OPP-0002"], [x["OpportunityId"] for x in store.list_items("Opportunities")])
+        self.assertEqual("OPP-00002", created["OpportunityId"])
+        self.assertEqual(["OPP-00001", "OPP-00002"], [x["OpportunityId"] for x in store.list_items("Opportunities")])
 
     def test_unique_conflicts_stop_after_the_declared_three_retries(self):
         store = AlwaysUniqueConflictStore(clock=lambda: datetime(2026, 12, 22, 9, 0, tzinfo=JST))
@@ -188,11 +188,12 @@ class CrmIntakeTests(unittest.TestCase):
         self.assertNotIn(created["WorkId"], {row["WorkId"] for row in existing})
 
     def test_tenant_adapter_rereads_after_concurrent_conflict_and_keeps_existing_rows_unchanged(self):
-        """C9999/B9999 must roll over numerically, not lexically or by truncation."""
+        """C/B use 4 digits and OPP uses 5; all roll over numerically, not lexically."""
         for list_name, field, prefix in (("CustomersV1", "CustomerId", "C"), ("Properties", "PropertyId", "B"),
                                          ("Opportunities", "OpportunityId", "OPP-")):
             with self.subTest(list=list_name):
-                rows = [{field: prefix + "9999"}]
+                suffix = "99999" if list_name == "Opportunities" else "9999"
+                rows = [{field: prefix + suffix}]
                 before = [dict(row) for row in rows]
                 calls = []
 
@@ -209,15 +210,16 @@ class CrmIntakeTests(unittest.TestCase):
 
                 item = allocate_and_create(
                     list_name, field,
-                    {"prefix": prefix, "width": 4, "mode": "tenant-adapter-retry-required", "retryLimit": 3},
+                    {"prefix": prefix, "width": 5 if list_name == "Opportunities" else 4, "mode": "tenant-adapter-retry-required", "retryLimit": 3},
                     {"Title": "競合テスト(架空)"}, list_all, create,
                 )
-                self.assertEqual(prefix + "10001", item["fields"][field])
-                self.assertEqual([prefix + "10000", prefix + "10001"], [call[field] for call in calls])
+                self.assertEqual(prefix + "100001" if list_name == "Opportunities" else prefix + "10001", item["fields"][field])
+                expected = [prefix + "100000", prefix + "100001"] if list_name == "Opportunities" else [prefix + "10000", prefix + "10001"]
+                self.assertEqual(expected, [call[field] for call in calls])
                 self.assertEqual(before, rows[:1])
 
     def test_tenant_adapter_rejects_manual_id_and_stops_after_three_rereads(self):
-        rule = {"prefix": "OPP-", "width": 4, "mode": "tenant-adapter-retry-required", "retryLimit": 3}
+        rule = {"prefix": "OPP-", "width": 5, "mode": "tenant-adapter-retry-required", "retryLimit": 3}
         with self.assertRaisesRegex(AllocationError, "ID_MANAGED"):
             allocate_and_create("Opportunities", "OpportunityId", rule, {"OpportunityId": "OPP-1"}, lambda _: [], lambda *_: (201, {}))
         reads = []

@@ -7,7 +7,7 @@
 ## 変更内容
 
 - `CustomersV1.CustomerStatus` の既定値を `見込み`、`RegisteredOn` の既定値を SharePoint 動的トークン `[today]` とする。既存行は更新しない。
-- `Opportunities.OpportunityId` (`OPP-0001` 形式)、`WorkHistory.WorkId` (`W00001` 形式)、`AfterService.AfterServiceId` (`AS-0001` 形式) は、**テナント実装済みの自動採番ではない**。schema の `autoNumber.mode=tenant-adapter-retry-required` は、実アダプター/Flow が一意制約と競合再試行を実装するまで書込みを許可しない契約である。SSOTの既存形式を維持するため、`OP-` ではなく `OPP-` を使う。
+- `Opportunities.OpportunityId` (`OPP-00001` 形式)、`WorkHistory.WorkId` (`W00001` 形式)、`AfterService.AfterServiceId` (`AS-0001` 形式) は、**テナント実装済みの自動採番ではない**。schema の `autoNumber.mode=tenant-adapter-retry-required` は、実アダプター/Flow が一意制約と競合再試行を実装するまで書込みを許可しない契約である。公開済み検証 v01 の読み取り取得物に合わせ、新規商談は `OPP-` + 最低5桁を使う。既存の4桁 `OPP-` 値は再採番しない。
 - `tools/crm_intake/intake.py` は、新規入力で手入力IDを拒否し、Lookup の参照先業務キーから対応する `*Code` を設定する。片側だけの入力、参照不能、Lookup と Code の不一致は保存前に拒否する。
 - 顧客カルテの REST 読取りは、`DedupState='通常'` のインデックス絞り込みを維持し、5,000件まで安全に検証した continuation URL を辿る。画面は100件ずつ段階表示するが、検索・「全N件」表示は取得済み全件を対象とする。5,000件を超える continuation はエラー表示して停止し、全件検索を装わない。
 

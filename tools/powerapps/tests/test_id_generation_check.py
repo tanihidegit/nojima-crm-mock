@@ -14,7 +14,7 @@ class IdGenerationChecks(unittest.TestCase):
             "CustomersV1": ("CustomerId", "C", 4),
             "Properties": ("PropertyId", "B", 4),
             "WorkHistory": ("WorkId", "W", 5),
-            "Opportunities": ("OpportunityId", "OPP-", 4),
+            "Opportunities": ("OpportunityId", "OPP-", 5),
             "AfterService": ("AfterServiceId", "AS-", 4),
             "Vendors": ("VendorId", "V", 4),
             "SubcontractAssignments": ("AssignmentId", "SA-", 4),
@@ -46,7 +46,7 @@ class IdGenerationChecks(unittest.TestCase):
             with self.subTest(version=version):
                 opportunity = (ROOT / "docs" / "powerapps" / version / "Screen2.fx.yaml").read_text(encoding="utf-8")
                 self.assertNotIn("CRM_ID_AllocateAndCreate", opportunity)
-                self.assertIn('"OPP-" & Text(_max + 1, "0000")', opportunity)
+                self.assertIn('"OPP-" & Text(_max + 1, "00000")', opportunity)
                 self.assertIn("Mid(商談ID, 5, 10)", opportunity)
                 self.assertNotIn('"OP-"', opportunity)
 
@@ -57,12 +57,23 @@ class IdGenerationChecks(unittest.TestCase):
 
     def test_published_v77_opportunity_route_uses_max_plus_one_with_opp_prefix(self):
         screen = (ROOT / "docs" / "powerapps" / "screen2_salesowner_v77" / "Screen2.published-v77-20261226.fx.yaml").read_text(encoding="utf-8")
+        create_action = screen[screen.index("Set(varDealSaving, true);"):screen.index('Text: ="商談を登録"')]
         self.assertNotIn("CRM_ID_AllocateAndCreate", screen)
         self.assertIn('StartsWith(商談ID, "OPP-")', screen)
-        self.assertIn('"OPP-" & Text(_nextNum, "0000")', screen)
-        self.assertIn("Mid(_latestId, 5, 10)", screen)
+        self.assertIn('"OPP-" & Text(_nextNum, "00000")', screen)
+        self.assertIn("Max(", create_action)
+        self.assertIn("IfError(Value(Mid(商談ID, 5, 10)), 0)", create_action)
+        self.assertIn("_nextNum: _max + 1", create_action)
+        self.assertNotIn("_latestId", create_action)
+        self.assertNotIn("SortByColumns(", create_action)
         self.assertIn("商談IDの採番が競合しました", screen)
         self.assertNotIn('"OP-"', screen)
+
+    def test_published_v77_mixed_four_and_five_digit_opportunity_ids_increment_numeric_maximum(self):
+        """OPP-0001 must not outrank OPP-00002 merely because it sorts later as text."""
+        opportunity_ids = ("OPP-0001", "OPP-00002")
+        next_number = max(int(opportunity_id[4:]) for opportunity_id in opportunity_ids) + 1
+        self.assertEqual(3, next_number)
 
     def test_validation_adapter_binding_is_sandbox_only_and_has_lookup_mappings(self):
         binding = json.loads((ROOT / "docs" / "notifications" / "flows" / "crm_id_allocate_and_create_validation.binding.json").read_text(encoding="utf-8"))
