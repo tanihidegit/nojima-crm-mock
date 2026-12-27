@@ -208,7 +208,7 @@ class CleanMatchTests(Base):
         self.assertEqual([("add_column", "Properties", "BuiltAgeBand")],
                          [(a["action"], a["list"], a["column"]) for a in plan["actions"]])
         spec = plan["actions"][0]["detail"]["spec"]
-        self.assertEqual(("Choice", False, True, False, ["築5年未満", "5〜10年", "10〜20年", "20年以上"]),
+        self.assertEqual(("Choice", False, True, False, ["1ヶ月点検", "1年点検", "2年点検", "10年点検", "20年点検", "20年以上"]),
                          (spec["type"], spec["required"], spec["indexed"], spec["unique"], spec["choices"]))
         self.assertFalse(plan["destructive"] or any(a["destructive"] for a in plan["actions"]))
         self.assertEqual([], plan["manual"])
