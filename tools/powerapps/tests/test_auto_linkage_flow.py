@@ -69,7 +69,13 @@ class AutoLinkageFlowChecks(unittest.TestCase):
         self.assertEqual("@triggerOutputs()?['body/WorkId']", create["item/RelatedWorkCode"])
         self.assertIn("addToTime(", create["item/ScheduledOn"])
         self.assertIn("max(union(createArray(0)", create["item/AfterServiceId"])
-        self.assertIn("if(greater(length(", gate["actions"]["Filter_Valid_AfterServiceIds"]["inputs"]["where"])
+        filter_where = gate["actions"]["Filter_Valid_AfterServiceIds"]["inputs"]["where"]
+        self.assertNotIn("substring(coalesce(item()?['AfterServiceId'],''),3)", filter_where)
+        self.assertIn("greater(length(coalesce(item()?['AfterServiceId'],'')),3)", filter_where)
+        self.assertIn(
+            "isInt(substring(if(greater(length(coalesce(item()?['AfterServiceId'],'')),3),coalesce(item()?['AfterServiceId'],''),'AS-X'),3))",
+            filter_where,
+        )
         serialized = json.dumps(self.handover, ensure_ascii=False)
         self.assertNotIn("addMonths(", serialized)
         self.assertNotIn('"$select"', serialized)

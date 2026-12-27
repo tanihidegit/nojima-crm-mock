@@ -36,7 +36,7 @@
               "inputs": {"host": {"connectionName": "shared_sharepointonline", "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline", "operationId": "GetItems"}, "parameters": {"dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox", "table": "6d279634-c169-4acd-9e54-212dd861bd5a", "$top": 5000}, "authentication": "@parameters('$authentication')"},
               "runtimeConfiguration": {"pagination": {"minimumItemCount": 100000}}, "runAfter": {}
             },
-            "Filter_Valid_AfterServiceIds": {"type": "Query", "inputs": {"from": "@coalesce(body('Get_All_AfterServiceIds')?['value'],json('[]'))", "where": "@and(startsWith(coalesce(item()?['AfterServiceId'],''),'AS-'),if(greater(length(coalesce(item()?['AfterServiceId'],'')),3),isInt(substring(coalesce(item()?['AfterServiceId'],''),3)),false))"}, "runAfter": {"Get_All_AfterServiceIds": ["Succeeded"]}},
+            "Filter_Valid_AfterServiceIds": {"type": "Query", "inputs": {"from": "@coalesce(body('Get_All_AfterServiceIds')?['value'],json('[]'))", "where": "@and(startsWith(coalesce(item()?['AfterServiceId'],''),'AS-'),greater(length(coalesce(item()?['AfterServiceId'],'')),3),isInt(substring(if(greater(length(coalesce(item()?['AfterServiceId'],'')),3),coalesce(item()?['AfterServiceId'],''),'AS-X'),3)))"}, "runAfter": {"Get_All_AfterServiceIds": ["Succeeded"]}},
             "Select_NumericSuffix": {"type": "Select", "inputs": {"from": "@body('Filter_Valid_AfterServiceIds')", "select": "@int(substring(item()?['AfterServiceId'],3))"}, "runAfter": {"Filter_Valid_AfterServiceIds": ["Succeeded"]}},
             "Create_Handover_AfterService": {
               "type": "OpenApiConnection",
