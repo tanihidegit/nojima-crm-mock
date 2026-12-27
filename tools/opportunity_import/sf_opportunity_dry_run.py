@@ -8,7 +8,6 @@ Salesforce ID は lists.json に列を作らず、外部台帳（CSV）で Oppor
   --csv          SF 商談レポート CSV（16列）
   --account-map  SF取引先ID → CRM CustomerId の台帳 CSV（列: sf_account_id,customer_id）。顧客取込ワーカーの成果物。
   --opp-ledger   既存の SF商談ID → OpportunityId 台帳 CSV（列: sf_opportunity_id,opportunity_id）。省略可。
-  --lost-phase   失注の直前フェーズ不明時に入れる Phase（Phase は必須列）。未指定なら失注は保留（PO 判断待ち）。
 出力: plan.csv（投入可）, review.csv（手動確認・保留。理由付き）, ledger_pending.csv, summary.json（PII なし）。
 自動上書きはしない。曖昧一致は review.csv に出すだけ。
 """
@@ -23,13 +22,14 @@ from pathlib import Path
 
 PHASES = ("1.資料請求/問い合わせ", "2.初回接客", "3.資金計画", "4.土地提案/決定",
           "5.プラン申込/概算見積り", "6.プラン修正/本見積り", "7.契約")
-WORK_CATEGORY = {"新築工事": "新築工事", "小口工事": "小口工事(100万円未満)", "増改築工事": "増改築工事",
+# オーナー承認(Item #189後続): Phase に「08.清算完了」「失注」を追加（lists.json 更新済み）
+EXTRA_PHASES = {"08.清算完了": "成約", "失注": "失注"}
+WORK_CATEGORY = {"新築工事": "新築工事", "リフォーム工事": "リフォーム工事", "小口工事": "小口工事(100万円未満)", "増改築工事": "増改築工事",
                  "大規模リノベーション": "大規模リノベーション"}
-# 【リフォーム工事】は 100万円以上/未満 を金額なしでは判別できない → 手動
 COLS = {"owner": "商談 所有者", "account": "取引先名", "name": "商談名", "phase": "フェーズ", "prob": "確度 (%)",
         "close": "完了予定日", "created": "作成日", "next": "次のステップ", "lead": "リードソース",
         "oid": "商談 ID", "aid": "取引先 ID", "amount": "金額"}
-PLAN_FIELDS = ("sf_opportunity_id", "Title", "CustomerCode", "Phase", "Outcome", "WorkCategory", "SalesOwner",
+PLAN_FIELDS = ("warn", "sf_opportunity_id", "Title", "CustomerCode", "Phase", "Outcome", "WorkCategory", "SalesOwner",
                "Probability", "ExpectedCloseOn", "EstimatedAmount", "NextActionNote")
 SF_ID = re.compile(r"^[0-9A-Za-z]{15,18}$")
 
@@ -50,21 +50,18 @@ def date(s):
     return "%s-%02d-%02d" % (m[1], int(m[2]), int(m[3])) if m else None
 
 
-def convert(row, lost_phase=None):
+def convert(row):
     """1行を変換。戻り値 (record, reasons)。reasons が空なら投入可。"""
     why = []
     g = lambda k: (row.get(COLS[k]) or "").strip()
-    rec = {"sf_opportunity_id": g("oid"), "Title": g("name"), "SalesOwner": g("owner")}
+    rec = {"warn": "", "sf_opportunity_id": g("oid"), "Title": g("name"), "SalesOwner": g("owner")}
     if not SF_ID.match(rec["sf_opportunity_id"]):
         why.append("BAD_SF_OPP_ID")
     if not rec["Title"]:
         why.append("TITLE_EMPTY")
     sp = g("phase")
-    if sp == "失注":
-        rec["Outcome"] = "失注"
-        rec["Phase"] = lost_phase or ""
-        if not lost_phase:
-            why.append("LOST_PHASE_UNKNOWN(Phaseは必須列・PO判断待ち)")
+    if sp in EXTRA_PHASES:
+        rec["Phase"], rec["Outcome"] = sp, EXTRA_PHASES[sp]
     elif sp in PHASES:
         rec["Phase"] = sp
         rec["Outcome"] = "成約" if sp == PHASES[6] else "進行中"
@@ -79,9 +76,9 @@ def convert(row, lost_phase=None):
     except ValueError:
         rec["Probability"] = ""
     if sp == PHASES[6] and rec["Probability"] != 100:
-        why.append("CONTRACT_PROB_NOT_100")
+        rec["warn"] = "CONTRACT_PROB_NOT_100(SF値のまま投入)"
     if sp == "失注" and rec["Probability"] not in (0, ""):
-        why.append("LOST_PROB_NOT_0")
+        rec["warn"] = "LOST_PROB_NOT_0(SF値のまま投入)"
     rec["ExpectedCloseOn"] = date(g("close")) or ""
     if g("close") and not rec["ExpectedCloseOn"]:
         why.append("CLOSE_DATE_BAD")
@@ -94,12 +91,12 @@ def convert(row, lost_phase=None):
     return rec, why
 
 
-def run(csv_path, account_map, opp_ledger, lost_phase=None, existing=()):
+def run(csv_path, account_map, opp_ledger, existing=()):
     rows = read_csv(csv_path)
     plan, review, seen = [], [], set()
     existing_keys = {(e.get("CustomerCode"), e.get("ExpectedCloseOn")) for e in existing}
     for i, row in enumerate(rows, 2):
-        rec, why = convert(row, lost_phase)
+        rec, why = convert(row)
         sfid, aid = rec["sf_opportunity_id"], (row.get(COLS["aid"]) or "").strip()
         if sfid in seen:
             why.append("DUP_IN_FILE")
@@ -134,7 +131,6 @@ def main(argv=None):
     ap.add_argument("--account-map")
     ap.add_argument("--opp-ledger")
     ap.add_argument("--existing-opps", help="既存商談の export CSV（CustomerCode,ExpectedCloseOn）。曖昧一致検出用")
-    ap.add_argument("--lost-phase", choices=PHASES)
     ap.add_argument("--out-dir", required=True)
     a = ap.parse_args(argv)
     out = Path(a.out_dir).resolve()
@@ -147,13 +143,13 @@ def main(argv=None):
     out.mkdir(parents=True, exist_ok=True)
     existing = read_csv(a.existing_opps) if a.existing_opps else []
     rows, plan, review = run(a.csv, read_map(a.account_map, "sf_account_id", "customer_id"),
-                             read_map(a.opp_ledger, "sf_opportunity_id", "opportunity_id"), a.lost_phase, existing)
+                             read_map(a.opp_ledger, "sf_opportunity_id", "opportunity_id"), existing)
     write(out / "plan.csv", plan, ("line",) + PLAN_FIELDS)
     write(out / "review.csv", review, ("line", "reason") + PLAN_FIELDS)
     write(out / "ledger_pending.csv", [{"sf_opportunity_id": p["sf_opportunity_id"], "opportunity_id": ""} for p in plan],
           ("sf_opportunity_id", "opportunity_id"))
     reasons = Counter(r.split("(")[0] for x in review for r in x["reason"].split(";"))
-    summary = {"input_rows": len(rows), "insertable": len(plan), "held_for_review": len(review),
+    summary = {"input_rows": len(rows), "insertable": len(plan), "warnings": dict(Counter(p["warn"].split("(")[0] for p in plan if p["warn"])), "held_for_review": len(review),
                "hold_reasons": dict(reasons), "plan_phase": dict(Counter(p["Phase"] for p in plan)),
                "plan_outcome": dict(Counter(p["Outcome"] for p in plan)),
                "not_mapped_columns": ["作成日", "所有者ロール", "会計期間", "商談日数", "リードソース(全件空)", "種別(全件空)"]}

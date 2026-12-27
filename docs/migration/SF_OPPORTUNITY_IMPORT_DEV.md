@@ -15,11 +15,17 @@
 | 商談ID | （列なし） | 方針どおり外部台帳 `sf_opportunity_id → OpportunityId` で保持。重複判定はこの台帳で行い、既出は上書きしない |
 | 作成日・所有者ロール・会計期間・商談日数・リードソース・種別 | 対応先なし | 破棄（リードソース・種別・ロールは全件空） |
 
-## 2026-12-28 実データ dry-run 結果（PII なし）
-269件中 **投入可 0 件**（取引先ID台帳が未提供のため全件 `CUSTOMER_UNRESOLVED`）。その他の保留要因: 失注176件の Phase 未確定、`08.清算完了` 1件、`【リフォーム工事】` 2件、失注で確度≠0 が3件、契約で確度≠100 が1件。
+## オーナー承認済みの判断（全269件を取込対象）
+- `Opportunities.Phase` に `08.清算完了`・`失注` を追加（`08.清算完了`→Outcome=成約、`失注`→Outcome=失注）。
+- `Opportunities.WorkCategory` に `リフォーム工事` を追加。
+- schema 変更は `provisioning/schema/lists.json`（HIGH）。**独立レビュー必須**。`WorkHistory.OpportunityPhase` は未変更（必要なら別途）。
+- 失注の確度≠0（3件）・契約の確度≠100（1件）は保留せず SF 値のまま投入し、plan.csv の `warn` 列に記録。
 
-## 投入前に必要な PO 判断・前提
-1. 失注176件の `Phase`（必須列）: 既定値を決める、または Phase の必須解除（schema 変更＝HIGH・独立レビュー）。
-2. `08.清算完了` の扱い（7.契約＋成約とするか）、`【リフォーム工事】`の WorkCategory。
-3. 顧客取込ワーカーの SF取引先ID→CustomerId 台帳（`sf_account_id,customer_id`）。
-4. ライブ実行の前提: `NojimaCRM_Dev` はリポジトリの許可サイトに未登録、`CRM_GRAPH_TOKEN`／ピンファイル／オペレーターロック／承認参照が当環境にない。
+## 2026-12-28 実データ dry-run（PII なし）
+269件中 投入可 0 件。**唯一の保留要因は `CUSTOMER_UNRESOLVED`（取引先ID→CustomerId 台帳が未提供）**。台帳が届けば269件が投入可になる見込み。
+
+## 実投入の残り前提
+1. 顧客取込ワーカーの台帳（`sf_account_id,customer_id`）。
+2. schema 変更の独立レビュー・検証環境への列選択肢の反映。
+3. ライブ実行の前提: `NojimaCRM_Dev` はリポジトリの許可サイトに未登録、`CRM_GRAPH_TOKEN`／ピンファイル／オペレーターロック／承認参照が当環境にない。
+4. 実投入スクリプト（5件テスト→残り）は台帳確定後に `tools/customer_import/sp_staged_apply.py` の安全ゲート方式で追加する（未実装）。

@@ -22,15 +22,15 @@ class T(unittest.TestCase):
                          ("7.契約", "成約", "新築工事", "2024-04-06"))
         self.assertEqual(why, [])
 
-    def test_lost_blocked_without_phase_decision(self):
-        r, why = m.convert(row(フェーズ="失注", **{"確度 (%)": "0"}))
-        self.assertEqual(r["Outcome"], "失注")
-        self.assertTrue(any(w.startswith("LOST_PHASE_UNKNOWN") for w in why))
-        self.assertEqual(m.convert(row(フェーズ="失注", **{"確度 (%)": "0"}), "1.資料請求/問い合わせ")[1], [])
+    def test_lost_and_new_phases_importable(self):
+        r, why = m.convert(row(フェーズ="失注", **{"確度 (%)": "30"}))
+        self.assertEqual((r["Phase"], r["Outcome"], why), ("失注", "失注", []))
+        self.assertTrue(r["warn"].startswith("LOST_PROB_NOT_0"))
+        r, why = m.convert(row(フェーズ="08.清算完了", 商談名="【リフォーム工事】x"))
+        self.assertEqual((r["Phase"], r["Outcome"], r["WorkCategory"], why), ("08.清算完了", "成約", "リフォーム工事", []))
 
-    def test_unmapped_and_ambiguous(self):
-        self.assertTrue(any("PHASE_UNMAPPED" in w for w in m.convert(row(フェーズ="08.清算完了"))[1]))
-        self.assertTrue(any("WORKCATEGORY_AMBIGUOUS" in w for w in m.convert(row(商談名="【リフォーム工事】x"))[1]))
+    def test_unmapped_phase_held(self):
+        self.assertTrue(any("PHASE_UNMAPPED" in w for w in m.convert(row(フェーズ="9.謎"))[1]))
 
     def test_run_customer_dedup(self):
         rows = [row(), row(**{"商談 ID": "006J1000001srdB", "取引先 ID": "001UNKNOWN0000"}),
