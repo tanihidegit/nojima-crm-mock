@@ -312,7 +312,7 @@ class SeedTests(unittest.TestCase):
         self.assertFalse(band["required"])
         self.assertTrue(band["indexed"])
         self.assertFalse(band["unique"])
-        self.assertEqual(["築5年未満", "5〜10年", "10〜20年", "20年以上"], band["choices"])
+        self.assertEqual(["1ヶ月点検", "1年点検", "2年点検", "10年点検", "20年点検", "20年以上"], band["choices"])
         self.assertIsNone(band["lookupList"])
         self.assertIsNone(band["lookupField"])
         self.assertNotIn("default", band)
@@ -321,11 +321,10 @@ class SeedTests(unittest.TestCase):
 
         # 2026年基準・境界値テスト
         cases = [
-            (2026, "築5年未満"), (2022, "築5年未満"),
-            (2021, "5〜10年"), (2017, "5〜10年"),
-            (2016, "10〜20年"), (2007, "10〜20年"),
-            (2006, "20年以上"), (1995, "20年以上"),
-            (1994, "20年以上"), (1965, "20年以上"),
+            (2026, "1ヶ月点検"), (2025, "1年点検"),
+            (2024, "2年点検"), (2017, "2年点検"),
+            (2016, "10年点検"), (2007, "10年点検"),
+            (2006, "20年点検"), (2005, "20年以上"), (1965, "20年以上"),
             ("", ""), (None, ""),
         ]
         for year, expected in cases:

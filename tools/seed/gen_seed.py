@@ -97,12 +97,16 @@ def calc_built_age_band(built_year, base_year=AGE_BAND_BASE_YEAR):
     if built_year is None or str(built_year).strip() == "":
         return ""
     age = base_year - int(built_year)
-    if age < 5:
-        return "築5年未満"
+    if age < 1:
+        return "1ヶ月点検"
+    if age < 2:
+        return "1年点検"
     if age < 10:
-        return "5〜10年"
+        return "2年点検"
     if age < 20:
-        return "10〜20年"
+        return "10年点検"
+    if age == 20:
+        return "20年点検"
     return "20年以上"
 
 

@@ -344,7 +344,7 @@ class OpportunityLifecycleAcceptanceTests(unittest.TestCase):
                 "City": "サンプル市中央",
                 "BuildingType": "戸建",
                 "BuiltYear": 2027,
-                "BuiltAgeBand": "築5年未満",
+                "BuiltAgeBand": "1ヶ月点検",
                 "BuildingName": "テスト邸(架空)",
             },
         )
