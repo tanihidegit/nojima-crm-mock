@@ -1,0 +1,55 @@
+{
+  "displayName": "CRM自動連携（検証専用）",
+  "version": "1.0.0",
+  "environment": {
+    "kind": "sandbox-only",
+    "sharePointSite": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
+    "productionAllowed": false,
+    "realCustomerDataAllowed": false
+  },
+  "connectionReferences": {
+    "shared_sharepointonline": {
+      "connectionName": "da13587112b84606911abfd361a96fe4",
+      "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+      "source": "Embedded"
+    }
+  },
+  "lists": {
+    "CustomersV1": "8cd9e8da-66bb-4d41-b9dd-a24b3779c35a",
+    "Properties": "274d16a4-25c7-426c-9df6-236f291cb48e",
+    "WorkHistory": "37f87192-e9ee-43cc-9260-83211c84a63e",
+    "Opportunities": "a4717e2c-6ae4-4927-abcb-416e927bc396",
+    "AfterService": "6d279634-c169-4acd-9e54-212dd861bd5a",
+    "Contracts": "a2e71d8b-d8dc-405b-ab80-763a36dc44f2"
+  },
+  "flows": [
+    {
+      "file": "flow07_contract_to_opportunity_won.json",
+      "displayName": "CRM自動連携_07_契約済みを成約へ同期",
+      "initialState": "Off",
+      "purpose": "契約済みの合成契約だけを、同一顧客・同一物件の商談の成約ゲートへ進める"
+    },
+    {
+      "file": "flow08_work_handover_to_afterservice.json",
+      "displayName": "CRM自動連携_08_引渡工事からアフターを起票",
+      "initialState": "Off",
+      "purpose": "引渡済み工事ごとに、重複しない初回アフター受付を関連工事付きで作成する"
+    },
+    {
+      "file": "flow06_inspection_schedule_generate.json",
+      "displayName": "CRM - 点検予定自動生成",
+      "initialState": "Off",
+      "purpose": "物件竣工日から定期点検を作る既存フロー。08 の初回アフターと重複しない"
+    }
+  ],
+  "preflight": {
+    "requiredColumns": [
+      "Contracts.ContractStatus", "Contracts.CustomerId", "Contracts.OpportunityId", "Contracts.PropertyId",
+      "Opportunities.CustomerId", "Opportunities.CustomerCode", "Opportunities.Property", "Opportunities.PropertyCode", "Opportunities.WorkId",
+      "WorkHistory.WorkId", "WorkHistory.Opportunity", "WorkHistory.OpportunityCode", "WorkHistory.ContractCode", "WorkHistory.WorkStatus",
+      "AfterService.AfterServiceId", "AfterService.RelatedWork", "AfterService.RelatedWorkCode", "AfterService.CustomerCode", "AfterService.PropertyCode"
+    ],
+    "requiredUniqueIndexes": ["WorkHistory.WorkId", "AfterService.AfterServiceId"],
+    "requiredSyntheticPrefix": "[AUTO-LINK-TEST]"
+  }
+}

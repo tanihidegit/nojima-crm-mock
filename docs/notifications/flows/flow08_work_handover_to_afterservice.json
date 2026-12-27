@@ -1,0 +1,53 @@
+{
+  "_note": "検証専用・初期 Off。引渡済みの合成工事だけに初回アフターを1件起票する。409/一意制約エラー時は失敗のまま停止し、削除・既存行更新・自動再試行はしない。運用者が同一 RelatedWorkCode を読取照合する。",
+  "properties": {
+    "displayName": "CRM自動連携_08_引渡工事からアフターを起票",
+    "connectionReferences": {"shared_sharepointonline": {"connectionName": "da13587112b84606911abfd361a96fe4", "source": "Embedded", "id": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"}},
+    "definition": {
+      "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+      "contentVersion": "1.0.0.0",
+      "parameters": {"$authentication": {"defaultValue": {}, "type": "SecureObject"}},
+      "triggers": {
+        "When_work_created_or_modified": {
+          "type": "OpenApiConnection",
+          "inputs": {"host": {"connectionName": "shared_sharepointonline", "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline", "operationId": "GetOnUpdatedItems"}, "parameters": {"dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox", "table": "37f87192-e9ee-43cc-9260-83211c84a63e"}, "authentication": "@parameters('$authentication')"},
+          "splitOn": "@triggerOutputs()?['body/value']",
+          "recurrence": {"frequency": "Minute", "interval": 5},
+          "runtimeConfiguration": {"concurrency": {"runs": 1}},
+          "conditions": [
+            {"expression": "@equals(triggerOutputs()?['body/WorkStatus/Value'],'引き渡し')"},
+            {"expression": "@not(empty(triggerOutputs()?['body/CompletedOn']))"},
+            {"expression": "@startsWith(coalesce(triggerOutputs()?['body/Title'],''),'[AUTO-LINK-TEST]')"}
+          ]
+        }
+      },
+      "actions": {
+        "Get_Existing_AfterService": {
+          "type": "OpenApiConnection",
+          "inputs": {"host": {"connectionName": "shared_sharepointonline", "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline", "operationId": "GetItems"}, "parameters": {"dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox", "table": "6d279634-c169-4acd-9e54-212dd861bd5a", "$filter": "@concat('RelatedWorkCode eq ''',triggerOutputs()?['body/WorkId'],'''')", "$top": 2}, "authentication": "@parameters('$authentication')"},
+          "runAfter": {}
+        },
+        "Condition_Not_Already_Linked": {
+          "type": "If",
+          "expression": "@and(equals(length(body('Get_Existing_AfterService')?['value']),0),not(empty(triggerOutputs()?['body/CustomerCode'])),not(empty(triggerOutputs()?['body/PropertyCode'])))",
+          "actions": {
+            "Get_All_AfterServiceIds": {
+              "type": "OpenApiConnection",
+              "inputs": {"host": {"connectionName": "shared_sharepointonline", "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline", "operationId": "GetItems"}, "parameters": {"dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox", "table": "6d279634-c169-4acd-9e54-212dd861bd5a", "$select": "AfterServiceId", "$top": 5000}, "authentication": "@parameters('$authentication')"},
+              "runtimeConfiguration": {"pagination": {"minimumItemCount": 100000}}, "runAfter": {}
+            },
+            "Filter_Valid_AfterServiceIds": {"type": "Query", "inputs": {"from": "@coalesce(body('Get_All_AfterServiceIds')?['value'],json('[]'))", "where": "@and(startsWith(coalesce(item()?['AfterServiceId'],''),'AS-'),isInt(substring(coalesce(item()?['AfterServiceId'],''),3)))"}, "runAfter": {"Get_All_AfterServiceIds": ["Succeeded"]}},
+            "Select_NumericSuffix": {"type": "Select", "inputs": {"from": "@body('Filter_Valid_AfterServiceIds')", "select": "@int(substring(item()?['AfterServiceId'],3))"}, "runAfter": {"Filter_Valid_AfterServiceIds": ["Succeeded"]}},
+            "Create_Handover_AfterService": {
+              "type": "OpenApiConnection",
+              "inputs": {"host": {"connectionName": "shared_sharepointonline", "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline", "operationId": "PostItem"}, "parameters": {"dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox", "table": "6d279634-c169-4acd-9e54-212dd861bd5a", "item/Title": "@concat('[AUTO-LINK-TEST] 引渡後アフター ',triggerOutputs()?['body/WorkId'])", "item/AfterServiceId": "@concat('AS-',formatNumber(add(max(union(createArray(0),body('Select_NumericSuffix'))),1),'0000'))", "item/CustomerCode": "@triggerOutputs()?['body/CustomerCode']", "item/PropertyCode": "@triggerOutputs()?['body/PropertyCode']", "item/RelatedWorkCode": "@triggerOutputs()?['body/WorkId']", "item/CustomerId": "@triggerOutputs()?['body/Customer/Id']", "item/PropertyId": "@triggerOutputs()?['body/Property/Id']", "item/RelatedWorkId": "@triggerOutputs()?['body/ID']", "item/Status/Value": "未対応", "item/Category/Value": "定期点検", "item/InspectionClass/Value": "1ヶ月点検", "item/IsBillable/Value": "無償", "item/ReceivedOn": "@formatDateTime(convertTimeZone(utcNow(),'UTC','Tokyo Standard Time'),'yyyy-MM-dd')", "item/ScheduledOn": "@formatDateTime(addMonths(convertTimeZone(triggerOutputs()?['body/CompletedOn'],'UTC','Tokyo Standard Time'),1),'yyyy-MM-dd')", "item/Summary": "@concat('引渡工事 ',triggerOutputs()?['body/WorkId'],' の初回アフター（自動起票）')"}, "authentication": "@parameters('$authentication')"},
+              "runAfter": {"Select_NumericSuffix": ["Succeeded"]}
+            }
+          },
+          "else": {"actions": {}},
+          "runAfter": {"Get_Existing_AfterService": ["Succeeded"]}
+        }
+      }
+    }
+  }
+}
