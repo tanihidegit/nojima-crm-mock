@@ -23,10 +23,10 @@ from pathlib import Path
 PHASES = ("1.資料請求/問い合わせ", "2.初回接客", "3.資金計画", "4.土地提案/決定",
           "5.プラン申込/概算見積り", "6.プラン修正/本見積り", "7.契約")
 # Phase は SF 準拠 1〜7 のみ（schema 変更なし）。終端状態は Outcome で表す（独立レビュー指摘1）。
-# SF の「失注」は直前フェーズが CSV に無いため Phase は schema 既定値で保持し、warn に明記して PO 確認に回す。
+# SF の「失注」は直前フェーズが CSV に無い（既存契約: 失注時は直前 Phase を保持）。推測で Phase を埋めず
+# review.csv（reason=LOST_PRIOR_PHASE_UNKNOWN）に保留し、人の確認なしには投入しない。
 # 「08.清算完了」は契約後の清算完了＝ Phase 7.契約 / Outcome 成約。
-LOST_PHASE_FALLBACK = PHASES[0]
-TERMINAL = {"08.清算完了": (PHASES[6], "成約"), "失注": (LOST_PHASE_FALLBACK, "失注")}
+TERMINAL = {"08.清算完了": (PHASES[6], "成約"), "失注": ("", "失注")}
 WORK_CATEGORY = {"新築工事": "新築工事", "リフォーム工事": "リフォーム工事(100万円以上)", "小口工事": "小口工事(100万円未満)", "増改築工事": "増改築工事",
                  "大規模リノベーション": "大規模リノベーション"}
 COLS = {"owner": "商談 所有者", "account": "取引先名", "name": "商談名", "phase": "フェーズ", "prob": "確度 (%)",
@@ -66,7 +66,7 @@ def convert(row):
     if sp in TERMINAL:
         rec["Phase"], rec["Outcome"] = TERMINAL[sp]
         if sp == "失注":
-            rec["warn"] = "LOST_PRIOR_PHASE_UNKNOWN(Phaseは既定値。直前フェーズ要確認)"
+            why.append("LOST_PRIOR_PHASE_UNKNOWN(失注前のPhaseがSFエクスポートに無い・要確認)")
     elif sp in PHASES:
         rec["Phase"] = sp
         rec["Outcome"] = "成約" if sp == PHASES[6] else "進行中"

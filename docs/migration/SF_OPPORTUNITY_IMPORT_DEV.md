@@ -16,9 +16,9 @@
 | 作成日・所有者ロール・会計期間・商談日数・リードソース・種別 | 対応先なし | 破棄（リードソース・種別・ロールは全件空） |
 
 ## 状態モデル（独立HIGHレビュー指摘反映・**schema 変更なし**）
-- Phase は SF 準拠 1〜7 のみ。終端状態は `Outcome`。`失注`→Outcome=失注（直前フェーズは CSV に無いため Phase は schema 既定値 `1.資料請求/問い合わせ`、plan.csv の `warn=LOST_PRIOR_PHASE_UNKNOWN` で要確認）。`08.清算完了`→Phase=`7.契約`・Outcome=成約。
+- Phase は SF 準拠 1〜7 のみ。終端状態は `Outcome`。`失注`→Outcome=失注。直前フェーズが CSV に無く（既存契約は失注時に直前 Phase を保持）、推測で埋めないため **review.csv（`LOST_PRIOR_PHASE_UNKNOWN`）に保留し、人の確認なしには投入しない**。`08.清算完了`→Phase=`7.契約`・Outcome=成約。
 - `【リフォーム工事】`（2件）は既存の `リフォーム工事(100万円以上)` に正規化（`opp_to_work` の変換表・契約・Power Automate 設計は変更不要）。金額が空で 100万円境界は不明のため `warn=REFORM_NORMALIZED_TO_100MAN_PLUS`。
-- 失注の確度≠0（3件）・契約の確度≠100（1件）は保留せず SF 値のまま投入し `warn` に記録。
+- 契約の確度≠100（1件）は保留せず SF 値のまま投入し `warn` に記録（失注の確度≠0 は review に併記）。
 - `金額` は数値検証し、不正値は review.csv（`AMOUNT_INVALID`）。
 
 ## 2026-12-28 実データ dry-run（PII なし）
