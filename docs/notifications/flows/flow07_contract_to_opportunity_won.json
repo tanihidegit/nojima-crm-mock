@@ -1,5 +1,5 @@
 {
-  "_note": "検証専用・初期 Off。契約済みで Lookup/業務ID が全一致する合成契約だけを商談の成約ゲートへ同期する。工事作成は既存の商談→工事フローの責務であり、本フローは工事・物件・契約を新規作成または削除しない。",
+  "_note": "検証専用・初期 Off。契約済（OData__x5951__x7d04__x72b6__x614b_/Value='契約済'）で顧客ID・商談ID・物件IDの文字列コードが全一致する合成契約だけを商談の成約ゲートへ同期する（Contracts の Lookup 列は参照しない）。工事作成は既存の商談→工事フローの責務であり、本フローは工事・物件・契約を新規作成または削除しない。",
   "properties": {
     "displayName": "CRM自動連携_07_契約済みを成約へ同期",
     "connectionReferences": {
@@ -21,7 +21,7 @@
           "recurrence": {"frequency": "Minute", "interval": 5},
           "runtimeConfiguration": {"concurrency": {"runs": 1}},
           "conditions": [
-            {"expression": "@equals(triggerOutputs()?['body/ContractStatus/Value'],'契約済')"},
+            {"expression": "@equals(triggerOutputs()?['body/OData__x5951__x7d04__x72b6__x614b_/Value'],'契約済')"},
             {"expression": "@startsWith(coalesce(triggerOutputs()?['body/Title'],''),'[AUTO-LINK-TEST]')"}
           ]
         }
@@ -29,17 +29,17 @@
       "actions": {
         "Get_Opportunity": {
           "type": "OpenApiConnection",
-          "inputs": {"host": {"connectionName": "shared_sharepointonline", "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline", "operationId": "GetItems"}, "parameters": {"dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox", "table": "a4717e2c-6ae4-4927-abcb-416e927bc396", "$filter": "@concat('OpportunityId eq ''',triggerOutputs()?['body/OpportunityId'],'''')", "$top": 2}, "authentication": "@parameters('$authentication')"},
+          "inputs": {"host": {"connectionName": "shared_sharepointonline", "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline", "operationId": "GetItems"}, "parameters": {"dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox", "table": "a4717e2c-6ae4-4927-abcb-416e927bc396", "$filter": "@concat('OpportunityId eq ''',replace(coalesce(triggerOutputs()?['body/OData__x5546__x8ac7_ID'],''),'''',''''''),'''')", "$top": 2}, "authentication": "@parameters('$authentication')"},
           "runAfter": {}
         },
         "Get_Property": {
           "type": "OpenApiConnection",
-          "inputs": {"host": {"connectionName": "shared_sharepointonline", "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline", "operationId": "GetItems"}, "parameters": {"dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox", "table": "274d16a4-25c7-426c-9df6-236f291cb48e", "$filter": "@concat('PropertyId eq ''',triggerOutputs()?['body/PropertyId'],'''')", "$top": 2}, "authentication": "@parameters('$authentication')"},
+          "inputs": {"host": {"connectionName": "shared_sharepointonline", "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline", "operationId": "GetItems"}, "parameters": {"dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox", "table": "274d16a4-25c7-426c-9df6-236f291cb48e", "$filter": "@concat('PropertyId eq ''',replace(coalesce(triggerOutputs()?['body/OData__x7269__x4ef6_ID'],''),'''',''''''),'''')", "$top": 2}, "authentication": "@parameters('$authentication')"},
           "runAfter": {"Get_Opportunity": ["Succeeded"]}
         },
         "Condition_Canonical_Links_And_Eligible_Opportunity": {
           "type": "If",
-          "expression": "@and(equals(length(body('Get_Opportunity')?['value']),1),equals(length(body('Get_Property')?['value']),1),equals(first(body('Get_Opportunity')?['value'])?['CustomerCode'],triggerOutputs()?['body/CustomerId']),equals(first(body('Get_Opportunity')?['value'])?['PropertyCode'],triggerOutputs()?['body/PropertyId']),equals(first(body('Get_Property')?['value'])?['CustomerCode'],triggerOutputs()?['body/CustomerId']),empty(first(body('Get_Opportunity')?['value'])?['WorkId']),not(equals(first(body('Get_Opportunity')?['value'])?['Outcome']?['Value'],'失注')),not(equals(first(body('Get_Opportunity')?['value'])?['Outcome']?['Value'],'契約解除')))",
+          "expression": "@and(not(empty(triggerOutputs()?['body/OData__x9867__x5ba2_ID'])),not(empty(triggerOutputs()?['body/OData__x5546__x8ac7_ID'])),not(empty(triggerOutputs()?['body/OData__x7269__x4ef6_ID'])),equals(length(coalesce(body('Get_Opportunity')?['value'],json('[]'))),1),equals(length(coalesce(body('Get_Property')?['value'],json('[]'))),1),equals(first(body('Get_Opportunity')?['value'])?['CustomerCode'],triggerOutputs()?['body/OData__x9867__x5ba2_ID']),equals(first(body('Get_Opportunity')?['value'])?['PropertyCode'],triggerOutputs()?['body/OData__x7269__x4ef6_ID']),equals(first(body('Get_Property')?['value'])?['CustomerCode'],triggerOutputs()?['body/OData__x9867__x5ba2_ID']),empty(string(coalesce(first(body('Get_Opportunity')?['value'])?['WorkId']?['Id'],first(body('Get_Opportunity')?['value'])?['WorkId#Id'],first(body('Get_Opportunity')?['value'])?['WorkId']?['Value'],''))),not(equals(first(body('Get_Opportunity')?['value'])?['Outcome']?['Value'],'失注')),not(equals(first(body('Get_Opportunity')?['value'])?['Outcome']?['Value'],'契約解除')),not(and(equals(first(body('Get_Opportunity')?['value'])?['Phase']?['Value'],'7.契約'),equals(first(body('Get_Opportunity')?['value'])?['Outcome']?['Value'],'成約'))))",
           "actions": {
             "Update_Opportunity_To_Won": {
               "type": "OpenApiConnection",
@@ -47,8 +47,8 @@
               "runAfter": {}
             }
           },
-          "else": {"actions": {}}
-          ,"runAfter": {"Get_Property": ["Succeeded"]}
+          "else": {"actions": {}},
+          "runAfter": {"Get_Property": ["Succeeded"]}
         }
       }
     }

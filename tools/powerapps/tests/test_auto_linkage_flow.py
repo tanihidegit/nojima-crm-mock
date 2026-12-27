@@ -30,23 +30,135 @@ class AutoLinkageFlowChecks(unittest.TestCase):
         flow = self.contract["properties"]["definition"]
         trigger = flow["triggers"]["When_contract_created_or_modified"]
         self.assertEqual(SITE, trigger["inputs"]["parameters"]["dataset"])
+        self.assertEqual("a2e71d8b-d8dc-405b-ab80-763a36dc44f2", trigger["inputs"]["parameters"]["table"])
         self.assertEqual(1, trigger["runtimeConfiguration"]["concurrency"]["runs"])
         conditions = " ".join(c["expression"] for c in trigger["conditions"])
-        self.assertIn("契約済", conditions)
+        self.assertIn("body/OData__x5951__x7d04__x72b6__x614b_/Value", conditions)
+        self.assertIn("'契約済'", conditions)
+        self.assertNotIn("'契約済み'", conditions)
         self.assertIn("[AUTO-LINK-TEST]", conditions)
         actions = flow["actions"]
+        opp_filter = actions["Get_Opportunity"]["inputs"]["parameters"]["$filter"]
+        prop_filter = actions["Get_Property"]["inputs"]["parameters"]["$filter"]
+        self.assertIn("body/OData__x5546__x8ac7_ID", opp_filter)
+        self.assertIn("body/OData__x7269__x4ef6_ID", prop_filter)
         gate = actions["Condition_Canonical_Links_And_Eligible_Opportunity"]
-        self.assertIn("CustomerCode", gate["expression"])
-        self.assertIn("PropertyCode", gate["expression"])
-        self.assertIn("失注", gate["expression"])
-        self.assertIn("契約解除", gate["expression"])
+        expr = gate["expression"]
+        self.assertIn("body/OData__x9867__x5ba2_ID", expr)
+        self.assertIn("body/OData__x5546__x8ac7_ID", expr)
+        self.assertIn("body/OData__x7269__x4ef6_ID", expr)
+        self.assertIn("CustomerCode", expr)
+        self.assertIn("PropertyCode", expr)
+        self.assertIn("['WorkId']?['Id']", expr)
+        self.assertIn("['WorkId#Id']", expr)
+        self.assertIn("empty(string(coalesce(", expr)
+        self.assertIn("失注", expr)
+        self.assertIn("契約解除", expr)
         update = gate["actions"]["Update_Opportunity_To_Won"]["inputs"]["parameters"]
         self.assertEqual("7.契約", update["item/Phase/Value"])
         self.assertEqual("成約", update["item/Outcome/Value"])
         serialized = json.dumps(self.contract, ensure_ascii=False)
+        for forbidden in (
+            "body/ContractStatus", "body/CustomerId", "body/OpportunityId", "body/PropertyId",
+            "_x9867__x5ba2__x53c2__x7167_", "_x5546__x8ac7__x53c2__x7167_", "_x7269__x4ef6__x53c2__x7167_",
+            "Opportunities.CustomerId", '"$select"', "addMonths(",
+        ):
+            self.assertNotIn(forbidden, serialized, forbidden)
         self.assertNotIn("PostItem", serialized)
         self.assertNotIn("DeleteItem", serialized)
+        self.assertNotIn("<placeholder>", serialized)
         self.assertNotIn("production", serialized.lower())
+
+    def test_contract_flow_expressions_are_clean_and_balanced(self):
+        flow = self.contract["properties"]["definition"]
+        trigger = flow["triggers"]["When_contract_created_or_modified"]
+        actions = flow["actions"]
+        gate = actions["Condition_Canonical_Links_And_Eligible_Opportunity"]
+        expressions = [
+            *(c["expression"] for c in trigger["conditions"]),
+            actions["Get_Opportunity"]["inputs"]["parameters"]["$filter"],
+            actions["Get_Property"]["inputs"]["parameters"]["$filter"],
+            gate["expression"],
+            gate["actions"]["Update_Opportunity_To_Won"]["inputs"]["parameters"]["id"],
+        ]
+        for expr in expressions:
+            self.assertEqual(expr.strip(), expr)
+            depth = 0
+            in_str = False
+            i = 0
+            while i < len(expr):
+                ch = expr[i]
+                if ch == "'":
+                    if in_str and i + 1 < len(expr) and expr[i + 1] == "'":
+                        i += 2
+                        continue
+                    in_str = not in_str
+                elif not in_str:
+                    if ch == "(":
+                        depth += 1
+                    elif ch == ")":
+                        depth -= 1
+                        self.assertGreaterEqual(depth, 0, expr)
+                i += 1
+            self.assertFalse(in_str, expr)
+            self.assertEqual(0, depth, expr)
+
+    def test_contract_binding_uses_real_internal_names_and_odata_mapping(self):
+        preflight = self.binding["preflight"]
+        required = set(preflight["requiredColumns"])
+        expected_present = {
+            "Contracts._x5951__x7d04__x72b6__x614b_",
+            "Contracts._x9867__x5ba2_ID",
+            "Contracts._x5546__x8ac7_ID",
+            "Contracts._x7269__x4ef6_ID",
+            "Contracts._x7a0e__x8fbc__x91d1__x984d_",
+            "Opportunities.CustomerCode",
+            "Opportunities.Property",
+            "Opportunities.PropertyCode",
+            "Opportunities.WorkId",
+        }
+        self.assertTrue(expected_present.issubset(required), expected_present - required)
+        for forbidden in (
+            "Contracts.ContractStatus",
+            "Contracts.CustomerId",
+            "Contracts.OpportunityId",
+            "Contracts.PropertyId",
+            "Opportunities.CustomerId",
+        ):
+            self.assertNotIn(forbidden, required, forbidden)
+        key_map = preflight["contractsConnectorKeyMap"]
+        for internal_name in (
+            "_x5951__x7d04__x72b6__x614b_",
+            "_x9867__x5ba2_ID",
+            "_x5546__x8ac7_ID",
+            "_x7269__x4ef6_ID",
+            "_x7a0e__x8fbc__x91d1__x984d_",
+        ):
+            self.assertIn(internal_name, key_map)
+            self.assertEqual(f"OData_{internal_name}", key_map[internal_name]["connectorKey"])
+        status_meta = key_map["_x5951__x7d04__x72b6__x614b_"]
+        self.assertEqual("Choice", status_meta["type"])
+        self.assertTrue(status_meta["required"])
+        self.assertEqual(["起案中", "契約済", "取消"], status_meta["choices"])
+
+    def test_contract_runbook_documents_real_internal_names_and_code_only_matching(self):
+        step_four = self.runbook.split("4. ", 1)[1].split("\n5. ", 1)[0]
+        for token in (
+            "_x5951__x7d04__x72b6__x614b_",
+            "OData__x5951__x7d04__x72b6__x614b_/Value",
+            "`契約済`",
+            "OData__x9867__x5ba2_ID",
+            "OData__x5546__x8ac7_ID",
+            "OData__x7269__x4ef6_ID",
+            "`CustomerCode`",
+            "`PropertyCode`",
+            "`WorkId`",
+            "7.契約 / 成約",
+        ):
+            self.assertIn(token, step_four, token)
+        self.assertIn("OData_", self.runbook)
+        self.assertIn("CustomerLookup", self.runbook)
+        self.assertIn("照合・受入条件に含めない", step_four)
 
     def test_handover_flow_creates_only_one_synthetic_linked_afterservice(self):
         flow = self.handover["properties"]["definition"]
