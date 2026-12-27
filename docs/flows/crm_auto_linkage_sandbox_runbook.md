@@ -20,12 +20,12 @@
 3. `AUTO-LINK-TEST` 接頭辞の顧客、物件、商談、契約を各1件だけ用意する。既存行を流用、更新、削除しない。
 4. 07を有効にし、契約を `契約済` に更新する。商談の顧客・物件 Code/Lookup が一致し `7.契約 / 成約` になったことを確認する。失注・契約解除の商談、Code/Lookup 不一致、物件なしでは変更がないことも確認する。
 5. 既存の商談→工事フローが工事を1件だけ作ること、`WorkHistory.OpportunityCode` と `Opportunities.WorkId` が相互に一致すること、`ContractCode` が運用上必要なら既存コア側で記録されることを確認する。競合または書戻し失敗時は新しい工事を手で作らず停止する。
-6. 工事を引渡しにして `CompletedOn` を入力してから08を有効にする。`AfterService` が1件だけ生成され、顧客・物件・関連工事の Lookup と Code が一致することを確認する。同じ工事を再保存して件数が増えないことを確認する。
+6. 工事を引渡しにして `CompletedOn` を入力してから08を有効にする。`AfterService` が1件だけ生成され、出力された `CustomerCode`・`PropertyCode`・`RelatedWorkCode` が元の工事の `CustomerCode`・`PropertyCode`・`WorkId` とそれぞれ一致することを確認する。Lookup、ID、または `RelatedWork` 列の値は受入条件に含めない。同じ工事を再保存して件数が増えないことを確認する。
 7. 検証後は 06/07/08 をOffに戻し、今回作成した `[AUTO-LINK-TEST]` 行だけを管理者が手動で削除する。削除前にID、件数、実行履歴を証跡として保存する。
 
 ## 停止条件と未解決事項
 
-- `RelatedWork` / `RelatedWorkCode`、商談の `Property` / `PropertyCode`、または一意制約が未適用なら08を有効にしない。スキーマや権限の変更はこの手順の対象外。
+- `RelatedWorkCode`、商談の `Property` / `PropertyCode`、または一意制約が未適用なら08を有効にしない。`RelatedWorkCode` は検証環境のアフター管理リストにある「関連工事ID」列（文字列）の内部名であり、重複判定と工事関連の唯一のキーにする。`RelatedWork` / `RelatedWorkId` Lookup は要求しない。スキーマや権限の変更はこの手順の対象外。
 - 07は契約の文字列IDと既存 Lookup の両方を比較する。既存の `Contracts` 内部列名が binding と異なる場合は、管理者が実行履歴の動的コンテンツ名を確認し、定義を修正するまで有効化しない。
 - 07は既存の商談→工事フローを呼び出す前段であり、そのコア未配備・停止・失敗を回復しない。そこは既存の `opportunity_to_work_*` 手順で復旧する。
 - 本番移送、実顧客データ、所有者/接続/権限の変更は別承認と別 runbook が必要である。
