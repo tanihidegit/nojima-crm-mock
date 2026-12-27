@@ -188,7 +188,7 @@ class CleanMatchTests(Base):
     def test_the_committed_schema_has_the_expected_shape(self):
         m = model()
         self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService", "Vendors", "SubcontractAssignments", "Payments", "MonthlyPaymentsSnapshot", "MonthlyPaymentsSnapshotLine", "CustomerImportLedger", "PropertyEquipment", "PropertyInspection", "Contracts", "OpportunityCategoryMaster", "InternalStaffMaster"], [l["name"] for l in m])
-        self.assertEqual(256, sum(len(l["columns"]) for l in m))  # latest main plus additive high schema extensions
+        self.assertEqual(269, sum(len(l["columns"]) for l in m))  # latest main plus additive high schema extensions
         payments = listof(m, "Payments")
         self.assertEqual(("Lookup", False, True, "Opportunities", "OpportunityId"),
                          (find(m, "Payments", "Opportunity")["type"], find(m, "Payments", "Opportunity")["required"],
@@ -232,6 +232,30 @@ class CleanMatchTests(Base):
                          (spec["type"], spec["required"], spec["indexed"], spec["unique"], spec["choices"]))
         self.assertFalse(plan["destructive"] or any(a["destructive"] for a in plan["actions"]))
         self.assertEqual([], plan["manual"])
+
+    def test_pre_salesforce_traceability_snapshot_gets_additive_only_fix_plan(self):
+        added = {
+            ("CustomersV1", "SalesforceId"), ("CustomersV1", "Email"),
+            ("CustomerImportLedger", "SourceSystem"), ("CustomerImportLedger", "SourceDigest"),
+            ("CustomerImportLedger", "TotalCount"), ("CustomerImportLedger", "CreatedCount"),
+            ("CustomerImportLedger", "UpdatedCount"), ("CustomerImportLedger", "SkippedCount"),
+            ("CustomerImportLedger", "DuplicateHeldCount"), ("CustomerImportLedger", "ErrorCount"),
+            ("CustomerImportLedger", "RunResult"), ("CustomerImportLedger", "RunExecutedAt"),
+            ("CustomerImportLedger", "ErrorSummary"),
+        }
+        m = model()
+        for l in m:
+            l["columns"] = [c for c in l["columns"] if (l["name"], c["internal"]) not in added]
+        plan_path = self.tmp / "fix_sf_traceability.json"
+        code, _ = self.run_tool(self.write(render_simple(m)), "--fix-plan", str(plan_path))
+        self.assertEqual(1, code)
+        plan = json.loads(plan_path.read_text(encoding="utf-8"))
+        self.assertEqual(added, {(a["list"], a["column"]) for a in plan["actions"]})
+        self.assertEqual({"add_column"}, {a["action"] for a in plan["actions"]})
+        self.assertFalse(plan["destructive"] or any(a["destructive"] for a in plan["actions"]))
+        self.assertEqual([], plan["manual"])
+        sf_spec = next(a["detail"]["spec"] for a in plan["actions"] if a["list"] == "CustomersV1" and a["column"] == "SalesforceId")
+        self.assertEqual(("Text", False, True, False), (sf_spec["type"], sf_spec["required"], sf_spec["indexed"], sf_spec["unique"]))
 
     def test_pre_run_id_snapshot_gets_an_additive_only_fix_plan(self):
         # live Lists made before the RunId / SalesRecordedOn columns (PO decisions 2026-11-22): add only, never delete/recreate

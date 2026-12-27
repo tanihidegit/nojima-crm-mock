@@ -46,6 +46,6 @@
 - 実行はSharePoint/M365管理者のみ。最小権限の管理者アカウントを用い、本人ID、対象環境/List、RunId、開始/終了時刻、操作件数、承認記録を監査する。
 - 一時ファイル、エクスポート、差分詳細は指定保管領域に限定し、承認済み保持期限後に安全に消去する。PR/Issue/チャットや一般ログには実顧客値を記載しない。
 - schemaに `CUSTOMER_IMPORT_*` 用ActivityLogsイベント契約はない。既存選択肢にない値を直接書かない。監査方式は実装前に別途承認された方式に従う。
-- CustomerImportLedgerのschema/contractはPR #260で確定済み。保持期間と権限は運用ガバナンスで確定し、実リストへ適用する。案は最低1年間保持し、その後月次でアクセス制限付き領域へ退避・照合してから削除、管理者Full・他役割Readとする。
+- CustomerImportLedgerのschema/contractはPR #260で確定済み。2026-12-28 の HIGH スキーマ拡張で既存 11 列（既存 44 行および必須 Lookup `TargetCustomerId`）を無変更のまま維持しつつ、`SourceSystem` / `SourceDigest` / 件数 6 列 / `RunResult` / `RunExecutedAt` / `ErrorSummary` の任意 11 列を PII 非出力契約で追加した。Salesforce 取込および `SF-IMPORT-20261228` 後追いバックフィル計画・冪等性・重複候補保留ルールは [`salesforce_migration_runbook.md`](../flows/salesforce_migration_runbook.md) §7 を参照する。保持期間と権限は運用ガバナンスで確定し、実リストへ適用する。案は最低1年間保持し、その後月次でアクセス制限付き領域へ退避・照合してから削除、管理者Full・他役割Readとする。
 - 既存の `customer_import` ハーネスは永続adapterに結線されていない。PR #263の `sp_staged_apply.py` は別のゲート付きGraph CLIであり、本runbookの汎用手順だけで実環境への接続・適用を許可しない。新規顧客の必須Lookupを満たす作成順、未解決pendingの停止、ETag・宛先確認は本節冒頭のPR #263補足を適用し、古い一般手順より優先する。複数の独立runnerをまたぐ分散排他方式、台帳の保持・アーカイブ・権限実設定は別途確認・承認する。ActivityLogsを照合台帳の代用にしない。
 - この設計は本番実行・テナント権限変更・削除/統合・個人情報の新規保存を承認するものではない。

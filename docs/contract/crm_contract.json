@@ -18,7 +18,7 @@
       "urlName": "Lists/CustomersV1",
       "keyField": "CustomerId",
       "keyPattern": "^C[0-9]{4,}$",
-      "select": "Id,Title,CustomerId,CustomerType,CustomerStatus,SalesRep,Area,RegisteredOn,LastContactOn,NameNormalized,DedupState,MergedIntoId,RunId,LastContactNote,ImportVersion,PostalCode,Address,Phone,MobilePhone,CustomerNotes,ContractedFlag,ReferredByCustomerId,CustomerAlert,Furigana",
+      "select": "Id,Title,CustomerId,CustomerType,CustomerStatus,SalesRep,Area,RegisteredOn,LastContactOn,NameNormalized,DedupState,MergedIntoId,RunId,LastContactNote,ImportVersion,PostalCode,Address,Phone,MobilePhone,CustomerNotes,ContractedFlag,ReferredByCustomerId,CustomerAlert,Furigana,SalesforceId,Email",
       "expand": "",
       "fields": [
         {
@@ -252,6 +252,26 @@
         },
         {
           "name": "Furigana",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "SalesforceId",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "Email",
           "type": "Text",
           "required": false,
           "indexed": false,
@@ -2494,7 +2514,7 @@
       "urlName": "Lists/CustomerImportLedger",
       "keyField": "LedgerId",
       "keyPattern": "^CIL-[0-9A-F]{32}$",
-      "select": "Id,Title,LedgerId,SourceRowKey,SourceRunId,TargetCustomerId/Id,TargetCustomerId/CustomerId,PlannedAction,Action,ExpectedPriorImportVersion,ExpectedNextImportVersion,TargetImportVersion,ImportedAt,Notes",
+      "select": "Id,Title,LedgerId,SourceRowKey,SourceRunId,TargetCustomerId/Id,TargetCustomerId/CustomerId,PlannedAction,Action,ExpectedPriorImportVersion,ExpectedNextImportVersion,TargetImportVersion,ImportedAt,Notes,SourceSystem,SourceDigest,TotalCount,CreatedCount,UpdatedCount,SkippedCount,DuplicateHeldCount,ErrorCount,RunResult,RunExecutedAt,ErrorSummary",
       "expand": "TargetCustomerId",
       "fields": [
         {
@@ -2622,6 +2642,134 @@
           "choices": [],
           "lookupList": null,
           "lookupField": null
+        },
+        {
+          "name": "SourceSystem",
+          "type": "Choice",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "Excel",
+            "Salesforce",
+            "Other"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "SourceDigest",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "maxLength": 128
+        },
+        {
+          "name": "TotalCount",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 0
+        },
+        {
+          "name": "CreatedCount",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 0
+        },
+        {
+          "name": "UpdatedCount",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 0
+        },
+        {
+          "name": "SkippedCount",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 0
+        },
+        {
+          "name": "DuplicateHeldCount",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 0
+        },
+        {
+          "name": "ErrorCount",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 0
+        },
+        {
+          "name": "RunResult",
+          "type": "Choice",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "dry-run",
+            "succeeded",
+            "partial",
+            "held",
+            "failed"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "RunExecutedAt",
+          "type": "DateTime",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "ErrorSummary",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "maxLength": 255
         }
       ]
     },

@@ -44,6 +44,12 @@ MAX_NOTE = 20000                 # multi-line Note column (CustomersV1.LastConta
 LIST_URL = "Lists/%s"            # list URL name = internalName; confirm with the first real snapshot (docs/contract)
 BUILTIN = {"Id": "Integer", "Title": "Text"}
 DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})?)?")
+SALESFORCE_ID_RE = re.compile(r"[0-9A-Za-z]{15}")
+SOURCE_DIGEST_RE = re.compile(r"(?:[a-z0-9][a-z0-9_-]{0,31}:)?sha256:[0-9a-f]{64}")
+SECRET_TOKEN_RE = re.compile(r"(?:bearer|secret|token|password|apikey|client_secret)", re.I)
+ERROR_SUMMARY_RE = re.compile(r"[A-Z][A-Z0-9_]*(?:=[0-9]+)?(?:;[A-Z][A-Z0-9_]*(?:=[0-9]+)?)*")
+LEDGER_COUNT_FIELDS = ("TotalCount", "CreatedCount", "UpdatedCount", "SkippedCount", "DuplicateHeldCount", "ErrorCount")
+LEDGER_BREAKDOWN_COUNT_FIELDS = ("CreatedCount", "UpdatedCount", "SkippedCount", "DuplicateHeldCount", "ErrorCount")
 
 
 class ContractError(Exception):
@@ -76,6 +82,25 @@ def key_field(name):
 def is_key(name, value):
     pat = KEY_PATTERN[_list(name)["internal"]]
     return pat is not None and type(value) is str and re.fullmatch(pat, value) is not None
+
+
+def is_salesforce_id(value):
+    """Exact 15-character ASCII alphanumeric Salesforce record ID (case-sensitive)."""
+    return type(value) is str and SALESFORCE_ID_RE.fullmatch(value) is not None
+
+
+def is_safe_source_digest(value):
+    """Opaque non-PII source identifier/digest (no paths, emails, whitespace, or secret labels)."""
+    if type(value) is not str or not SOURCE_DIGEST_RE.fullmatch(value):
+        return False
+    return ".." not in value and SECRET_TOKEN_RE.search(value) is None
+
+
+def is_safe_error_summary(value):
+    """PII- and secret-free machine-readable error code summary (e.g. DUPLICATE_HELD=3;EMAIL_INVALID=1)."""
+    if type(value) is not str or len(value) > 255 or not ERROR_SUMMARY_RE.fullmatch(value):
+        return False
+    return SECRET_TOKEN_RE.search(value) is None
 
 
 # ------------------------------------------------------------------ select / expand
@@ -198,7 +223,48 @@ def validate_item(name, item, strict_choices=True):
         return dto                                    # ActivityLogs: no business key (the auto item Id is the key)
     if not is_key(name, dto[key_field(name)]):
         raise ContractError("KEY_FORMAT")
+    if name == "CustomersV1" and dto.get("SalesforceId") is not None:
+        if not is_salesforce_id(dto["SalesforceId"]):
+            raise ContractError("SALESFORCE_ID_FORMAT")
+    if name == "CustomerImportLedger":
+        if dto.get("SourceDigest") is not None and not is_safe_source_digest(dto["SourceDigest"]):
+            raise ContractError("LEDGER_SOURCE_DIGEST_FORMAT")
+        if dto.get("ErrorSummary") is not None and not is_safe_error_summary(dto["ErrorSummary"]):
+            raise ContractError("LEDGER_ERROR_SUMMARY_FORMAT")
+        for count_col in LEDGER_COUNT_FIELDS:
+            val = dto.get(count_col)
+            if val is not None and type(val) is not int:
+                raise ContractError("FIELD_TYPE")
+        total = dto.get("TotalCount")
+        if total is not None:
+            breakdown = sum(dto[col] for col in LEDGER_BREAKDOWN_COUNT_FIELDS if dto.get(col) is not None)
+            if breakdown > total:
+                raise ContractError("LEDGER_COUNT_INCONSISTENT")
     return dto
+
+
+def filter_exact_salesforce_id(items, salesforce_id):
+    """Case-sensitive post-filter for SharePoint OData `SalesforceId eq` (which is case-insensitive)."""
+    if not is_salesforce_id(salesforce_id):
+        raise ContractError("QUERY_VALUE")
+    return [item for item in items if type(item) is dict and item.get("SalesforceId") == salesforce_id]
+
+
+def validate_salesforce_id_uniqueness(items):
+    """Reject exact (case-sensitive) duplicate 15-char SalesforceId values while preserving case variants and blanks."""
+    seen = set()
+    for item in items:
+        if type(item) is not dict:
+            raise ContractError("ITEM_NOT_OBJECT")
+        sf_id = item.get("SalesforceId")
+        if sf_id is None or sf_id == "":
+            continue
+        if not is_salesforce_id(sf_id):
+            raise ContractError("SALESFORCE_ID_FORMAT")
+        if sf_id in seen:
+            raise ContractError("SALESFORCE_ID_DUPLICATE")
+        seen.add(sf_id)
+    return items
 
 
 def validate_ledger_pair_uniqueness(items):
@@ -339,6 +405,15 @@ def customer_by_id(customer_id):
     return _build("CustomersV1", "CustomerId eq %s" % odata_quote(customer_id), "Id", 2)
 
 
+def customer_by_salesforce_id(salesforce_id, top=10):
+    """Indexed lookup by 15-char SalesforceId. SharePoint OData eq is case-insensitive, so callers
+    MUST pass results through `filter_exact_salesforce_id` for exact case-sensitive matching."""
+    if not is_salesforce_id(salesforce_id):
+        raise ContractError("QUERY_VALUE")
+    _indexed("CustomersV1", "SalesforceId")
+    return _build("CustomersV1", "SalesforceId eq %s" % odata_quote(salesforce_id), "Id", top)
+
+
 def customers_page(top=DEFAULT_TOP):
     return _build("CustomersV1", "", "NameNormalized,Id", top)
 
@@ -346,6 +421,22 @@ def customers_page(top=DEFAULT_TOP):
 def ledger_items_page(top=DEFAULT_TOP):
     """Initial indexed page for the complete CustomerImportLedger pair check."""
     return _build("CustomerImportLedger", "", "SourceRunId,SourceRowKey,LedgerId", top)
+
+
+def ledger_items_by_run(run_id, top=DEFAULT_TOP):
+    """Indexed query for CustomerImportLedger rows belonging to one SourceRunId."""
+    _indexed("CustomerImportLedger", "SourceRunId")
+    return _build("CustomerImportLedger", "SourceRunId eq %s" % odata_quote(run_id), "SourceRowKey,LedgerId", top)
+
+
+def ledger_items_by_source(source_system, top=DEFAULT_TOP):
+    """Indexed query for CustomerImportLedger rows by SourceSystem ordered by RunExecutedAt."""
+    choices = _list("CustomerImportLedger")["fields"]["SourceSystem"]["choices"]
+    if type(source_system) is not str or source_system not in choices:
+        raise ContractError("QUERY_VALUE")
+    _indexed("CustomerImportLedger", "SourceSystem")
+    _indexed("CustomerImportLedger", "RunExecutedAt")
+    return _build("CustomerImportLedger", "SourceSystem eq %s" % odata_quote(source_system), "RunExecutedAt desc,Id", top)
 
 
 def _by_customer(name, customer_id, order, top):

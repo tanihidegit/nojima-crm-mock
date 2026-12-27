@@ -442,7 +442,7 @@ class QueryTests(unittest.TestCase):
     def test_high_schema_extensions_and_limits(self):
         schema = json.loads(C.SCHEMA_PATH.read_text(encoding="utf-8-sig"))
         by_name = {item["internalName"]: item for item in schema["lists"]}
-        self.assertEqual(len(by_name["CustomersV1"]["fields"]), 22)
+        self.assertEqual(len(by_name["CustomersV1"]["fields"]), 24)
         self.assertEqual(len(by_name["Properties"]["fields"]), 22)  # 10 additive fields; index limit applies to indexed columns
         expected_trades = ["解体", "地質調査", "仮設", "基礎", "電気", "配管", "大工", "屋根", "サッシ", "住設", "外壁", "塗装", "内装", "外構", "造園", "太陽光", "その他"]
         assignments = {field["internalName"]: field for field in by_name["SubcontractAssignments"]["fields"]}
@@ -452,7 +452,8 @@ class QueryTests(unittest.TestCase):
             "CustomersV1": {"PostalCode": ("Text", False), "Address": ("Text", False), "Phone": ("Text", False),
                              "MobilePhone": ("Text", False), "CustomerNotes": ("Note", False),
                              "ContractedFlag": ("Choice", True), "ReferredByCustomerId": ("Text", False),
-                             "CustomerAlert": ("Choice", False), "Furigana": ("Text", False)},
+                             "CustomerAlert": ("Choice", False), "Furigana": ("Text", False),
+                             "SalesforceId": ("Text", True), "Email": ("Text", False)},
             "Properties": {"EntranceDirection": ("Text", False), "TotalFloorAreaTsubo": ("Number", False),
                            "ConstructionMethod": ("Text", False), "UaValue": ("Number", False), "QValue": ("Number", False),
                            "AcConversionValue": ("Number", False), "SrUnitCount": ("Number", False),
@@ -640,7 +641,7 @@ class SalesforceRetirePhase1SchemaTests(unittest.TestCase):
             self.assertFalse(x["required"] or x["unique"], col)          # optional: blank is allowed
             self.assertNotIn("default", x, col)                          # blank by default (no implicit default)
             self.assertIsNone(x["lookupList"])
-        self.assertEqual(len(ADDED_COLUMNS) + len(LINKAGE_COLUMNS) + 7 + 7 + 9 + 1 + 1, sum(len(l["fields"]) - EXISTING_COLUMNS[l["internalName"]][1] for l in self.doc["lists"]
+        self.assertEqual(len(ADDED_COLUMNS) + len(LINKAGE_COLUMNS) + 7 + 7 + 9 + 1 + 1 + 2, sum(len(l["fields"]) - EXISTING_COLUMNS[l["internalName"]][1] for l in self.doc["lists"]
                                                   if l["internalName"] in EXISTING_COLUMNS))
 
     def test_views_are_unchanged(self):
@@ -736,13 +737,13 @@ class ActivityLogsTests(unittest.TestCase):
         doc = json.loads(C.SCHEMA_PATH.read_text(encoding="utf-8-sig"))
         self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService", "Vendors", "SubcontractAssignments", "Payments", "MonthlyPaymentsSnapshot", "MonthlyPaymentsSnapshotLine", "CustomerImportLedger", "PropertyEquipment", "PropertyInspection", "Contracts", "OpportunityCategoryMaster", "InternalStaffMaster"], [l["internalName"] for l in doc["lists"]])
         by = {l["internalName"]: l for l in doc["lists"]}
-        self.assertEqual({"CustomersV1": 22, "Properties": 22, "WorkHistory": 29, "ActivityLogs": 11,
+        self.assertEqual({"CustomersV1": 24, "Properties": 22, "WorkHistory": 29, "ActivityLogs": 11,
                           "Opportunities": 24, "AfterService": 21, "Vendors": 16, "SubcontractAssignments": 14, "Payments": 20,
-                          "MonthlyPaymentsSnapshot": 11, "MonthlyPaymentsSnapshotLine": 12, "CustomerImportLedger": 11, "PropertyEquipment": 12, "PropertyInspection": 12, "Contracts": 12, "OpportunityCategoryMaster": 3, "InternalStaffMaster": 4},
+                          "MonthlyPaymentsSnapshot": 11, "MonthlyPaymentsSnapshotLine": 12, "CustomerImportLedger": 22, "PropertyEquipment": 12, "PropertyInspection": 12, "Contracts": 12, "OpportunityCategoryMaster": 3, "InternalStaffMaster": 4},
                          {name: len(lst["fields"]) for name, lst in by.items()})
         for name, (_digest, n) in EXISTING_COLUMNS.items():
             self.assertEqual(n + sum(1 for c in ADDED_COLUMNS + LINKAGE_COLUMNS if c[0] == name) +
-                             {"CustomersV1": 9, "Properties": 13, "WorkHistory": 3, "Opportunities": 1, "AfterService": 2}.get(name, 0),
+                             {"CustomersV1": 11, "Properties": 13, "WorkHistory": 3, "Opportunities": 1, "AfterService": 2}.get(name, 0),
                              len(by[name]["fields"]), name)
             for fld in by[name]["fields"]:
                 for k in ("min", "max", "maxLength"):
@@ -1392,6 +1393,213 @@ class MonthlyPaymentsSnapshotContractTests(unittest.TestCase):
         self.assertTrue(C.is_key("MonthlyPaymentsSnapshotLine", "123e4567-e89b-12d3-a456-426614174000"))
         self.assertFalse(C.is_key("MonthlyPaymentsSnapshotLine", "not-a-guid"))
 
+
+class SalesforceTraceabilityContractTests(unittest.TestCase):
+    """HIGH schema tests: CustomersV1.SalesforceId/Email, CustomerImportLedger extension, PII/secret safety, dedup safety."""
+
+    def test_customers_v1_salesforce_and_email_schema_preserves_customer_id(self):
+        doc = json.loads(C.SCHEMA_PATH.read_text(encoding="utf-8-sig"))
+        cust = next(l for l in doc["lists"] if l["internalName"] == "CustomersV1")
+        by = {f["internalName"]: f for f in cust["fields"]}
+        cid = by["CustomerId"]
+        self.assertEqual(("Text", True, True, True), (cid["type"], cid["required"], cid["indexed"], cid["unique"]))
+        self.assertEqual({"prefix": "C", "width": 4, "mode": "tenant-adapter-retry-required", "retryLimit": 3},
+                         cid["autoNumber"])
+        sf = by["SalesforceId"]
+        self.assertEqual(("Text", False, True, False), (sf["type"], sf["required"], sf["indexed"], sf["unique"]))
+        email = by["Email"]
+        self.assertEqual(("Text", False, False, False), (email["type"], email["required"], email["indexed"], email["unique"]))
+        self.assertLessEqual(sum(1 for f in cust["fields"] if f["indexed"]), 20)
+        c = C.build_contract()["lists"]["CustomersV1"]
+        self.assertIn("SalesforceId", c["select"].split(","))
+        self.assertIn("Email", c["select"].split(","))
+
+    def test_customer_import_ledger_extension_is_additive_and_backward_compatible(self):
+        doc = json.loads(C.SCHEMA_PATH.read_text(encoding="utf-8-sig"))
+        led = next(l for l in doc["lists"] if l["internalName"] == "CustomerImportLedger")
+        names = [f["internalName"] for f in led["fields"]]
+        self.assertEqual([
+            "LedgerId", "SourceRowKey", "SourceRunId", "TargetCustomerId",
+            "PlannedAction", "Action", "ExpectedPriorImportVersion",
+            "ExpectedNextImportVersion", "TargetImportVersion", "ImportedAt", "Notes",
+        ], names[:11])
+        by = {f["internalName"]: f for f in led["fields"]}
+        self.assertTrue(by["TargetCustomerId"]["required"] and by["TargetCustomerId"]["indexed"])
+        self.assertEqual(("Choice", False, True, ["Excel", "Salesforce", "Other"]),
+                         (by["SourceSystem"]["type"], by["SourceSystem"]["required"],
+                          by["SourceSystem"]["indexed"], by["SourceSystem"]["choices"]))
+        self.assertEqual(("Text", False, False, 128),
+                         (by["SourceDigest"]["type"], by["SourceDigest"]["required"],
+                          by["SourceDigest"]["indexed"], by["SourceDigest"]["maxLength"]))
+        for col in C.LEDGER_COUNT_FIELDS:
+            self.assertEqual(("Number", False, False, 0),
+                             (by[col]["type"], by[col]["required"], by[col]["indexed"], by[col]["min"]), col)
+        self.assertEqual(("Choice", False, True, ["dry-run", "succeeded", "partial", "held", "failed"]),
+                         (by["RunResult"]["type"], by["RunResult"]["required"],
+                          by["RunResult"]["indexed"], by["RunResult"]["choices"]))
+        self.assertEqual(("DateTime", False, True),
+                         (by["RunExecutedAt"]["type"], by["RunExecutedAt"]["required"], by["RunExecutedAt"]["indexed"]))
+        self.assertEqual(("Text", False, False, 255),
+                         (by["ErrorSummary"]["type"], by["ErrorSummary"]["required"],
+                          by["ErrorSummary"]["indexed"], by["ErrorSummary"]["maxLength"]))
+        self.assertLessEqual(sum(1 for f in led["fields"] if f["indexed"]), 20)
+
+        # Existing 44-row shape (no new columns populated) remains 100% valid.
+        legacy_dto = C.validate_item("CustomerImportLedger", ledger())
+        for col in ("SourceSystem", "SourceDigest", "RunResult", "RunExecutedAt", "ErrorSummary") + C.LEDGER_COUNT_FIELDS:
+            self.assertIsNone(legacy_dto[col], col)
+
+        # Extended Salesforce run-tracking row validates cleanly.
+        sf_row = C.validate_item("CustomerImportLedger", ledger(
+            row_key="SF:0015F00000AbCdE",
+            run_id="SF-BACKFILL-20261228-01",
+            SourceSystem="Salesforce",
+            SourceDigest="sf-accounts:sha256:" + "a" * 64,
+            TotalCount=10,
+            CreatedCount=0,
+            UpdatedCount=6,
+            SkippedCount=2,
+            DuplicateHeldCount=2,
+            ErrorCount=0,
+            RunResult="held",
+            RunExecutedAt="2026-12-28T05:00:00Z",
+            ErrorSummary="DUPLICATE_CANDIDATE_HELD=2",
+        ))
+        self.assertEqual(("Salesforce", "held", 10, 2, "DUPLICATE_CANDIDATE_HELD=2"),
+                         (sf_row["SourceSystem"], sf_row["RunResult"], sf_row["TotalCount"],
+                          sf_row["DuplicateHeldCount"], sf_row["ErrorSummary"]))
+
+    def test_salesforce_id_format_case_sensitivity_and_duplicate_safety(self):
+        upper = customer(1, SalesforceId="0015F00000AbCdE", Email="synthetic.a@example.test")
+        lower = customer(2, SalesforceId="0015F00000abcde", Email="synthetic.b@example.test")
+        blank = customer(3, SalesforceId=None, Email=None)
+        dtos = [C.validate_item("CustomersV1", r) for r in (upper, lower, blank)]
+        self.assertEqual("0015F00000AbCdE", dtos[0]["SalesforceId"])
+        self.assertEqual("synthetic.a@example.test", dtos[0]["Email"])
+        self.assertIsNone(dtos[2]["SalesforceId"])
+
+        # SharePoint OData eq is case-insensitive; exact post-filter separates case variants.
+        q = unquote(C.customer_by_salesforce_id("0015F00000AbCdE"))
+        self.assertIn("$filter=SalesforceId eq '0015F00000AbCdE'", q)
+        self.assertIn("$orderby=Id", q)
+        self.assertEqual(["C1001"], [x["CustomerId"] for x in C.filter_exact_salesforce_id(dtos, "0015F00000AbCdE")])
+        self.assertEqual(["C1002"], [x["CustomerId"] for x in C.filter_exact_salesforce_id(dtos, "0015F00000abcde")])
+
+        # Uniqueness check distinguishes case variants, allows blanks, and blocks exact duplicates.
+        C.validate_salesforce_id_uniqueness([dtos[0], dtos[1], dtos[2], customer(4, SalesforceId="")])
+        dup = C.validate_item("CustomersV1", customer(5, SalesforceId="0015F00000AbCdE"))
+        with self.assertRaises(CE) as cm:
+            C.validate_salesforce_id_uniqueness([dtos[0], dup])
+        self.assertEqual("SALESFORCE_ID_DUPLICATE", str(cm.exception))
+
+        # Duplicate candidate held without changing CustomerId or auto-merging.
+        held = C.validate_item("CustomersV1", customer(6, CustomerId="C1075", DedupState="重複候補",
+                                                       MergedIntoId=None, SalesforceId=None))
+        self.assertEqual(("C1075", "重複候補", None, None),
+                         (held["CustomerId"], held["DedupState"], held["MergedIntoId"], held["SalesforceId"]))
+
+        # Invalid Salesforce IDs (18-char, 14-char, symbols, non-ASCII) fail with fixed code.
+        for bad in ("0015F00000AbCdE123", "0015F00000AbCd", "0015F00000AbC-E", "0015F00000AbC E", "００１５Ｆ０００００ＡｂＣｄＥ"):
+            with self.subTest(bad=bad), self.assertRaises(CE) as cm:
+                C.validate_item("CustomersV1", customer(1, SalesforceId=bad))
+            self.assertEqual("SALESFORCE_ID_FORMAT", str(cm.exception))
+            self.assertNotIn(bad, str(cm.exception))
+            with self.assertRaises(CE) as qcm:
+                C.customer_by_salesforce_id(bad)
+            self.assertEqual("QUERY_VALUE", str(qcm.exception))
+            self.assertNotIn(bad, str(qcm.exception))
+
+    def test_pii_and_secrets_never_enter_ledger_or_leak_in_errors(self):
+        pii_and_secrets = (
+            "yamada.taro@example.test",
+            "090-1234-5678",
+            "930-0001",
+            "山田太郎(架空)",
+            "Bearer eyJhbGciOiJSUzI1NiJ9.synthetic",
+            "client_secret=TOPSECRET12345",
+            "C:\\Users\\admin\\customers.csv",
+            "/tmp/sf_export_20261228.csv",
+        )
+        for bad in pii_and_secrets:
+            with self.subTest(field="ErrorSummary", bad=bad):
+                with self.assertRaises(CE) as cm:
+                    C.validate_item("CustomerImportLedger", ledger(ErrorSummary=bad))
+                self.assertEqual("LEDGER_ERROR_SUMMARY_FORMAT", str(cm.exception))
+                self.assertNotIn(bad, str(cm.exception))
+            with self.subTest(field="SourceDigest", bad=bad):
+                with self.assertRaises(CE) as cm:
+                    C.validate_item("CustomerImportLedger", ledger(SourceDigest=bad))
+                self.assertEqual("LEDGER_SOURCE_DIGEST_FORMAT", str(cm.exception))
+                self.assertNotIn(bad, str(cm.exception))
+            with self.subTest(field="SalesforceId", bad=bad):
+                with self.assertRaises(CE) as cm:
+                    C.validate_item("CustomersV1", customer(1, SalesforceId=bad))
+                self.assertEqual("SALESFORCE_ID_FORMAT", str(cm.exception))
+                self.assertNotIn(bad, str(cm.exception))
+
+        # Secret keyword inside uppercase code-like ErrorSummary or SourceDigest is also blocked.
+        for sneaky in ("TOKEN_LEAK=1", "BEARER_ERR=2", "CLIENT_SECRET=1", "PASSWORD_BAD"):
+            with self.assertRaises(CE) as cm:
+                C.validate_item("CustomerImportLedger", ledger(ErrorSummary=sneaky))
+            self.assertEqual("LEDGER_ERROR_SUMMARY_FORMAT", str(cm.exception))
+            self.assertNotIn(sneaky, str(cm.exception))
+        for sneaky_digest in ("token:12345", "sf:secret_key", "../escape"):
+            with self.assertRaises(CE) as cm:
+                C.validate_item("CustomerImportLedger", ledger(SourceDigest=sneaky_digest))
+            self.assertEqual("LEDGER_SOURCE_DIGEST_FORMAT", str(cm.exception))
+            self.assertNotIn(sneaky_digest, str(cm.exception))
+
+    def test_ledger_counts_and_indexed_queries(self):
+        # Negative, fractional, boolean, and over-total count combinations must fail closed.
+        for bad, code in (
+            ({"TotalCount": -1}, "FIELD_RANGE"),
+            ({"DuplicateHeldCount": -1}, "FIELD_RANGE"),
+            ({"TotalCount": 1.5}, "FIELD_TYPE"),
+            ({"CreatedCount": True}, "FIELD_TYPE"),
+            ({"ErrorCount": "2"}, "FIELD_TYPE"),
+            ({"TotalCount": 3, "UpdatedCount": 2, "DuplicateHeldCount": 2}, "LEDGER_COUNT_INCONSISTENT"),
+            ({"SourceSystem": "Unknown"}, "CHOICE_UNKNOWN"),
+            ({"RunResult": "completed"}, "CHOICE_UNKNOWN"),
+            ({"RunExecutedAt": "not-a-date"}, "FIELD_TYPE"),
+        ):
+            with self.subTest(bad=bad), self.assertRaises(CE) as cm:
+                C.validate_item("CustomerImportLedger", ledger(**bad))
+            self.assertEqual(code, str(cm.exception))
+
+        q_run = unquote(C.ledger_items_by_run("SF-IMPORT-20261228"))
+        self.assertIn("$filter=SourceRunId eq 'SF-IMPORT-20261228'", q_run)
+        self.assertIn("$orderby=SourceRowKey,LedgerId", q_run)
+        q_src = unquote(C.ledger_items_by_source("Salesforce"))
+        self.assertIn("$filter=SourceSystem eq 'Salesforce'", q_src)
+        self.assertIn("$orderby=RunExecutedAt desc,Id", q_src)
+        with self.assertRaises(CE) as cm:
+            C.ledger_items_by_source("Unknown")
+        self.assertEqual("QUERY_VALUE", str(cm.exception))
+
+    def test_mutants_kill_salesforce_traceability_regressions(self):
+        mt = MutantTests()
+        mt.killed(
+            ('if not is_salesforce_id(dto["SalesforceId"]):\n            raise ContractError("SALESFORCE_ID_FORMAT")',
+             'if False:\n            raise ContractError("SALESFORCE_ID_FORMAT")'),
+            lambda m: mt.raises(lambda: m.validate_item("CustomersV1", customer(1, SalesforceId="bad")), "SALESFORCE_ID_FORMAT"),
+        )
+        mt.killed(
+            ('if sf_id in seen:\n            raise ContractError("SALESFORCE_ID_DUPLICATE")',
+             'if False:\n            raise ContractError("SALESFORCE_ID_DUPLICATE")'),
+            lambda m: mt.raises(lambda: m.validate_salesforce_id_uniqueness([
+                customer(1, SalesforceId="0015F00000AbCdE"), customer(2, SalesforceId="0015F00000AbCdE")
+            ]), "SALESFORCE_ID_DUPLICATE"),
+        )
+        mt.killed(
+            ('if dto.get("ErrorSummary") is not None and not is_safe_error_summary(dto["ErrorSummary"]):',
+             'if False:'),
+            lambda m: mt.raises(lambda: m.validate_item("CustomerImportLedger", ledger(ErrorSummary="pii@example.test")), "LEDGER_ERROR_SUMMARY_FORMAT"),
+        )
+        mt.killed(
+            ('if breakdown > total:\n                raise ContractError("LEDGER_COUNT_INCONSISTENT")',
+             'if False:\n                raise ContractError("LEDGER_COUNT_INCONSISTENT")'),
+            lambda m: mt.raises(lambda: m.validate_item("CustomerImportLedger", ledger(TotalCount=1, UpdatedCount=2)), "LEDGER_COUNT_INCONSISTENT"),
+        )
 
 
 class InternalStaffMasterContractTests(unittest.TestCase):

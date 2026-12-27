@@ -175,7 +175,7 @@ class SeedTests(unittest.TestCase):
         self.assertGreaterEqual(len(first["work_history"]), 500)
         digest = hashlib.sha256(
             repr(first).encode("utf-8")).hexdigest()
-        self.assertEqual(digest, "4d1134afe068bf39ebd72beec8bf2e7d541c2bb73e3fc5310ebe9db74b2b44d4")
+        self.assertEqual(digest, "da2941657f46034c853321a85a3ad90100f28a45e594804fe9709c5e0660ab24")
 
     def test_counts(self):
         self.assertGreaterEqual(len(DATA["customers"]), 1000)

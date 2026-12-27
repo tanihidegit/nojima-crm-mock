@@ -25,8 +25,9 @@ ROOT = Path(__file__).resolve().parents[2]
 # provisioning/schema/lists.json を canonical JSON (sort_keys・区切り最小・ensure_ascii=False) にした sha256。
 # 改行コード差(CRLF/LF)を吸収するためファイルバイトではなく内容で固定する。
 # スキーマを意図して変更したら、独立レビューのうえここを更新する。P1 の顧客既定値と
-# 自動採番は HIGH 領域であり、この pin 更新は独立レビューを受ける PR 内の変更である。
-EXPECTED_CONTRACT_HASH = "67b0a6136b7d1bf5f95e32fcc228e9fdb0fe762ca8ee355e8035f2b48e1f9a63"
+# 自動採番、および Salesforce 取込追跡（CustomersV1.SalesforceId/Email・CustomerImportLedger 拡張）は
+# HIGH 領域であり、この pin 更新は独立レビューを受ける PR 内の変更である。
+EXPECTED_CONTRACT_HASH = "855ab56fc59de64cf95d632b4c0d645a5cfef2bdf35092b6bfe46242f9395bc0"
 SAMPLE_FILES = ("customers.csv", "properties.csv", "work_history.csv")
 DEFAULT_SAMPLE_ROWS = 30
 REQUIRED_DOCS = (

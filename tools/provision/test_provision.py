@@ -1634,5 +1634,38 @@ class InternalStaffMasterProvisionTests(unittest.TestCase):
                 p.validate_schema(bad_schema)
 
 
+class SalesforceTraceabilityProvisionPlanTest(unittest.TestCase):
+    """Scoped provisioning plan for CustomersV1 + CustomerImportLedger stays strictly additive and constrained."""
+
+    @classmethod
+    def setUpClass(cls):
+        with open(os.path.join(REPO_ROOT, "provisioning", "schema", "lists.json"), encoding="utf-8-sig") as f:
+            cls.schema = json.load(f)
+        cls.plan = p.build_plan(cls.schema, ["CustomersV1", "CustomerImportLedger"])
+
+    def test_salesforce_and_ledger_fields_and_indexes_in_plan(self):
+        self.assertFalse(self.plan["destructive"])
+        self.assertTrue(all(s["onExists"] == "skip" for s in self.plan["steps"]))
+        fields = {(s["list"], s["field"]["internalName"]): s["field"]
+                  for s in self.plan["steps"] if s["action"] == "add_field"}
+        indexes = {(s["list"], s["field"]): s["unique"]
+                   for s in self.plan["steps"] if s["action"] == "set_index"}
+
+        self.assertEqual(("Text", False), (fields[("CustomersV1", "SalesforceId")]["type"],
+                                           fields[("CustomersV1", "SalesforceId")]["required"]))
+        self.assertEqual(("Text", False), (fields[("CustomersV1", "Email")]["type"],
+                                           fields[("CustomersV1", "Email")]["required"]))
+        self.assertEqual(False, indexes[("CustomersV1", "SalesforceId")])
+        self.assertNotIn(("CustomersV1", "Email"), indexes)
+        self.assertEqual(True, indexes[("CustomersV1", "CustomerId")])
+
+        self.assertEqual(128, fields[("CustomerImportLedger", "SourceDigest")]["maxLength"])
+        self.assertEqual(255, fields[("CustomerImportLedger", "ErrorSummary")]["maxLength"])
+        for count_col in ("TotalCount", "CreatedCount", "UpdatedCount", "SkippedCount", "DuplicateHeldCount", "ErrorCount"):
+            self.assertEqual(0, fields[("CustomerImportLedger", count_col)]["min"], count_col)
+        for idx_col in ("SourceSystem", "RunResult", "RunExecutedAt"):
+            self.assertEqual(False, indexes[("CustomerImportLedger", idx_col)], idx_col)
+
+
 if __name__ == "__main__":
     unittest.main()
