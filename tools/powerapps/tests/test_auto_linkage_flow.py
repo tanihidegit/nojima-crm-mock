@@ -67,8 +67,12 @@ class AutoLinkageFlowChecks(unittest.TestCase):
         self.assertEqual("@triggerOutputs()?['body/CustomerCode']", create["item/CustomerCode"])
         self.assertEqual("@triggerOutputs()?['body/PropertyCode']", create["item/PropertyCode"])
         self.assertEqual("@triggerOutputs()?['body/WorkId']", create["item/RelatedWorkCode"])
+        self.assertIn("addToTime(", create["item/ScheduledOn"])
         self.assertIn("max(union(createArray(0)", create["item/AfterServiceId"])
+        self.assertIn("if(greater(length(", gate["actions"]["Filter_Valid_AfterServiceIds"]["inputs"]["where"])
         serialized = json.dumps(self.handover, ensure_ascii=False)
+        self.assertNotIn("addMonths(", serialized)
+        self.assertNotIn('"$select"', serialized)
         for forbidden in (
             "item/CustomerId", "item/PropertyId", "item/RelatedWorkId",
             "item/Customer/", "item/Property/", "item/RelatedWork/",
@@ -78,6 +82,10 @@ class AutoLinkageFlowChecks(unittest.TestCase):
             self.assertNotIn(forbidden, serialized, forbidden)
         self.assertNotIn("DeleteItem", serialized)
         self.assertNotIn("<placeholder>", serialized)
+
+    def test_contract_flow_condition_has_no_trailing_whitespace(self):
+        gate = self.contract["properties"]["definition"]["actions"]["Condition_Canonical_Links_And_Eligible_Opportunity"]
+        self.assertEqual(gate["expression"].strip(), gate["expression"])
 
     def test_handover_runbook_accepts_only_existing_code_columns(self):
         step_six = self.runbook.split("6. ", 1)[1].split("\n7. ", 1)[0]
