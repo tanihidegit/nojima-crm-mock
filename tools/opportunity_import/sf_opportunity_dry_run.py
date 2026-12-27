@@ -22,9 +22,12 @@ from pathlib import Path
 
 PHASES = ("1.資料請求/問い合わせ", "2.初回接客", "3.資金計画", "4.土地提案/決定",
           "5.プラン申込/概算見積り", "6.プラン修正/本見積り", "7.契約")
-# オーナー承認(Item #189後続): Phase に「08.清算完了」「失注」を追加（lists.json 更新済み）
-EXTRA_PHASES = {"08.清算完了": "成約", "失注": "失注"}
-WORK_CATEGORY = {"新築工事": "新築工事", "リフォーム工事": "リフォーム工事", "小口工事": "小口工事(100万円未満)", "増改築工事": "増改築工事",
+# Phase は SF 準拠 1〜7 のみ（schema 変更なし）。終端状態は Outcome で表す（独立レビュー指摘1）。
+# SF の「失注」は直前フェーズが CSV に無いため Phase は schema 既定値で保持し、warn に明記して PO 確認に回す。
+# 「08.清算完了」は契約後の清算完了＝ Phase 7.契約 / Outcome 成約。
+LOST_PHASE_FALLBACK = PHASES[0]
+TERMINAL = {"08.清算完了": (PHASES[6], "成約"), "失注": (LOST_PHASE_FALLBACK, "失注")}
+WORK_CATEGORY = {"新築工事": "新築工事", "リフォーム工事": "リフォーム工事(100万円以上)", "小口工事": "小口工事(100万円未満)", "増改築工事": "増改築工事",
                  "大規模リノベーション": "大規模リノベーション"}
 COLS = {"owner": "商談 所有者", "account": "取引先名", "name": "商談名", "phase": "フェーズ", "prob": "確度 (%)",
         "close": "完了予定日", "created": "作成日", "next": "次のステップ", "lead": "リードソース",
@@ -60,8 +63,10 @@ def convert(row):
     if not rec["Title"]:
         why.append("TITLE_EMPTY")
     sp = g("phase")
-    if sp in EXTRA_PHASES:
-        rec["Phase"], rec["Outcome"] = sp, EXTRA_PHASES[sp]
+    if sp in TERMINAL:
+        rec["Phase"], rec["Outcome"] = TERMINAL[sp]
+        if sp == "失注":
+            rec["warn"] = "LOST_PRIOR_PHASE_UNKNOWN(Phaseは既定値。直前フェーズ要確認)"
     elif sp in PHASES:
         rec["Phase"] = sp
         rec["Outcome"] = "成約" if sp == PHASES[6] else "進行中"
@@ -76,17 +81,25 @@ def convert(row):
     except ValueError:
         rec["Probability"] = ""
     if sp == PHASES[6] and rec["Probability"] != 100:
-        rec["warn"] = "CONTRACT_PROB_NOT_100(SF値のまま投入)"
+        rec["warn"] = (rec["warn"] + ";" if rec["warn"] else "") + "CONTRACT_PROB_NOT_100(SF値のまま投入)"
     if sp == "失注" and rec["Probability"] not in (0, ""):
-        rec["warn"] = "LOST_PROB_NOT_0(SF値のまま投入)"
+        rec["warn"] = (rec["warn"] + ";" if rec["warn"] else "") + "LOST_PROB_NOT_0(SF値のまま投入)"
     rec["ExpectedCloseOn"] = date(g("close")) or ""
     if g("close") and not rec["ExpectedCloseOn"]:
         why.append("CLOSE_DATE_BAD")
     m = re.match(r"【([^】]+)】", rec["Title"])
     rec["WorkCategory"] = WORK_CATEGORY.get(m[1], "") if m else ""
     if m and m[1] not in WORK_CATEGORY:
-        why.append("WORKCATEGORY_AMBIGUOUS(%s)" % m[1])
-    rec["EstimatedAmount"] = g("amount").replace(",", "")
+        why.append("WORKCATEGORY_UNKNOWN(%s)" % m[1])
+    if m and m[1] == "リフォーム工事":
+        rec["warn"] = (rec["warn"] + ";" if rec["warn"] else "") + "REFORM_NORMALIZED_TO_100MAN_PLUS(金額不明・100万円境界は要確認)"
+    amt = g("amount").replace(",", "").replace("¥", "").replace("￥", "")
+    rec["EstimatedAmount"] = ""
+    if amt:
+        if re.fullmatch(r"\d+(\.\d+)?", amt):
+            rec["EstimatedAmount"] = amt
+        else:
+            why.append("AMOUNT_INVALID")
     rec["NextActionNote"] = g("next")
     return rec, why
 

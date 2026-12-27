@@ -22,12 +22,22 @@ class T(unittest.TestCase):
                          ("7.契約", "成約", "新築工事", "2024-04-06"))
         self.assertEqual(why, [])
 
-    def test_lost_and_new_phases_importable(self):
+    def test_terminal_states_use_outcome_not_phase(self):
         r, why = m.convert(row(フェーズ="失注", **{"確度 (%)": "30"}))
-        self.assertEqual((r["Phase"], r["Outcome"], why), ("失注", "失注", []))
-        self.assertTrue(r["warn"].startswith("LOST_PROB_NOT_0"))
+        self.assertEqual((r["Phase"], r["Outcome"], why), ("1.資料請求/問い合わせ", "失注", []))
+        self.assertIn("LOST_PRIOR_PHASE_UNKNOWN", r["warn"])
         r, why = m.convert(row(フェーズ="08.清算完了", 商談名="【リフォーム工事】x"))
-        self.assertEqual((r["Phase"], r["Outcome"], r["WorkCategory"], why), ("08.清算完了", "成約", "リフォーム工事", []))
+        self.assertEqual((r["Phase"], r["Outcome"], r["WorkCategory"], why),
+                         ("7.契約", "成約", "リフォーム工事(100万円以上)", []))
+        self.assertIn("REFORM_NORMALIZED", r["warn"])
+        for r in (m.convert(row(フェーズ=x))[0] for x in ("失注", "08.清算完了")):
+            self.assertIn(r["Phase"], m.PHASES)
+
+    def test_amount_validation(self):
+        self.assertEqual(m.convert(row(金額="1,500,000"))[0]["EstimatedAmount"], "1500000")
+        self.assertEqual(m.convert(row(金額=""))[0]["EstimatedAmount"], "")
+        for bad in ("abc", "12万", "1,2,x", "--5"):
+            self.assertIn("AMOUNT_INVALID", m.convert(row(金額=bad))[1])
 
     def test_unmapped_phase_held(self):
         self.assertTrue(any("PHASE_UNMAPPED" in w for w in m.convert(row(フェーズ="9.謎"))[1]))
