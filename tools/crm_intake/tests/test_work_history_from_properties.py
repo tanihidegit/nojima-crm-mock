@@ -27,7 +27,7 @@ class WorkHistoryFromPropertiesTest(unittest.TestCase):
 
     def test_values_match_schema_choices(self):
         lists = {l["name"]: l for l in json.loads(SCHEMA.read_text(encoding="utf-8"))["lists"]}
-        choices = {f["internalName"]: set(f.get("choices", [])) for f in lists["工事履歴"]["fields"]}
+        choices = {f["internalName"]: set(f.get("choices", [])) for f in lists["進行中物件"]["fields"]}
         for r in m.build_rows(_props()):
             for col in ("WorkClass", "WorkType", "WorkStatus", "Source"):
                 self.assertIn(r[col], choices[col], col)
