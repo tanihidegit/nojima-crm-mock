@@ -267,6 +267,85 @@ def validate_salesforce_id_uniqueness(items):
     return items
 
 
+def _collect_customer_pages(fetch_page, initial_link, top):
+    _clamp_top(top)
+    if not callable(fetch_page):
+        raise ContractError("CUSTOMER_ADAPTER")
+    items, seen_links, seen_keys = [], set(), set()
+    link = initial_link
+    pages = 0
+    while True:
+        if link is not None:
+            if link in seen_links:
+                raise ContractError("CUSTOMER_PAGING_LOOP")
+            seen_links.add(link)
+        if pages >= MAX_PAGES:
+            raise ContractError("CUSTOMER_PAGE_LIMIT")
+        page = parse_page("CustomersV1", fetch_page(link), top=top)
+        for item in page["items"]:
+            key = item["CustomerId"]
+            if key in seen_keys:
+                raise ContractError("KEY_DUPLICATE")
+            seen_keys.add(key)
+            items.append(item)
+        pages += 1
+        link = page["next"]
+        if link is None:
+            break
+    validate_salesforce_id_uniqueness(items)
+    return items
+
+
+def collect_customer_pages(fetch_page, top=DEFAULT_TOP):
+    """Fetch and validate every CustomersV1 page before a SalesforceId uniqueness decision.
+
+    `fetch_page` is an adapter accepting the validated relative next link (or None for the
+    initial request) and returning the REST response body. Fails closed on paging loops,
+    page-limit truncation, cross-page key duplicates, or exact SalesforceId duplicates.
+    """
+    return _collect_customer_pages(fetch_page, None, top)
+
+
+def collect_customers_by_salesforce_id(salesforce_id, fetch_page, top=DEFAULT_TOP):
+    """Walk every page of the indexed SalesforceId query, verify full-set uniqueness, and return exact matches.
+
+    SharePoint OData `SalesforceId eq` is case-insensitive and paginated, so inspecting only the first
+    page cannot guarantee uniqueness. This helper starts from `customer_by_salesforce_id`, follows every
+    validated `next` link until exhaustion, rejects exact duplicates across all pages
+    (`SALESFORCE_ID_DUPLICATE`) or truncation (`CUSTOMER_PAGE_LIMIT`), and applies `filter_exact_salesforce_id`.
+    """
+    initial_link = customer_by_salesforce_id(salesforce_id, top=top)
+    items = _collect_customer_pages(fetch_page, initial_link, top)
+    return filter_exact_salesforce_id(items, salesforce_id)
+
+
+def has_ledger_summary_counts(item):
+    """Return True if a CustomerImportLedger row populates any run-summary count column."""
+    if type(item) is not dict:
+        raise ContractError("ITEM_NOT_OBJECT")
+    return any(item.get(col) is not None and item.get(col) != "" for col in LEDGER_COUNT_FIELDS)
+
+
+def validate_ledger_run_summary_anchor(items):
+    """Enforce single-anchor run summary counts per SourceRunId to prevent double counting.
+
+    At most one row per SourceRunId may populate any column in LEDGER_COUNT_FIELDS
+    (TotalCount/CreatedCount/UpdatedCount/SkippedCount/DuplicateHeldCount/ErrorCount).
+    """
+    anchored_runs = set()
+    for item in items:
+        if (type(item) is not dict or type(item.get("SourceRowKey")) is not str or not item["SourceRowKey"]
+                or type(item.get("SourceRunId")) is not str or not item["SourceRunId"]):
+            raise ContractError("LEDGER_PAIR_SHAPE")
+        if not has_ledger_summary_counts(item):
+            continue
+        run_id = item["SourceRunId"]
+        if run_id in anchored_runs:
+            raise ContractError("LEDGER_ANCHOR_DUPLICATE")
+        anchored_runs.add(run_id)
+    return items
+
+
 def validate_ledger_pair_uniqueness(items):
     """Reject duplicate (SourceRowKey, SourceRunId) pairs across a fully collected ledger result.
 
@@ -298,13 +377,15 @@ def validate_ledger_destination_unchanged(existing, updated):
 
 
 def collect_ledger_pages(fetch_page, top=DEFAULT_TOP):
-    """Fetch and validate every CustomerImportLedger page before a uniqueness decision.
+    """Fetch and validate every CustomerImportLedger page before a uniqueness or anchor decision.
 
     `fetch_page` is an adapter that accepts the validated relative next link (or None for
     the initial request) and returns the REST response body. This function performs no I/O.
     """
     _clamp_top(top)
-    items, seen_links = [], set()
+    if not callable(fetch_page):
+        raise ContractError("LEDGER_ADAPTER")
+    items, seen_links, seen_keys = [], set(), set()
     link = None
     pages = 0
     while True:
@@ -315,22 +396,30 @@ def collect_ledger_pages(fetch_page, top=DEFAULT_TOP):
         if pages >= MAX_PAGES:
             raise ContractError("LEDGER_PAGE_LIMIT")
         page = parse_page("CustomerImportLedger", fetch_page(link), top=top)
-        items.extend(page["items"])
+        for item in page["items"]:
+            key = item["LedgerId"]
+            if key in seen_keys:
+                raise ContractError("KEY_DUPLICATE")
+            seen_keys.add(key)
+            items.append(item)
         pages += 1
         link = page["next"]
         if link is None:
             break
     validate_ledger_pair_uniqueness(items)
+    validate_ledger_run_summary_anchor(items)
     return items
 
 
-def write_ledger_item(candidate, fetch_page, create, update, pair_lock, top=DEFAULT_TOP):
-    """Guard the ledger create/update boundary with full paging and pair-scoped exclusion.
+def write_ledger_item(candidate, fetch_page, create, update, pair_lock, top=DEFAULT_TOP, run_lock=None):
+    """Guard the ledger create/update boundary with full paging, pair exclusion, and single-anchor summary checks.
 
     The adapter must supply an exclusive lock for the exact `(SourceRowKey, SourceRunId)`
-    pair and callbacks for persistence. The lock spans enumeration and the write so two
-    writers cannot both pass the check and create the same pair. `create` receives a
-    validated candidate DTO; `update` receives `(existing DTO, candidate DTO)`.
+    pair and callbacks for persistence. When `candidate` populates any run-summary count column
+    (`LEDGER_COUNT_FIELDS`), the adapter must also supply a `SourceRunId`-scoped exclusive
+    `run_lock(run_id)` acquired outside `pair_lock` so two concurrent writers cannot create
+    duplicate summary anchors for the same run. `create` receives a validated candidate DTO;
+    `update` receives `(existing DTO, candidate DTO)`.
     """
     if type(candidate) is not dict:
         raise ContractError("ITEM_NOT_OBJECT")
@@ -341,17 +430,30 @@ def write_ledger_item(candidate, fetch_page, create, update, pair_lock, top=DEFA
     pair = (candidate_dto["SourceRowKey"], candidate_dto["SourceRunId"])
     if not callable(pair_lock) or not callable(fetch_page) or not callable(create) or not callable(update):
         raise ContractError("LEDGER_ADAPTER")
-    with pair_lock(*pair):
-        items = collect_ledger_pages(fetch_page, top=top)
-        existing_rows = [item for item in items
-                         if item["SourceRowKey"] == pair[0] and item["SourceRunId"] == pair[1]]
-        if not existing_rows:
-            return create(candidate_dto)
-        existing = existing_rows[0]
-        if existing["LedgerId"] != candidate_dto["LedgerId"]:
-            raise ContractError("LEDGER_ID_CHANGED")
-        validate_ledger_destination_unchanged(existing, candidate_dto)
-        return update(existing, candidate_dto)
+    needs_anchor_lock = has_ledger_summary_counts(candidate_dto)
+    if needs_anchor_lock and not callable(run_lock):
+        raise ContractError("LEDGER_RUN_LOCK_REQUIRED")
+
+    def _execute():
+        with pair_lock(*pair):
+            items = collect_ledger_pages(fetch_page, top=top)
+            existing_rows = [item for item in items
+                             if item["SourceRowKey"] == pair[0] and item["SourceRunId"] == pair[1]]
+            if not existing_rows:
+                validate_ledger_run_summary_anchor(items + [candidate_dto])
+                return create(candidate_dto)
+            existing = existing_rows[0]
+            if existing["LedgerId"] != candidate_dto["LedgerId"]:
+                raise ContractError("LEDGER_ID_CHANGED")
+            validate_ledger_destination_unchanged(existing, candidate_dto)
+            projected = [candidate_dto if item is existing else item for item in items]
+            validate_ledger_run_summary_anchor(projected)
+            return update(existing, candidate_dto)
+
+    if needs_anchor_lock:
+        with run_lock(pair[1]):
+            return _execute()
+    return _execute()
 
 
 # ------------------------------------------------------------------ query builders
@@ -405,9 +507,10 @@ def customer_by_id(customer_id):
     return _build("CustomersV1", "CustomerId eq %s" % odata_quote(customer_id), "Id", 2)
 
 
-def customer_by_salesforce_id(salesforce_id, top=10):
-    """Indexed lookup by 15-char SalesforceId. SharePoint OData eq is case-insensitive, so callers
-    MUST pass results through `filter_exact_salesforce_id` for exact case-sensitive matching."""
+def customer_by_salesforce_id(salesforce_id, top=DEFAULT_TOP):
+    """Indexed lookup by 15-char SalesforceId. SharePoint OData eq is case-insensitive and paginated, so
+    callers MUST exhaust all pages via `collect_customers_by_salesforce_id` (which enforces cross-page
+    `validate_salesforce_id_uniqueness` and `filter_exact_salesforce_id`) before making a uniqueness decision."""
     if not is_salesforce_id(salesforce_id):
         raise ContractError("QUERY_VALUE")
     _indexed("CustomersV1", "SalesforceId")

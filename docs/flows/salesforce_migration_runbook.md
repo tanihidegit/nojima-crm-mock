@@ -216,7 +216,7 @@ unlink完了後、次のLookup逆順で実施する。
    - 更新前に `CustomerImportLedger` へ `Action = pending`、`PlannedAction = 更新`、`SourceSystem = Salesforce`、`SourceDigest`、`ExpectedPriorImportVersion`、`ExpectedNextImportVersion`、`TargetCustomerId`（必須 Lookup）を記録し、更新成功後に `Action = applied`、`TargetImportVersion`、`RunResult`、`RunExecutedAt`、`ErrorSummary`（コードのみ）へ確定する。
 5. **台帳サマリ件数の記録規則（二重計上防止）**:
    - `CustomerImportLedger` の既存 44 行（`SourceSystem` 空欄または `Excel` 相当）は一切変更しない。
-   - `TotalCount` / `CreatedCount` / `UpdatedCount` / `SkippedCount` / `DuplicateHeldCount` / `ErrorCount` の 6 件数列は、**同一 `SourceRunId` 内の先頭アンカー行 1 件のみ**に記録し、同一 Run 内の他行は空欄にする（Excel / Power Query の `SUM` による二重計上を防ぐ）。
+   - `TotalCount` / `CreatedCount` / `UpdatedCount` / `SkippedCount` / `DuplicateHeldCount` / `ErrorCount` の 6 件数列は、**同一 `SourceRunId` 内の先頭アンカー行 1 件のみ**に記録し、同一 Run 内の他行は空欄にする（Excel / Power Query の `SUM` による二重計上を防ぐ）。この単一アンカー制約は契約関数 `validate_ledger_run_summary_anchor`（`collect_ledger_pages` および `write_ledger_item` に組み込み済み、`run_lock` 必須）により強制し、同一 `SourceRunId` の 2 行目以降へ件数を書き込もうとした場合は `LEDGER_ANCHOR_DUPLICATE` で拒否する。
    - 全件保留または全件エラーにより解決済み `TargetCustomerId` が 0 件となった実行では、`TargetCustomerId` 必須 Lookup 制約を破らず SharePoint 台帳行を作らない。代わりにアクセス制限下の PII 非含有監査レポートに `SourceRunId`・`SourceDigest`・件数・`RunResult`・`RunExecutedAt`・`ErrorSummary` を記録して停止する。
 6. **完了照合**:
    - 同一入力・同一 `SourceRunId` で再 dry-run を実行し、書込み計画が 0 件となることを確認する。
@@ -225,8 +225,8 @@ unlink完了後、次のLookup逆順で実施する。
 ### 7.3 冪等性ルール（再実行安全性）
 
 1. **台帳ペア一意性**: `CustomerImportLedger` の冪等キーは `(SourceRowKey, SourceRunId)`（Salesforce 由来は `SourceRowKey = "SF:" + <15桁SalesforceId>`、`LedgerId = CIL-<SHA256(SourceRowKey + "\0" + SourceRunId)[:32].upper()>`）。同一ペアが `Action = applied` であれば再実行時は必ず `スキップ`（書込み 0 件）とし、宛先 `TargetCustomerId` の変更は `LEDGER_DESTINATION_CHANGED` で拒否する。
-2. **15 桁 SalesforceId の大文字/小文字厳密照合**: SharePoint REST の `$filter=SalesforceId eq '...'` は大文字/小文字を区別しないため、取得結果に対して必ず契約関数 `filter_exact_salesforce_id` で厳密一致フィルタを適用する。大文字/小文字だけが異なる別の 15 桁 ID を同一顧客と誤認してはならない。
-3. **重複防止（フェイルクローズ）**: バックフィルまたは新規取込前に、対象 `SalesforceId`（大文字/小文字厳密一致）がすでに別の `CustomerId` に紐づいていないことを `validate_salesforce_id_uniqueness` で検証する。別 `CustomerId` への既存割当を検知した場合は即時停止（`SALESFORCE_ID_DUPLICATE`）し、自動上書き・自動統合を行わない。
+2. **15 桁 SalesforceId の全ページ走査＋大文字/小文字厳密照合**: SharePoint REST の `$filter=SalesforceId eq '...'` は大文字/小文字を区別せずページングも発生するため、単一ページの取得結果で一意性を判定してはならない。必ず契約関数 `collect_customers_by_salesforce_id`（全ページを `odata.nextLink` 終端まで走査し、ループ検知 `CUSTOMER_PAGING_LOOP`・上限超過時フェイルクローズ `CUSTOMER_PAGE_LIMIT`・全ページ重複検証 `validate_salesforce_id_uniqueness`・厳密一致 `filter_exact_salesforce_id` を一括適用）または全件走査 `collect_customer_pages` を使用する。大文字/小文字だけが異なる別の 15 桁 ID を同一顧客と誤認してはならない。
+3. **重複防止（フェイルクローズ）**: バックフィルまたは新規取込前に、対象 `SalesforceId`（大文字/小文字厳密一致）がすでに別の `CustomerId` に紐づいていないことを `collect_customers_by_salesforce_id` / `collect_customer_pages` で全ページ検証する。別 `CustomerId` への既存割当やページ上限超過を検知した場合は即時停止（`SALESFORCE_ID_DUPLICATE` / `CUSTOMER_PAGE_LIMIT`）し、自動上書き・自動統合を行わない。
 4. **ETag 楽観排他と中断再開**: HTTP 412（競合）は `Action = conflict` を記録して停止し、古い値で上書きしない。`pending` が残る中断実行は `ExpectedPriorImportVersion` / `ExpectedNextImportVersion` と現行 `CustomersV1.ImportVersion` を照合して回復し、曖昧な状態は自動再開せず停止する。
 
 ### 7.4 重複候補を保留するルール（オーナー承認事項）

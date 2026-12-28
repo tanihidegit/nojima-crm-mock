@@ -1576,6 +1576,208 @@ class SalesforceTraceabilityContractTests(unittest.TestCase):
             C.ledger_items_by_source("Unknown")
         self.assertEqual("QUERY_VALUE", str(cm.exception))
 
+    def test_salesforce_id_full_page_pagination_and_cross_page_duplicate_safety(self):
+        # Default query page size follows DEFAULT_TOP (50), not 10, and callers must walk all pages.
+        q_default = unquote(C.customer_by_salesforce_id("0015F00000AbCdE"))
+        self.assertIn("$top=%d" % C.DEFAULT_TOP, q_default)
+
+        sf_target = "0015F00000AbCdE"
+        init_link = C.customer_by_salesforce_id(sf_target, top=10)
+        p2 = "/_api/web/lists/getbyurl('Lists/CustomersV1')/items?$skiptoken=Paged%3dTRUE%26p_ID%3d10"
+        p3 = "/_api/web/lists/getbyurl('Lists/CustomersV1')/items?$skiptoken=Paged%3dTRUE%26p_ID%3d20"
+
+        # 12 case-variant rows across 2+ pages (beyond 10 items): exact match on page 2 is found.
+        case_variants = [
+            "0015F00000abcde", "0015F00000Abcde", "0015F00000aBcde", "0015F00000abCde",
+            "0015F00000abcDe", "0015F00000abcdE", "0015F00000ABcde", "0015F00000AbCde",
+            "0015F00000AbcDe", "0015F00000AbcdE",
+        ]
+        page1_rows = [customer(i + 1, SalesforceId=sf) for i, sf in enumerate(case_variants)]
+        page2_rows = [customer(11, SalesforceId="0015F00000aBCde"), customer(12, SalesforceId=sf_target)]
+        pages = {
+            init_link: {"value": page1_rows, "odata.nextLink": p2},
+            p2: {"value": page2_rows},
+        }
+        requested = []
+        def fetch(link):
+            requested.append(link)
+            return pages[link]
+        matches = C.collect_customers_by_salesforce_id(sf_target, fetch, top=10)
+        self.assertEqual([init_link, p2], requested)
+        self.assertEqual(["C1012"], [m["CustomerId"] for m in matches])
+
+        # Exact duplicate split across page 2 and page 3 (>10 items) must fail closed.
+        dup_pages = {
+            init_link: {"value": page1_rows, "odata.nextLink": p2},
+            p2: {"value": [customer(11, SalesforceId=sf_target)], "odata.nextLink": p3},
+            p3: {"value": [customer(12, SalesforceId=sf_target)]},
+        }
+        with self.assertRaises(CE) as cm:
+            C.collect_customers_by_salesforce_id(sf_target, lambda link: dup_pages[link], top=10)
+        self.assertEqual("SALESFORCE_ID_DUPLICATE", str(cm.exception))
+
+        # Paging loop (repeating initial link or prior page) fails closed.
+        loop_pages = {init_link: {"value": [customer(1, SalesforceId=sf_target)], "odata.nextLink": init_link}}
+        with self.assertRaises(CE) as cm:
+            C.collect_customers_by_salesforce_id(sf_target, lambda link: loop_pages[link], top=10)
+        self.assertEqual("CUSTOMER_PAGING_LOOP", str(cm.exception))
+
+        # Exceeding MAX_PAGES fails closed instead of silently truncating uniqueness checks.
+        def endless(link):
+            idx = 0 if link == init_link else int(link.split("p_ID%3d")[1])
+            nxt = "/_api/web/lists/getbyurl('Lists/CustomersV1')/items?$skiptoken=p_ID%%3d%d" % (idx + 1)
+            return {"value": [customer(idx + 1, SalesforceId=None)], "odata.nextLink": nxt}
+        with self.assertRaises(CE) as cm:
+            C.collect_customers_by_salesforce_id(sf_target, endless, top=10)
+        self.assertEqual("CUSTOMER_PAGE_LIMIT", str(cm.exception))
+
+        # Cross-page CustomerId duplicate fails closed.
+        dup_key_pages = {
+            init_link: {"value": [customer(1, SalesforceId="0015F00000abcde")], "odata.nextLink": p2},
+            p2: {"value": [customer(1, SalesforceId=sf_target)]},
+        }
+        with self.assertRaises(CE) as cm:
+            C.collect_customers_by_salesforce_id(sf_target, lambda link: dup_key_pages[link], top=10)
+        self.assertEqual("KEY_DUPLICATE", str(cm.exception))
+
+        # Full-table scan collect_customer_pages walks all pages and rejects cross-page duplicates.
+        all_pages = {
+            None: {"value": [customer(1, SalesforceId=sf_target), customer(2, SalesforceId=None)], "odata.nextLink": p2},
+            p2: {"value": [customer(3, SalesforceId="0015F00000abcde")]},
+        }
+        all_rows = C.collect_customer_pages(lambda link: all_pages[link], top=2)
+        self.assertEqual(["C1001", "C1002", "C1003"], [r["CustomerId"] for r in all_rows])
+        all_dup = {
+            None: {"value": [customer(1, SalesforceId=sf_target)], "odata.nextLink": p2},
+            p2: {"value": [customer(2, SalesforceId=sf_target)]},
+        }
+        with self.assertRaises(CE) as cm:
+            C.collect_customer_pages(lambda link: all_dup[link], top=2)
+        self.assertEqual("SALESFORCE_ID_DUPLICATE", str(cm.exception))
+        with self.assertRaises(CE) as cm:
+            C.collect_customer_pages("not-callable")
+        self.assertEqual("CUSTOMER_ADAPTER", str(cm.exception))
+
+    def test_ledger_single_anchor_summary_enforced_across_pages_and_writes(self):
+        next_link = "/_api/web/lists/getbyurl('Lists/CustomerImportLedger')/items?$skiptoken=Paged%3dTRUE"
+        anchor_row = ledger(i=1, row_key="SF:0015F00000AbCdE", run_id="SF-BACKFILL-20261228-01",
+                            TotalCount=10, CreatedCount=0, UpdatedCount=6, SkippedCount=2,
+                            DuplicateHeldCount=2, ErrorCount=0)
+        detail_row = ledger(i=2, row_key="SF:0015F00000abcde", run_id="SF-BACKFILL-20261228-01")
+        other_run_anchor = ledger(i=3, row_key="SF:0015F00000AbCdE", run_id="SF-BACKFILL-20261228-02",
+                                  TotalCount=5, UpdatedCount=5)
+
+        # Single anchor + non-anchor details in one run, plus another run's anchor, validates cleanly.
+        C.validate_ledger_run_summary_anchor([anchor_row, detail_row, other_run_anchor])
+
+        # Second row in the same SourceRunId with ANY count field (even 0) is rejected.
+        for second_counts in (
+            {"TotalCount": 10},
+            {"UpdatedCount": 1},
+            {"ErrorCount": 0},
+        ):
+            second_anchor = ledger(i=4, row_key="SF:0015F00000XyZ12", run_id="SF-BACKFILL-20261228-01", **second_counts)
+            with self.subTest(second_counts=second_counts), self.assertRaises(CE) as cm:
+                C.validate_ledger_run_summary_anchor([anchor_row, second_anchor])
+            self.assertEqual("LEDGER_ANCHOR_DUPLICATE", str(cm.exception))
+
+        # collect_ledger_pages catches duplicate anchors split across pages.
+        dup_anchor_pages = {
+            None: {"value": [anchor_row], "odata.nextLink": next_link},
+            next_link: {"value": [ledger(i=4, row_key="SF:0015F00000XyZ12", run_id="SF-BACKFILL-20261228-01", TotalCount=10)]},
+        }
+        with self.assertRaises(CE) as cm:
+            C.collect_ledger_pages(lambda link: dup_anchor_pages[link], top=2)
+        self.assertEqual("LEDGER_ANCHOR_DUPLICATE", str(cm.exception))
+
+        # Writing a summary-bearing anchor row requires run_lock.
+        writes = []
+        with self.assertRaises(CE) as cm:
+            C.write_ledger_item(
+                anchor_row, lambda link: {None: {"value": []}}[link],
+                lambda item: writes.append(("create", item)),
+                lambda old, new: writes.append(("update", old, new)),
+                lambda *_: nullcontext(), top=2,
+            )
+        self.assertEqual("LEDGER_RUN_LOCK_REQUIRED", str(cm.exception))
+        self.assertEqual([], writes)
+
+        # Writing the first anchor row acquires run_lock outside pair_lock and succeeds.
+        lock_order = []
+        class TraceLock:
+            def __init__(self, tag):
+                self.tag = tag
+            def __enter__(self):
+                lock_order.append(("enter", self.tag))
+            def __exit__(self, *_):
+                lock_order.append(("exit", self.tag))
+        res = C.write_ledger_item(
+            anchor_row, lambda link: {None: {"value": []}}[link],
+            lambda item: writes.append(("create", item)) or "created",
+            lambda old, new: writes.append(("update", old, new)) or "updated",
+            lambda rk, rid: TraceLock(("pair", rk, rid)), top=2,
+            run_lock=lambda rid: TraceLock(("run", rid)),
+        )
+        self.assertEqual("created", res)
+        self.assertEqual([
+            ("enter", ("run", "SF-BACKFILL-20261228-01")),
+            ("enter", ("pair", "SF:0015F00000AbCdE", "SF-BACKFILL-20261228-01")),
+            ("exit", ("pair", "SF:0015F00000AbCdE", "SF-BACKFILL-20261228-01")),
+            ("exit", ("run", "SF-BACKFILL-20261228-01")),
+        ], lock_order)
+
+        # Creating a second summary-bearing row in the same run (existing anchor on page 2) is blocked.
+        anchored_pages = {
+            None: {"value": [detail_row], "odata.nextLink": next_link},
+            next_link: {"value": [anchor_row]},
+        }
+        blocked_writes = []
+        second_candidate = ledger(i=5, row_key="SF:0015F00000ZZZZZ", run_id="SF-BACKFILL-20261228-01", ErrorCount=0)
+        with self.assertRaises(CE) as cm:
+            C.write_ledger_item(
+                second_candidate, lambda link: anchored_pages[link],
+                lambda item: blocked_writes.append("create"),
+                lambda old, new: blocked_writes.append("update"),
+                lambda *_: nullcontext(), top=2, run_lock=lambda *_: nullcontext(),
+            )
+        self.assertEqual("LEDGER_ANCHOR_DUPLICATE", str(cm.exception))
+        self.assertEqual([], blocked_writes)
+
+        # Updating a non-anchor row in the same run to add summary counts is also blocked.
+        promoted_detail = ledger(i=2, row_key="SF:0015F00000abcde", run_id="SF-BACKFILL-20261228-01", TotalCount=10)
+        with self.assertRaises(CE) as cm:
+            C.write_ledger_item(
+                promoted_detail, lambda link: anchored_pages[link],
+                lambda item: blocked_writes.append("create"),
+                lambda old, new: blocked_writes.append("update"),
+                lambda *_: nullcontext(), top=2, run_lock=lambda *_: nullcontext(),
+            )
+        self.assertEqual("LEDGER_ANCHOR_DUPLICATE", str(cm.exception))
+        self.assertEqual([], blocked_writes)
+
+        # Updating the EXISTING anchor row (same pair & LedgerId) is permitted.
+        updated_anchor = ledger(i=1, row_key="SF:0015F00000AbCdE", run_id="SF-BACKFILL-20261228-01",
+                                Action="applied", TotalCount=10, UpdatedCount=8, SkippedCount=2,
+                                DuplicateHeldCount=0, ErrorCount=0)
+        ok_writes = []
+        res_upd = C.write_ledger_item(
+            updated_anchor, lambda link: anchored_pages[link],
+            lambda item: ok_writes.append("create") or "created",
+            lambda old, new: ok_writes.append("update") or "updated",
+            lambda *_: nullcontext(), top=2, run_lock=lambda *_: nullcontext(),
+        )
+        self.assertEqual("updated", res_upd)
+        self.assertEqual(["update"], ok_writes)
+
+        # Adding a non-anchor row (no counts) to an already-anchored run succeeds without run_lock.
+        non_anchor_new = ledger(i=6, row_key="SF:0015F00000YYYYY", run_id="SF-BACKFILL-20261228-01")
+        res_detail = C.write_ledger_item(
+            non_anchor_new, lambda link: anchored_pages[link],
+            lambda item: "created", lambda old, new: "updated",
+            lambda *_: nullcontext(), top=2,
+        )
+        self.assertEqual("created", res_detail)
+
     def test_mutants_kill_salesforce_traceability_regressions(self):
         mt = MutantTests()
         mt.killed(
@@ -1589,6 +1791,57 @@ class SalesforceTraceabilityContractTests(unittest.TestCase):
             lambda m: mt.raises(lambda: m.validate_salesforce_id_uniqueness([
                 customer(1, SalesforceId="0015F00000AbCdE"), customer(2, SalesforceId="0015F00000AbCdE")
             ]), "SALESFORCE_ID_DUPLICATE"),
+        )
+        mt.killed(
+            ('    validate_salesforce_id_uniqueness(items)\n    return items',
+             '    return items'),
+            lambda m: mt.raises(lambda: m.collect_customers_by_salesforce_id(
+                "0015F00000AbCdE",
+                lambda link: {
+                    m.customer_by_salesforce_id("0015F00000AbCdE", top=1): {
+                        "value": [customer(1, SalesforceId="0015F00000AbCdE")],
+                        "odata.nextLink": "/_api/web/lists/getbyurl('Lists/CustomersV1')/items?$skiptoken=2",
+                    },
+                    "/_api/web/lists/getbyurl('Lists/CustomersV1')/items?$skiptoken=2": {
+                        "value": [customer(2, SalesforceId="0015F00000AbCdE")],
+                    },
+                }[link],
+                top=1,
+            ), "SALESFORCE_ID_DUPLICATE"),
+        )
+        mt.killed(
+            ('        if run_id in anchored_runs:\n            raise ContractError("LEDGER_ANCHOR_DUPLICATE")',
+             '        if False:\n            raise ContractError("LEDGER_ANCHOR_DUPLICATE")'),
+            lambda m: mt.raises(lambda: m.validate_ledger_run_summary_anchor([
+                ledger(i=1, row_key="r1", run_id="run-1", TotalCount=2),
+                ledger(i=2, row_key="r2", run_id="run-1", TotalCount=2),
+            ]), "LEDGER_ANCHOR_DUPLICATE"),
+        )
+        mt.killed(
+            ('    validate_ledger_pair_uniqueness(items)\n    validate_ledger_run_summary_anchor(items)',
+             '    validate_ledger_pair_uniqueness(items)'),
+            lambda m: mt.raises(lambda: m.collect_ledger_pages(
+                lambda link: {
+                    None: {
+                        "value": [ledger(i=1, row_key="r1", run_id="run-1", TotalCount=2)],
+                        "odata.nextLink": "/_api/web/lists/getbyurl('Lists/CustomerImportLedger')/items?$skiptoken=2",
+                    },
+                    "/_api/web/lists/getbyurl('Lists/CustomerImportLedger')/items?$skiptoken=2": {
+                        "value": [ledger(i=2, row_key="r2", run_id="run-1", ErrorCount=0)],
+                    },
+                }[link],
+                top=1,
+            ), "LEDGER_ANCHOR_DUPLICATE"),
+        )
+        mt.killed(
+            ('    if needs_anchor_lock and not callable(run_lock):\n        raise ContractError("LEDGER_RUN_LOCK_REQUIRED")',
+             '    if False:\n        raise ContractError("LEDGER_RUN_LOCK_REQUIRED")'),
+            lambda m: mt.raises(lambda: m.write_ledger_item(
+                ledger(i=1, row_key="r1", run_id="run-1", TotalCount=2),
+                lambda link: {"value": []},
+                lambda item: None, lambda old, new: None,
+                lambda *_: nullcontext(),
+            ), "LEDGER_RUN_LOCK_REQUIRED"),
         )
         mt.killed(
             ('if dto.get("ErrorSummary") is not None and not is_safe_error_summary(dto["ErrorSummary"]):',
