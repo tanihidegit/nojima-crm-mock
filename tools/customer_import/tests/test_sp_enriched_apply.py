@@ -780,4 +780,57 @@ class EnrichedLedgerPiiGuardTests(unittest.TestCase):
                     self.assertNotIn(bad.strip() or "\0", str(cm.exception))
 
 
+class EnrichedLedgerPairGuardTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
+        self.book = Path(self.tmp.name) / 'synthetic.xlsx'
+        synthetic_xlsx(self.book)
+        self.run = 'CRM-ENRICHED-20260301'
+        self.plan = app.build_plan(self.book, self.run, default_vendor_type='個人事業主')
+
+    def _writes(self, t):
+        return [c for c in t.calls if c[0] in ('POST', 'PATCH', 'DELETE')]
+
+    def test_duplicate_existing_ledger_pair_stops_before_any_write(self):
+        t = FakeTransport()
+        key = self.plan['plan_rows'][0]['customer']['SourceRowKey']
+        for n in (1, 2):
+            t.items['CustomerImportLedger'].append({'id': str(n), 'etag': 'e1', 'fields': {
+                'LedgerId': 'CIL-%032X' % n, 'SourceRowKey': key, 'SourceRunId': self.run, 'Action': 'applied'}})
+        with self.assertRaisesRegex(SafeError, 'LEDGER_PAIR_DUPLICATE'):
+            app.apply_plan(t, self.plan, self.run, '個人事業主')
+        self.assertEqual([], self._writes(t))
+
+    def test_duplicate_pair_in_same_batch_stops_before_any_io(self):
+        plan = copy.deepcopy(self.plan)
+        plan['plan_rows'].append(copy.deepcopy(plan['plan_rows'][0]))
+        t = FakeTransport()
+        with self.assertRaisesRegex(SafeError, 'LEDGER_PAIR_DUPLICATE'):
+            app.apply_plan(t, plan, self.run, '個人事業主')
+        self.assertEqual([], t.calls)
+
+    def test_mutants_without_pair_checks_are_killed(self):
+        import types
+        src = Path(app.__file__).read_text(encoding='utf-8')
+        needles = ('    _check_plan_ledger_pairs(plan, run_id)  # before any transport I/O\n',
+                   '    _check_existing_ledger_pairs(lists["CustomerImportLedger"])  # full-list pair check before any write\n')
+        for needle in needles:
+            self.assertEqual(1, src.count(needle))
+            mutant = types.ModuleType('mutant_enriched'); mutant.__file__ = app.__file__
+            exec(compile(src.replace(needle, ''), 'mutant_enriched', 'exec'), mutant.__dict__)
+            plan = copy.deepcopy(self.plan)
+            t = FakeTransport()
+            if 'plan_ledger' in needle:
+                plan['plan_rows'].append(copy.deepcopy(plan['plan_rows'][0]))
+            else:
+                key = plan['plan_rows'][0]['customer']['SourceRowKey']
+                for n in (1, 2):
+                    t.items['CustomerImportLedger'].append({'id': str(n), 'etag': 'e1', 'fields': {
+                        'LedgerId': 'CIL-%032X' % n, 'SourceRowKey': key, 'SourceRunId': self.run, 'Action': 'applied'}})
+            try:
+                mutant.apply_plan(t, plan, self.run, '個人事業主')
+            except Exception as exc:
+                self.assertNotEqual('LEDGER_PAIR_DUPLICATE', str(exc))
+
+
 if __name__ == '__main__': unittest.main()

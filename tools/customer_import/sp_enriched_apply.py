@@ -515,6 +515,30 @@ def _refetch(transport, list_name, key_field, key):
     return matches[0]
 
 
+def _check_plan_ledger_pairs(plan, run_id):
+    seen = set()
+    for detail in plan["plan_rows"]:
+        key = detail["customer"].get("SourceRowKey")
+        if not isinstance(key, str) or not key:
+            raise SafeError("LEDGER_PAIR_INVALID")
+        if (key, run_id) in seen:
+            raise SafeError("LEDGER_PAIR_DUPLICATE")
+        seen.add((key, run_id))
+
+
+def _check_existing_ledger_pairs(ledger):
+    """Same full-list (SourceRowKey, SourceRunId) uniqueness as sp_staged_apply, enforced before any write."""
+    seen = set()
+    for entry in ledger:
+        f = _fields(entry)
+        pair = (f.get("SourceRowKey"), f.get("SourceRunId"))
+        if not all(isinstance(x, str) and x for x in pair):
+            continue  # legacy/partial rows cannot collide on a pair; other guards handle their fields
+        if pair in seen:
+            raise SafeError("LEDGER_PAIR_DUPLICATE")
+        seen.add(pair)
+
+
 def apply_plan(transport, plan, run_id, default_vendor_type=None, limit=None, vendor_policy=None):
     check_run_id(run_id)
     _validate_vendor_type_options(default_vendor_type, vendor_policy)
@@ -522,7 +546,9 @@ def apply_plan(transport, plan, run_id, default_vendor_type=None, limit=None, ve
         choices = getattr(transport, "vendor_type_choices", None)
         if not callable(choices) or "未確認" not in choices(): raise SafeError("VENDOR_TYPE_CHOICE_UNAVAILABLE")
     if limit is not None and (not isinstance(limit, int) or isinstance(limit, bool) or limit < 1): raise SafeError("LIMIT_INVALID")
+    _check_plan_ledger_pairs(plan, run_id)  # before any transport I/O
     lists = {name: transport.list_all(name) for name in LISTS}
+    _check_existing_ledger_pairs(lists["CustomerImportLedger"])  # full-list pair check before any write
     customer_by_code = _unique_by(lists["CustomersV1"], "CustomerId")
     vendor_by_norm = _unique_by(lists["Vendors"], "VendorNameNormalized")
     ledger_by_id = _unique_by(lists["CustomerImportLedger"], "LedgerId")
