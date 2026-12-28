@@ -733,7 +733,6 @@ class EnrichedApplyTests(unittest.TestCase):
             self.assertEqual(2, app.main(['backup','--execute']))
 
 
-if __name__ == '__main__': unittest.main()
 
 
 PII_VALUES = (
@@ -779,3 +778,6 @@ class EnrichedLedgerPiiGuardTests(unittest.TestCase):
                     with self.assertRaises(SafeError) as cm:
                         app._validate_payload("CustomerImportLedger", dict(good, **{field: bad}))
                     self.assertNotIn(bad.strip() or "\0", str(cm.exception))
+
+
+if __name__ == '__main__': unittest.main()
