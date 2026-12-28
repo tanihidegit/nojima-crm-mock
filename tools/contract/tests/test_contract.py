@@ -739,7 +739,7 @@ class ActivityLogsTests(unittest.TestCase):
         self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService", "Vendors", "SubcontractAssignments", "Payments", "MonthlyPaymentsSnapshot", "MonthlyPaymentsSnapshotLine", "CustomerImportLedger", "PropertyEquipment", "PropertyInspection", "Contracts", "OpportunityCategoryMaster", "InternalStaffMaster"], [l["internalName"] for l in doc["lists"]])
         by = {l["internalName"]: l for l in doc["lists"]}
         self.assertEqual({"CustomersV1": 24, "Properties": 22, "WorkHistory": 30, "ActivityLogs": 11,
-                          "Opportunities": 24, "AfterService": 21, "Vendors": 16, "SubcontractAssignments": 14, "Payments": 20,
+                          "Opportunities": 70, "AfterService": 21, "Vendors": 16, "SubcontractAssignments": 14, "Payments": 20,
                           "MonthlyPaymentsSnapshot": 11, "MonthlyPaymentsSnapshotLine": 12, "CustomerImportLedger": 21, "PropertyEquipment": 12, "PropertyInspection": 12, "Contracts": 12, "OpportunityCategoryMaster": 3, "InternalStaffMaster": 4},
                          {name: len(lst["fields"]) for name, lst in by.items()})
         for name, (_digest, n) in EXISTING_COLUMNS.items():

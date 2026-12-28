@@ -1042,7 +1042,7 @@
       "urlName": "Lists/Opportunities",
       "keyField": "OpportunityId",
       "keyPattern": "^OPP-[0-9]{4,}$",
-      "select": "Id,Title,OpportunityId,CustomerId/Id,CustomerId/CustomerId,CustomerCode,Phase,Outcome,LostReason,WorkCategory,SalesOwner,YomiRank,Probability,ExpectedCloseOn,DesiredTiming,DecisionMaker,LeadSource,EstimatedAmount,NextActionNote,WorkId/Id,WorkId/WorkId,Property/Id,Property/PropertyId,PropertyCode,PaymentsCreationLock,PaymentsLockToken,WorkCreationLock,LockToken,SalesOwnerPerson/Id,SalesOwnerPerson/Title",
+      "select": "Id,Title,OpportunityId,CustomerId/Id,CustomerId/CustomerId,CustomerCode,Phase,Outcome,LostReason,WorkCategory,SalesOwner,YomiRank,Probability,ExpectedCloseOn,DesiredTiming,DecisionMaker,LeadSource,EstimatedAmount,NextActionNote,WorkId/Id,WorkId/WorkId,Property/Id,Property/PropertyId,PropertyCode,PaymentsCreationLock,PaymentsLockToken,WorkCreationLock,LockToken,SalesOwnerPerson/Id,SalesOwnerPerson/Title,LoanUsage,FinancialInstitution,PreScreeningDate,LoanApplicationDate,LoanApprovalDate,LoanAmount,LandDesiredPrice,LandDesiredArea,LandDesiredLocation,PreferredSchoolDistrict,BuildingDesiredPrice,BuildingDesiredArea,DesiredFloors,OtherRequirements,FirstAppointmentDate,Competitor,Bottleneck,BottleneckResolution,PlanProposalDate,NextMeetingDate,DirectorOwner,PlannerOwner,DesignerOwner,IntegratorOwner,DesignAssistant,EstimateOwner,DirectorExternal,DesignerExternal,ContractDate,ContractAmount,CostAtContract,GrossMarginRate,ConstructionAreaSqm,ConstructionAreaTsubo,Structure,BuildingCoverageRatio,FloorAreaRatio,ConstructionSiteAddress,LandAreaSqm,LandAreaTsubo,OwnFunds,PaymentMethod,GroundbreakingDate,RidgepoleDate,CompletionDateActual,HandoverDate",
       "expand": "CustomerId,WorkId,Property,SalesOwnerPerson",
       "fields": [
         {
@@ -1341,6 +1341,505 @@
           "type": "User",
           "required": false,
           "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "LoanUsage",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "有",
+            "無",
+            "不明"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "FinancialInstitution",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "PreScreeningDate",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "LoanApplicationDate",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "LoanApprovalDate",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "LoanAmount",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 0
+        },
+        {
+          "name": "LandDesiredPrice",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 0
+        },
+        {
+          "name": "LandDesiredArea",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 0
+        },
+        {
+          "name": "LandDesiredLocation",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "PreferredSchoolDistrict",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "BuildingDesiredPrice",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 0
+        },
+        {
+          "name": "BuildingDesiredArea",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 0
+        },
+        {
+          "name": "DesiredFloors",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "平屋",
+            "2階建て",
+            "3階建て",
+            "その他"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "OtherRequirements",
+          "type": "Note",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "maxLength": 2000
+        },
+        {
+          "name": "FirstAppointmentDate",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "Competitor",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "Bottleneck",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "BottleneckResolution",
+          "type": "Note",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "maxLength": 2000
+        },
+        {
+          "name": "PlanProposalDate",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "NextMeetingDate",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "DirectorOwner",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "PlannerOwner",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "DesignerOwner",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "IntegratorOwner",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "DesignAssistant",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "EstimateOwner",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "DirectorExternal",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "DesignerExternal",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "ContractDate",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "ContractAmount",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 0
+        },
+        {
+          "name": "CostAtContract",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 0
+        },
+        {
+          "name": "GrossMarginRate",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 0,
+          "max": 100
+        },
+        {
+          "name": "ConstructionAreaSqm",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 0
+        },
+        {
+          "name": "ConstructionAreaTsubo",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 0
+        },
+        {
+          "name": "Structure",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "木造",
+            "鉄骨造",
+            "RC造",
+            "SRC造",
+            "その他"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "BuildingCoverageRatio",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 0,
+          "max": 100
+        },
+        {
+          "name": "FloorAreaRatio",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 0
+        },
+        {
+          "name": "ConstructionSiteAddress",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "LandAreaSqm",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 0
+        },
+        {
+          "name": "LandAreaTsubo",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 0
+        },
+        {
+          "name": "OwnFunds",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 0
+        },
+        {
+          "name": "PaymentMethod",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "現金",
+            "住宅ローン",
+            "現金+ローン",
+            "その他"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "GroundbreakingDate",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "RidgepoleDate",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "CompletionDateActual",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "HandoverDate",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
           "unique": false,
           "choices": [],
           "lookupList": null,
