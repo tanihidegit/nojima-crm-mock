@@ -3220,17 +3220,6 @@
           "lookupField": null
         },
         {
-          "internalName": "Notes",
-          "displayName": "備考",
-          "type": "Note",
-          "required": false,
-          "indexed": false,
-          "unique": false,
-          "choices": [],
-          "lookupList": null,
-          "lookupField": null
-        },
-        {
           "internalName": "SourceSystem",
           "displayName": "ソース種別",
           "type": "Choice",

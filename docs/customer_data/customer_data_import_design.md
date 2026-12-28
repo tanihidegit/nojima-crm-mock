@@ -75,7 +75,7 @@
 | `Id` | SharePoint標準の自動採番item ID | リスト組込列を使用。業務上の顧客キーには使わない。 |
 | `LedgerId` | Text、必須・一意・索引済み台帳キー | `CIL-` + 32桁大文字16進。ペア一意制約が使えない環境のSharePoint行キー。 |
 | `SourceRowKey` | Text、Excel行の一意識別子 | 顧客ID + 連番等の承認済み安定規則。行の並べ替えで変わらない。 |
-| `SourceRunId` | Text、取込実行ID | 1回の実行で発行したUUIDまたは `日時+操作者` の一意値。全行で共通。 |
+| `SourceRunId` | Text、取込実行ID | 1回の実行で発行した固定形式のRun ID（`SF-BACKFILL-20261228-01` 形式または小文字UUID）。操作者名・メール等の個人情報は含めない。全行で共通。 |
 | `TargetCustomerId` | 必須 Lookup → `CustomersV1.CustomerId` | Graph書込時は `TargetCustomerIdLookupId` に `CustomersV1` のSharePoint item IDを指定する。宛先未解決なら台帳行を作成しない。 |
 | `ExpectedPriorImportVersion` | Number | CustomersV1書込前の期待版。既存顧客更新ではpendingを先に永続化する。 |
 | `ExpectedNextImportVersion` | Number | `ExpectedPriorImportVersion + 1`。pending時に保存し、reconciliationの判定値にする。 |
@@ -83,13 +83,13 @@
 | `PlannedAction` | Choice: 新規/更新/スキップ/削除候補 | PR #260の確定Choice。 |
 | `Action` | Choice: dry-run/pending/applied/failed/conflict/stale/rolled_back | PR #260の確定Choice。ETag 412は`conflict`、より新しい版を検知した行は`stale`、復旧済みは`rolled_back`。 |
 | `ImportedAt` | DateTime | 台帳行を初回記録した時刻。dry-run記録時刻を保持し、適用時に上書きしない。 |
-| `Notes` | Note | 合成データまたは匿名化した処理メモのみ。個人情報を含めない。 |
-| `Title` | Text (SharePoint標準必須列) | `LedgerId`と同じ不透明値を設定する。 |
+| ~~`Notes`~~ | （廃止） | 自由記述はPII混入経路となるため台帳から廃止済み。契約/スキーマに存在せず、`write_ledger_item` と apply CLI は `LEDGER_NOTES_FORBIDDEN` で拒否する。 |
+| `Title` | Text (SharePoint標準必須列) | `LedgerId`と同じ不透明値のみ。書込み前に `^CIL-[0-9A-F]{32}$` かつ `LedgerId` と同値を強制し、違反は `LEDGER_TITLE_FORMAT`（入力値は出力しない）。 |
 
 `LedgerId` は必須・一意・索引済みText列で、schema/contractが定める `CIL-` + 32桁大文字16進 (`^CIL-[0-9A-F]{32}$`) に従う。SharePoint標準の `Title` も必須で、同じ不透明値を設定する。
 
 - `SourceRowKey` は同一論理Excel行を識別し、複数回の取込でも同じ値を使う。顧客IDがある場合はそのID、複数行を顧客に対応させる場合は顧客ID+安定した行内連番を用いる。行番号だけを使う場合は並替え/行挿入が識別子を変えるため、都度全件照合する。
-- `SourceRunId` は1回の取込実行を識別し、開始時にUUIDまたは日時+操作者で発行する。冪等性キーは `(SourceRowKey, SourceRunId)` ペアであり、`SourceRowKey` 単独では一意ではない。contract.pyは単一列uniqueのみ表現するためSharePoint行キーには必須・一意の`LedgerId`を使う。`write_ledger_item` helperはadapter提供のlock callback内で全ページ取得・重複検査後にcreate/update callbackを呼ぶ契約を表すが、既存 `customer_import` フローには未接続である。PR #263 CLIは独自に全ページ照合とローカルオペレーターロックを行うが、異なるロック先のrunnerを含む分散排他は保証しない。RunId全体の排他はペア一意性の代替にならない。
+- `SourceRunId` は1回の取込実行を識別し、開始時に固定形式（`{SF|XW|XL|CRM}-{IMPORT|BACKFILL|DRYRUN|ENRICHED|STAGED|APPLY|ROLLBACK}-YYYYMMDD[-NN]` または小文字UUID）で発行する。操作者名・メール等は含めない。apply CLI は `--run-id` を入口で検証し、違反は固定コード `RUN_ID_FORMAT`。冪等性キーは `(SourceRowKey, SourceRunId)` ペアであり、`SourceRowKey` 単独では一意ではない。contract.pyは単一列uniqueのみ表現するためSharePoint行キーには必須・一意の`LedgerId`を使う。`write_ledger_item` helperはadapter提供のlock callback内で全ページ取得・重複検査後にcreate/update callbackを呼ぶ契約を表すが、既存 `customer_import` フローには未接続である。PR #263 CLIは独自に全ページ照合とローカルオペレーターロックを行うが、異なるロック先のrunnerを含む分散排他は保証しない。RunId全体の排他はペア一意性の代替にならない。
 - `TargetCustomerId` は必須Lookupであり、台帳行作成前に承認済みの宛先へ解決する。宛先未確定なら作成を拒否する。`write_ledger_item` helperは再試行候補の宛先変更を拒否する契約を表すが、実取込フローに未接続であるため現時点では実行時保証ではない。オフライン取込ハーネスの同一ペア宛先変更拒否も合成状態機械のテストであり、永続台帳や複数runnerの挙動を検証するものではない。
 - 冪等性の対象は同一 `(SourceRowKey, SourceRunId)` の再試行のみ。同じペアの `Action=applied` はスキップする。同じSourceRowKeyでも異なるSourceRunIdなら新しい履歴行を作り、最新の承認済み差分を更新として適用できる（過去RunId横断の永久スキップは禁止）。中断した同一RunIdを再開するときだけ、そのRunIdで完了済みの行をスキップする。
 - 同一ペアには台帳行を1つだけ持つ。pending/failed/conflict/staleからの再開可否は実装ごとの安全規則に従う。PR #263 CLIは`failed`を再利用し、宛先・期待版を再検証する。`pending`、`conflict`、不整合な`stale`は自動でpendingへ戻さず停止する（appliedは変更しない）。再試行ごとの履歴が必要ならAttempt履歴を別設計する。

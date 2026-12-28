@@ -2,6 +2,7 @@
 import json
 import io
 import tempfile
+import types
 import unittest
 import zipfile
 from contextlib import redirect_stdout
@@ -69,6 +70,97 @@ def graph_transport(token='fake-token', site='example.sharepoint.com,aaaaaaaa-aa
         return app.UrllibGraphTransport(token, site, ids)
 
 
+PII_VALUES = (
+    "yamada.taro@example.test", "090-1234-5678", "09012345678", "山田太郎", "Yamada Taro", "YAMADA-TARO-20261228",
+    "Bearer eyJhbGciOiJSUzI1NiJ9.synthetic", "client_secret=TOPSECRET12345", "C:\\Users\\admin\\run.csv",
+    "/tmp/run_20261228.csv", "SF-IMPORT-20261228 ", "",
+)
+
+
+class LedgerPiiGuardTests(unittest.TestCase):
+    def _cli_args(self, command, run_id):
+        base = {"plan": ["plan", "--workbook", "x.xlsx", "--backup-file", "b.json", "--backup-sha256", "0" * 64],
+                "apply": ["apply", "--workbook", "x.xlsx", "--backup-file", "b.json", "--backup-sha256", "0" * 64, "--execute"],
+                "rollback": ["rollback", "--backup-file", "b.json", "--backup-sha256", "0" * 64, "--execute"]}
+        return base[command] + ["--run-id", run_id]
+
+    def test_cli_rejects_pii_run_id_before_any_io_with_fixed_code(self):
+        for command in ("plan", "apply", "rollback"):
+            for bad in PII_VALUES:
+                with self.subTest(command=command, bad=bad):
+                    factory = unittest.mock.Mock(side_effect=AssertionError("transport created"))
+                    out, err = io.StringIO(), io.StringIO()
+                    with redirect_stdout(out), unittest.mock.patch("sys.stderr", err):
+                        rc = app.main(self._cli_args(command, bad), factory)
+                    self.assertNotEqual(0, rc)
+                    shown = out.getvalue() + err.getvalue()
+                    self.assertTrue("RUN_ID_FORMAT" in shown or (not bad and "ARGUMENT_INVALID" in shown), shown)
+                    if bad.strip():
+                        self.assertNotIn(bad.strip(), shown)
+                    factory.assert_not_called()
+
+    def test_library_entry_points_reject_pii_run_id(self):
+        for bad in PII_VALUES:
+            for call in (lambda: app.build_plan("x.xlsx", {}, bad), lambda: app.apply_rows(FakeTransport(), [], bad),
+                         lambda: app.rollback_run(FakeTransport(), {}, bad), lambda: app.ledger_id("C0001", bad)):
+                with self.assertRaises(app.SafeError) as cm:
+                    call()
+                self.assertEqual("RUN_ID_FORMAT", str(cm.exception))
+                self.assertNotIn(bad.strip() or "\0", str(cm.exception))
+
+    def test_reconcile_rejects_pii_run_id_with_zero_io(self):
+        for bad in PII_VALUES:
+            with self.subTest(bad=bad):
+                t = FakeTransport()
+                with self.assertRaises(app.SafeError) as cm:
+                    app.reconcile(t, bad)
+                self.assertEqual("RUN_ID_FORMAT", str(cm.exception))
+                self.assertNotIn(bad.strip() or "\0", str(cm.exception))
+                self.assertEqual([], t.calls)
+
+    def test_mutant_without_reconcile_run_id_check_is_killed(self):
+        src = Path(app.__file__).read_text(encoding="utf-8")
+        needle = "    check_run_id(run_id)  # before any list_all/I/O\n"
+        self.assertEqual(1, src.count(needle))
+        mutant = types.ModuleType("mutant_staged_apply")
+        mutant.__file__ = app.__file__
+        exec(compile(src.replace(needle, ""), "mutant_staged_apply", "exec"), mutant.__dict__)
+        t = FakeTransport()
+        try:
+            mutant.reconcile(t, "yamada.taro@example.test")
+        except Exception:
+            pass
+        self.assertTrue(t.calls, "mutant must perform I/O, proving the zero-I/O test detects the removed check")
+        real = FakeTransport()
+        with self.assertRaises(app.SafeError):
+            app.reconcile(real, "yamada.taro@example.test")
+        self.assertEqual([], real.calls)
+
+    def test_every_ledger_write_path_rejects_pii_before_the_transport(self):
+        t = FakeTransport()
+        item = {"id": "1", "etag": "e1", "fields": {"LedgerId": "CIL-" + "A" * 32}}
+        t.items["CustomerImportLedger"].append(item)
+        lid = "CIL-" + "A" * 32
+        good = {"Title": lid, "LedgerId": lid, "SourceRowKey": "SF:0015F00000AbCdE", "SourceRunId": "SF-IMPORT-20261228",
+                "Action": "pending"}
+        app.check_ledger_fields(good)
+        for field in ("Title", "SourceRowKey", "SourceRunId", "Notes"):
+            for bad in PII_VALUES:
+                with self.subTest(field=field, bad=bad):
+                    payload = dict(good, **{field: bad})
+                    for call in (lambda: app._validate_payload("CustomerImportLedger", payload),
+                                 lambda: app.check_ledger_fields(payload),
+                                 lambda: app._update(t, "CustomerImportLedger", item, payload)):
+                        with self.assertRaises(app.SafeError) as cm:
+                            call()
+                        self.assertTrue(str(cm.exception).startswith("LEDGER_") or str(cm.exception).startswith("PAYLOAD_"))
+                        self.assertNotIn(bad.strip() or "\0", str(cm.exception))
+        self.assertEqual([], [c for c in t.calls if c[0] in ("POST", "PATCH", "DELETE")])
+        for bad_summary in ("yamada.taro@example.test", "TOKEN_LEAK=1"):
+            with self.assertRaises(app.SafeError):
+                app.check_ledger_fields({"ErrorSummary": bad_summary})
+
+
 class StagedApplyTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -84,11 +176,11 @@ class StagedApplyTests(unittest.TestCase):
 
     def test_dry_run_never_creates_transport(self):
         factory = unittest.mock.Mock(side_effect=AssertionError('created'))
-        self.assertEqual(0, app.main(['apply', '--workbook', str(self.book), '--run-id', 'R1'], factory))
+        self.assertEqual(0, app.main(['apply', '--workbook', str(self.book), '--run-id', 'SF-IMPORT-20260101'], factory))
         factory.assert_not_called()
 
     def test_approved_crosswalk_plan_quarantines_and_allows_blank_area(self):
-        plan = app.build_plan(self.book, self.snapshot, 'R1')
+        plan = app.build_plan(self.book, self.snapshot, 'SF-IMPORT-20260101')
         self.assertEqual(2, plan['new'])
         self.assertEqual(2, plan['quarantined'])
         # one approved row has blank area; first row has allowed municipality
@@ -102,45 +194,45 @@ class StagedApplyTests(unittest.TestCase):
         rows = [('合成顧客%02d' % i, '富山市', '担当') for i in range(44)]
         rows += [('株式会社確認対象', '富山市', '担当'), ('隔離対象', '許可外住所', '担当')]
         workbook(path, rows)
-        plan = app.build_plan(path, self.snapshot, 'R1')
+        plan = app.build_plan(path, self.snapshot, 'SF-IMPORT-20260101')
         self.assertEqual((44, 2), (plan['new'], plan['quarantined']))
 
     def test_duplicate_source_names_are_both_quarantined_and_existing_ids_stop(self):
         path = self.root / 'dupes.xlsx'
         workbook(path, [('同一合成名', '富山市', '担当'), ('同一合成名', '富山市', '担当')])
-        plan = app.build_plan(path, self.snapshot, 'R1')
+        plan = app.build_plan(path, self.snapshot, 'SF-IMPORT-20260101')
         self.assertEqual((0, 2), (plan['new'], plan['quarantined']))
-        candidate = app.build_plan(self.book, self.snapshot, 'R1')['candidates'][0]
+        candidate = app.build_plan(self.book, self.snapshot, 'SF-IMPORT-20260101')['candidates'][0]
         conflict_snapshot = {'lists': {'CustomersV1': [{'fields': {'CustomerId': candidate['CustomerId']}}]}}
         with self.assertRaises(app.SafeError):
-            app.build_plan(self.book, conflict_snapshot, 'R1')
+            app.build_plan(self.book, conflict_snapshot, 'SF-IMPORT-20260101')
 
     def test_backup_fingerprint_and_ledger_id(self):
         app.validate_backup(self.backup, self.sha)
         with self.assertRaises(app.SafeError):
             app.validate_backup(self.backup, '0' * 64)
-        self.assertEqual(app.ledger_id('row', 'run'), app.ledger_id('row', 'run'))
-        self.assertNotEqual(app.ledger_id('row', 'run'), app.ledger_id('row2', 'run'))
+        self.assertEqual(app.ledger_id('C0001', 'CRM-APPLY-20260101'), app.ledger_id('C0001', 'CRM-APPLY-20260101'))
+        self.assertNotEqual(app.ledger_id('C0001', 'CRM-APPLY-20260101'), app.ledger_id('C0002', 'CRM-APPLY-20260101'))
 
     def test_execute_fails_closed_without_live_gate(self):
         with patch.dict('os.environ', {}, clear=True):
             self.assertEqual(2, app.main(['apply', '--execute', '--approval', 'PO-APPROVED:x', '--backup-file', str(self.backup), '--backup-sha256', self.sha,
-                                          '--workbook', str(self.book), '--run-id', 'R1']))
+                                          '--workbook', str(self.book), '--run-id', 'SF-IMPORT-20260101']))
 
     def test_apply_stages_and_resumes_idempotently_with_limit(self):
         transport = FakeTransport()
-        plan = app.build_plan(self.book, self.snapshot, 'R1')
+        plan = app.build_plan(self.book, self.snapshot, 'SF-IMPORT-20260101')
         self.assertEqual({'applied': 1, 'skipped': 0, 'considered': 1},
-                         app.apply_rows(transport, plan['candidates'], 'R1', 1))
+                         app.apply_rows(transport, plan['candidates'], 'SF-IMPORT-20260101', 1))
         self.assertEqual(1, len(transport.items['CustomersV1']))
         self.assertEqual('applied', transport.items['CustomerImportLedger'][0]['fields']['Action'])
-        self.assertEqual(app.ledger_id(plan['candidates'][0]['SourceRowKey'], 'R1'),
+        self.assertEqual(app.ledger_id(plan['candidates'][0]['SourceRowKey'], 'SF-IMPORT-20260101'),
                          transport.items['CustomerImportLedger'][0]['fields']['Title'])
-        app.apply_rows(transport, plan['candidates'], 'R1', 5)
+        app.apply_rows(transport, plan['candidates'], 'SF-IMPORT-20260101', 5)
         self.assertEqual(2, len(transport.items['CustomersV1']))
 
     def test_ledger_409_target_mutation_is_rejected(self):
-        row = app.build_plan(self.book, self.snapshot, 'R1')['candidates'][0]
+        row = app.build_plan(self.book, self.snapshot, 'SF-IMPORT-20260101')['candidates'][0]
         class TargetRaceTransport(FakeTransport):
             def create(self, name, fields):
                 if name == 'CustomerImportLedger':
@@ -153,17 +245,17 @@ class StagedApplyTests(unittest.TestCase):
         transport = TargetRaceTransport()
         transport.items['CustomersV1'].append({'id': 'cust1', 'etag': 'e1', 'fields': {'CustomerId': 'OTHER'}})
         with self.assertRaisesRegex(app.SafeError, 'LEDGER_TARGET_CONFLICT'):
-            app.apply_rows(transport, [row], 'R1')
+            app.apply_rows(transport, [row], 'SF-IMPORT-20260101')
 
     def test_rerun_pair_customer_id_is_immutable_and_other_pair_is_created(self):
-        row = app.build_plan(self.book, self.snapshot, 'R1')['candidates'][0]
+        row = app.build_plan(self.book, self.snapshot, 'SF-IMPORT-20260101')['candidates'][0]
         transport = FakeTransport()
-        app.apply_rows(transport, [dict(row)], 'R1')
+        app.apply_rows(transport, [dict(row)], 'SF-IMPORT-20260101')
 
         # The same source/run pair and target is an idempotent skip.
         transport.calls.clear()
         self.assertEqual({'applied': 0, 'skipped': 1, 'considered': 0},
-                         app.apply_rows(transport, [dict(row)], 'R1'))
+                         app.apply_rows(transport, [dict(row)], 'SF-IMPORT-20260101'))
         writes = [call for call in transport.calls if call[0] in ('POST', 'PATCH', 'MERGE')]
         self.assertEqual([], writes)
 
@@ -171,58 +263,58 @@ class StagedApplyTests(unittest.TestCase):
         changed_target = dict(row, CustomerId='XW1-SYNTHETIC-NEW')
         transport.calls.clear()
         with self.assertRaisesRegex(app.SafeError, 'LEDGER_TARGET_CONFLICT'):
-            app.apply_rows(transport, [changed_target], 'R1')
+            app.apply_rows(transport, [changed_target], 'SF-IMPORT-20260101')
         writes = [call for call in transport.calls if call[0] in ('POST', 'PATCH', 'MERGE')]
         self.assertEqual([], writes)
 
         # A different pair may create its own customer and ledger rows.
-        different_pair = dict(row, SourceRowKey='different-synthetic-row', CustomerId='XW1-SYNTHETIC-OTHER')
+        different_pair = dict(row, SourceRowKey='C0099', CustomerId='XW1-SYNTHETIC-OTHER')
         transport.calls.clear()
-        result = app.apply_rows(transport, [different_pair], 'R1')
+        result = app.apply_rows(transport, [different_pair], 'SF-IMPORT-20260101')
         self.assertEqual({'applied': 1, 'skipped': 0, 'considered': 1}, result)
         self.assertEqual(2, len([call for call in transport.calls if call[0] == 'POST']))
 
     def test_reconciliation_all_four_states(self):
         t = FakeTransport()
         for idx, (action, version, run, expected) in enumerate([
-            ('pending', 1, 'R1', 'applied'), ('pending', 3, 'R1', 'stale')]):
+            ('pending', 1, 'SF-IMPORT-20260101', 'applied'), ('pending', 3, 'SF-IMPORT-20260101', 'stale')]):
             target = 'T%d' % idx
             t.items['CustomersV1'].append({'id': target, 'etag': 'e1', 'fields': {'CustomerId': target,
                 'ImportVersion': version, 'RunId': run}})
             t.items['CustomerImportLedger'].append({'id': 'L%d' % idx, 'etag': 'e1', 'fields': {
                 'Title': 'L%d' % idx, 'LedgerId': 'l%d' % idx, 'SourceRowKey': 'row%d' % idx,
-                'SourceRunId': 'R1', 'TargetCustomerIdLookupId': target, 'Action': action,
+                'SourceRunId': 'SF-IMPORT-20260101', 'TargetCustomerIdLookupId': target, 'Action': action,
                 'ExpectedPriorImportVersion': 0, 'ExpectedNextImportVersion': 1}})
-        app.reconcile(t, 'R1')
+        app.reconcile(t, 'SF-IMPORT-20260101')
         self.assertEqual(['applied', 'stale'], [i['fields']['Action'] for i in t.items['CustomerImportLedger']])
         pending = FakeTransport()
         pending.items['CustomersV1'].append({'id': 'p', 'etag': 'e1', 'fields': {'CustomerId': 'P', 'ImportVersion': 0}})
         pending.items['CustomerImportLedger'].append({'id': 'pl', 'etag': 'e1', 'fields': {
-            'Title': 'pl', 'LedgerId': 'pl', 'SourceRowKey': 'pr', 'SourceRunId': 'R1',
+            'Title': 'pl', 'LedgerId': 'pl', 'SourceRowKey': 'pr', 'SourceRunId': 'SF-IMPORT-20260101',
             'TargetCustomerIdLookupId': 'p', 'Action': 'pending',
             'ExpectedPriorImportVersion': 0, 'ExpectedNextImportVersion': 1}})
         with self.assertRaisesRegex(app.SafeError, 'LEDGER_PENDING_UNRESOLVED'):
-            app.reconcile(pending, 'R1')
+            app.reconcile(pending, 'SF-IMPORT-20260101')
         self.assertEqual('pending', pending.items['CustomerImportLedger'][0]['fields']['Action'])
         conflict = FakeTransport()
         conflict.items['CustomersV1'].append({'id': 'c', 'etag': 'e', 'fields': {'CustomerId': 'C', 'ImportVersion': 1, 'RunId': 'OTHER'}})
         conflict.items['CustomerImportLedger'].append({'id': 'l', 'etag': 'e1', 'fields': {
-            'Title': 'l', 'LedgerId': 'l', 'SourceRowKey': 'row', 'SourceRunId': 'R1',
+            'Title': 'l', 'LedgerId': 'l', 'SourceRowKey': 'row', 'SourceRunId': 'SF-IMPORT-20260101',
             'TargetCustomerIdLookupId': 'c', 'Action': 'pending',
             'ExpectedPriorImportVersion': 0, 'ExpectedNextImportVersion': 1}})
         with self.assertRaises(app.SafeError):
-            app.reconcile(conflict, 'R1')
+            app.reconcile(conflict, 'SF-IMPORT-20260101')
 
     def test_backup_and_rollback_preserve_lookup_and_restore_existing(self):
         old = {'id': 'old', 'etag': 'e0', 'fields': {'CustomerId': 'C1', 'Title': '合成旧値', 'ImportVersion': 1}}
         snap = {'lists': {'CustomersV1': [old], 'Properties': [{'fields': {'CustomerId': 'C1'}}], 'WorkHistory': []}}
         t = FakeTransport()
-        t.items['CustomersV1'] = [{'id': 'old', 'etag': 'e1', 'fields': {'CustomerId': 'C1', 'Title': '合成新値', 'ImportVersion': 2, 'RunId': 'R1'}}]
+        t.items['CustomersV1'] = [{'id': 'old', 'etag': 'e1', 'fields': {'CustomerId': 'C1', 'Title': '合成新値', 'ImportVersion': 2, 'RunId': 'SF-IMPORT-20260101'}}]
         t.items['Properties'] = [{'id': 'p', 'fields': {'CustomerLookupId': 'old', 'CustomerCode': 'C1'}}]
-        t.items['CustomerImportLedger'] = [{'id': 'l', 'etag': 'e1', 'fields': {'SourceRunId': 'R1',
+        t.items['CustomerImportLedger'] = [{'id': 'l', 'etag': 'e1', 'fields': {'SourceRunId': 'SF-IMPORT-20260101',
             'Title': 'l', 'LedgerId': 'l', 'SourceRowKey': 'row', 'TargetCustomerIdLookupId': 'old',
             'Action': 'applied', 'TargetImportVersion': 2}}]
-        result = app.rollback_run(t, snap, 'R1')
+        result = app.rollback_run(t, snap, 'SF-IMPORT-20260101')
         self.assertEqual(1, result['rolled_back'])
         self.assertEqual('合成旧値', t.items['CustomersV1'][0]['fields']['Title'])
         self.assertIsNone(t.items['CustomersV1'][0]['fields']['RunId'])
@@ -260,7 +352,7 @@ class StagedApplyTests(unittest.TestCase):
         self.assertEqual(['1', '2'], [x['id'] for x in t.list_all('CustomersV1')])
         out = io.StringIO()
         with redirect_stdout(out):
-            self.assertEqual(0, app.main(['plan', '--workbook', str(self.book), '--run-id', 'R1',
+            self.assertEqual(0, app.main(['plan', '--workbook', str(self.book), '--run-id', 'SF-IMPORT-20260101',
                                           '--backup-file', str(self.backup), '--backup-sha256', self.sha]))
         self.assertNotIn('合成顧客A', out.getvalue())
         self.assertNotIn('富山市1-2-3', out.getvalue())
@@ -268,11 +360,11 @@ class StagedApplyTests(unittest.TestCase):
 
     def test_customer_etag_412_marks_ledger_conflict(self):
         t = FakeTransport()
-        row = app.build_plan(self.book, self.snapshot, 'R1')['candidates'][0]
+        row = app.build_plan(self.book, self.snapshot, 'SF-IMPORT-20260101')['candidates'][0]
         t.items['CustomersV1'].append({'id': 'item-1', 'etag': 'v1', 'fields': {
             'CustomerId': row['CustomerId'], 'ImportVersion': 1, 'Title': 'old'}})
         row.update({'ApprovedUpdate': True, 'TargetItemId': 'item-1'})
-        ledger_fields = {'LedgerId': app.ledger_id(row['SourceRowKey'], 'R1'), 'SourceRunId': 'R1',
+        ledger_fields = {'LedgerId': app.ledger_id(row['SourceRowKey'], 'SF-IMPORT-20260101'), 'SourceRunId': 'SF-IMPORT-20260101',
                          'Title': 'l', 'SourceRowKey': row['SourceRowKey'], 'TargetCustomerIdLookupId': 'item-1',
                          'Action': 'failed',
                          'ExpectedPriorImportVersion': 1, 'ExpectedNextImportVersion': 2}
@@ -280,21 +372,21 @@ class StagedApplyTests(unittest.TestCase):
         t.items['CustomerImportLedger'][0]['fields']['Action'] = 'failed'
         t.patch = lambda name, item_id, fields, etag: (412, {}, {}) if name == 'CustomersV1' else FakeTransport.patch(t, name, item_id, fields, etag)
         with self.assertRaises(app.SafeError):
-            app.apply_rows(t, [row], 'R1')
+            app.apply_rows(t, [row], 'SF-IMPORT-20260101')
         self.assertEqual('conflict', t.items['CustomerImportLedger'][0]['fields']['Action'])
 
     def test_missing_customer_etag_fails_before_customer_patch(self):
         t = FakeTransport()
-        row = app.build_plan(self.book, self.snapshot, 'R1')['candidates'][0]
+        row = app.build_plan(self.book, self.snapshot, 'SF-IMPORT-20260101')['candidates'][0]
         t.items['CustomersV1'].append({'id': 'item-1', 'fields': {
             'CustomerId': row['CustomerId'], 'ImportVersion': 1, 'Title': 'old'}})
         row.update({'ApprovedUpdate': True, 'TargetItemId': 'item-1'})
-        t.create('CustomerImportLedger', {'LedgerId': app.ledger_id(row['SourceRowKey'], 'R1'),
-                 'SourceRunId': 'R1', 'Title': 'l', 'SourceRowKey': row['SourceRowKey'],
+        t.create('CustomerImportLedger', {'LedgerId': app.ledger_id(row['SourceRowKey'], 'SF-IMPORT-20260101'),
+                 'SourceRunId': 'SF-IMPORT-20260101', 'Title': 'l', 'SourceRowKey': row['SourceRowKey'],
                  'TargetCustomerIdLookupId': 'item-1', 'Action': 'failed',
                  'ExpectedPriorImportVersion': 1, 'ExpectedNextImportVersion': 2})
         with self.assertRaisesRegex(app.SafeError, 'CUSTOMER_ETAG_REQUIRED'):
-            app.apply_rows(t, [row], 'R1')
+            app.apply_rows(t, [row], 'SF-IMPORT-20260101')
         self.assertFalse(any(call[0] == 'PATCH' and call[1] == 'CustomersV1' for call in t.calls))
 
     def test_missing_ledger_etag_fails_before_ledger_patch(self):
@@ -306,13 +398,13 @@ class StagedApplyTests(unittest.TestCase):
 
     def test_rollback_refuses_lookup_referenced_new_customer(self):
         t = FakeTransport()
-        t.items['CustomersV1'] = [{'id': 'c', 'etag': 'e', 'fields': {'CustomerId': 'C1', 'RunId': 'R1', 'ImportVersion': 1}}]
+        t.items['CustomersV1'] = [{'id': 'c', 'etag': 'e', 'fields': {'CustomerId': 'C1', 'RunId': 'SF-IMPORT-20260101', 'ImportVersion': 1}}]
         t.items['Properties'] = [{'id': 'p', 'fields': {'CustomerLookupId': 'c', 'CustomerCode': 'C1'}}]
-        t.items['CustomerImportLedger'] = [{'id': 'l', 'etag': 'e', 'fields': {'SourceRunId': 'R1',
+        t.items['CustomerImportLedger'] = [{'id': 'l', 'etag': 'e', 'fields': {'SourceRunId': 'SF-IMPORT-20260101',
             'Title': 'l', 'LedgerId': 'l', 'SourceRowKey': 'row', 'TargetCustomerIdLookupId': 'c',
             'Action': 'applied', 'TargetImportVersion': 1}}]
         with self.assertRaises(app.SafeError):
-            app.rollback_run(t, {'lists': {'CustomersV1': [], 'Properties': [], 'WorkHistory': []}}, 'R1')
+            app.rollback_run(t, {'lists': {'CustomersV1': [], 'Properties': [], 'WorkHistory': []}}, 'SF-IMPORT-20260101')
 
     def test_live_gate_rejects_missing_pin_hash_and_token(self):
         with patch.dict('os.environ', {'CRM_SANDBOX_LIVE': app.LIVE}, clear=True):
@@ -339,7 +431,7 @@ class StagedApplyTests(unittest.TestCase):
     def test_customer_type_outside_choice_and_none_are_omitted_from_payload(self):
         row = {'CustomerId': 'XW1-TEST', 'Title': '合成', 'CustomerType': '未確定',
                'CustomerStatus': None, 'Area': None, 'ImportVersion': 1}
-        payload = app._customer_payload(row, 1, 'R1')
+        payload = app._customer_payload(row, 1, 'SF-IMPORT-20260101')
         self.assertNotIn('CustomerType', payload)
         self.assertNotIn('CustomerStatus', payload)
         self.assertNotIn('Area', payload)
@@ -371,22 +463,22 @@ class StagedApplyTests(unittest.TestCase):
             app._validate_ledger_pairs([{'fields': dict(base, TargetCustomerIdLookupId='9')}], customers)
 
     def test_stale_entry_rebases_from_current_customer_version(self):
-        row = app.build_plan(self.book, self.snapshot, 'R1')['candidates'][0]
+        row = app.build_plan(self.book, self.snapshot, 'SF-IMPORT-20260101')['candidates'][0]
         t = FakeTransport()
         t.items['CustomersV1'] = [{'id': '1', 'etag': 'e1', 'fields': {
-            'CustomerId': row['CustomerId'], 'Title': 'before', 'RunId': 'R1', 'ImportVersion': 9}}]
+            'CustomerId': row['CustomerId'], 'Title': 'before', 'RunId': 'SF-IMPORT-20260101', 'ImportVersion': 9}}]
         t.items['CustomerImportLedger'] = [{'id': 'l', 'etag': 'e1', 'fields': {
-            'Title': 'l', 'LedgerId': app.ledger_id(row['SourceRowKey'], 'R1'),
-            'SourceRowKey': row['SourceRowKey'], 'SourceRunId': 'R1', 'TargetCustomerIdLookupId': '1',
+            'Title': 'l', 'LedgerId': app.ledger_id(row['SourceRowKey'], 'SF-IMPORT-20260101'),
+            'SourceRowKey': row['SourceRowKey'], 'SourceRunId': 'SF-IMPORT-20260101', 'TargetCustomerIdLookupId': '1',
             'Action': 'stale', 'ExpectedPriorImportVersion': 1, 'ExpectedNextImportVersion': 2}}]
-        result = app.apply_rows(t, [dict(row, ApprovedUpdate=True, TargetItemId='1')], 'R1')
+        result = app.apply_rows(t, [dict(row, ApprovedUpdate=True, TargetItemId='1')], 'SF-IMPORT-20260101')
         fields = t.items['CustomerImportLedger'][0]['fields']
         self.assertEqual(10, fields['ExpectedNextImportVersion'])
         self.assertEqual(10, fields['TargetImportVersion'])
         self.assertEqual(1, result['applied'])
 
     def test_pending_ledger_409_is_not_reconciled_or_stolen(self):
-        row = app.build_plan(self.book, self.snapshot, 'R1')['candidates'][0]
+        row = app.build_plan(self.book, self.snapshot, 'SF-IMPORT-20260101')['candidates'][0]
         class RacingTransport(FakeTransport):
             def create(self, name, fields):
                 if name == 'CustomerImportLedger':
@@ -399,27 +491,27 @@ class StagedApplyTests(unittest.TestCase):
                 return super().create(name, fields)
         t = RacingTransport()
         with self.assertRaisesRegex(app.SafeError, 'LEDGER_PENDING_CONFLICT'):
-            app.apply_rows(t, [row], 'R1')
+            app.apply_rows(t, [row], 'SF-IMPORT-20260101')
         self.assertEqual(1, len(t.items['CustomersV1']))
         self.assertEqual('pending', t.items['CustomerImportLedger'][0]['fields']['Action'])
 
     def test_failed_ledger_reuse_accepts_204_and_reuses_fresh_etags(self):
-        row = app.build_plan(self.book, self.snapshot, 'R1')['candidates'][0]
+        row = app.build_plan(self.book, self.snapshot, 'SF-IMPORT-20260101')['candidates'][0]
         t = FakeTransport()
         t.items['CustomersV1'] = [{'id': '1', 'etag': 'e1', 'fields': {
             'CustomerId': row['CustomerId'], 'Title': 'old', 'ImportVersion': 1, 'RunId': 'OTHER'}}]
         t.items['CustomerImportLedger'] = [{'id': 'l', 'etag': 'e1', 'fields': {
-            'Title': 'l', 'LedgerId': app.ledger_id(row['SourceRowKey'], 'R1'),
-            'SourceRowKey': row['SourceRowKey'], 'SourceRunId': 'R1', 'TargetCustomerIdLookupId': '1',
+            'Title': 'l', 'LedgerId': app.ledger_id(row['SourceRowKey'], 'SF-IMPORT-20260101'),
+            'SourceRowKey': row['SourceRowKey'], 'SourceRunId': 'SF-IMPORT-20260101', 'TargetCustomerIdLookupId': '1',
             'Action': 'failed', 'ExpectedPriorImportVersion': 0, 'ExpectedNextImportVersion': 1}}]
         row.update({'ApprovedUpdate': True, 'TargetItemId': '1'})
-        result = app.apply_rows(t, [row], 'R1')
+        result = app.apply_rows(t, [row], 'SF-IMPORT-20260101')
         self.assertEqual(1, result['applied'])
         self.assertEqual('applied', t.items['CustomerImportLedger'][0]['fields']['Action'])
         self.assertEqual(2, t.items['CustomersV1'][0]['fields']['ImportVersion'])
 
     def test_ledger_post_409_reuses_failed_pair_and_accepts_204_patch(self):
-        row = app.build_plan(self.book, self.snapshot, 'R1')['candidates'][0]
+        row = app.build_plan(self.book, self.snapshot, 'SF-IMPORT-20260101')['candidates'][0]
         class FailedRaceTransport(FakeTransport):
             def create(self, name, fields):
                 if name == 'CustomerImportLedger':
@@ -431,7 +523,7 @@ class StagedApplyTests(unittest.TestCase):
                     return 409, {}, {}
                 return super().create(name, fields)
         t = FailedRaceTransport()
-        result = app.apply_rows(t, [row], 'R1')
+        result = app.apply_rows(t, [row], 'SF-IMPORT-20260101')
         self.assertEqual(1, result['applied'])
         self.assertEqual(1, t.items['CustomersV1'][0]['fields']['ImportVersion'])
         ledger = t.items['CustomerImportLedger'][0]['fields']
@@ -439,17 +531,17 @@ class StagedApplyTests(unittest.TestCase):
         self.assertEqual(1, ledger['ExpectedNextImportVersion'])
 
     def test_customer_post_409_recovers_only_matching_first_version_same_run(self):
-        row = app.build_plan(self.book, self.snapshot, 'R1')['candidates'][0]
+        row = app.build_plan(self.book, self.snapshot, 'SF-IMPORT-20260101')['candidates'][0]
         class CustomerRaceTransport(FakeTransport):
             def create(self, name, fields):
                 if name == 'CustomersV1':
                     self.items[name].append({'id': '12', 'etag': 'e1', 'fields': {
                         'CustomerId': fields['CustomerId'], 'Title': fields['Title'],
-                        'ImportVersion': 1, 'RunId': 'R1'}})
+                        'ImportVersion': 1, 'RunId': 'SF-IMPORT-20260101'}})
                     return 409, {}, {}
                 return super().create(name, fields)
         t = CustomerRaceTransport()
-        result = app.apply_rows(t, [row], 'R1')
+        result = app.apply_rows(t, [row], 'SF-IMPORT-20260101')
         self.assertEqual(1, result['applied'])
         self.assertEqual(1, t.items['CustomersV1'][0]['fields']['ImportVersion'])
         self.assertEqual(12, t.items['CustomerImportLedger'][0]['fields']['TargetCustomerIdLookupId'])
@@ -466,7 +558,7 @@ class StagedApplyTests(unittest.TestCase):
 
     def test_limit_and_rollback_run_id_are_required(self):
         with self.assertRaisesRegex(app.SafeError, 'ARGUMENT_INVALID'):
-            app.apply_rows(FakeTransport(), [], 'R1', 0)
+            app.apply_rows(FakeTransport(), [], 'SF-IMPORT-20260101', 0)
         out = io.StringIO()
         with redirect_stdout(out):
             self.assertEqual(2, app.main(['rollback', '--execute']))
@@ -475,34 +567,34 @@ class StagedApplyTests(unittest.TestCase):
     def test_rollback_fails_closed_on_pending_and_never_bulk_deletes_new_row(self):
         t = FakeTransport()
         t.items['CustomersV1'] = [{'id': '1', 'etag': 'e1', 'fields': {
-            'CustomerId': 'C1', 'RunId': 'R1', 'ImportVersion': 1}}]
+            'CustomerId': 'C1', 'RunId': 'SF-IMPORT-20260101', 'ImportVersion': 1}}]
         t.items['CustomerImportLedger'] = [{'id': 'l', 'etag': 'e1', 'fields': {
-            'Title': 'l', 'LedgerId': 'l', 'SourceRowKey': 'row', 'SourceRunId': 'R1',
+            'Title': 'l', 'LedgerId': 'l', 'SourceRowKey': 'row', 'SourceRunId': 'SF-IMPORT-20260101',
             'TargetCustomerIdLookupId': '1', 'Action': 'pending',
             'ExpectedPriorImportVersion': 0, 'ExpectedNextImportVersion': 1}}]
         snapshot = {'lists': {'CustomersV1': [], 'Properties': [], 'WorkHistory': []}}
         with self.assertRaisesRegex(app.SafeError, 'ROLLBACK_UNRESOLVED_LEDGER'):
-            app.rollback_run(t, snapshot, 'R1')
+            app.rollback_run(t, snapshot, 'SF-IMPORT-20260101')
         t.items['CustomerImportLedger'][0]['fields']['Action'] = 'applied'
         t.items['Properties'] = []
         with self.assertRaisesRegex(app.SafeError, 'ROLLBACK_NEW_CUSTOMER_REQUIRES_MANUAL'):
-            app.rollback_run(t, snapshot, 'R1')
+            app.rollback_run(t, snapshot, 'SF-IMPORT-20260101')
         self.assertFalse(any(call[0] == 'DELETE' for call in t.calls))
 
     def test_rollback_preflights_new_rows_before_restoring_existing_rows(self):
         t = FakeTransport()
         t.items['CustomersV1'] = [
-            {'id': '1', 'etag': 'e1', 'fields': {'CustomerId': 'C1', 'Title': 'new', 'ImportVersion': 2, 'RunId': 'R1'}},
-            {'id': '2', 'etag': 'e1', 'fields': {'CustomerId': 'C2', 'Title': 'new2', 'ImportVersion': 1, 'RunId': 'R1'}}]
+            {'id': '1', 'etag': 'e1', 'fields': {'CustomerId': 'C1', 'Title': 'new', 'ImportVersion': 2, 'RunId': 'SF-IMPORT-20260101'}},
+            {'id': '2', 'etag': 'e1', 'fields': {'CustomerId': 'C2', 'Title': 'new2', 'ImportVersion': 1, 'RunId': 'SF-IMPORT-20260101'}}]
         t.items['CustomerImportLedger'] = [
             {'id': 'l1', 'etag': 'e1', 'fields': {'Title': 'l1', 'LedgerId': 'l1', 'SourceRowKey': 'r1',
-             'SourceRunId': 'R1', 'TargetCustomerIdLookupId': '1', 'Action': 'applied', 'TargetImportVersion': 2}},
+             'SourceRunId': 'SF-IMPORT-20260101', 'TargetCustomerIdLookupId': '1', 'Action': 'applied', 'TargetImportVersion': 2}},
             {'id': 'l2', 'etag': 'e1', 'fields': {'Title': 'l2', 'LedgerId': 'l2', 'SourceRowKey': 'r2',
-             'SourceRunId': 'R1', 'TargetCustomerIdLookupId': '2', 'Action': 'applied', 'TargetImportVersion': 1}}]
+             'SourceRunId': 'SF-IMPORT-20260101', 'TargetCustomerIdLookupId': '2', 'Action': 'applied', 'TargetImportVersion': 1}}]
         snapshot = {'lists': {'CustomersV1': [{'id': '1', 'fields': {
             'CustomerId': 'C1', 'Title': 'old', 'ImportVersion': 1}}], 'Properties': [], 'WorkHistory': []}}
         with self.assertRaisesRegex(app.SafeError, 'ROLLBACK_NEW_CUSTOMER_REQUIRES_MANUAL'):
-            app.rollback_run(t, snapshot, 'R1')
+            app.rollback_run(t, snapshot, 'SF-IMPORT-20260101')
         self.assertEqual('new', t.items['CustomersV1'][0]['fields']['Title'])
         self.assertEqual([], [call for call in t.calls if call[0] == 'PATCH'])
 
@@ -578,15 +670,15 @@ class StagedApplyTests(unittest.TestCase):
         t = FakeTransport()
         t.items['CustomersV1'] = [{'id': '1', 'etag': 'e1', 'fields': {'CustomerId': 'C1', 'ImportVersion': 5}}]
         t.items['CustomerImportLedger'] = [{'id': 'l', 'etag': 'e1', 'fields': {
-            'Title': 'l', 'LedgerId': 'l', 'SourceRowKey': 'row', 'SourceRunId': 'R1',
+            'Title': 'l', 'LedgerId': 'l', 'SourceRowKey': 'row', 'SourceRunId': 'SF-IMPORT-20260101',
             'TargetCustomerIdLookupId': '1', 'Action': 'pending',
             'ExpectedPriorImportVersion': 3, 'ExpectedNextImportVersion': 9}}]
         with self.assertRaisesRegex(app.SafeError, 'LEDGER_VERSION_INVALID'):
-            app.reconcile(t, 'R1')
+            app.reconcile(t, 'SF-IMPORT-20260101')
         t.items['CustomerImportLedger'] = []
         t.items['CustomersV1'].append({'id': '2', 'etag': 'e1', 'fields': {'CustomerId': 'C1', 'ImportVersion': 5}})
         with self.assertRaisesRegex(app.SafeError, 'CUSTOMER_KEY_DUPLICATE'):
-            app.apply_rows(t, [], 'R1')
+            app.apply_rows(t, [], 'SF-IMPORT-20260101')
 
     def test_graph_site_and_list_pin_are_rechecked_with_service_identity(self):
         ids = {name: '%08d-%04d-%04d-%04d-%012d' % (i, 0, 0, 0, i)

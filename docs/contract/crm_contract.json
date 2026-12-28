@@ -2514,7 +2514,7 @@
       "urlName": "Lists/CustomerImportLedger",
       "keyField": "LedgerId",
       "keyPattern": "^CIL-[0-9A-F]{32}$",
-      "select": "Id,Title,LedgerId,SourceRowKey,SourceRunId,TargetCustomerId/Id,TargetCustomerId/CustomerId,PlannedAction,Action,ExpectedPriorImportVersion,ExpectedNextImportVersion,TargetImportVersion,ImportedAt,Notes,SourceSystem,SourceDigest,TotalCount,CreatedCount,UpdatedCount,SkippedCount,DuplicateHeldCount,ErrorCount,RunResult,RunExecutedAt,ErrorSummary",
+      "select": "Id,Title,LedgerId,SourceRowKey,SourceRunId,TargetCustomerId/Id,TargetCustomerId/CustomerId,PlannedAction,Action,ExpectedPriorImportVersion,ExpectedNextImportVersion,TargetImportVersion,ImportedAt,SourceSystem,SourceDigest,TotalCount,CreatedCount,UpdatedCount,SkippedCount,DuplicateHeldCount,ErrorCount,RunResult,RunExecutedAt,ErrorSummary",
       "expand": "TargetCustomerId",
       "fields": [
         {
@@ -2626,16 +2626,6 @@
         {
           "name": "ImportedAt",
           "type": "DateTime",
-          "required": false,
-          "indexed": false,
-          "unique": false,
-          "choices": [],
-          "lookupList": null,
-          "lookupField": null
-        },
-        {
-          "name": "Notes",
-          "type": "Note",
           "required": false,
           "indexed": false,
           "unique": false,
