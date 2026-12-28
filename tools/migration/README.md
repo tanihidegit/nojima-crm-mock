@@ -81,3 +81,28 @@ PYTHONPATH=. python tools/migration/tests/test_sf_to_crm.py      # または pyt
 ```
 
 `samples/expected_outputs/` はサンプル入力＋`sample_value_map.json` の期待出力（入力や変換規則を変えたら再生成して差分をレビューする）。
+
+## Wellness（ドッグラン）顧客・ペット
+
+`sf_dogrun_to_crm.py` は Wellness 顧客（`CustomerType=W`、外部ID `NAxxxxx`）を `CustomersV1` と
+`PetInfo` に変換する専用ツールです。既定の dry-run は CSV 2本と実行レポートをローカルに出力します。
+
+```sh
+python -I tools/migration/sf_dogrun_to_crm.py \
+  --input tools/migration/tests/fixtures/sf_dogrun_export.csv \
+  --out-dir ./out_dogrun
+```
+
+ペットは `PetName` 等のセミコロン区切り並列列、または `PetInfo` の
+`名前|サイズ|犬種|性別|生年月日|狂犬病接種日|混合接種日` 形式（複数頭はセミコロン区切り）を受け付けます。
+dry-run で既存顧客との照合を行うには `--existing-customers`（および既存 `PetId` を継続採番する
+`--existing-pets`）に CRM のCSVエクスポートを指定します。既にドッグランとして取り込み済みの
+`SalesforceId` はスキップし、既存の建設顧客は `建設・ドッグラン` への更新候補としてレポートへ記録します。
+
+`--apply --site-url <site> --access-token <Entra bearer token>` を明示した場合だけ、SharePoint REST API に
+書き込みます（トークンは `SP_ACCESS_TOKEN` 環境変数でも可）。認証情報は保存せず、新規顧客を作成して
+SharePoint のLookup IDを解決してからペットを作成します。
+
+```sh
+python -I tools/migration/tests/test_sf_dogrun_to_crm.py
+```
