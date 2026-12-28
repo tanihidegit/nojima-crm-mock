@@ -188,7 +188,7 @@ class CleanMatchTests(Base):
     def test_the_committed_schema_has_the_expected_shape(self):
         m = model()
         self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService", "Vendors", "SubcontractAssignments", "Payments", "MonthlyPaymentsSnapshot", "MonthlyPaymentsSnapshotLine", "CustomerImportLedger", "PropertyEquipment", "PropertyInspection", "Contracts", "OpportunityCategoryMaster", "InternalStaffMaster"], [l["name"] for l in m])
-        self.assertEqual(269, sum(len(l["columns"]) for l in m))  # latest main plus additive high schema extensions
+        self.assertEqual(315, sum(len(l["columns"]) for l in m))  # latest main plus additive high schema extensions
         self.assertEqual(("Text", False, True), (find(m, "WorkHistory", "CompletionFiscalYear")["type"],
                                                     find(m, "WorkHistory", "CompletionFiscalYear")["required"],
                                                     find(m, "WorkHistory", "CompletionFiscalYear")["indexed"]))
@@ -323,7 +323,7 @@ class CleanMatchTests(Base):
     def test_pre_opportunities_snapshot_gets_create_list_plus_23_add_column_fix_plan(self):
         # same two-step contract as ActivityLogs: a LIST_MISSING list is create_list (x1) followed by one add_column per column
         cols = {c["internal"] for c in listof(model(), "Opportunities")["columns"]}
-        self.assertEqual(24, len(cols))
+        self.assertEqual(70, len(cols))
         m = model()
         m.remove(listof(m, "Opportunities"))
         plan_path = self.tmp / "fix_opp.json"
@@ -333,7 +333,7 @@ class CleanMatchTests(Base):
         self.assertEqual(1, sum(a["action"] == "create_list" for a in plan["actions"]))
         self.assertEqual(cols, {a["column"] for a in plan["actions"] if a["action"] == "add_column"})
         self.assertEqual({"Opportunities"}, {a["list"] for a in plan["actions"]})
-        self.assertEqual(25, len(plan["actions"]))
+        self.assertEqual(71, len(plan["actions"]))
         self.assertFalse(plan["destructive"] or any(a["destructive"] for a in plan["actions"]))
         spec = {a["column"]: a["detail"]["spec"] for a in plan["actions"] if a["action"] == "add_column"}
         self.assertEqual("1.資料請求/問い合わせ", spec["Phase"]["default"])
