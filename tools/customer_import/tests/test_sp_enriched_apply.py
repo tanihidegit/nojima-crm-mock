@@ -51,8 +51,10 @@ class FakeTransport:
         self.items = {name: [] for name in app.LISTS}
         self.calls = []
         self.choices = ["法人", "個人事業主", "未確認"]
-    def vendor_type_choices(self): return list(self.choices)
-    def list_all(self, name): return self.items[name]
+    def vendor_type_choices(self):
+        self.calls.append(('CHOICES',)); return list(self.choices)
+    def list_all(self, name):
+        self.calls.append(('GET', name)); return self.items[name]
     def create(self, name, fields):
         self.calls.append(('POST', name, fields))
         item = {'id': str(len(self.items[name])+1), 'etag': 'e1', 'fields': dict(fields)}
@@ -64,6 +66,7 @@ class FakeTransport:
         if etag != item['etag']: return 412, {}, {}
         item['fields'].update(fields); item['etag'] = 'e2'; return 204, {}, {}
     def delete(self, name, item_id, etag):
+        self.calls.append(('DELETE', name, item_id, etag))
         if not etag: raise SafeError('ETAG_REQUIRED')
         self.items[name][:] = [i for i in self.items[name] if i['id'] != str(item_id)]
         return 204, {}, {}
@@ -224,7 +227,7 @@ class EnrichedApplyTests(unittest.TestCase):
         plan=dict(self.plan); plan['plan_rows']=[dict(self.plan['plan_rows'][0],customer=dict(self.plan['plan_rows'][0]['customer'],CustomerId='C1001'))]
         with self.assertRaisesRegex(SafeError,'PROTECTED_EXISTING_RECORD'):
             app.apply_plan(t,plan,'SF-ENRICHED-20260101','個人事業主')
-        self.assertEqual([],t.calls)
+        self.assertEqual([],[c for c in t.calls if c[0] in ('POST','PATCH','DELETE')])
 
     def test_baseline_property_for_target_customer_is_rejected_in_plan(self):
         existing={name:[] for name in app.LISTS}
@@ -236,7 +239,7 @@ class EnrichedApplyTests(unittest.TestCase):
         plan=dict(self.plan); row=dict(self.plan['plan_rows'][0]); row['property']=dict(row['property'],PropertyId='B0001'); plan['plan_rows']=[row]
         with self.assertRaisesRegex(SafeError,'PROTECTED_EXISTING_RECORD'):
             app.apply_plan(t,plan,'SF-ENRICHED-20260101','個人事業主')
-        self.assertEqual([],t.calls)
+        self.assertEqual([],[c for c in t.calls if c[0] in ('POST','PATCH','DELETE')])
 
     def test_rendered_plan_never_contains_residence_title(self):
         output=app.render(self.plan)
@@ -787,50 +790,91 @@ class EnrichedLedgerPairGuardTests(unittest.TestCase):
         synthetic_xlsx(self.book)
         self.run = 'CRM-ENRICHED-20260301'
         self.plan = app.build_plan(self.book, self.run, default_vendor_type='個人事業主')
+        self.key = self.plan['plan_rows'][0]['customer']['SourceRowKey']
 
-    def _writes(self, t):
-        return [c for c in t.calls if c[0] in ('POST', 'PATCH', 'DELETE')]
+    def _ledger(self, t, n, key=None, run=None, lid=None, **extra):
+        fields = {'LedgerId': lid or 'CIL-%032X' % n, 'SourceRowKey': key, 'SourceRunId': run, 'Action': 'applied'}
+        fields.update(extra)
+        t.items['CustomerImportLedger'].append({'id': str(n), 'etag': 'e1', 'fields': fields})
 
-    def test_duplicate_existing_ledger_pair_stops_before_any_write(self):
-        t = FakeTransport()
-        key = self.plan['plan_rows'][0]['customer']['SourceRowKey']
-        for n in (1, 2):
-            t.items['CustomerImportLedger'].append({'id': str(n), 'etag': 'e1', 'fields': {
-                'LedgerId': 'CIL-%032X' % n, 'SourceRowKey': key, 'SourceRunId': self.run, 'Action': 'applied'}})
-        with self.assertRaisesRegex(SafeError, 'LEDGER_PAIR_DUPLICATE'):
-            app.apply_plan(t, self.plan, self.run, '個人事業主')
-        self.assertEqual([], self._writes(t))
-
-    def test_duplicate_pair_in_same_batch_stops_before_any_io(self):
+    def _dup_batch_plan(self):
         plan = copy.deepcopy(self.plan)
         plan['plan_rows'].append(copy.deepcopy(plan['plan_rows'][0]))
+        return plan
+
+    def test_duplicate_batch_has_zero_transport_io_even_with_unconfirmed_policy(self):
+        for policy in (None, 'unconfirmed'):
+            t = FakeTransport()
+            with self.assertRaisesRegex(SafeError, 'LEDGER_PAIR_DUPLICATE'):
+                app.apply_plan(t, self._dup_batch_plan(), self.run, None if policy else '個人事業主', vendor_policy=policy)
+            self.assertEqual([], t.calls)
+
+    def test_invalid_limit_has_zero_transport_io_with_unconfirmed_policy(self):
         t = FakeTransport()
-        with self.assertRaisesRegex(SafeError, 'LEDGER_PAIR_DUPLICATE'):
-            app.apply_plan(t, plan, self.run, '個人事業主')
+        with self.assertRaisesRegex(SafeError, 'LIMIT_INVALID'):
+            app.apply_plan(t, self.plan, self.run, None, limit=0, vendor_policy='unconfirmed')
         self.assertEqual([], t.calls)
+
+    def test_duplicate_existing_pair_stops_after_reads_only(self):
+        t = FakeTransport()
+        self._ledger(t, 1, self.key, self.run); self._ledger(t, 2, self.key, self.run)
+        with self.assertRaisesRegex(SafeError, 'LEDGER_PAIR_DUPLICATE'):
+            app.apply_plan(t, self.plan, self.run, '個人事業主')
+        self.assertTrue(t.calls and all(c[0] == 'GET' for c in t.calls), t.calls)
+
+    def test_existing_pair_with_foreign_ledger_id_conflicts_with_incoming(self):
+        t = FakeTransport()
+        self._ledger(t, 1, self.key, self.run, lid='CIL-' + 'F' * 32)
+        with self.assertRaisesRegex(SafeError, 'LEDGER_PAIR_DUPLICATE'):
+            app.apply_plan(t, self.plan, self.run, '個人事業主')
+        self.assertTrue(all(c[0] == 'GET' for c in t.calls), t.calls)
+
+    def test_unrelated_duplicate_pairs_are_still_rejected_but_legacy_blanks_are_tolerated(self):
+        t = FakeTransport()
+        self._ledger(t, 1, 'C0001', 'SF-IMPORT-20260101'); self._ledger(t, 2, 'C0001', 'SF-IMPORT-20260101')
+        with self.assertRaisesRegex(SafeError, 'LEDGER_PAIR_DUPLICATE'):
+            app.apply_plan(t, self.plan, self.run, '個人事業主')
+        self.assertTrue(all(c[0] == 'GET' for c in t.calls), t.calls)
+        # partial legacy rows with blank pair parts (even repeated) never trip the pair guard
+        legacy = FakeTransport()
+        self._ledger(legacy, 1, None, None); self._ledger(legacy, 2, None, None)
+        self._ledger(legacy, 3, 'C0002', None); self._ledger(legacy, 4, 'C0002', None)
+        self._ledger(legacy, 5, '', ''); self._ledger(legacy, 6, '', '')
+        app._check_existing_ledger_pairs(legacy.items['CustomerImportLedger'], self.plan, self.run)
+        # the applied same-pair row owned by the incoming LedgerId is the normal idempotent case
+        ok = FakeTransport()
+        self._ledger(ok, 1, self.key, self.run, lid=app.ledger_id(self.key, self.run))
+        app._check_existing_ledger_pairs(ok.items['CustomerImportLedger'], self.plan, self.run)
 
     def test_mutants_without_pair_checks_are_killed(self):
         import types
         src = Path(app.__file__).read_text(encoding='utf-8')
-        needles = ('    _check_plan_ledger_pairs(plan, run_id)  # before any transport I/O\n',
-                   '    _check_existing_ledger_pairs(lists["CustomerImportLedger"])  # full-list pair check before any write\n')
-        for needle in needles:
+        n1 = '    _check_plan_ledger_pairs(plan, run_id)  # before any transport I/O\n'
+        n2 = '    _check_existing_ledger_pairs(lists["CustomerImportLedger"], plan, run_id)  # full-list pair check before any write\n'
+        def mutant_for(needle):
             self.assertEqual(1, src.count(needle))
-            mutant = types.ModuleType('mutant_enriched'); mutant.__file__ = app.__file__
-            exec(compile(src.replace(needle, ''), 'mutant_enriched', 'exec'), mutant.__dict__)
-            plan = copy.deepcopy(self.plan)
-            t = FakeTransport()
-            if 'plan_ledger' in needle:
-                plan['plan_rows'].append(copy.deepcopy(plan['plan_rows'][0]))
-            else:
-                key = plan['plan_rows'][0]['customer']['SourceRowKey']
-                for n in (1, 2):
-                    t.items['CustomerImportLedger'].append({'id': str(n), 'etag': 'e1', 'fields': {
-                        'LedgerId': 'CIL-%032X' % n, 'SourceRowKey': key, 'SourceRunId': self.run, 'Action': 'applied'}})
+            m = types.ModuleType('mutant_enriched'); m.__file__ = app.__file__
+            exec(compile(src.replace(needle, ''), 'mutant_enriched', 'exec'), m.__dict__)
+            return m
+        def run(m, t, plan, policy=None):
             try:
-                mutant.apply_plan(t, plan, self.run, '個人事業主')
+                m.apply_plan(t, plan, self.run, None if policy else '個人事業主', vendor_policy=policy)
             except Exception as exc:
-                self.assertNotEqual('LEDGER_PAIR_DUPLICATE', str(exc))
+                return str(exc)
+            return None
+        # batch guard removed: the mutant touches the transport / does not raise the duplicate code
+        for policy in (None, 'unconfirmed'):
+            t = FakeTransport()
+            self.assertNotEqual('LEDGER_PAIR_DUPLICATE', run(mutant_for(n1), t, self._dup_batch_plan(), policy))
+            self.assertTrue(t.calls, 'mutant must perform transport I/O, proving zero-I/O test detects removal')
+        # existing-ledger guard removed: duplicate / foreign-id rows get past the check and reach writes
+        for rows in ([(1, None), (2, None)], [(1, 'CIL-' + 'F' * 32)]):
+            t = FakeTransport()
+            for n, lid in rows:
+                self._ledger(t, n, self.key, self.run, lid=lid)
+            err = run(mutant_for(n2), t, self.plan)
+            self.assertNotEqual('LEDGER_PAIR_DUPLICATE', err)
+            self.assertTrue(any(c[0] in ('POST', 'PATCH', 'DELETE') for c in t.calls) or err is not None)
 
 
 if __name__ == '__main__': unittest.main()

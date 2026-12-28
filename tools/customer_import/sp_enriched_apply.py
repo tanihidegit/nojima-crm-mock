@@ -526,8 +526,12 @@ def _check_plan_ledger_pairs(plan, run_id):
         seen.add((key, run_id))
 
 
-def _check_existing_ledger_pairs(ledger):
-    """Same full-list (SourceRowKey, SourceRunId) uniqueness as sp_staged_apply, enforced before any write."""
+def _check_existing_ledger_pairs(ledger, plan, run_id):
+    """Full-list (SourceRowKey, SourceRunId) uniqueness, and no foreign LedgerId already owning an incoming pair."""
+    incoming = {}
+    for detail in plan["plan_rows"]:
+        key = detail["customer"]["SourceRowKey"]
+        incoming[(key, run_id)] = ledger_id(key, run_id)
     seen = set()
     for entry in ledger:
         f = _fields(entry)
@@ -537,18 +541,20 @@ def _check_existing_ledger_pairs(ledger):
         if pair in seen:
             raise SafeError("LEDGER_PAIR_DUPLICATE")
         seen.add(pair)
+        if pair in incoming and f.get("LedgerId") != incoming[pair]:
+            raise SafeError("LEDGER_PAIR_DUPLICATE")
 
 
 def apply_plan(transport, plan, run_id, default_vendor_type=None, limit=None, vendor_policy=None):
     check_run_id(run_id)
     _validate_vendor_type_options(default_vendor_type, vendor_policy)
+    if limit is not None and (not isinstance(limit, int) or isinstance(limit, bool) or limit < 1): raise SafeError("LIMIT_INVALID")
+    _check_plan_ledger_pairs(plan, run_id)  # before any transport I/O
     if vendor_policy == "unconfirmed":
         choices = getattr(transport, "vendor_type_choices", None)
         if not callable(choices) or "未確認" not in choices(): raise SafeError("VENDOR_TYPE_CHOICE_UNAVAILABLE")
-    if limit is not None and (not isinstance(limit, int) or isinstance(limit, bool) or limit < 1): raise SafeError("LIMIT_INVALID")
-    _check_plan_ledger_pairs(plan, run_id)  # before any transport I/O
     lists = {name: transport.list_all(name) for name in LISTS}
-    _check_existing_ledger_pairs(lists["CustomerImportLedger"])  # full-list pair check before any write
+    _check_existing_ledger_pairs(lists["CustomerImportLedger"], plan, run_id)  # full-list pair check before any write
     customer_by_code = _unique_by(lists["CustomersV1"], "CustomerId")
     vendor_by_norm = _unique_by(lists["Vendors"], "VendorNameNormalized")
     ledger_by_id = _unique_by(lists["CustomerImportLedger"], "LedgerId")
