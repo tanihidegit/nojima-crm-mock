@@ -56,3 +56,28 @@
   - 顧客参照は `CustomerLookup`（Lookup）＋ `CustomerCode`（Text）であり、`CustomerId` は存在しない。
   - `Property`（Lookup）、`PropertyCode`（Text）、`WorkId`（Lookup）はすべて実在を確認済み。`WorkId` は Lookup 型のため、Flow 07 では `WorkId/Id`・`WorkId#Id`・`WorkId/Value` を `string(coalesce(..., ''))` で文字列化して空判定を行う。
   - `Phase` 選択肢は `1.資料請求/問い合わせ` 〜 `7.契約`、`Outcome` 選択肢は `進行中` / `成約` / `失注` / `契約解除` であることを確認済み。
+
+## Flow 07/08 有効化手順（事前台帳・E2E ケース対応）
+
+本節はコード・手順の定義のみ。実機での有効化は別承認（および上記「適用前確認」の 2 条件充足）後に管理者が行う。リポジトリ作業者は SharePoint のデータ変更・フロー有効化をしない。
+
+### 0. 商談→物件紐づけ台帳（Flow 07 の前提）
+
+Flow 07 は `Opportunities.PropertyCode` と契約の物件IDの一致を要求する。系統A（商談起点）の成約商談は PropertyCode が空のため、有効化前に台帳を作る（読取のみ・オフライン）。
+
+1. 管理者が `Opportunities`（OpportunityId, CustomerCode, Outcome, PropertyCode）、`Properties`（PropertyId, CustomerCode）、`WorkHistory`（WorkId, CustomerCode, PropertyCode, OpportunityCode）を CSV export する。
+2. `python -I tools/opportunity_import/build_opp_property_ledger.py --opportunities o.csv --properties p.csv --works w.csv --out-dir <リポジトリ外>` を実行する（リポジトリ内の出力先は拒否される）。
+3. `opp_property_ledger.csv`（確定のみ。根拠 `basis` 付き）と `unmatched.csv`（保留・理由付き）、`summary.json` を人が確認する。保留分は自動推測せず手動で解決する。
+4. 台帳の `property_code` を `Opportunities.PropertyCode`／`Property` に反映する作業は、別承認の移行手順（更新前バックアップ・件数照合つき）で行う。本ヘルパーは更新しない。
+
+### 1. 有効化の順序と合格条件
+
+1. 前提確認: 06/07/08 が Off でインポート済み、`RelatedWorkCode`・商談の `Property`/`PropertyCode`・一意制約が適用済みであること。未充足なら停止。
+2. 台帳（節 0）が反映済みの成約商談だけを対象にする。
+3. 07 を有効化し、`docs/flows/crm_auto_linkage_e2e_test_plan.md` の F07-01〜F07-11 を `[AUTO-LINK-TEST]` 合成データで実施する。全件が期待どおりでなければ 07 を Off に戻す。
+4. 08 を有効化し、F08-01〜F08-06 を同様に実施する。重複起票（F08-05）が 1 件でも出たら直ちに Off に戻す。
+5. 検証後は 06/07/08 を Off に戻し、合成行のみ削除する（上記「最小の管理者操作」7）。本番移送・実顧客データへの適用は別承認・別 runbook。
+
+### 2. 変更区分
+
+本整備は `tools/opportunity_import/`・`tools/powerapps/tests/`・`docs/` のみを追加し、HIGH 領域（`tools/provision`・loader・sandbox_client・`allowed_sites.txt`・`schema/lists.json`）は変更しない。これらを変更する場合は独立レビューが必須。

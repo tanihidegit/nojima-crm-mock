@@ -60,6 +60,7 @@ SUITES = [
     Suite(name="opportunity_import", path="tools/opportunity_import/tests/test_sf_opportunity_dry_run.py"),
     Suite(name="opportunity_lost_phase", path="tools/opportunity_import/tests/test_sf_lost_phase_update.py"),
     Suite(name="opportunity_ledger", path="tools/opportunity_import/tests/test_build_opp_ledger.py", min_tests=10),
+    Suite(name="opportunity_property_ledger", path="tools/opportunity_import/tests/test_build_opp_property_ledger.py", min_tests=10),
     Suite(name="legacy_link", path="tools/legacy_link/test_legacy_panel_builder.py"),
     Suite(name="verify", path="tools/verify/test_audit_verifier.py"),
     Suite(name="schema_diff", path="tools/schema_diff/tests/test_schema_diff.py"),
@@ -106,6 +107,7 @@ SUITES = [
     Suite(name="powerapps_id_generation", path="tools/powerapps/tests/test_id_generation_check.py", min_tests=3),
     Suite(name="powerapps_contract_registration", path="tools/powerapps/tests/test_contract_registration_check.py", min_tests=6),
     Suite(name="powerapps_auto_linkage", path="tools/powerapps/tests/test_auto_linkage_flow.py", min_tests=3),
+    Suite(name="powerapps_auto_linkage_e2e", path="tools/powerapps/tests/test_auto_linkage_e2e_cases.py", min_tests=6),
     Suite(name="opp_lifecycle_acceptance", path="tools/opp_to_work/tests/test_opportunity_lifecycle_acceptance.py", min_tests=5),
     Suite(name="sandbox_client_watchdog", path="tools/sandbox_client/tests/test_watchdog.py", min_tests=9),
 ]
