@@ -47,6 +47,11 @@ DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.
 SALESFORCE_ID_RE = re.compile(r"[0-9A-Za-z]{15}")
 SOURCE_DIGEST_RE = re.compile(r"(?:[a-z0-9][a-z0-9_-]{0,31}:)?sha256:[0-9a-f]{64}")
 SECRET_TOKEN_RE = re.compile(r"(?:bearer|secret|token|password|apikey|client_secret)", re.I)
+# Opaque, PII-free ledger identifiers. Free text (names, emails, phones, paths) can never match these shapes.
+LEDGER_RUN_ID_RE = re.compile(
+    r"(?:(?:SF|XW|XL|CRM)-(?:IMPORT|BACKFILL|DRYRUN|ENRICHED|STAGED|APPLY|ROLLBACK)-[0-9]{8}(?:-[0-9]{2,3})?"
+    r"|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})")
+LEDGER_ROW_KEY_RE = re.compile(r"(?:SF:[0-9A-Za-z]{15}|XW1-[0-9A-F]{20}|C[0-9]{4,8})")
 ERROR_SUMMARY_RE = re.compile(r"[A-Z][A-Z0-9_]*(?:=[0-9]+)?(?:;[A-Z][A-Z0-9_]*(?:=[0-9]+)?)*")
 LEDGER_COUNT_FIELDS = ("TotalCount", "CreatedCount", "UpdatedCount", "SkippedCount", "DuplicateHeldCount", "ErrorCount")
 LEDGER_BREAKDOWN_COUNT_FIELDS = ("CreatedCount", "UpdatedCount", "SkippedCount", "DuplicateHeldCount", "ErrorCount")
@@ -94,6 +99,17 @@ def is_safe_source_digest(value):
     if type(value) is not str or not SOURCE_DIGEST_RE.fullmatch(value):
         return False
     return ".." not in value and SECRET_TOKEN_RE.search(value) is None
+
+
+def is_safe_ledger_run_id(value):
+    """Fixed safe SourceRunId shape (e.g. SF-BACKFILL-20261228-01 or a UUID); never free text."""
+    return (type(value) is str and LEDGER_RUN_ID_RE.fullmatch(value) is not None
+            and SECRET_TOKEN_RE.search(value) is None)
+
+
+def is_safe_ledger_row_key(value):
+    """Opaque SourceRowKey shape: SF:<15-char SalesforceId>, XW1-<20 hex>, or a CRM customer code."""
+    return type(value) is str and LEDGER_ROW_KEY_RE.fullmatch(value) is not None
 
 
 def is_safe_error_summary(value):
@@ -227,6 +243,10 @@ def validate_item(name, item, strict_choices=True):
         if not is_salesforce_id(dto["SalesforceId"]):
             raise ContractError("SALESFORCE_ID_FORMAT")
     if name == "CustomerImportLedger":
+        if not is_safe_ledger_row_key(dto.get("SourceRowKey")):
+            raise ContractError("LEDGER_ROW_KEY_FORMAT")
+        if not is_safe_ledger_run_id(dto.get("SourceRunId")):
+            raise ContractError("LEDGER_RUN_ID_FORMAT")
         if dto.get("SourceDigest") is not None and not is_safe_source_digest(dto["SourceDigest"]):
             raise ContractError("LEDGER_SOURCE_DIGEST_FORMAT")
         if dto.get("ErrorSummary") is not None and not is_safe_error_summary(dto["ErrorSummary"]):
@@ -423,6 +443,8 @@ def write_ledger_item(candidate, fetch_page, create, update, pair_lock, top=DEFA
     """
     if type(candidate) is not dict:
         raise ContractError("ITEM_NOT_OBJECT")
+    if "Notes" in candidate:
+        raise ContractError("LEDGER_NOTES_FORBIDDEN")  # free-text Notes was retired from the ledger (PII channel)
     candidate_input = dict(candidate)
     candidate_input.setdefault("Id", 1)  # SharePoint assigns this on POST; validation still checks the row shape.
     candidate_dto = validate_item("CustomerImportLedger", candidate_input)
@@ -529,6 +551,8 @@ def ledger_items_page(top=DEFAULT_TOP):
 def ledger_items_by_run(run_id, top=DEFAULT_TOP):
     """Indexed query for CustomerImportLedger rows belonging to one SourceRunId."""
     _indexed("CustomerImportLedger", "SourceRunId")
+    if not is_safe_ledger_run_id(run_id):
+        raise ContractError("LEDGER_RUN_ID_FORMAT")
     return _build("CustomerImportLedger", "SourceRunId eq %s" % odata_quote(run_id), "SourceRowKey,LedgerId", top)
 
 

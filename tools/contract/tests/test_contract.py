@@ -72,12 +72,12 @@ def payment(i=1, **over):
     return d
 
 
-def ledger(i=1, row_key="row-001", run_id="run-001", target="C1001", **over):
+def ledger(i=1, row_key="C0001", run_id="CRM-IMPORT-20261207-01", target="C1001", **over):
     d = {"Id": i, "Title": "取込行(合成)", "LedgerId": "CIL-%032X" % i,
          "SourceRowKey": row_key, "SourceRunId": run_id,
          "TargetCustomerId": {"Id": 7, "CustomerId": target}, "PlannedAction": "更新", "Action": "dry-run",
          "ExpectedPriorImportVersion": 0, "ExpectedNextImportVersion": 1, "TargetImportVersion": None,
-         "ImportedAt": "2026-12-07T00:00:00Z", "Notes": None}
+         "ImportedAt": "2026-12-07T00:00:00Z"}
     d.update(over)
     return d
 
@@ -132,8 +132,8 @@ class DtoTests(unittest.TestCase):
 
     def test_ledger_pair_uniqueness_is_application_enforced(self):
         first = C.validate_item("CustomerImportLedger", ledger(i=1))
-        distinct_run = C.validate_item("CustomerImportLedger", ledger(i=2, run_id="run-002"))
-        distinct_row = C.validate_item("CustomerImportLedger", ledger(i=3, row_key="row-002"))
+        distinct_run = C.validate_item("CustomerImportLedger", ledger(i=2, run_id="CRM-IMPORT-20261207-02"))
+        distinct_row = C.validate_item("CustomerImportLedger", ledger(i=3, row_key="C0002"))
         C.validate_ledger_pair_uniqueness([first, distinct_run, distinct_row])
         duplicate_pair = C.validate_item("CustomerImportLedger", ledger(i=4))
         with self.assertRaises(CE) as cm:
@@ -185,13 +185,13 @@ class LedgerWriteBoundaryTests(unittest.TestCase):
 
     def test_create_reads_all_pages_under_pair_lock(self):
         pages = {
-            None: {"value": [ledger(i=9, row_key="other", run_id="run-x")], "odata.nextLink": self.next_link},
+            None: {"value": [ledger(i=9, row_key="C0009", run_id="CRM-IMPORT-20261207-09")], "odata.nextLink": self.next_link},
             self.next_link: {"value": []},
         }
         result, requested, locked, writes = self.run_write(pages, ledger(i=1))
         self.assertEqual(result, "created")
         self.assertEqual(requested, [None, self.next_link])
-        self.assertEqual(locked, [("row-001", "run-001"), "entered", "exited"])
+        self.assertEqual(locked, [("C0001", "CRM-IMPORT-20261207-01"), "entered", "exited"])
         self.assertEqual([x[0] for x in writes], ["create"])
 
     def test_create_does_not_require_sharepoint_assigned_item_id(self):
@@ -535,7 +535,7 @@ class HighSchemaRuntimeContractTests(unittest.TestCase):
             "CustomersV1": (customer(), {"PostalCode": "340-0011", "Address": "埼玉県草加市(合成)", "Phone": "03-0000-0000", "MobilePhone": "090-0000-0000", "CustomerNotes": "合成メモ", "ContractedFlag": "契約済", "ReferredByCustomerId": "C1002"}),
             "Properties": (prop(), {"EntranceDirection": "南", "TotalFloorAreaTsubo": 32.5, "ConstructionMethod": "木造", "UaValue": 0.46, "QValue": 1.2, "AcConversionValue": 6, "SrUnitCount": 2, "InsuranceInfo": "合成保険", "PropertyNotes": "合成メモ"}),
             "Vendors": ({"Id": 1, "Title": "業者(合成)", "VendorId": "V0001", "VendorName": "業者", "VendorNameNormalized": "ぎょうしゃ", "VendorType": valid_choice("Vendors", "VendorType"), "Status": valid_choice("Vendors", "Status")}, {"VendorRole": "設備メーカー", "MainTrades": "合成工種", "ContactPerson": "担当A", "Phone": "03-0000-0000", "MobilePhone": "090-0000-0000", "Email": "vendor@example.test", "Notes": "合成メモ"}),
-            "SubcontractAssignments": ({"Id": 1, "Title": "割当(合成)", "AssignmentId": "SA-0001", "Property": {"Id": 3, "PropertyId": "B0001"}, "PropertyCode": "B0001", "Work": {"Id": 5, "WorkId": "W0001"}, "WorkCode": "W0001", "TradeCategory": "大工", "Vendor": {"Id": 8, "VendorId": "V0001"}, "VendorCode": "V0001"}, {"TradeSubcategory": "プレカット", "CustomerCode": "C1001", "WarrantyNote": "合成保証", "RunId": "run-001"}),
+            "SubcontractAssignments": ({"Id": 1, "Title": "割当(合成)", "AssignmentId": "SA-0001", "Property": {"Id": 3, "PropertyId": "B0001"}, "PropertyCode": "B0001", "Work": {"Id": 5, "WorkId": "W0001"}, "WorkCode": "W0001", "TradeCategory": "大工", "Vendor": {"Id": 8, "VendorId": "V0001"}, "VendorCode": "V0001"}, {"TradeSubcategory": "プレカット", "CustomerCode": "C1001", "WarrantyNote": "合成保証", "RunId": "CRM-IMPORT-20261207-01"}),
         }
         for name, (row, added) in rows.items():
             with self.subTest(list=name):
@@ -739,7 +739,7 @@ class ActivityLogsTests(unittest.TestCase):
         by = {l["internalName"]: l for l in doc["lists"]}
         self.assertEqual({"CustomersV1": 24, "Properties": 22, "WorkHistory": 29, "ActivityLogs": 11,
                           "Opportunities": 24, "AfterService": 21, "Vendors": 16, "SubcontractAssignments": 14, "Payments": 20,
-                          "MonthlyPaymentsSnapshot": 11, "MonthlyPaymentsSnapshotLine": 12, "CustomerImportLedger": 22, "PropertyEquipment": 12, "PropertyInspection": 12, "Contracts": 12, "OpportunityCategoryMaster": 3, "InternalStaffMaster": 4},
+                          "MonthlyPaymentsSnapshot": 11, "MonthlyPaymentsSnapshotLine": 12, "CustomerImportLedger": 21, "PropertyEquipment": 12, "PropertyInspection": 12, "Contracts": 12, "OpportunityCategoryMaster": 3, "InternalStaffMaster": 4},
                          {name: len(lst["fields"]) for name, lst in by.items()})
         for name, (_digest, n) in EXISTING_COLUMNS.items():
             self.assertEqual(n + sum(1 for c in ADDED_COLUMNS + LINKAGE_COLUMNS if c[0] == name) +
@@ -1421,8 +1421,8 @@ class SalesforceTraceabilityContractTests(unittest.TestCase):
         self.assertEqual([
             "LedgerId", "SourceRowKey", "SourceRunId", "TargetCustomerId",
             "PlannedAction", "Action", "ExpectedPriorImportVersion",
-            "ExpectedNextImportVersion", "TargetImportVersion", "ImportedAt", "Notes",
-        ], names[:11])
+            "ExpectedNextImportVersion", "TargetImportVersion", "ImportedAt",
+        ], names[:10])
         by = {f["internalName"]: f for f in led["fields"]}
         self.assertTrue(by["TargetCustomerId"]["required"] and by["TargetCustomerId"]["indexed"])
         self.assertEqual(("Choice", False, True, ["Excel", "Salesforce", "Other"]),
@@ -1548,6 +1548,54 @@ class SalesforceTraceabilityContractTests(unittest.TestCase):
                 C.validate_item("CustomerImportLedger", ledger(SourceDigest=sneaky_digest))
             self.assertEqual("LEDGER_SOURCE_DIGEST_FORMAT", str(cm.exception))
             self.assertNotIn(sneaky_digest, str(cm.exception))
+
+    def test_ledger_source_ids_reject_pii_and_secrets_with_fixed_codes(self):
+        bad_values = (
+            "yamada.taro@example.test", "090-1234-5678", "09012345678", "930-0001", "山田太郎(架空)",
+            "Yamada Taro", "YAMADA-TARO-20261228", "SF-TARO-20261228", "Bearer eyJhbGciOiJSUzI1NiJ9.synthetic",
+            "client_secret=TOPSECRET12345", "C:\\Users\\admin\\customers.csv", "/tmp/sf_export_20261228.csv",
+            "SF-IMPORT-20261228\n", "SF-IMPORT-20261228 ", "sf-import-20261228", "",
+        )
+        for bad in bad_values:
+            for field, code in (("row_key", "LEDGER_ROW_KEY_FORMAT"), ("run_id", "LEDGER_RUN_ID_FORMAT")):
+                with self.subTest(field=field, bad=bad):
+                    with self.assertRaises(CE) as cm:
+                        C.validate_item("CustomerImportLedger", ledger(**{field: bad}))
+                    msg = str(cm.exception)
+                    self.assertTrue(msg == code or msg == "REQUIRED_MISSING", msg)
+                    self.assertNotIn(bad.strip() or "\0", msg)
+        for bad in ("SF:yamada@example.t", "SF:0015F00000AbCd", "SF:0015F00000AbCdEF", "XW1-abc", "C1", "SF:山田太郎山田太郎山田太郎山田太郎"):
+            with self.assertRaises(CE) as cm:
+                C.validate_item("CustomerImportLedger", ledger(row_key=bad))
+            self.assertEqual("LEDGER_ROW_KEY_FORMAT", str(cm.exception))
+        for good_row in ("SF:0015F00000AbCdE", "XW1-0123456789ABCDEF0123", "C1001"):
+            C.validate_item("CustomerImportLedger", ledger(row_key=good_row))
+        for good_run in ("SF-IMPORT-20261228", "SF-BACKFILL-20261228-01", "123e4567-e89b-12d3-a456-426614174000"):
+            C.validate_item("CustomerImportLedger", ledger(run_id=good_run))
+        with self.assertRaises(CE) as cm:
+            C.ledger_items_by_run("yamada.taro@example.test")
+        self.assertEqual("LEDGER_RUN_ID_FORMAT", str(cm.exception))
+
+    def test_ledger_notes_retired_and_write_rejects_it(self):
+        doc = json.loads(C.SCHEMA_PATH.read_text(encoding="utf-8-sig"))
+        led = next(l for l in doc["lists"] if l["internalName"] == "CustomerImportLedger")
+        self.assertNotIn("Notes", [f["internalName"] for f in led["fields"]])
+        self.assertNotIn("Notes", C.select_expand("CustomerImportLedger")[0])
+        calls = []
+        kwargs = dict(fetch_page=lambda link: {"value": []}, create=lambda c: calls.append(c),
+                      update=lambda e, c: calls.append(c), pair_lock=lambda r, run: nullcontext())
+        cand = ledger(i=1)
+        cand["LedgerId"] = "CIL-%032X" % 1
+        for extra, code in (({"Notes": "yamada.taro@example.test"}, "LEDGER_NOTES_FORBIDDEN"),
+                            ({"Notes": ""}, "LEDGER_NOTES_FORBIDDEN")):
+            with self.assertRaises(CE) as cm:
+                C.write_ledger_item({**cand, **extra}, **kwargs)
+            self.assertEqual(code, str(cm.exception))
+            self.assertNotIn("yamada", str(cm.exception))
+            self.assertNotIn("山田", str(cm.exception))
+        self.assertEqual([], calls)
+        C.write_ledger_item(cand, **kwargs)
+        self.assertEqual(1, len(calls))
 
     def test_ledger_counts_and_indexed_queries(self):
         # Negative, fractional, boolean, and over-total count combinations must fail closed.
@@ -1813,8 +1861,8 @@ class SalesforceTraceabilityContractTests(unittest.TestCase):
             ('        if run_id in anchored_runs:\n            raise ContractError("LEDGER_ANCHOR_DUPLICATE")',
              '        if False:\n            raise ContractError("LEDGER_ANCHOR_DUPLICATE")'),
             lambda m: mt.raises(lambda: m.validate_ledger_run_summary_anchor([
-                ledger(i=1, row_key="r1", run_id="run-1", TotalCount=2),
-                ledger(i=2, row_key="r2", run_id="run-1", TotalCount=2),
+                ledger(i=1, row_key="C0011", run_id="CRM-IMPORT-20261207-11", TotalCount=2),
+                ledger(i=2, row_key="C0012", run_id="CRM-IMPORT-20261207-11", TotalCount=2),
             ]), "LEDGER_ANCHOR_DUPLICATE"),
         )
         mt.killed(
@@ -1823,11 +1871,11 @@ class SalesforceTraceabilityContractTests(unittest.TestCase):
             lambda m: mt.raises(lambda: m.collect_ledger_pages(
                 lambda link: {
                     None: {
-                        "value": [ledger(i=1, row_key="r1", run_id="run-1", TotalCount=2)],
+                        "value": [ledger(i=1, row_key="C0011", run_id="CRM-IMPORT-20261207-11", TotalCount=2)],
                         "odata.nextLink": "/_api/web/lists/getbyurl('Lists/CustomerImportLedger')/items?$skiptoken=2",
                     },
                     "/_api/web/lists/getbyurl('Lists/CustomerImportLedger')/items?$skiptoken=2": {
-                        "value": [ledger(i=2, row_key="r2", run_id="run-1", ErrorCount=0)],
+                        "value": [ledger(i=2, row_key="C0012", run_id="CRM-IMPORT-20261207-11", ErrorCount=0)],
                     },
                 }[link],
                 top=1,
@@ -1837,7 +1885,7 @@ class SalesforceTraceabilityContractTests(unittest.TestCase):
             ('    if needs_anchor_lock and not callable(run_lock):\n        raise ContractError("LEDGER_RUN_LOCK_REQUIRED")',
              '    if False:\n        raise ContractError("LEDGER_RUN_LOCK_REQUIRED")'),
             lambda m: mt.raises(lambda: m.write_ledger_item(
-                ledger(i=1, row_key="r1", run_id="run-1", TotalCount=2),
+                ledger(i=1, row_key="C0011", run_id="CRM-IMPORT-20261207-11", TotalCount=2),
                 lambda link: {"value": []},
                 lambda item: None, lambda old, new: None,
                 lambda *_: nullcontext(),

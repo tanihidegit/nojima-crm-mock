@@ -75,7 +75,7 @@
 | `Id` | SharePoint標準の自動採番item ID | リスト組込列を使用。業務上の顧客キーには使わない。 |
 | `LedgerId` | Text、必須・一意・索引済み台帳キー | `CIL-` + 32桁大文字16進。ペア一意制約が使えない環境のSharePoint行キー。 |
 | `SourceRowKey` | Text、Excel行の一意識別子 | 顧客ID + 連番等の承認済み安定規則。行の並べ替えで変わらない。 |
-| `SourceRunId` | Text、取込実行ID | 1回の実行で発行したUUIDまたは `日時+操作者` の一意値。全行で共通。 |
+| `SourceRunId` | Text、取込実行ID | 1回の実行で発行した固定形式のRun ID（`SF-BACKFILL-20261228-01` 形式または小文字UUID）。操作者名・メール等の個人情報は含めない。全行で共通。 |
 | `TargetCustomerId` | 必須 Lookup → `CustomersV1.CustomerId` | Graph書込時は `TargetCustomerIdLookupId` に `CustomersV1` のSharePoint item IDを指定する。宛先未解決なら台帳行を作成しない。 |
 | `ExpectedPriorImportVersion` | Number | CustomersV1書込前の期待版。既存顧客更新ではpendingを先に永続化する。 |
 | `ExpectedNextImportVersion` | Number | `ExpectedPriorImportVersion + 1`。pending時に保存し、reconciliationの判定値にする。 |
