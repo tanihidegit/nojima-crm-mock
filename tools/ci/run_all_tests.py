@@ -59,6 +59,7 @@ SUITES = [
     Suite(name="customer_sp_enriched_apply", path="tools/customer_import/tests/test_sp_enriched_apply.py", min_tests=80),
     Suite(name="opportunity_import", path="tools/opportunity_import/tests/test_sf_opportunity_dry_run.py"),
     Suite(name="opportunity_lost_phase", path="tools/opportunity_import/tests/test_sf_lost_phase_update.py"),
+    Suite(name="opportunity_ledger", path="tools/opportunity_import/tests/test_build_opp_ledger.py", min_tests=10),
     Suite(name="legacy_link", path="tools/legacy_link/test_legacy_panel_builder.py"),
     Suite(name="verify", path="tools/verify/test_audit_verifier.py"),
     Suite(name="schema_diff", path="tools/schema_diff/tests/test_schema_diff.py"),
