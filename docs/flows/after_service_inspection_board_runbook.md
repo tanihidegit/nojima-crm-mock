@@ -70,13 +70,13 @@
 | 物件 `Properties` | 表示名 `物件` / URL `/Lists/List` / GUID `274d16a4-25c7-426c-9df6-236f291cb48e` | トリガー `table` を GUID（または表示名）へ置換 |
 | アフター管理 `AfterService` | 表示名 `アフター管理` / URL `/Lists/AfterService` / GUID `6d279634-c169-4acd-9e54-212dd861bd5a` | `Get_items`/`PostItem` の `table` を GUID（または表示名）へ置換 |
 | `AfterService.Status` | **5 段階**: `未対応` / `返事待ち（見積り提示済）` / `手配済み（工事中、手配中）` / `完了（入金済）` / `期限超過`（既定 `未対応`） | `lists.json` は 6 段階（未対応/調査中/手配中/対応中/完了/クローズ）で**乖離あり**。flow06 の初期値 `未対応` は実機にも存在するため整合。**完了値は `完了（入金済）`**（旧記述の「完了/クローズ」は誤り） |
-| `Properties.BuiltAgeBand` | 築5年未満 / 5〜10年 / 10〜20年 / 20年以上 | `lists.json` と実機は一致 |
+| `Properties.BuiltAgeBand` | 現行 8 区分（`1ヶ月点検` / `1年点検` / `2年点検` / `10年点検` / `20年点検` / `20年以上` / `未実施` / `要望なし`） | `lists.json`（PR #339/#340）と実機 Choice 定義は一致。ただし 2026-12-29 監査時点で実データに旧値 689 件が残存。詳細は [built_age_band_flow_remediation_runbook.md](built_age_band_flow_remediation_runbook.md) |
 
-- `lists.json` の `AfterService.Status`・`Properties.BuiltAgeBand` の実機同期は HIGH 領域のため**本変更では行わない**（別 PR で独立 HIGH レビュー付きで実施）。既存ビュー `定期点検予定` の ViewQuery も旧 6 段階を参照しており、実機の新 Status を抽出できない（本変更の対象外）。
+- `lists.json` の `AfterService.Status` の実機同期は HIGH 領域のため**本変更では行わない**（別 PR で独立 HIGH レビュー付きで実施）。既存ビュー `定期点検予定` の ViewQuery も旧 6 段階を参照しており、実機の新 Status を抽出できない（本変更の対象外）。
 
 ### 6.2 前提条件（flow06 有効化前に完了していること）
 
-1. **築年帯フロー 2 本の無限ループ是正（Phase 0）が完了**している（`物件_築年帯自動設定` のトリガー条件が旧区分のまま新区分を書き込み毎分更新し続けていた。`物件 築年帯自動振り分け` は `ExecutionThrottling` 警告中）。未是正のまま flow06 を有効化すると flow06 が毎分連鎖発火する。
+1. **築年帯フロー 3 本の停止・是正（Phase 0）が完了**している（`物件_築年帯自動設定` は 45,365 回後に停止済み、`物件 築年帯自動振り分け` は累計 42,261 回超で `ExecutionThrottling` 警告中、`物件 築年帯年次更新` は次回 2027-01-01 00:05 JST に差分なし全件更新予定。詳細手順と置換案 `flow09`/`flow10` は [built_age_band_flow_remediation_runbook.md](built_age_band_flow_remediation_runbook.md) を参照）。未是正のまま運用すると `flow06` が連鎖発火する。
 2. 既存フロー `アフター管理_点検予定日超過_期限超過自動設定` の `$filter` が `Status ne '期限超過' and Status ne '完了（入金済）'` に修正済みである（旧 `完了`/`クローズ` 除外では完了済み案件が翌朝 `期限超過` に上書きされる）。
 3. `skipPastMilestones=true`（既定）で運用する。実機 861 件の竣工日からは将来分 **795 件**（1ヶ月・1年点検 0、2年 3、10年 271、20年 521）のみ生成され、過去分 3,510 件は生成しない（2026-12-24 基準の試算）。
 4. 既存テストレコード `AS-9001`（`ID=12`）が残存するため、flow06 の採番（`ID desc` 先頭 + 1）は **`AS-9002` から開始**する（`AS-0001` にはならない）。許容する前提で運用する。
