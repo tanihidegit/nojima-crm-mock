@@ -74,7 +74,7 @@ class EnrichedApplyTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
         self.book = Path(self.tmp.name) / 'synthetic.xlsx'
         synthetic_xlsx(self.book)
-        self.plan = app.build_plan(self.book, 'run-1', default_vendor_type='個人事業主')
+        self.plan = app.build_plan(self.book, 'CRM-STAGED-20260101-01', default_vendor_type='個人事業主')
 
     def test_plan_is_pii_free(self):
         output = app.render(self.plan)
@@ -100,7 +100,7 @@ class EnrichedApplyTests(unittest.TestCase):
         existing['Vendors'] = [{'id':'1','fields':{'VendorId':'V0007','VendorNameNormalized':'other'}}]
         existing['SubcontractAssignments'] = [{'id':'1','fields':{'AssignmentId':'SA-0008','PropertyCode':'B0001','TradeSubcategory':'other','VendorCode':'V0007'}}]
         existing['PropertyEquipment'] = [{'id':'1','fields':{'EquipmentId':'EQ-0009','PropertyCode':'B0001','EquipmentCategory':'other'}}]
-        plan = app.build_plan(self.book, 'seq', default_vendor_type='個人事業主', existing_lists=existing)
+        plan = app.build_plan(self.book, 'CRM-APPLY-20260101', default_vendor_type='個人事業主', existing_lists=existing)
         self.assertEqual(['C1031'], plan['customer_keys'])
         self.assertEqual(['B0031'], plan['property_keys'])
         self.assertEqual(['V0008'], plan['vendor_keys'])
@@ -108,7 +108,7 @@ class EnrichedApplyTests(unittest.TestCase):
         self.assertEqual(['EQ-0010'], plan['equipment_keys'])
         self.assertEqual('C1031', plan['plan_rows'][0]['customer']['CustomerId'])
         t=FakeTransport(); t.items={name:list(items) for name,items in existing.items()}
-        app.apply_plan(t,plan,'seq','個人事業主')
+        app.apply_plan(t,plan,'CRM-APPLY-20260101','個人事業主')
         self.assertEqual(plan['customer_keys'], sorted(x['fields']['CustomerId'] for x in t.items['CustomersV1'] if x['fields'].get('CustomerId')=='C1031'))
         self.assertEqual(plan['property_keys'], sorted(x['fields']['PropertyId'] for x in t.items['Properties'] if x['fields'].get('PropertyId')=='B0031'))
         self.assertEqual(plan['vendor_keys'], sorted(x['fields']['VendorId'] for x in t.items['Vendors'] if x['fields'].get('VendorId')=='V0008'))
@@ -116,58 +116,58 @@ class EnrichedApplyTests(unittest.TestCase):
         self.assertEqual(plan['equipment_keys'], sorted(x['fields']['EquipmentId'] for x in t.items['PropertyEquipment'] if x['fields'].get('EquipmentId')=='EQ-0010'))
 
     def test_customer_source_row_key_ledger_reuses_customer_across_runs(self):
-        t=FakeTransport(); app.apply_plan(t,self.plan,'run-1','個人事業主')
+        t=FakeTransport(); app.apply_plan(t,self.plan,'CRM-STAGED-20260101-01','個人事業主')
         customer=t.items['CustomersV1'][0]
         source=self.plan['plan_rows'][0]['customer']['SourceRowKey']
         self.assertTrue(any(x['fields']['SourceRowKey']==source and x['fields']['Action']=='applied' for x in t.items['CustomerImportLedger']))
-        second=app.build_plan(self.book,'run-2',default_vendor_type='個人事業主',existing_lists=t.items)
+        second=app.build_plan(self.book,'CRM-STAGED-20260101-02',default_vendor_type='個人事業主',existing_lists=t.items)
         self.assertEqual('C1001',second['customer_keys'][0])
-        result=app.apply_plan(t,second,'run-2','個人事業主')
+        result=app.apply_plan(t,second,'CRM-STAGED-20260101-02','個人事業主')
         self.assertEqual(1,len(t.items['CustomersV1']))
         self.assertEqual(customer['id'],str(t.items['CustomerImportLedger'][-1]['fields']['TargetCustomerIdLookupId']))
         self.assertEqual(1,result['skipped'])
 
     def test_multiple_vendors_get_consistent_plan_and_apply_ids(self):
         synthetic_xlsx(self.book, vendor='株式会社架空A/株式会社架空B')
-        plan=app.build_plan(self.book,'multi',default_vendor_type='法人')
+        plan=app.build_plan(self.book,'CRM-APPLY-20260102',default_vendor_type='法人')
         self.assertEqual(['V0001','V0002'],plan['vendor_keys'])
         self.assertEqual(['SA-0001','SA-0002'],plan['assignment_keys'])
         rows=plan['plan_rows'][0]
         self.assertTrue(all(row['Title'].endswith(('株式会社架空A','株式会社架空B')) for row in rows['assignment_rows']))
-        t=FakeTransport(); app.apply_plan(t,plan,'multi','法人')
+        t=FakeTransport(); app.apply_plan(t,plan,'CRM-APPLY-20260102','法人')
         self.assertEqual(plan['vendor_keys'],sorted(i['fields']['VendorId'] for i in t.items['Vendors']))
         self.assertEqual(plan['assignment_keys'],sorted(i['fields']['AssignmentId'] for i in t.items['SubcontractAssignments']))
 
     def test_existing_vendor_is_reused_without_default_type_on_second_run(self):
         synthetic_xlsx(self.book, vendor='一人親方架空')
         t=FakeTransport()
-        first=app.build_plan(self.book,'first',default_vendor_type='個人事業主')
-        app.apply_plan(t,first,'first','個人事業主')
-        second=app.build_plan(self.book,'second',existing_lists=t.items)
+        first=app.build_plan(self.book,'CRM-APPLY-20260103',default_vendor_type='個人事業主')
+        app.apply_plan(t,first,'CRM-APPLY-20260103','個人事業主')
+        second=app.build_plan(self.book,'CRM-APPLY-20260104',existing_lists=t.items)
         self.assertEqual(1,second['assignments'])
-        result=app.apply_plan(t,second,'second')
+        result=app.apply_plan(t,second,'CRM-APPLY-20260104')
         self.assertEqual(0,result['vendor_type_review'])
         self.assertEqual(1,len(t.items['Vendors']))
 
     def test_existing_unincorporated_vendor_and_new_corporate_vendor_preflight(self):
         synthetic_xlsx(self.book, people=1, vendor='一人親方架空')
         t=FakeTransport()
-        first=app.build_plan(self.book,'first',default_vendor_type='個人事業主')
-        app.apply_plan(t,first,'first','個人事業主')
+        first=app.build_plan(self.book,'CRM-APPLY-20260103',default_vendor_type='個人事業主')
+        app.apply_plan(t,first,'CRM-APPLY-20260103','個人事業主')
         synthetic_xlsx(self.book, people=1, vendor='一人親方架空/株式会社新規法人', name_prefix='新規顧客')
-        second=app.build_plan(self.book,'second',existing_lists=t.items)
+        second=app.build_plan(self.book,'CRM-APPLY-20260104',existing_lists=t.items)
         self.assertEqual(['V0001','V0002'],second['vendor_keys'])
         self.assertEqual(['SA-0002','SA-0003'],second['assignment_keys'])
-        result=app.apply_plan(t,second,'second')
+        result=app.apply_plan(t,second,'CRM-APPLY-20260104')
         self.assertEqual(1,result['customers_created'])
         self.assertEqual(1,result['vendors_created'])
         self.assertEqual(2,result['assignments_created'])
 
     def test_unresolved_vendor_count_is_distinct_names(self):
         synthetic_xlsx(self.book, vendor='架空A/架空B/架空C')
-        plan=app.build_plan(self.book,'unknown')
+        plan=app.build_plan(self.book,'CRM-APPLY-20260105')
         self.assertEqual(3,plan['vendor_type_review'])
-        result=app.apply_plan(FakeTransport(),plan,'unknown')
+        result=app.apply_plan(FakeTransport(),plan,'CRM-APPLY-20260105')
         self.assertEqual(3,result['vendor_type_review'])
 
     def test_unrelated_customer_with_multiple_properties_does_not_block_plan_or_apply(self):
@@ -176,9 +176,9 @@ class EnrichedApplyTests(unittest.TestCase):
         existing['Properties'].extend([
             {'id':'4','fields':{'PropertyId':'B0004','CustomerCode':'C1004','RunId':None}},
             {'id':'5','fields':{'PropertyId':'B0005','CustomerCode':'C1004','RunId':None}}])
-        plan=app.build_plan(self.book,'unrelated',default_vendor_type='個人事業主',existing_lists=existing)
+        plan=app.build_plan(self.book,'CRM-APPLY-20260106',default_vendor_type='個人事業主',existing_lists=existing)
         t=FakeTransport(); t.items={n:list(items) for n,items in existing.items()}
-        app.apply_plan(t,plan,'unrelated','個人事業主')
+        app.apply_plan(t,plan,'CRM-APPLY-20260106','個人事業主')
         self.assertEqual({'B0004','B0005','B0006'},{item['fields']['PropertyId'] for item in t.items['Properties']})
 
     def test_failed_ledger_row_is_rejected_before_any_write(self):
@@ -186,18 +186,18 @@ class EnrichedApplyTests(unittest.TestCase):
         key=self.plan['plan_rows'][0]['customer']['SourceRowKey']
         t.items['CustomerImportLedger'].append({'id':'9','fields':{'LedgerId':'CIL-'+'A'*32,'SourceRowKey':key,'Action':'failed'}})
         with self.assertRaisesRegex(SafeError,'LEDGER_FAILED_UNRESOLVED'):
-            app.build_plan(self.book,'run-1',default_vendor_type='個人事業主',existing_lists=t.items)
+            app.build_plan(self.book,'CRM-STAGED-20260101-01',default_vendor_type='個人事業主',existing_lists=t.items)
         with self.assertRaisesRegex(SafeError,'LEDGER_FAILED_UNRESOLVED'):
-            app.apply_plan(t,self.plan,'run-1','個人事業主')
+            app.apply_plan(t,self.plan,'CRM-STAGED-20260101-01','個人事業主')
         self.assertFalse(any(call[0] in ('POST','PATCH','DELETE') for call in t.calls))
 
     def test_ledger_cannot_authorize_baseline_customer_without_run_id(self):
         c=self.plan['plan_rows'][0]['customer']; t=FakeTransport()
         t.items['CustomersV1'].append({'id':'1','etag':'e1','fields':{'CustomerId':c['CustomerId'],'Title':c['Title'],'ImportVersion':1,'RunId':None}})
-        t.items['CustomerImportLedger'].append({'id':'1','fields':{'LedgerId':app.ledger_id(c['SourceRowKey'],'old'),
+        t.items['CustomerImportLedger'].append({'id':'1','fields':{'LedgerId':app.ledger_id(c['SourceRowKey'],'CRM-APPLY-20260112'),
             'SourceRowKey':c['SourceRowKey'],'SourceRunId':'old','TargetCustomerIdLookupId':'1','Action':'applied'}})
         with self.assertRaisesRegex(SafeError,'PROTECTED_EXISTING_RECORD'):
-            app.apply_plan(t,self.plan,'new','個人事業主')
+            app.apply_plan(t,self.plan,'CRM-APPLY-20260111','個人事業主')
         self.assertFalse(any(call[0] in ('POST','PATCH','DELETE') for call in t.calls))
 
     def test_title_validation_requires_nonempty_and_at_most_255_chars(self):
@@ -210,12 +210,12 @@ class EnrichedApplyTests(unittest.TestCase):
         existing['CustomersV1']=[{'id':str(i),'fields':{'CustomerId':f'C{i}','RunId':None}} for i in range(1001,1031)]
         existing['Properties']=[{'id':str(i),'fields':{'PropertyId':f'B{i:04d}','CustomerCode':f'C{1000+i}','RunId':None}} for i in range(1,31)]
         t=FakeTransport(); t.items={n:list(items) for n,items in existing.items()}
-        first=app.build_plan(self.book,'batch',limit=5,default_vendor_type='個人事業主',existing_lists=t.items)
-        app.apply_plan(t,first,'batch','個人事業主',limit=5)
-        second=app.build_plan(self.book,'batch',limit=5,default_vendor_type='個人事業主',existing_lists=t.items)
+        first=app.build_plan(self.book,'CRM-APPLY-20260107',limit=5,default_vendor_type='個人事業主',existing_lists=t.items)
+        app.apply_plan(t,first,'CRM-APPLY-20260107','個人事業主',limit=5)
+        second=app.build_plan(self.book,'CRM-APPLY-20260107',limit=5,default_vendor_type='個人事業主',existing_lists=t.items)
         self.assertEqual(['C1036','C1037','C1038','C1039','C1040'],second['customer_keys'])
         self.assertEqual(second['customer_keys'],[row['customer']['CustomerId'] for row in second['plan_rows']])
-        app.apply_plan(t,second,'batch','個人事業主',limit=5)
+        app.apply_plan(t,second,'CRM-APPLY-20260107','個人事業主',limit=5)
         self.assertTrue(set(second['customer_keys']).issubset({x['fields']['CustomerId'] for x in t.items['CustomersV1']}))
 
     def test_baseline_customer_and_property_id_collisions_fail_closed_before_writes(self):
@@ -223,19 +223,19 @@ class EnrichedApplyTests(unittest.TestCase):
         t.items['CustomersV1'].append({'id':'1','etag':'e1','fields':{'CustomerId':'C1001','RunId':None,'ImportVersion':1}})
         plan=dict(self.plan); plan['plan_rows']=[dict(self.plan['plan_rows'][0],customer=dict(self.plan['plan_rows'][0]['customer'],CustomerId='C1001'))]
         with self.assertRaisesRegex(SafeError,'PROTECTED_EXISTING_RECORD'):
-            app.apply_plan(t,plan,'r','個人事業主')
+            app.apply_plan(t,plan,'SF-ENRICHED-20260101','個人事業主')
         self.assertEqual([],t.calls)
 
     def test_baseline_property_for_target_customer_is_rejected_in_plan(self):
         existing={name:[] for name in app.LISTS}
         existing['Properties'].append({'id':'1','fields':{'PropertyId':'B0099','CustomerCode':'C1001','RunId':None}})
         with self.assertRaisesRegex(SafeError,'PROTECTED_EXISTING_RECORD'):
-            app.build_plan(self.book,'protected',default_vendor_type='個人事業主',existing_lists=existing)
+            app.build_plan(self.book,'CRM-APPLY-20260108',default_vendor_type='個人事業主',existing_lists=existing)
         t=FakeTransport()
         t.items['Properties'].append({'id':'1','fields':{'PropertyId':'B0001','CustomerCode':'C9999','RunId':None}})
         plan=dict(self.plan); row=dict(self.plan['plan_rows'][0]); row['property']=dict(row['property'],PropertyId='B0001'); plan['plan_rows']=[row]
         with self.assertRaisesRegex(SafeError,'PROTECTED_EXISTING_RECORD'):
-            app.apply_plan(t,plan,'r','個人事業主')
+            app.apply_plan(t,plan,'SF-ENRICHED-20260101','個人事業主')
         self.assertEqual([],t.calls)
 
     def test_rendered_plan_never_contains_residence_title(self):
@@ -255,14 +255,14 @@ class EnrichedApplyTests(unittest.TestCase):
 
     def test_limit_selects_customers(self):
         synthetic_xlsx(self.book, people=5)
-        self.assertEqual(2, app.build_plan(self.book, 'r', limit=2)['customers'])
+        self.assertEqual(2, app.build_plan(self.book, 'SF-ENRICHED-20260101', limit=2)['customers'])
 
     def test_blank_area_is_quarantined_from_property_creation(self):
         synthetic_xlsx(self.book, blank_area=True)
-        self.assertEqual(1, app.build_plan(self.book, 'r')['properties_city_missing_review'])
+        self.assertEqual(1, app.build_plan(self.book, 'SF-ENRICHED-20260101')['properties_city_missing_review'])
 
     def test_apply_creates_five_list_records_and_lookup_ids(self):
-        t = FakeTransport(); result = app.apply_plan(t, self.plan, 'run-1', '個人事業主')
+        t = FakeTransport(); result = app.apply_plan(t, self.plan, 'CRM-STAGED-20260101-01', '個人事業主')
         self.assertEqual(1, result['customers_created'])
         self.assertEqual(1, result['properties_created'])
         self.assertEqual(1, result['vendors_created'])
@@ -276,24 +276,24 @@ class EnrichedApplyTests(unittest.TestCase):
 
     def test_customer_post_and_patch_include_all_contacts_and_no_inferred_fields(self):
         synthetic_xlsx(self.book, people=1)
-        plan = app.build_plan(self.book, 'r', default_vendor_type='個人事業主')
+        plan = app.build_plan(self.book, 'SF-ENRICHED-20260101', default_vendor_type='個人事業主')
         contacts = {'PostalCode', 'Address', 'Phone', 'MobilePhone', 'CustomerNotes'}
         forbidden = {'CustomerType', 'CustomerStatus', 'ContractedFlag', 'RegisteredOn', 'LastContactOn',
                      'LastContactNote', 'MergedIntoId', 'ReferredByCustomerId'}
-        t = FakeTransport(); app.apply_plan(t, plan, 'r', '個人事業主')
+        t = FakeTransport(); app.apply_plan(t, plan, 'SF-ENRICHED-20260101', '個人事業主')
         post = next(call[2] for call in t.calls if call[:2] == ('POST', 'CustomersV1'))
         self.assertTrue(contacts.issubset(post)); self.assertTrue(forbidden.isdisjoint(post))
         t = FakeTransport(); c = plan['plan_rows'][0]['customer']
         t.items['CustomersV1'].append({'id':'1','etag':'v1','fields':{'CustomerId':c['CustomerId'],'Title':c['Title'],'ImportVersion':1,'RunId':'old'}})
-        t.items['CustomerImportLedger'].append({'id':'1','etag':'l1','fields':{'LedgerId':app.ledger_id(c['SourceRowKey'],'old'),
+        t.items['CustomerImportLedger'].append({'id':'1','etag':'l1','fields':{'LedgerId':app.ledger_id(c['SourceRowKey'],'CRM-APPLY-20260112'),
             'SourceRowKey':c['SourceRowKey'],'SourceRunId':'old','TargetCustomerIdLookupId':'1','Action':'applied'}})
-        app.apply_plan(t, plan, 'r', '個人事業主')
+        app.apply_plan(t, plan, 'SF-ENRICHED-20260101', '個人事業主')
         patch_call = next(call for call in t.calls if call[:2] == ('PATCH', 'CustomersV1'))
         self.assertTrue(contacts.issubset(patch_call[3])); self.assertTrue(forbidden.isdisjoint(patch_call[3]))
 
     def test_five_existing_customers_are_etag_patched_and_ledgered(self):
         synthetic_xlsx(self.book, people=5)
-        plan = app.build_plan(self.book, 'run-5', default_vendor_type='個人事業主')
+        plan = app.build_plan(self.book, 'CRM-STAGED-20260101-05', default_vendor_type='個人事業主')
         t = FakeTransport()
         for i, row in enumerate(plan['plan_rows'], 1):
             c = row['customer']
@@ -302,42 +302,42 @@ class EnrichedApplyTests(unittest.TestCase):
                 'ImportVersion': 1, 'RunId': 'prior', '@odata.etag':'sys-etag','id':str(i),
                 'ContentType':'Item','Modified':'2025-01-01T00:00:00Z','Created':'2024-01-01T00:00:00Z',
                 'AuthorLookupId':9,'EditorLookupId':9,'_UIVersionString':'1.0','Attachments':False}})
-            t.items['CustomerImportLedger'].append({'id':str(i),'etag':'le1','fields':{'LedgerId':app.ledger_id(c['SourceRowKey'],'prior'),
+            t.items['CustomerImportLedger'].append({'id':str(i),'etag':'le1','fields':{'LedgerId':app.ledger_id(c['SourceRowKey'],'CRM-APPLY-20260113'),
                 'SourceRowKey':c['SourceRowKey'],'SourceRunId':'prior','TargetCustomerIdLookupId':str(i),'Action':'applied'}})
-        result = app.apply_plan(t, plan, 'run-5', '個人事業主')
+        result = app.apply_plan(t, plan, 'CRM-STAGED-20260101-05', '個人事業主')
         self.assertEqual(5, result['customers_updated'])
         patches = [call for call in t.calls if call[0] == 'PATCH' and call[1] == 'CustomersV1']
         self.assertEqual(5, len(patches)); self.assertTrue(all(call[4] == 'e1' for call in patches))
-        current_ledger=[x['fields'] for x in t.items['CustomerImportLedger'] if x['fields'].get('SourceRunId')=='run-5']
+        current_ledger=[x['fields'] for x in t.items['CustomerImportLedger'] if x['fields'].get('SourceRunId')=='CRM-STAGED-20260101-05']
         self.assertEqual(['更新'] * 5, [f['PlannedAction'] for f in current_ledger])
         self.assertEqual([(1, 2)] * 5, [(f['ExpectedPriorImportVersion'], f['ExpectedNextImportVersion']) for f in current_ledger])
 
     def test_patch_payload_validation_precedes_write_ahead_ledger(self):
         c=self.plan['plan_rows'][0]['customer']; t=FakeTransport()
         t.items['CustomersV1'].append({'id':'1','etag':'e1','fields':{'CustomerId':c['CustomerId'],'Title':c['Title'],'ImportVersion':1,'RunId':'old'}})
-        t.items['CustomerImportLedger'].append({'id':'1','etag':'le1','fields':{'LedgerId':app.ledger_id(c['SourceRowKey'],'old'),
+        t.items['CustomerImportLedger'].append({'id':'1','etag':'le1','fields':{'LedgerId':app.ledger_id(c['SourceRowKey'],'CRM-APPLY-20260112'),
             'SourceRowKey':c['SourceRowKey'],'SourceRunId':'old','TargetCustomerIdLookupId':'1','Action':'applied'}})
         original=app._validate_payload
         def reject_patch(list_name,payload,partial=False):
             if partial: raise SafeError('PAYLOAD_TYPE_INVALID')
             return original(list_name,payload,partial)
         with patch.object(app,'_validate_payload',side_effect=reject_patch):
-            with self.assertRaises(SafeError): app.apply_plan(t,self.plan,'run-1','個人事業主')
+            with self.assertRaises(SafeError): app.apply_plan(t,self.plan,'CRM-STAGED-20260101-01','個人事業主')
         self.assertEqual(1,len(t.items['CustomerImportLedger']))
         self.assertEqual('applied',t.items['CustomerImportLedger'][0]['fields']['Action'])
 
     def test_apply_is_idempotent_on_same_run(self):
-        t = FakeTransport(); app.apply_plan(t, self.plan, 'run-1', '個人事業主')
-        result = app.apply_plan(t, self.plan, 'run-1', '個人事業主')
+        t = FakeTransport(); app.apply_plan(t, self.plan, 'CRM-STAGED-20260101-01', '個人事業主')
+        result = app.apply_plan(t, self.plan, 'CRM-STAGED-20260101-01', '個人事業主')
         self.assertEqual(1, result['skipped'])
 
     def test_rerun_pair_customer_id_is_immutable_and_other_pair_is_created(self):
         t = FakeTransport()
-        app.apply_plan(t, self.plan, 'run-1', '個人事業主')
+        app.apply_plan(t, self.plan, 'CRM-STAGED-20260101-01', '個人事業主')
 
         # Same source/run pair and destination skips all list writes.
         t.calls.clear()
-        result = app.apply_plan(t, self.plan, 'run-1', '個人事業主')
+        result = app.apply_plan(t, self.plan, 'CRM-STAGED-20260101-01', '個人事業主')
         self.assertEqual(1, result['skipped'])
         writes = [call for call in t.calls if call[0] in ('POST', 'PATCH', 'MERGE')]
         self.assertEqual([], writes)
@@ -347,51 +347,51 @@ class EnrichedApplyTests(unittest.TestCase):
         changed_plan['plan_rows'][0]['customer']['CustomerId'] = 'C9999'
         t.calls.clear()
         with self.assertRaisesRegex(SafeError, 'PROTECTED_EXISTING_RECORD'):
-            app.apply_plan(t, changed_plan, 'run-1', '個人事業主')
+            app.apply_plan(t, changed_plan, 'CRM-STAGED-20260101-01', '個人事業主')
         writes = [call for call in t.calls if call[0] in ('POST', 'PATCH', 'MERGE')]
         self.assertEqual([], writes)
 
         # A different source/run pair is allowed to create another customer.
         synthetic_xlsx(self.book, name_prefix='架空別顧客')
-        other_plan = app.build_plan(self.book, 'run-2', default_vendor_type='個人事業主', existing_lists=t.items)
+        other_plan = app.build_plan(self.book, 'CRM-STAGED-20260101-02', default_vendor_type='個人事業主', existing_lists=t.items)
         t.calls.clear()
-        other_result = app.apply_plan(t, other_plan, 'run-2', '個人事業主')
+        other_result = app.apply_plan(t, other_plan, 'CRM-STAGED-20260101-02', '個人事業主')
         self.assertEqual(1, other_result['customers_created'])
         self.assertEqual(1, len([call for call in t.calls if call[0] == 'POST' and call[1] == 'CustomersV1']))
 
     def test_limit_advances_over_already_applied_rows(self):
         synthetic_xlsx(self.book, people=3)
-        plan=app.build_plan(self.book,'step',default_vendor_type='個人事業主')
+        plan=app.build_plan(self.book,'CRM-APPLY-20260109',default_vendor_type='個人事業主')
         t=FakeTransport()
-        first=app.apply_plan(t,plan,'step','個人事業主',limit=1)
-        second=app.apply_plan(t,plan,'step','個人事業主',limit=1)
+        first=app.apply_plan(t,plan,'CRM-APPLY-20260109','個人事業主',limit=1)
+        second=app.apply_plan(t,plan,'CRM-APPLY-20260109','個人事業主',limit=1)
         self.assertEqual(1,first['customers_created']); self.assertEqual(1,second['customers_created'])
         self.assertEqual(2,len(t.items['CustomersV1']))
 
     def test_new_run_with_no_contact_delta_does_not_patch_customer(self):
-        t=FakeTransport(); app.apply_plan(t,self.plan,'run-1','個人事業主')
+        t=FakeTransport(); app.apply_plan(t,self.plan,'CRM-STAGED-20260101-01','個人事業主')
         t.calls.clear()
-        new_plan=app.build_plan(self.book,'run-2',default_vendor_type='個人事業主')
-        app.apply_plan(t,new_plan,'run-2','個人事業主')
+        new_plan=app.build_plan(self.book,'CRM-STAGED-20260101-02',default_vendor_type='個人事業主')
+        app.apply_plan(t,new_plan,'CRM-STAGED-20260101-02','個人事業主')
         self.assertFalse(any(c[:2] == ('PATCH','CustomersV1') for c in t.calls))
         self.assertEqual('スキップ',t.items['CustomerImportLedger'][-1]['fields']['PlannedAction'])
 
     def test_pending_and_conflict_ledger_rows_fail_closed(self):
         for state in ('pending','conflict','stale'):
-            t=FakeTransport(); app.apply_plan(t,self.plan,'run-1','個人事業主')
+            t=FakeTransport(); app.apply_plan(t,self.plan,'CRM-STAGED-20260101-01','個人事業主')
             t.items['CustomerImportLedger'][0]['fields']['Action']=state
-            with self.assertRaises(SafeError): app.apply_plan(t,self.plan,'run-1','個人事業主')
+            with self.assertRaises(SafeError): app.apply_plan(t,self.plan,'CRM-STAGED-20260101-01','個人事業主')
 
     def test_applied_ledger_target_must_match_customer_lookup(self):
-        t=FakeTransport(); app.apply_plan(t,self.plan,'run-1','個人事業主')
+        t=FakeTransport(); app.apply_plan(t,self.plan,'CRM-STAGED-20260101-01','個人事業主')
         t.items['CustomerImportLedger'][0]['fields']['TargetCustomerIdLookupId']=999
-        with self.assertRaises(SafeError): app.apply_plan(t,self.plan,'run-1','個人事業主')
+        with self.assertRaises(SafeError): app.apply_plan(t,self.plan,'CRM-STAGED-20260101-01','個人事業主')
 
     def test_duplicate_existing_customer_keys_fail_closed(self):
         t=FakeTransport(); t.items['CustomersV1'].extend([
             {'id':'1','fields':{'CustomerId':'XW1-'+'A'*20}},
             {'id':'2','fields':{'CustomerId':'XW1-'+'A'*20}}])
-        with self.assertRaises(SafeError): app.apply_plan(t,self.plan,'run-1','個人事業主')
+        with self.assertRaises(SafeError): app.apply_plan(t,self.plan,'CRM-STAGED-20260101-01','個人事業主')
 
     def test_create_409_is_reconciled_to_real_item(self):
         class ExistingConflict(FakeTransport):
@@ -410,34 +410,34 @@ class EnrichedApplyTests(unittest.TestCase):
         key = self.plan['customer_keys'][0]
         t = FakeTransport(); t.items['CustomersV1'].append({'id':'1','fields':{'CustomerId':key,'ImportVersion':1},'etag':None})
         c=self.plan['plan_rows'][0]['customer']
-        t.items['CustomerImportLedger'].append({'id':'1','fields':{'LedgerId':app.ledger_id(c['SourceRowKey'],'old'),
+        t.items['CustomerImportLedger'].append({'id':'1','fields':{'LedgerId':app.ledger_id(c['SourceRowKey'],'CRM-APPLY-20260112'),
             'SourceRowKey':c['SourceRowKey'],'SourceRunId':'old','TargetCustomerIdLookupId':'1','Action':'applied'}})
-        with self.assertRaises(SafeError): app.apply_plan(t, self.plan, 'run-1', '法人')
+        with self.assertRaises(SafeError): app.apply_plan(t, self.plan, 'CRM-STAGED-20260101-01', '法人')
 
     def test_vendor_type_unknown_is_reviewed(self):
         synthetic_xlsx(self.book, vendor='一人親方架空')
-        plan = app.build_plan(self.book, 'r')
-        t = FakeTransport(); result = app.apply_plan(t, plan, 'r')
+        plan = app.build_plan(self.book, 'SF-ENRICHED-20260101')
+        t = FakeTransport(); result = app.apply_plan(t, plan, 'SF-ENRICHED-20260101')
         self.assertEqual(1, result['vendor_type_review'])
         self.assertEqual(0, len(t.items['Vendors']))
 
     def test_vendor_type_explicit_default_allows_unknown_vendor(self):
         synthetic_xlsx(self.book, vendor='一人親方架空')
-        t = FakeTransport(); app.apply_plan(t, app.build_plan(self.book, 'r', default_vendor_type='個人事業主'), 'r', '個人事業主')
+        t = FakeTransport(); app.apply_plan(t, app.build_plan(self.book, 'SF-ENRICHED-20260101', default_vendor_type='個人事業主'), 'SF-ENRICHED-20260101', '個人事業主')
         self.assertEqual('個人事業主', t.items['Vendors'][0]['fields']['VendorType'])
 
     def test_unconfirmed_policy_imports_abbreviated_vendor_idempotently(self):
         synthetic_xlsx(self.book, vendor='略称業者')
         t=FakeTransport()
-        plan=app.build_plan(self.book,'unc',vendor_policy='unconfirmed')
+        plan=app.build_plan(self.book,'CRM-APPLY-20260110',vendor_policy='unconfirmed')
         self.assertEqual(['V0001'],plan['vendor_keys'])
         self.assertEqual(['SA-0001'],plan['assignment_keys'])
-        app.apply_plan(t,plan,'unc',vendor_policy='unconfirmed')
+        app.apply_plan(t,plan,'CRM-APPLY-20260110',vendor_policy='unconfirmed')
         self.assertEqual('未確認',t.items['Vendors'][0]['fields']['VendorType'])
         self.assertEqual('有効',t.items['Vendors'][0]['fields']['Status'])
         self.assertEqual('協力業者',t.items['Vendors'][0]['fields']['VendorRole'])
         writes=sum(call[0] in ('POST','PATCH','DELETE') for call in t.calls)
-        result=app.apply_plan(t,plan,'unc',vendor_policy='unconfirmed')
+        result=app.apply_plan(t,plan,'CRM-APPLY-20260110',vendor_policy='unconfirmed')
         self.assertEqual(0,result['vendors_created'])
         self.assertEqual(0,result['assignments_created'])
         self.assertEqual(writes,sum(call[0] in ('POST','PATCH','DELETE') for call in t.calls))
@@ -445,16 +445,16 @@ class EnrichedApplyTests(unittest.TestCase):
     def test_unconfirmed_policy_fails_closed_before_writes_without_choice(self):
         t=FakeTransport(); t.choices=['法人','個人事業主']
         with self.assertRaisesRegex(SafeError,'VENDOR_TYPE_CHOICE_UNAVAILABLE'):
-            app.apply_plan(t,app.build_plan(self.book,'unc',vendor_policy='unconfirmed'),'unc',vendor_policy='unconfirmed')
+            app.apply_plan(t,app.build_plan(self.book,'CRM-APPLY-20260110',vendor_policy='unconfirmed'),'CRM-APPLY-20260110',vendor_policy='unconfirmed')
         self.assertFalse(any(call[0] in ('POST','PATCH','DELETE') for call in t.calls))
 
     def test_vendor_type_options_reject_conflicting_default_and_unconfirmed_policy(self):
         with self.assertRaisesRegex(SafeError, 'VENDOR_TYPE_POLICY_CONFLICT'):
-            app.build_plan(self.book, 'conflict', default_vendor_type='法人', vendor_policy='unconfirmed')
+            app.build_plan(self.book, 'CRM-ENRICHED-20260102', default_vendor_type='法人', vendor_policy='unconfirmed')
         import io
         out = io.StringIO()
         with patch('sys.stdout', out):
-            self.assertEqual(2, app.main(['plan', '--workbook', str(self.book), '--run-id', 'conflict',
+            self.assertEqual(2, app.main(['plan', '--workbook', str(self.book), '--run-id', 'CRM-ENRICHED-20260102',
                                           '--default-vendor-type', '法人', '--vendor-policy', 'unconfirmed']))
         self.assertEqual({'status': 'failed_closed', 'error_codes': ['VENDOR_TYPE_POLICY_CONFLICT']},
                          json.loads(out.getvalue()))
@@ -463,7 +463,7 @@ class EnrichedApplyTests(unittest.TestCase):
         synthetic_xlsx(self.book, people=1)
         t = FakeTransport(); t.items['CustomersV1'].append({'id':'1','fields':{'CustomerId':'C1001','ImportVersion':1},'etag':'e1'})
         self.plan['plan_rows'][0]['customer']['CustomerId'] = 'C1001'
-        with self.assertRaises(SafeError): app.apply_plan(t, self.plan, 'r', '法人')
+        with self.assertRaises(SafeError): app.apply_plan(t, self.plan, 'SF-ENRICHED-20260101', '法人')
 
     def test_source_row_key_remains_opaque_ledger_key(self):
         key=self.plan['plan_rows'][0]['customer']['SourceRowKey']
@@ -477,7 +477,7 @@ class EnrichedApplyTests(unittest.TestCase):
         with self.assertRaises(SafeError): FakeTransport().delete('CustomersV1','1',None)
     def test_plan_command_never_creates_transport(self):
         t = FakeTransport()
-        self.assertEqual(0, app.main(['plan','--workbook',str(self.book),'--run-id','r'], lambda *a: t))
+        self.assertEqual(0, app.main(['plan','--workbook',str(self.book),'--run-id','SF-ENRICHED-20260101'], lambda *a: t))
         self.assertEqual([], t.calls)
 
     def test_plan_cli_reads_existing_maxima_from_backup_file(self):
@@ -488,7 +488,7 @@ class EnrichedApplyTests(unittest.TestCase):
         import io
         out=io.StringIO()
         with patch.object(app,'validate_enriched_backup',return_value={'lists':t.items}) as validate, patch('sys.stdout',out):
-            self.assertEqual(0,app.main(['plan','--workbook',str(self.book),'--run-id','r','--backup-file',str(backup),'--backup-sha256','c'*64]))
+            self.assertEqual(0,app.main(['plan','--workbook',str(self.book),'--run-id','SF-ENRICHED-20260101','--backup-file',str(backup),'--backup-sha256','c'*64]))
         validate.assert_called_once_with(str(backup),'c'*64)
         result=json.loads(out.getvalue())
         self.assertEqual(['C1031'],result['customer_keys'])
@@ -501,7 +501,7 @@ class EnrichedApplyTests(unittest.TestCase):
     def test_unapproved_environment_blocks_execute(self):
         with patch.dict(os.environ, {}, clear=True): self.assertEqual(2, app.main(['backup','--execute']))
     def test_customer_limit_must_be_positive(self):
-        self.assertEqual(2, app.main(['plan','--workbook',str(self.book),'--run-id','r','--limit','0']))
+        self.assertEqual(2, app.main(['plan','--workbook',str(self.book),'--run-id','SF-ENRICHED-20260101','--limit','0']))
     def test_backup_integrity_requires_lookup_health(self):
         with self.assertRaises(SafeError):
             app.make_snapshot(type('Broken', (), {'list_all': lambda self, name: [{'id':'1','fields':{'CustomerLookupId':'99'}}] if name == 'Properties' else []})())
@@ -524,7 +524,7 @@ class EnrichedApplyTests(unittest.TestCase):
         with self.assertRaises(SafeError): app.render(bad)
 
     def test_plan_and_apply_keys_match_after_real_apply(self):
-        t = FakeTransport(); app.apply_plan(t, self.plan, 'run-1', '個人事業主')
+        t = FakeTransport(); app.apply_plan(t, self.plan, 'CRM-STAGED-20260101-01', '個人事業主')
         actual = {
             'property_keys': sorted(x['fields']['PropertyId'] for x in t.items['Properties']),
             'vendor_keys': sorted(x['fields']['VendorId'] for x in t.items['Vendors']),
@@ -712,11 +712,11 @@ class EnrichedApplyTests(unittest.TestCase):
 
     def test_main_apply_mock_transport_uses_guarded_summary(self):
         import contextlib, io
-        t=FakeTransport(); plan=app.build_plan(self.book,'main-run',default_vendor_type='個人事業主')
+        t=FakeTransport(); plan=app.build_plan(self.book,'CRM-ENRICHED-20260101',default_vendor_type='個人事業主')
         ids=['%08d-1111-2222-3333-444444444444' % (i+1) for i in range(7)]
         args=['apply','--execute','--pin','p','--pin-sha256','a'*64,'--approval','PO-APPROVED:test',
               '--backup-file','synthetic-backup','--backup-sha256','b'*64,'--workbook',str(self.book),
-              '--run-id','main-run','--default-vendor-type','個人事業主','--input-sha256',plan['input_sha256']]
+              '--run-id','CRM-ENRICHED-20260101','--default-vendor-type','個人事業主','--input-sha256',plan['input_sha256']]
         for flag,value in zip(('--customers-list-id','--properties-list-id','--history-list-id','--ledger-list-id',
                                '--vendors-list-id','--assignments-list-id','--equipment-list-id'),ids): args.extend((flag,value))
         out=io.StringIO()
@@ -734,3 +734,48 @@ class EnrichedApplyTests(unittest.TestCase):
 
 
 if __name__ == '__main__': unittest.main()
+
+
+PII_VALUES = (
+    "yamada.taro@example.test", "090-1234-5678", "09012345678", "山田太郎", "Yamada Taro", "YAMADA-TARO-20261228",
+    "Bearer eyJhbGciOiJSUzI1NiJ9.synthetic", "client_secret=TOPSECRET12345", "C:\\Users\\admin\\run.csv",
+    "/tmp/run_20261228.csv", "SF-IMPORT-20261228 ", "",
+)
+
+
+class EnrichedLedgerPiiGuardTests(unittest.TestCase):
+    def test_cli_rejects_pii_run_id_before_any_io(self):
+        import io
+        from contextlib import redirect_stdout
+        for command, extra in (("plan", []), ("apply", ["--execute"])):
+            for bad in PII_VALUES:
+                with self.subTest(command=command, bad=bad):
+                    factory = unittest.mock.Mock(side_effect=AssertionError("transport created"))
+                    out, err = io.StringIO(), io.StringIO()
+                    with redirect_stdout(out), patch("sys.stderr", err):
+                        rc = app.main([command, "--workbook", "missing.xlsx", "--run-id", bad] + extra, factory)
+                    self.assertNotEqual(0, rc)
+                    shown = out.getvalue() + err.getvalue()
+                    self.assertIn("RUN_ID_FORMAT", shown)
+                    if bad.strip():
+                        self.assertNotIn(bad.strip(), shown)
+                    factory.assert_not_called()
+
+    def test_library_entry_points_and_ledger_payloads_reject_pii(self):
+        for bad in PII_VALUES:
+            with self.assertRaises(SafeError) as cm:
+                app.build_plan("missing.xlsx", bad)
+            self.assertEqual("RUN_ID_FORMAT", str(cm.exception))
+            with self.assertRaises(SafeError) as cm:
+                app.apply_plan(None, {}, bad)
+            self.assertEqual("RUN_ID_FORMAT", str(cm.exception))
+        lid = "CIL-" + "B" * 32
+        good = {"Title": lid, "LedgerId": lid, "SourceRowKey": "XW1-0123456789ABCDEF0123",
+                "SourceRunId": "SF-ENRICHED-20261228", "TargetCustomerIdLookupId": 1, "Action": "pending"}
+        app._validate_payload("CustomerImportLedger", good)
+        for field in ("Title", "SourceRowKey", "SourceRunId", "Notes"):
+            for bad in PII_VALUES:
+                with self.subTest(field=field, bad=bad):
+                    with self.assertRaises(SafeError) as cm:
+                        app._validate_payload("CustomerImportLedger", dict(good, **{field: bad}))
+                    self.assertNotIn(bad.strip() or "\0", str(cm.exception))

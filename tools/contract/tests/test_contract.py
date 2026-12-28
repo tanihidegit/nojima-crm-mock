@@ -73,7 +73,7 @@ def payment(i=1, **over):
 
 
 def ledger(i=1, row_key="C0001", run_id="CRM-IMPORT-20261207-01", target="C1001", **over):
-    d = {"Id": i, "Title": "取込行(合成)", "LedgerId": "CIL-%032X" % i,
+    d = {"Id": i, "Title": "CIL-%032X" % i, "LedgerId": "CIL-%032X" % i,
          "SourceRowKey": row_key, "SourceRunId": run_id,
          "TargetCustomerId": {"Id": 7, "CustomerId": target}, "PlannedAction": "更新", "Action": "dry-run",
          "ExpectedPriorImportVersion": 0, "ExpectedNextImportVersion": 1, "TargetImportVersion": None,
@@ -1596,6 +1596,54 @@ class SalesforceTraceabilityContractTests(unittest.TestCase):
         self.assertEqual([], calls)
         C.write_ledger_item(cand, **kwargs)
         self.assertEqual(1, len(calls))
+
+    def test_ledger_title_is_opaque_on_write_and_all_pii_rejected_by_write_guard(self):
+        calls = []
+        kwargs = dict(fetch_page=lambda link: {"value": []}, create=lambda c: calls.append(c),
+                      update=lambda e, c: calls.append(c), pair_lock=lambda r, run: nullcontext())
+        cand = ledger(i=1)
+        for bad in ("山田太郎(架空)", "yamada.taro@example.test", "090-1234-5678", "Bearer abc.def", "C:\\x\\y.csv", "取込行(合成)", "",
+                    "CIL-" + "a" * 32, "CIL-%032X" % 2):
+            with self.assertRaises(CE) as cm:
+                C.write_ledger_item({**cand, "Title": bad}, **kwargs)
+            self.assertEqual("LEDGER_TITLE_FORMAT", str(cm.exception))
+            self.assertNotIn(bad or "\0", str(cm.exception))
+        self.assertEqual([], calls)
+        for fields, code in (({"SourceRunId": "yamada.taro@example.test"}, "LEDGER_RUN_ID_FORMAT"),
+                             ({"SourceRowKey": "090-1234-5678"}, "LEDGER_ROW_KEY_FORMAT"),
+                             ({"Notes": "x"}, "LEDGER_NOTES_FORBIDDEN"),
+                             ({"ErrorSummary": "client_secret=TOP"}, "LEDGER_ERROR_SUMMARY_FORMAT"),
+                             ({"SourceDigest": "/tmp/a.csv"}, "LEDGER_SOURCE_DIGEST_FORMAT")):
+            with self.assertRaises(CE) as cm:
+                C.assert_safe_ledger_write_fields(fields)
+            self.assertEqual(code, str(cm.exception))
+        C.assert_safe_ledger_write_fields({"Action": "applied"})  # partial PATCH payloads stay allowed
+        C.write_ledger_item(cand, **kwargs)
+        self.assertEqual(1, len(calls))
+
+    def test_mutants_kill_ledger_pii_guard_regressions(self):
+        mt = MutantTests()
+        mt.killed(
+            ('if not is_safe_ledger_run_id(dto.get("SourceRunId")):\n            raise ContractError("LEDGER_RUN_ID_FORMAT")',
+             'if False:\n            raise ContractError("LEDGER_RUN_ID_FORMAT")'),
+            lambda m: mt.raises(lambda: m.validate_item("CustomerImportLedger", ledger(run_id="yamada.taro@example.test")), "LEDGER_RUN_ID_FORMAT"),
+        )
+        mt.killed(
+            ('if not is_safe_ledger_row_key(dto.get("SourceRowKey")):\n            raise ContractError("LEDGER_ROW_KEY_FORMAT")',
+             'if False:\n            raise ContractError("LEDGER_ROW_KEY_FORMAT")'),
+            lambda m: mt.raises(lambda: m.validate_item("CustomerImportLedger", ledger(row_key="090-1234-5678")), "LEDGER_ROW_KEY_FORMAT"),
+        )
+        mt.killed(
+            ('    if "Notes" in fields:\n        raise ContractError("LEDGER_NOTES_FORBIDDEN")',
+             '    if False:\n        raise ContractError("LEDGER_NOTES_FORBIDDEN")'),
+            lambda m: mt.raises(lambda: m.assert_safe_ledger_write_fields({"Notes": "x"}), "LEDGER_NOTES_FORBIDDEN"),
+        )
+        mt.killed(
+            ('    assert_safe_ledger_write_fields(candidate)', '    pass'),
+            lambda m: mt.raises(lambda: m.write_ledger_item(
+                {**ledger(i=1), "Title": "山田太郎"}, lambda link: {"value": []}, lambda c: None, lambda e, c: None,
+                lambda *_: nullcontext()), "LEDGER_TITLE_FORMAT"),
+        )
 
     def test_ledger_counts_and_indexed_queries(self):
         # Negative, fractional, boolean, and over-total count combinations must fail closed.

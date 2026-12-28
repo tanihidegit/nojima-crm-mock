@@ -16,7 +16,7 @@ from pathlib import Path
 from tools.customer_import import excel_dry_run as xw
 from tools.customer_import import enriched_dry_run as enriched
 from tools.customer_import.sp_staged_apply import (SafeError, digest, _fields, _etag,
-    UrllibGraphTransport, execute_gate, ledger_id, _exclusive_open, _schema_columns)
+    UrllibGraphTransport, execute_gate, ledger_id, check_run_id, check_ledger_fields, _exclusive_open, _schema_columns)
 
 LISTS = ("CustomersV1", "Properties", "WorkHistory", "CustomerImportLedger", "Vendors", "SubcontractAssignments", "PropertyEquipment")
 TRADE_CAT = enriched.TRADE_CAT
@@ -75,6 +75,8 @@ def _require_etag(item):
 
 
 def _validate_payload(list_name, payload, partial=False):
+    if list_name == "CustomerImportLedger":
+        check_ledger_fields(payload)
     schema = _schema_columns(list_name)
     for name, value in payload.items():
         is_lookup_key = name.endswith("LookupId")
@@ -151,6 +153,7 @@ def _keys_for_detail(detail, default_vendor_type=None):
 
 def build_plan(workbook, run_id, limit=None, default_vendor_type=None, existing_lists=None, vendor_policy=None):
     """Build an offline, aggregate-only staging plan from the 78-column workbook."""
+    check_run_id(run_id)
     _validate_vendor_type_options(default_vendor_type, vendor_policy)
     rows = xw._read_rows(workbook)
     cols = xw._headers(rows)
@@ -468,6 +471,7 @@ def _ledger_begin(transport, ledger, lid, customer, target, action, prior, next_
                    "ExpectedPriorImportVersion": prior, "ExpectedNextImportVersion": next_version}
         _validate_payload("CustomerImportLedger", {"Title": lid, "LedgerId": lid, "SourceRowKey": customer["SourceRowKey"],
              "SourceRunId": run_id, "TargetCustomerIdLookupId": _valid_item_id(target), **payload})
+        check_ledger_fields(payload)
         code, _, _ = transport.patch("CustomerImportLedger", existing["id"], payload, etag)
         if code not in (200, 204): raise SafeError("LEDGER_PATCH_FAILED")
         return _refetch(transport, "CustomerImportLedger", "LedgerId", lid), False
@@ -476,6 +480,7 @@ def _ledger_begin(transport, ledger, lid, customer, target, action, prior, next_
                "PlannedAction": action, "Action": "pending", "ExpectedPriorImportVersion": prior,
                "ExpectedNextImportVersion": next_version}
     _validate_payload("CustomerImportLedger", payload)
+    check_ledger_fields(payload)
     code, _, item = transport.create("CustomerImportLedger", payload)
     if code == 409:
         item = _refetch(transport, "CustomerImportLedger", "LedgerId", lid)
@@ -496,7 +501,9 @@ def _ledger_finish(transport, item, target, version):
     _validate_payload("CustomerImportLedger", {"Title": _fields(item).get("Title"), "LedgerId": _fields(item).get("LedgerId"),
          "SourceRowKey": _fields(item).get("SourceRowKey"), "SourceRunId": _fields(item).get("SourceRunId"),
          "TargetCustomerIdLookupId": _valid_item_id(target), "Action": "applied", "TargetImportVersion": version})
-    code, _, _ = transport.patch("CustomerImportLedger", item["id"], {"Action": "applied", "TargetImportVersion": version}, _require_etag(item))
+    applied = {"Action": "applied", "TargetImportVersion": version}
+    check_ledger_fields(applied)
+    code, _, _ = transport.patch("CustomerImportLedger", item["id"], applied, _require_etag(item))
     if code not in (200, 204): raise SafeError("LEDGER_UPDATE_FAILED")
 
 
@@ -509,6 +516,7 @@ def _refetch(transport, list_name, key_field, key):
 
 
 def apply_plan(transport, plan, run_id, default_vendor_type=None, limit=None, vendor_policy=None):
+    check_run_id(run_id)
     _validate_vendor_type_options(default_vendor_type, vendor_policy)
     if vendor_policy == "unconfirmed":
         choices = getattr(transport, "vendor_type_choices", None)
@@ -1000,6 +1008,8 @@ def main(argv=None, transport_factory=EnrichedTransport):
         if command == "apply": p.add_argument("--input-sha256")
     try:
         args = ap.parse_args(argv)
+        if getattr(args, "run_id", None) is not None:
+            check_run_id(args.run_id)
         if args.command in ("plan", "apply"):
             _validate_vendor_type_options(args.default_vendor_type, args.vendor_policy)
         if args.command == "plan":

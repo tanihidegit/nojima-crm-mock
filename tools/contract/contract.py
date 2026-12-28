@@ -51,6 +51,7 @@ SECRET_TOKEN_RE = re.compile(r"(?:bearer|secret|token|password|apikey|client_sec
 LEDGER_RUN_ID_RE = re.compile(
     r"(?:(?:SF|XW|XL|CRM)-(?:IMPORT|BACKFILL|DRYRUN|ENRICHED|STAGED|APPLY|ROLLBACK)-[0-9]{8}(?:-[0-9]{2,3})?"
     r"|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})")
+LEDGER_TITLE_RE = re.compile(r"CIL-[0-9A-F]{32}")
 LEDGER_ROW_KEY_RE = re.compile(r"(?:SF:[0-9A-Za-z]{15}|XW1-[0-9A-F]{20}|C[0-9]{4,8})")
 ERROR_SUMMARY_RE = re.compile(r"[A-Z][A-Z0-9_]*(?:=[0-9]+)?(?:;[A-Z][A-Z0-9_]*(?:=[0-9]+)?)*")
 LEDGER_COUNT_FIELDS = ("TotalCount", "CreatedCount", "UpdatedCount", "SkippedCount", "DuplicateHeldCount", "ErrorCount")
@@ -110,6 +111,32 @@ def is_safe_ledger_run_id(value):
 def is_safe_ledger_row_key(value):
     """Opaque SourceRowKey shape: SF:<15-char SalesforceId>, XW1-<20 hex>, or a CRM customer code."""
     return type(value) is str and LEDGER_ROW_KEY_RE.fullmatch(value) is not None
+
+
+def is_safe_ledger_title(value):
+    """Ledger Title is SharePoint's free-text column; it may only ever carry the opaque LedgerId."""
+    return type(value) is str and LEDGER_TITLE_RE.fullmatch(value) is not None
+
+
+def assert_safe_ledger_write_fields(fields):
+    """Fail-closed pre-write check of a ledger create/patch field map (PII channels only).
+
+    Raises fixed, input-free codes. Keys that are absent are not checked (partial PATCH payloads)."""
+    if type(fields) is not dict:
+        raise ContractError("ITEM_NOT_OBJECT")
+    if "Notes" in fields:
+        raise ContractError("LEDGER_NOTES_FORBIDDEN")
+    if "SourceRowKey" in fields and not is_safe_ledger_row_key(fields["SourceRowKey"]):
+        raise ContractError("LEDGER_ROW_KEY_FORMAT")
+    if "SourceRunId" in fields and not is_safe_ledger_run_id(fields["SourceRunId"]):
+        raise ContractError("LEDGER_RUN_ID_FORMAT")
+    if "Title" in fields and (not is_safe_ledger_title(fields["Title"])
+                              or ("LedgerId" in fields and fields["Title"] != fields["LedgerId"])):
+        raise ContractError("LEDGER_TITLE_FORMAT")
+    if fields.get("SourceDigest") is not None and not is_safe_source_digest(fields["SourceDigest"]):
+        raise ContractError("LEDGER_SOURCE_DIGEST_FORMAT")
+    if fields.get("ErrorSummary") is not None and not is_safe_error_summary(fields["ErrorSummary"]):
+        raise ContractError("LEDGER_ERROR_SUMMARY_FORMAT")
 
 
 def is_safe_error_summary(value):
@@ -443,8 +470,7 @@ def write_ledger_item(candidate, fetch_page, create, update, pair_lock, top=DEFA
     """
     if type(candidate) is not dict:
         raise ContractError("ITEM_NOT_OBJECT")
-    if "Notes" in candidate:
-        raise ContractError("LEDGER_NOTES_FORBIDDEN")  # free-text Notes was retired from the ledger (PII channel)
+    assert_safe_ledger_write_fields(candidate)  # Notes retired; Title/SourceRowKey/SourceRunId must be opaque
     candidate_input = dict(candidate)
     candidate_input.setdefault("Id", 1)  # SharePoint assigns this on POST; validation still checks the row shape.
     candidate_dto = validate_item("CustomerImportLedger", candidate_input)

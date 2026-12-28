@@ -11,6 +11,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from tools.contract import contract as _contract
 from tools.customer_import import excel_dry_run as xw
 
 LIVE = "I_UNDERSTAND_THIS_CONTACTS_THE_SANDBOX"
@@ -32,7 +33,25 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def check_run_id(run_id):
+    """CLI/entry guard: only the fixed safe Run ID shape is accepted; the rejected value is never echoed."""
+    if not _contract.is_safe_ledger_run_id(run_id):
+        raise SafeError("RUN_ID_FORMAT")
+    return run_id
+
+
+def check_ledger_fields(fields):
+    """Pre-write guard for every CustomerImportLedger create/patch payload (maps contract codes to fixed SafeError codes)."""
+    try:
+        _contract.assert_safe_ledger_write_fields(fields)
+    except _contract.ContractError as exc:
+        raise SafeError(str(exc)) from None
+
+
 def ledger_id(row_key, run_id):
+    if not _contract.is_safe_ledger_row_key(row_key):
+        raise SafeError("LEDGER_ROW_KEY_FORMAT")
+    check_run_id(run_id)
     return "CIL-" + hashlib.sha256((row_key + "\0" + run_id).encode("utf-8")).hexdigest()[:32].upper()
 
 
@@ -382,6 +401,8 @@ def _schema_columns(list_name):
 
 def _validate_payload(list_name, payload):
     columns = _schema_columns(list_name)
+    if list_name == "CustomerImportLedger":
+        check_ledger_fields(payload)
     for name, value in payload.items():
         spec = columns.get(name)
         if value is None:
@@ -426,6 +447,7 @@ def _customer_payload(row, version, run_id):
 
 
 def build_plan(workbook, backup, run_id):
+    check_run_id(run_id)
     rows, columns = xw._read_rows(workbook), None
     columns = xw._headers(rows)
     existing = backup.get("lists", {}).get("CustomersV1", [])
@@ -463,6 +485,8 @@ def _etag(item):
 
 
 def _update(transport, list_name, item, fields):
+    if list_name == "CustomerImportLedger":
+        check_ledger_fields(fields)
     etag = _etag(item)
     if not isinstance(etag, str) or not etag.strip():
         raise SafeError("LEDGER_ETAG_REQUIRED" if list_name == "CustomerImportLedger" else "CUSTOMER_ETAG_REQUIRED")
@@ -589,6 +613,7 @@ def reconcile(transport, run_id, ledger_rows=None, customer_rows=None):
 
 
 def apply_rows(transport, candidates, run_id, limit=None):
+    check_run_id(run_id)
     if limit is not None and limit < 1:
         raise SafeError("ARGUMENT_INVALID")
     ledger = transport.list_all("CustomerImportLedger")
@@ -691,6 +716,7 @@ def apply_rows(transport, candidates, run_id, limit=None):
             ledger_fields = {"Title": lid, "LedgerId": lid, "SourceRowKey": row["SourceRowKey"], "SourceRunId": run_id,
                              "TargetCustomerIdLookupId": int(raw_item_id),
                              "Action": "pending", "ExpectedPriorImportVersion": prior, "ExpectedNextImportVersion": next_version}
+            check_ledger_fields(ledger_fields)
             status, _, _ = transport.create("CustomerImportLedger", ledger_fields)
             if status == 409:
                 ledger = transport.list_all("CustomerImportLedger")
@@ -752,6 +778,7 @@ def apply_rows(transport, candidates, run_id, limit=None):
 
 
 def rollback_run(transport, snapshot, run_id):
+    check_run_id(run_id)
     if not isinstance(run_id, str) or not run_id:
         raise SafeError("ARGUMENT_INVALID")
     ledger = transport.list_all("CustomerImportLedger")
@@ -907,6 +934,8 @@ def main(argv=None, transport_factory=UrllibGraphTransport):
             raise SafeError("ARGUMENT_INVALID")
         if args.command == "rollback" and not args.run_id:
             raise SafeError("ARGUMENT_INVALID")
+        if getattr(args, "run_id", None) is not None:
+            check_run_id(args.run_id)
         if args.command == "apply" and args.limit is not None and args.limit < 1:
             raise SafeError("ARGUMENT_INVALID")
         if args.command == "plan":
