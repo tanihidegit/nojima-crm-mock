@@ -313,17 +313,6 @@
           "default": "建設",
           "lookupList": null,
           "lookupField": null
-        },
-        {
-          "internalName": "SalesforceExternalId",
-          "displayName": "外部ID(Salesforce)",
-          "type": "Text",
-          "required": false,
-          "indexed": true,
-          "unique": false,
-          "choices": [],
-          "lookupList": null,
-          "lookupField": null
         }
       ],
       "views": [
@@ -4684,6 +4673,12 @@
           "indexed": true,
           "unique": true,
           "choices": [],
+          "autoNumber": {
+            "prefix": "PET-",
+            "width": 4,
+            "mode": "tenant-adapter-retry-required",
+            "retryLimit": 3
+          },
           "lookupList": null,
           "lookupField": null
         },
@@ -4778,7 +4773,7 @@
           "displayName": "狂犬病ワクチン接種日",
           "type": "DateTime",
           "required": false,
-          "indexed": false,
+          "indexed": true,
           "unique": false,
           "choices": [],
           "lookupList": null,
@@ -4807,8 +4802,8 @@
           "lookupField": null
         },
         {
-          "internalName": "SalesforceExternalId",
-          "displayName": "外部ID(Salesforce)",
+          "internalName": "SalesforceId",
+          "displayName": "Salesforce ID",
           "type": "Text",
           "required": false,
           "indexed": true,

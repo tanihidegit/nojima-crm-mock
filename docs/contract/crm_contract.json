@@ -18,7 +18,7 @@
       "urlName": "Lists/CustomersV1",
       "keyField": "CustomerId",
       "keyPattern": "^C[0-9]{4,}$",
-      "select": "Id,Title,CustomerId,CustomerType,CustomerStatus,SalesRep,Area,RegisteredOn,LastContactOn,NameNormalized,DedupState,MergedIntoId,RunId,LastContactNote,ImportVersion,PostalCode,Address,Phone,MobilePhone,CustomerNotes,ContractedFlag,ReferredByCustomerId,CustomerAlert,Furigana,SalesforceId,Email",
+      "select": "Id,Title,CustomerId,CustomerType,CustomerStatus,SalesRep,Area,RegisteredOn,LastContactOn,NameNormalized,DedupState,MergedIntoId,RunId,LastContactNote,ImportVersion,PostalCode,Address,Phone,MobilePhone,CustomerNotes,ContractedFlag,ReferredByCustomerId,CustomerAlert,Furigana,SalesforceId,Email,BusinessDivision",
       "expand": "",
       "fields": [
         {
@@ -277,6 +277,20 @@
           "indexed": false,
           "unique": false,
           "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "BusinessDivision",
+          "type": "Choice",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "建設",
+            "ドッグラン",
+            "建設・ドッグラン"
+          ],
           "lookupList": null,
           "lookupField": null
         }
@@ -3780,6 +3794,154 @@
           "type": "Note",
           "required": false,
           "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        }
+      ]
+    },
+    "PetInfo": {
+      "urlName": "Lists/PetInfo",
+      "keyField": "PetId",
+      "keyPattern": "^PET-[0-9]{4,}$",
+      "select": "Id,Title,PetId,Customer/Id,Customer/CustomerId,CustomerCode,PetName,BirthDate,Gender,BreedCategory,BreedName,RabiesVaccinationDate,MixedVaccinationDate,Notes,SalesforceId,RunId",
+      "expand": "Customer",
+      "fields": [
+        {
+          "name": "PetId",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": true,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "Customer",
+          "type": "Lookup",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "CustomersV1",
+          "lookupField": "CustomerId"
+        },
+        {
+          "name": "CustomerCode",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "PetName",
+          "type": "Text",
+          "required": true,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "BirthDate",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "Gender",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "オス",
+            "メス"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "BreedCategory",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "超小型犬",
+            "小型犬",
+            "中型犬",
+            "大型犬",
+            "超大型犬"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "BreedName",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "RabiesVaccinationDate",
+          "type": "DateTime",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "MixedVaccinationDate",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "Notes",
+          "type": "Note",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "SalesforceId",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "RunId",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
           "unique": false,
           "choices": [],
           "lookupList": null,

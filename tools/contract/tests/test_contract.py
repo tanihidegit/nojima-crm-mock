@@ -442,7 +442,7 @@ class QueryTests(unittest.TestCase):
     def test_high_schema_extensions_and_limits(self):
         schema = json.loads(C.SCHEMA_PATH.read_text(encoding="utf-8-sig"))
         by_name = {item["internalName"]: item for item in schema["lists"]}
-        self.assertEqual(len(by_name["CustomersV1"]["fields"]), 24)
+        self.assertEqual(len(by_name["CustomersV1"]["fields"]), 25)
         self.assertEqual(len(by_name["Properties"]["fields"]), 22)  # 10 additive fields; index limit applies to indexed columns
         expected_trades = ["解体", "地質調査", "仮設", "基礎", "電気", "配管", "大工", "屋根", "サッシ", "住設", "外壁", "塗装", "内装", "外構", "造園", "太陽光", "その他"]
         assignments = {field["internalName"]: field for field in by_name["SubcontractAssignments"]["fields"]}
@@ -453,7 +453,8 @@ class QueryTests(unittest.TestCase):
                              "MobilePhone": ("Text", False), "CustomerNotes": ("Note", False),
                              "ContractedFlag": ("Choice", True), "ReferredByCustomerId": ("Text", False),
                              "CustomerAlert": ("Choice", False), "Furigana": ("Text", False),
-                             "SalesforceId": ("Text", True), "Email": ("Text", False)},
+                             "SalesforceId": ("Text", True), "Email": ("Text", False),
+                             "BusinessDivision": ("Choice", True)},
             "Properties": {"EntranceDirection": ("Text", False), "TotalFloorAreaTsubo": ("Number", False),
                            "ConstructionMethod": ("Text", False), "UaValue": ("Number", False), "QValue": ("Number", False),
                            "AcConversionValue": ("Number", False), "SrUnitCount": ("Number", False),
@@ -488,6 +489,19 @@ class QueryTests(unittest.TestCase):
         self.assertEqual(C.KEY_FIELD["PropertyEquipment"], "EquipmentId")
         self.assertTrue(C.is_key("PropertyEquipment", "EQ1-A"))
         self.assertFalse(C.is_key("PropertyEquipment", "EQ_bad"))
+        pet = by_name["PetInfo"]
+        self.assertEqual(len(pet["fields"]), 13)
+        pet_fields = {field["internalName"]: field for field in pet["fields"]}
+        self.assertEqual(pet_fields["Customer"]["lookupList"], "CustomersV1")
+        self.assertEqual(pet_fields["Customer"]["lookupField"], "CustomerId")
+        self.assertTrue(pet_fields["PetId"]["required"] and pet_fields["PetId"]["unique"] and pet_fields["PetId"]["indexed"])
+        self.assertEqual({"prefix": "PET-", "width": 4, "mode": "tenant-adapter-retry-required", "retryLimit": 3},
+                         pet_fields["PetId"]["autoNumber"])
+        self.assertTrue(pet_fields["RabiesVaccinationDate"]["indexed"])
+        self.assertTrue(pet_fields["SalesforceId"]["indexed"] and not pet_fields["SalesforceId"]["unique"])
+        self.assertEqual(C.KEY_FIELD["PetInfo"], "PetId")
+        self.assertTrue(C.is_key("PetInfo", "PET-0001"))
+        self.assertFalse(C.is_key("PetInfo", "P0001"))
 
     def test_next_link_accepts_the_encoded_quote_form(self):
         C.validate_next_link("Properties", "/_api/web/lists/getbyurl(%27Lists/Properties%27)/items?$skiptoken=Paged%3dTRUE")
@@ -529,6 +543,31 @@ class HighSchemaRuntimeContractTests(unittest.TestCase):
             self.assertTrue(C.is_key("PropertyEquipment", key), key)
         for key in ("EQ-", "EQ---"):
             self.assertFalse(C.is_key("PropertyEquipment", key), key)
+
+    def test_pet_info_and_business_division_runtime_contract(self):
+        pet_row = {
+            "Id": 1, "Title": "ポチ(合成)", "PetId": "PET-0001",
+            "Customer": {"Id": 2, "CustomerId": "C1001"}, "CustomerCode": "C1001",
+            "PetName": "ポチ", "BirthDate": "2023-05-01T00:00:00Z", "Gender": "オス",
+            "BreedCategory": "小型犬", "BreedName": "トイプードル",
+            "RabiesVaccinationDate": "2026-04-01T00:00:00Z", "MixedVaccinationDate": None,
+            "Notes": None, "SalesforceId": "a015F00000AbCdE", "RunId": None,
+        }
+        self.assertEqual("PET-0001", C.validate_item("PetInfo", pet_row)["PetId"])
+        with self.assertRaises(CE) as cm:
+            C.validate_item("PetInfo", dict(pet_row, CustomerCode="C1002"))
+        self.assertEqual("LOOKUP_INCONSISTENT", str(cm.exception))
+        with self.assertRaises(CE) as cm:
+            C.validate_item("PetInfo", dict(pet_row, PetId="P0001"))
+        self.assertEqual("KEY_FORMAT", str(cm.exception))
+        with self.assertRaises(CE) as cm:
+            C.validate_item("PetInfo", dict(pet_row, SalesforceId="bad-sf-id"))
+        self.assertEqual("SALESFORCE_ID_FORMAT", str(cm.exception))
+        for div in ("建設", "ドッグラン", "建設・ドッグラン"):
+            self.assertEqual(div, C.validate_item("CustomersV1", customer(BusinessDivision=div))["BusinessDivision"])
+        with self.assertRaises(CE) as cm:
+            C.validate_item("CustomersV1", customer(BusinessDivision="架空区分"))
+        self.assertEqual("CHOICE_UNKNOWN", str(cm.exception))
 
     def test_added_column_types_are_validated_at_runtime(self):
         rows = {
@@ -642,11 +681,11 @@ class SalesforceRetirePhase1SchemaTests(unittest.TestCase):
             self.assertFalse(x["required"] or x["unique"], col)          # optional: blank is allowed
             self.assertNotIn("default", x, col)                          # blank by default (no implicit default)
             self.assertIsNone(x["lookupList"])
-        self.assertEqual(len(ADDED_COLUMNS) + len(LINKAGE_COLUMNS) + 7 + 7 + 9 + 1 + 1 + 2, sum(len(l["fields"]) - EXISTING_COLUMNS[l["internalName"]][1] for l in self.doc["lists"]
+        self.assertEqual(len(ADDED_COLUMNS) + len(LINKAGE_COLUMNS) + 7 + 7 + 9 + 1 + 1 + 2 + 1, sum(len(l["fields"]) - EXISTING_COLUMNS[l["internalName"]][1] for l in self.doc["lists"]
                                                   if l["internalName"] in EXISTING_COLUMNS))
 
     def test_views_are_unchanged(self):
-        self.assertEqual(["顧客検索", "ステータス別"], [v["name"] for v in self.lists["CustomersV1"]["views"]])
+        self.assertEqual(["顧客検索", "ステータス別", "事業区分別"], [v["name"] for v in self.lists["CustomersV1"]["views"]])
         self.assertEqual(["顧客別物件"], [v["name"] for v in self.lists["Properties"]["views"]])
         self.assertEqual(["顧客別工事履歴", "進行中の工事", "引渡し年度別"], [v["name"] for v in self.lists["WorkHistory"]["views"]])
 
@@ -736,15 +775,15 @@ class ActivityLogsTests(unittest.TestCase):
 
     def test_existing_lists_are_untouched(self):
         doc = json.loads(C.SCHEMA_PATH.read_text(encoding="utf-8-sig"))
-        self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService", "Vendors", "SubcontractAssignments", "Payments", "MonthlyPaymentsSnapshot", "MonthlyPaymentsSnapshotLine", "CustomerImportLedger", "PropertyEquipment", "PropertyInspection", "Contracts", "OpportunityCategoryMaster", "InternalStaffMaster"], [l["internalName"] for l in doc["lists"]])
+        self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService", "Vendors", "SubcontractAssignments", "Payments", "MonthlyPaymentsSnapshot", "MonthlyPaymentsSnapshotLine", "CustomerImportLedger", "PropertyEquipment", "PropertyInspection", "Contracts", "OpportunityCategoryMaster", "InternalStaffMaster", "PetInfo"], [l["internalName"] for l in doc["lists"]])
         by = {l["internalName"]: l for l in doc["lists"]}
-        self.assertEqual({"CustomersV1": 24, "Properties": 22, "WorkHistory": 30, "ActivityLogs": 11,
+        self.assertEqual({"CustomersV1": 25, "Properties": 22, "WorkHistory": 30, "ActivityLogs": 11,
                           "Opportunities": 70, "AfterService": 21, "Vendors": 16, "SubcontractAssignments": 14, "Payments": 20,
-                          "MonthlyPaymentsSnapshot": 11, "MonthlyPaymentsSnapshotLine": 12, "CustomerImportLedger": 21, "PropertyEquipment": 12, "PropertyInspection": 12, "Contracts": 12, "OpportunityCategoryMaster": 3, "InternalStaffMaster": 4},
+                          "MonthlyPaymentsSnapshot": 11, "MonthlyPaymentsSnapshotLine": 12, "CustomerImportLedger": 21, "PropertyEquipment": 12, "PropertyInspection": 12, "Contracts": 12, "OpportunityCategoryMaster": 3, "InternalStaffMaster": 4, "PetInfo": 13},
                          {name: len(lst["fields"]) for name, lst in by.items()})
         for name, (_digest, n) in EXISTING_COLUMNS.items():
             self.assertEqual(n + sum(1 for c in ADDED_COLUMNS + LINKAGE_COLUMNS if c[0] == name) +
-                             {"CustomersV1": 11, "Properties": 13, "WorkHistory": 3, "Opportunities": 1, "AfterService": 2}.get(name, 0),
+                             {"CustomersV1": 12, "Properties": 13, "WorkHistory": 3, "Opportunities": 1, "AfterService": 2}.get(name, 0),
                              len(by[name]["fields"]), name)
             for fld in by[name]["fields"]:
                 for k in ("min", "max", "maxLength"):

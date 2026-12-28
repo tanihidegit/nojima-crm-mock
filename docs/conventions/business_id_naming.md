@@ -15,6 +15,7 @@
 | 業者 (`Vendors.VendorId`) | `V` | 1 | 4 | `V0001` | 連番で追加する。 |
 | 工事別協力業者割当 (`SubcontractAssignments.AssignmentId`) | `SA-` | 1 | 4 | `SA-0001` | 連番で追加する。 |
 | 設備 (`PropertyEquipment.EquipmentId`) | `EQ-` | 1 | 4 | `EQ-0001` | `PropertyEquipment` リストの設備ID。 |
+| ペット (`PetInfo.PetId`) | `PET-` | 1 | 4 | `PET-0001` | `PetInfo` リストのペットID。 |
 
 IDの一意性を保ち、既存IDを変更・再利用しない。表示IDは業務上の参照用であり、SharePoint の item ID と混同しない。
 

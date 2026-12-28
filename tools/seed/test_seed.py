@@ -40,7 +40,7 @@ class SchemaTests(unittest.TestCase):
     def test_top_level(self):
         self.assertEqual(set(SCHEMA_DOC), {"schemaVersion", "lists"})
         self.assertEqual(SCHEMA_DOC["schemaVersion"], 1)
-        self.assertEqual({l["name"] for l in SCHEMA_DOC["lists"]}, {"顧客V1(検証用)", "物件", "進行中物件", "活動履歴", "商談", "アフター管理", "業者マスタ", "協力業者割当", "入金管理", "月次入金スナップショット", "月次入金スナップショット明細", "顧客インポート照合台帳", "設備メーカー仕様", "点検記録", "契約", "商談区分マスタ", "社内担当者マスタ"})
+        self.assertEqual({l["name"] for l in SCHEMA_DOC["lists"]}, {"顧客V1(検証用)", "物件", "進行中物件", "活動履歴", "商談", "アフター管理", "業者マスタ", "協力業者割当", "入金管理", "月次入金スナップショット", "月次入金スナップショット明細", "顧客インポート照合台帳", "設備メーカー仕様", "点検記録", "契約", "商談区分マスタ", "社内担当者マスタ", "ペット情報"})
 
     def test_lists_and_fields(self):
         self.assertEqual(len(LISTS), len(SCHEMA_DOC["lists"]), "list internalNames unique")
@@ -175,7 +175,7 @@ class SeedTests(unittest.TestCase):
         self.assertGreaterEqual(len(first["work_history"]), 500)
         digest = hashlib.sha256(
             repr(first).encode("utf-8")).hexdigest()
-        self.assertEqual(digest, "da2941657f46034c853321a85a3ad90100f28a45e594804fe9709c5e0660ab24")
+        self.assertEqual(digest, "f0400359cef4586207e08927f09de502de9179d2082d67c6e6034582d1b72ee6")
 
     def test_counts(self):
         self.assertGreaterEqual(len(DATA["customers"]), 1000)

@@ -187,8 +187,8 @@ class CleanMatchTests(Base):
 
     def test_the_committed_schema_has_the_expected_shape(self):
         m = model()
-        self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService", "Vendors", "SubcontractAssignments", "Payments", "MonthlyPaymentsSnapshot", "MonthlyPaymentsSnapshotLine", "CustomerImportLedger", "PropertyEquipment", "PropertyInspection", "Contracts", "OpportunityCategoryMaster", "InternalStaffMaster"], [l["name"] for l in m])
-        self.assertEqual(315, sum(len(l["columns"]) for l in m))  # latest main plus additive high schema extensions
+        self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService", "Vendors", "SubcontractAssignments", "Payments", "MonthlyPaymentsSnapshot", "MonthlyPaymentsSnapshotLine", "CustomerImportLedger", "PropertyEquipment", "PropertyInspection", "Contracts", "OpportunityCategoryMaster", "InternalStaffMaster", "PetInfo"], [l["name"] for l in m])
+        self.assertEqual(329, sum(len(l["columns"]) for l in m))  # latest main plus additive high schema extensions
         self.assertEqual(("Text", False, True), (find(m, "WorkHistory", "CompletionFiscalYear")["type"],
                                                     find(m, "WorkHistory", "CompletionFiscalYear")["required"],
                                                     find(m, "WorkHistory", "CompletionFiscalYear")["indexed"]))
@@ -266,6 +266,23 @@ class CleanMatchTests(Base):
         self.assertEqual([], plan["manual"])
         sf_spec = next(a["detail"]["spec"] for a in plan["actions"] if a["list"] == "CustomersV1" and a["column"] == "SalesforceId")
         self.assertEqual(("Text", False, True, False), (sf_spec["type"], sf_spec["required"], sf_spec["indexed"], sf_spec["unique"]))
+
+    def test_pre_dogrun_pet_snapshot_gets_additive_only_fix_plan(self):
+        m = model()
+        listof(m, "CustomersV1")["columns"].remove(find(m, "CustomersV1", "BusinessDivision"))
+        pet_cols = {c["internal"] for c in listof(m, "PetInfo")["columns"]}
+        self.assertEqual(13, len(pet_cols))
+        m.remove(listof(m, "PetInfo"))
+        plan_path = self.tmp / "fix_dogrun_pet.json"
+        code, _ = self.run_tool(self.write(render_simple(m)), "--fix-plan", str(plan_path))
+        self.assertEqual(1, code)
+        plan = json.loads(plan_path.read_text(encoding="utf-8"))
+        self.assertEqual({"create_list", "add_column"}, {a["action"] for a in plan["actions"]})
+        self.assertEqual(1, sum(a["action"] == "create_list" and a["list"] == "PetInfo" for a in plan["actions"]))
+        self.assertIn(("CustomersV1", "BusinessDivision"), {(a["list"], a["column"]) for a in plan["actions"] if a["action"] == "add_column"})
+        self.assertEqual(pet_cols, {a["column"] for a in plan["actions"] if a["action"] == "add_column" and a["list"] == "PetInfo"})
+        self.assertFalse(plan["destructive"] or any(a["destructive"] for a in plan["actions"]))
+        self.assertEqual([], plan["manual"])
 
     def test_pre_run_id_snapshot_gets_an_additive_only_fix_plan(self):
         # live Lists made before the RunId / SalesRecordedOn columns (PO decisions 2026-11-22): add only, never delete/recreate

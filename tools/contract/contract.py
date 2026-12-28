@@ -33,12 +33,13 @@ KEY_PATTERN = {"CustomersV1": r"C[0-9]{4,}", "Properties": r"B[0-9]{4,}", "WorkH
                "MonthlyPaymentsSnapshot": r"[0-9]{6}-[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
                "Contracts": r"[A-Za-z0-9_-]+", "OpportunityCategoryMaster": None,   # Contracts ID format is not yet fixed; master list keyed by item Id
                "InternalStaffMaster": None,
+               "PetInfo": r"PET-[0-9]{4,}",
                "MonthlyPaymentsSnapshotLine": r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"}
 KEY_FIELD = {"CustomersV1": "CustomerId", "Properties": "PropertyId", "WorkHistory": "WorkId", "ActivityLogs": "Id",
              "Opportunities": "OpportunityId", "AfterService": "AfterServiceId", "Vendors": "VendorId",
              "SubcontractAssignments": "AssignmentId", "PropertyEquipment": "EquipmentId", "PropertyInspection": "InspectionId", "Payments": "PaymentId",
              "MonthlyPaymentsSnapshot": "SnapshotId", "MonthlyPaymentsSnapshotLine": "SnapshotLineId", "CustomerImportLedger": "LedgerId",
-             "Contracts": "ContractId", "OpportunityCategoryMaster": "Id", "InternalStaffMaster": "Id"}
+             "Contracts": "ContractId", "OpportunityCategoryMaster": "Id", "InternalStaffMaster": "Id", "PetInfo": "PetId"}
 DEFAULT_TOP, MAX_TOP, MAX_PAGES, MAX_SEARCH_LEN, MAX_TEXT = 50, 100, 50, 60, 2000
 MAX_NOTE = 20000                 # multi-line Note column (CustomersV1.LastContactNote); generous, still bounded
 LIST_URL = "Lists/%s"            # list URL name = internalName; confirm with the first real snapshot (docs/contract)
@@ -266,7 +267,7 @@ def validate_item(name, item, strict_choices=True):
         return dto                                    # ActivityLogs: no business key (the auto item Id is the key)
     if not is_key(name, dto[key_field(name)]):
         raise ContractError("KEY_FORMAT")
-    if name == "CustomersV1" and dto.get("SalesforceId") is not None:
+    if name in ("CustomersV1", "PetInfo") and dto.get("SalesforceId") is not None:
         if not is_salesforce_id(dto["SalesforceId"]):
             raise ContractError("SALESFORCE_ID_FORMAT")
     if name == "CustomerImportLedger":
