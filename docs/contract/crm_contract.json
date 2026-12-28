@@ -287,9 +287,9 @@
           "indexed": true,
           "unique": false,
           "choices": [
-            "建設",
+            "野島建設",
             "ドッグラン",
-            "建設・ドッグラン"
+            "Nw"
           ],
           "lookupList": null,
           "lookupField": null

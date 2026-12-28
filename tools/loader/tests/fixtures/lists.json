@@ -519,11 +519,11 @@
           "indexed": true,
           "unique": false,
           "choices": [
-            "建設",
+            "野島建設",
             "ドッグラン",
-            "建設・ドッグラン"
+            "Nw"
           ],
-          "default": "建設",
+          "default": "野島建設",
           "lookupList": null,
           "lookupField": null
         }

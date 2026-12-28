@@ -563,7 +563,7 @@ class HighSchemaRuntimeContractTests(unittest.TestCase):
         with self.assertRaises(CE) as cm:
             C.validate_item("PetInfo", dict(pet_row, SalesforceId="bad-sf-id"))
         self.assertEqual("SALESFORCE_ID_FORMAT", str(cm.exception))
-        for div in ("建設", "ドッグラン", "建設・ドッグラン"):
+        for div in ("野島建設", "ドッグラン", "Nw"):
             self.assertEqual(div, C.validate_item("CustomersV1", customer(BusinessDivision=div))["BusinessDivision"])
         with self.assertRaises(CE) as cm:
             C.validate_item("CustomersV1", customer(BusinessDivision="架空区分"))
