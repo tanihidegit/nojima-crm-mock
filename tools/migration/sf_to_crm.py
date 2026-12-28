@@ -242,6 +242,7 @@ def convert(rows, schema, value_map=None, run_id="SF-DRYRUN-001"):
             ("DedupState", dedup), ("MergedIntoId", ""), ("RunId", run_id), ("LastContactNote", last_note),
             ("ImportVersion", ""), ("PostalCode", ""), ("Address", ""), ("Phone", ""), ("MobilePhone", ""),
             ("CustomerNotes", ""), ("ContractedFlag", ""), ("ReferredByCustomerId", ""), ("CustomerAlert", ""), ("Furigana", ""),
+            ("SalesforceId", ""), ("Email", ""),
         ]))
 
         if area:

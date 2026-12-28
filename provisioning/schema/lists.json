@@ -275,6 +275,28 @@
           "choices": [],
           "lookupList": null,
           "lookupField": null
+        },
+        {
+          "internalName": "SalesforceId",
+          "displayName": "Salesforce ID",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Email",
+          "displayName": "メールアドレス",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
         }
       ],
       "views": [
@@ -3207,6 +3229,145 @@
           "choices": [],
           "lookupList": null,
           "lookupField": null
+        },
+        {
+          "internalName": "SourceSystem",
+          "displayName": "ソース種別",
+          "type": "Choice",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "Excel",
+            "Salesforce",
+            "Other"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "SourceDigest",
+          "displayName": "ソース指紋",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "maxLength": 128
+        },
+        {
+          "internalName": "TotalCount",
+          "displayName": "対象件数",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 0
+        },
+        {
+          "internalName": "CreatedCount",
+          "displayName": "新規件数",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 0
+        },
+        {
+          "internalName": "UpdatedCount",
+          "displayName": "更新件数",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 0
+        },
+        {
+          "internalName": "SkippedCount",
+          "displayName": "スキップ件数",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 0
+        },
+        {
+          "internalName": "DuplicateHeldCount",
+          "displayName": "重複保留件数",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 0
+        },
+        {
+          "internalName": "ErrorCount",
+          "displayName": "エラー件数",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "min": 0
+        },
+        {
+          "internalName": "RunResult",
+          "displayName": "実行結果",
+          "type": "Choice",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "dry-run",
+            "succeeded",
+            "partial",
+            "held",
+            "failed"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "RunExecutedAt",
+          "displayName": "実行日時",
+          "type": "DateTime",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "ErrorSummary",
+          "displayName": "エラー要約",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null,
+          "maxLength": 255
         }
       ],
       "views": []

@@ -8,20 +8,20 @@
 
 ## 共通ルール
 
-- Salesforce `Id` はCRMの業務IDではない。外部IDとCRM IDの対応は、アクセス制限された移行台帳で保持する。リストに存在しない列を新設して保持しない。
-- `Title` はSharePoint標準列であり `lists.json` のfields配列にはない。`CustomerName`、`AccountId`、`SalesforceId`というCRM InternalNameは使わない。
+- Salesforce `Id` はCRMの業務ID（`CustomerId`）ではない。`CustomersV1` には外部 ID 専用列 `SalesforceId`（15桁 Text・任意・索引付き・非 unique）と `Email`（Text・任意・非索引）が 2026-12-28 の HIGH スキーマ拡張で追加済みである。`CustomerId` には転記せず、対応履歴は `CustomerImportLedger`（PII 非含有）およびアクセス制限された移行台帳で保持する。
+- `Title` はSharePoint標準列であり `lists.json` のfields配列にはない。`CustomerName`、`AccountId` というCRM InternalNameは使わない（Salesforce 15桁ID の格納先は `CustomersV1.SalesforceId`）。
 - `確認後` は、実CSVのヘッダー・値集合・業務意味をオーナーが承認してから変換することを表す。未確認値は空欄での推測登録ではなく隔離する。
 - `Lookup` は参照先を解決してから設定し、併設する文字列コード列がある場合は同じ業務IDを設定する。
 - `User` 型はM365の実在ユーザー解決が必要である。解決不能な表示名を推測で設定しない。
 
 ## 1. CustomersV1
 
-次表は `CustomersV1` の `lists.json` 定義22列をすべて記載する。先頭の標準 `Title` は定義22列に含まれないが、Account名の格納先として併記する。
+次表は `CustomersV1` の `lists.json` 定義24列をすべて記載する。先頭の標準 `Title` は定義24列に含まれないが、Account名の格納先として併記する。
 
 | CRM InternalName | Salesforce候補 | 変換規則／オーナー確認事項 |
 |---|---|---|
 | `Title`（SharePoint標準） | `Account.Name` | 顧客名（社名／個人名）。`CustomerName` ではない。 |
-| `CustomerId` | なし | システム管理の文字列（Text）フィールド（例: `C1031`）。Excel一致は既存 `C1031`〜`C1074` を保持し、承認済み新規のみ `C1075` から連番。Salesforce `Id` は台帳へ。 |
+| `CustomerId` | なし | システム管理の文字列（Text）フィールド（例: `C1031`）。Excel一致は既存 `C1031`〜`C1074` を保持し、承認済み新規のみ `C1075` から連番。**絶対に変更しない**。Salesforce `Id` は `SalesforceId` 列および台帳へ。 |
 | `CustomerType` | `Account.Type` | `個人` / `法人` のいずれかへ値変換。値集合と変換表を確認後。 |
 | `CustomerStatus` | Opportunityの最新状態、またはAccountカスタム項目 | `OB` / `商談中` / `見込み` / `小口のみ`。導出ルールと優先順位は確認後。 |
 | `SalesRep` | `Account.Owner.Name` または `Opportunity.Owner.Name` | 担当主体と表記揺れを確認後にテキストで格納。 |
@@ -43,6 +43,8 @@
 | `ReferredByCustomerId` | 紹介元を示す承認済みカスタム項目 | CRM顧客IDへ解決できる場合のみ設定する。 |
 | `CustomerAlert` | なし | 顧客注意区分。`故人` / `クレーマー` / `要注意`。空欄＝通常顧客。Salesforceからは移行せず、オーナー判断で人手設定する。 |
 | `Furigana` | なし(実環境で手動追加された列) | 顧客名のふりがな。Salesforceからは移行せず、必要に応じ人手で設定する。 |
+| `SalesforceId` | `Account.Id`（15桁） | Salesforce 15桁外部ID（`^[0-9A-Za-z]{15}$`、大文字/小文字区別）。任意・索引付き・非 unique。大文字/小文字厳密一致の重複防止は契約/アプリ層で担保する。 |
+| `Email` | `Contact.Email` または承認済み顧客メール列 | 顧客メールアドレス（任意・非索引）。複数 Contact がある場合の代表選定はオーナー確認後。ログ・台帳へ出力しない。 |
 
 ## 2. Opportunities
 
@@ -158,11 +160,11 @@ Salesforce標準3オブジェクトに物件はない。次表のBilling住所�
 
 | Salesforce標準列 | 現行CRMでの扱い |
 |---|---|
-| `Account.Id` / `Opportunity.Id` / `Contact.Id` | CRM業務IDへ転記せず、外部ID対応台帳で保持する。 |
+| `Account.Id`（`CustomersV1.SalesforceId` へ 15 桁格納済みを除く `Opportunity.Id` / `Contact.Id`） | CRM業務IDへ転記せず、外部ID対応台帳で保持する。 |
 | `Account.Website` / `Industry` / `AnnualRevenue` / `Fax` | 直接格納先なし。 |
 | `Account.ShippingStreet` / `ShippingCity` / `ShippingState` / `ShippingPostalCode` | Property住所候補だが、施工物件との同一性は未確認。 |
 | `Contact.FirstName` / `LastName` / `Name` | 決定権者等として採用する役割が承認された場合のみ `DecisionMaker` 候補。 |
-| `Contact.Email` / `Title` / `Department` / `MailingAddress` | 直接格納先なし。個人情報のため備考転記もしない。 |
+| `Contact.Title` / `Department` / `MailingAddress`（`Contact.Email` は承認後に `CustomersV1.Email` へ格納可） | 直接格納先なし。個人情報のため備考転記もしない。 |
 | `Opportunity.Type` / `ForecastCategory` / `CampaignId` | `WorkCategory` 等への意味対応は未確定。 |
 | `Task` / `Event` / `Case` の活動・添付・履歴 | 標準3オブジェクトCSVの範囲外。対象オブジェクト、保管先、保持方針を確認後。 |
 
