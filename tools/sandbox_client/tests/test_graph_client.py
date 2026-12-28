@@ -91,6 +91,16 @@ class GraphClientTests(unittest.TestCase):
         self.assertEqual(sum(v["skippedIdentical"] for v in s2.values()), 90)
         self.assertTrue(all(u.startswith("https://graph.microsoft.com/") for _, u in fake.calls))
 
+    def test_server_calculated_completion_fiscal_year_is_ignored_for_idempotency_hash(self):
+        c, fake = make()
+        loader.execute(c, SITE, APPROVAL)
+        for item in fake.items["WorkHistory"]:
+            item["fields"]["CompletionFiscalYear"] = 2025
+        c2, _ = make(fake)
+        summary = loader.execute(c2, SITE, APPROVAL)
+        self.assertEqual(0, sum(v["created"] for v in summary.values()))
+        self.assertEqual(90, sum(v["skippedIdentical"] for v in summary.values()))
+
     def test_guid_and_url_mismatch_refused_before_any_list_call(self):
         cases = ((FakeGraph(), OTHER, WEB), (FakeGraph(), SC, OTHER),
                  (FakeGraph(web_url="https://nojimak.sharepoint.com/sites/nojima-crm-mock"), SC, WEB),

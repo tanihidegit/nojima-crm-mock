@@ -155,6 +155,12 @@ class ArgumentValidationTests(unittest.TestCase):
         self.refused("Properties", "B9001", pf, {"Customer": ["CustomersV1", "C1001"]})    # not a tuple
         self.refused("Properties", "B9001", pf, {"Evil": ("CustomersV1", "C1001")})
 
+    def test_calculated_field_direct_write_is_refused_before_any_post(self):
+        rows, _ = loader.validate()
+        row = rows["WorkHistory"][0]
+        fields = dict(row["fields"], CompletionFiscalYear=2025)
+        self.refused("WorkHistory", row["key"], fields, row["lookups"])
+
     def test_unknown_list_or_key_is_refused_by_the_existing_checks(self):
         with self.assertRaises(ClientError):
             self.c.create_item("Nope", "C1001", {"Title": "x"}, {}, "h")

@@ -28,7 +28,7 @@ MAX_DEPTH = 24
 MAX_LISTS, MAX_COLUMNS, MAX_STR, MAX_CHOICES = 200, 1000, 2000, 1000
 MAX_INDEXED_COLUMNS, MAX_VIEW_LOOKUP_PERSON_COLUMNS = 20, 12
 EXIT_OK, EXIT_DIFF, EXIT_INVALID = 0, 1, 2
-TYPES = {"Text", "Note", "Choice", "MultiChoice", "DateTime", "Number", "Currency", "Lookup", "Boolean", "User"}
+TYPES = {"Text", "Note", "Choice", "MultiChoice", "DateTime", "Number", "Currency", "Lookup", "Boolean", "User", "Calculated"}
 BUILTIN = {"Title", "ID", "Created", "Modified", "Author", "Editor", "ContentType", "ContentTypeId", "Attachments", "LinkTitle",
            "LinkTitleNoMenu", "Edit", "DocIcon", "ItemChildCount", "FolderChildCount", "AppAuthor", "AppEditor", "ComplianceAssetId",
            "_UIVersionString", "_ColorTag", "_ComplianceFlags", "_ComplianceTag", "_ComplianceTagWrittenTime", "_ComplianceTagUserId",
@@ -118,10 +118,18 @@ def _list(v, limit):
 
 # ------------------------------------------------------------------ normalized model
 def _col(internal, display, ctype, required=None, indexed=None, unique=None, choices=None, default=None,
-         lookup_list=None, lookup_field=None, hidden=False, lookup_names=None):
+         lookup_list=None, lookup_field=None, hidden=False, lookup_names=None, formula=None, output_type=None, field_ref=None):
     return {"internal": internal, "display": display, "type": ctype, "required": required, "indexed": indexed, "unique": unique,
             "choices": choices, "default": default, "lookup_list": lookup_list, "lookup_field": lookup_field, "hidden": hidden,
-            "lookup_names": lookup_names}
+            "lookup_names": lookup_names, "formula": formula, "output_type": output_type, "field_ref": field_ref}
+
+
+def _field_refs(value):
+    if value is None:
+        return None
+    if type(value) is dict:
+        value = value.get("results")
+    return [_s(x) for x in _list(value, MAX_COLUMNS)]
 
 
 def parse_simple(data):
@@ -138,7 +146,8 @@ def parse_simple(data):
                              _b(c.get("indexed")), _b(c.get("unique")),
                              None if ch is None else [_s(x) for x in _list(ch, MAX_CHOICES)],
                              _s(c.get("default"), True), _s(c.get("lookupList"), True), _s(c.get("lookupField"), True),
-                             _b(c.get("hidden")) or False))
+                             _b(c.get("hidden")) or False, None, _s(c.get("formula"), True),
+                             _s(c.get("outputType"), True), _field_refs(c.get("fieldRef"))))
         views = None
         if "views" in item:
             views = []
@@ -176,7 +185,8 @@ def parse_rest(data):
                              _b(f.get("EnforceUniqueValues")),
                              None if ch is None else [_s(x) for x in _list(ch, MAX_CHOICES)] if ftype in ("Choice", "MultiChoice") else None,
                              _s(f.get("DefaultValue"), True) or None, target, _s(f.get("LookupField"), True) or None,
-                             bool(_b(f.get("Hidden")) or _b(f.get("ReadOnlyField")))))
+                             bool(_b(f.get("Hidden")) or _b(f.get("ReadOnlyField"))), None,
+                             _s(f.get("Formula"), True), _s(f.get("OutputType"), True), _field_refs(f.get("FieldRefs"))))
         out.append({"names": [_s(item.get("internalName"))], "id": None, "columns": cols, "views": None})
     return out
 
@@ -192,7 +202,9 @@ def _graph_type(c):
     t = c.get("text")
     if type(t) is dict:
         return "Note" if t.get("allowMultipleLines") is True else "Text"
-    for facet in ("calculated", "hyperlinkOrPicture", "thumbnail", "term", "geolocation", "contentApprovalStatus"):
+    if type(c.get("calculated")) is dict:
+        return "Calculated"
+    for facet in ("hyperlinkOrPicture", "thumbnail", "term", "geolocation", "contentApprovalStatus"):
         if type(c.get(facet)) is dict:
             return "Other:" + facet
     return "Other:unknown"
@@ -227,6 +239,7 @@ def parse_graph(data):
                 raise InputError("INPUT_INVALID_FIELD")
             ctype = _graph_type(c)
             choices = default = lk_list = lk_field = lk_names = None
+            formula = output_type = field_ref = None
             if ctype in ("Choice", "MultiChoice"):
                 choices = [_s(x) for x in _list(c["choice"].get("choices", []), MAX_CHOICES)]
             if ctype == "Lookup":
@@ -235,12 +248,18 @@ def parse_graph(data):
                 gid = _s(lk.get("listId"), True)
                 lk_names = ids.get(gid.strip("{}").lower()) if gid else None
                 lk_list = lk_names[0] if lk_names else "unresolved"
+            if ctype == "Calculated":
+                calculated = c["calculated"]
+                formula = _s(calculated.get("formula"), True)
+                output_type = _s(calculated.get("outputType"), True)
+                field_ref = _field_refs(calculated.get("fieldRef"))
             dv = c.get("defaultValue")
             if type(dv) is dict and dv.get("value") not in (None, ""):
                 default = _s(dv["value"])
             cols.append(_col(_s(c.get("name")), _s(c.get("displayName"), True), ctype, _b(c.get("required")), _b(c.get("indexed")),
                              _b(c.get("enforceUniqueValues")), choices, default, lk_list, lk_field,
-                             bool(_b(c.get("hidden")) or _b(c.get("readOnly"))), lk_names))
+                             bool(_b(c.get("hidden")) or _b(c.get("readOnly"))), lk_names,
+                             formula, output_type, field_ref))
         out.append({"names": names, "id": None, "columns": cols, "views": None})
     return out
 
@@ -268,7 +287,8 @@ def load_expected(path):
                 cols.append(_col(_s(f["internalName"]), _s(f.get("displayName"), True), _s(f["type"]), bool(_b(f.get("required"))),
                                  bool(_b(f.get("indexed"))), bool(_b(f.get("unique"))),
                                  [_s(x) for x in _list(f.get("choices") or [], MAX_CHOICES)] if f["type"] in ("Choice", "MultiChoice") else None,
-                                 _s(f.get("default"), True), _s(f.get("lookupList"), True), _s(f.get("lookupField"), True)))
+                                 _s(f.get("default"), True), _s(f.get("lookupList"), True), _s(f.get("lookupField"), True), False, None,
+                                 _s(f.get("formula"), True), _s(f.get("outputType"), True), _field_refs(f.get("fieldRef"))))
             views = _list(l.get("views", []), MAX_COLUMNS)
             parsed_views = []
             for v in views:
@@ -400,12 +420,21 @@ def _compare_column(diffs, lst, ec, ac, list_names, allow_unknown):
         elif (ec["lookup_list"] not in (ac["lookup_names"] or [ac["lookup_list"]])) or ac["lookup_field"] != ec["lookup_field"]:
             diffs.append(_d("diff", "LOOKUP_TARGET_MISMATCH", lst, col, expected_list=ec["lookup_list"], expected_field=ec["lookup_field"],
                             actual_list=ac["lookup_list"], actual_field=ac["lookup_field"]))
+    if ec["type"] == "Calculated":
+        for prop, code in (("formula", "CALCULATED_FORMULA_MISMATCH"),
+                           ("output_type", "CALCULATED_OUTPUT_TYPE_MISMATCH"),
+                           ("field_ref", "CALCULATED_FIELD_REF_MISMATCH")):
+            if ac[prop] is None:
+                diffs.append(_d(unknown, code.replace("_MISMATCH", "_UNVERIFIABLE"), lst, col))
+            elif ac[prop] != ec[prop]:
+                diffs.append(_d("diff", code, lst, col, expected=ec[prop], actual=ac[prop]))
 
 
 # ------------------------------------------------------------------ fix plan (additive / settings only)
 def _spec(ec):
     return {"type": ec["type"], "required": ec["required"], "indexed": ec["indexed"], "unique": ec["unique"],
-            "choices": ec["choices"], "default": ec["default"], "lookupList": ec["lookup_list"], "lookupField": ec["lookup_field"]}
+            "choices": ec["choices"], "default": ec["default"], "lookupList": ec["lookup_list"], "lookupField": ec["lookup_field"],
+            "formula": ec["formula"], "outputType": ec["output_type"], "fieldRef": ec["field_ref"]}
 
 
 def build_fix_plan(expected, diffs, meta):

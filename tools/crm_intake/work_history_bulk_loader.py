@@ -36,7 +36,7 @@ def load_fields(schema_path: Path = SCHEMA) -> Dict[str, dict]:
     data = json.loads(Path(schema_path).read_text(encoding="utf-8-sig"))
     for lst in data["lists"]:
         if lst["internalName"] == LIST_NAME:
-            return {f["internalName"]: f for f in lst["fields"]}
+            return {f["internalName"]: f for f in lst["fields"] if f["type"] != "Calculated"}
     raise KeyError(LIST_NAME)
 
 

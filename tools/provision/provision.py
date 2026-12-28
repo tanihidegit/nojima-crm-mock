@@ -20,7 +20,9 @@ import urllib.parse
 
 DEMO_SITE_SEGMENT = "nojima-crm-mock"
 FIELD_TYPES = {"Text", "Note", "Choice", "MultiChoice", "DateTime", "Number", "Currency",
-               "Lookup", "Boolean", "User"}
+               "Lookup", "Boolean", "User", "Calculated"}
+CALCULATED_OUTPUT_TYPES = {"Text", "Number", "Currency", "DateTime", "Boolean"}
+CALCULATED_REFERENCE_TYPES = {"Text", "Note", "Choice", "DateTime", "Number", "Currency", "Boolean"}
 BUILTIN_FIELDS = {"Title", "ID", "Created", "Modified", "Author", "Editor",
                   "LinkTitle"}
 NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,31}$")
@@ -278,6 +280,29 @@ def validate_schema(schema):
                     raise SchemaError("%s.%s: Lookup cannot be unique" % (n, fn))
             elif f.get("lookupList") or f.get("lookupField"):
                 raise SchemaError("%s.%s: lookup props only valid for Lookup" % (n, fn))
+            if t == "Calculated":
+                formula, output_type, field_refs = f.get("formula"), f.get("outputType"), f.get("fieldRef")
+                if (not isinstance(formula, str) or not formula.strip()
+                        or any(ord(ch) < 32 for ch in formula)):
+                    raise SchemaError("%s.%s: Calculated requires a formula" % (n, fn))
+                if output_type not in CALCULATED_OUTPUT_TYPES:
+                    raise SchemaError("%s.%s: Calculated outputType is invalid" % (n, fn))
+                if (not isinstance(field_refs, list) or not field_refs
+                        or not all(isinstance(ref, str) and NAME_RE.match(ref) for ref in field_refs)
+                        or len({ref.lower() for ref in field_refs}) != len(field_refs)):
+                    raise SchemaError("%s.%s: Calculated fieldRef must be unique field internal names" % (n, fn))
+                known_fields = {name.lower(): x for x in fields if isinstance(x, dict)
+                                for name in (x.get("internalName"),) if isinstance(name, str)}
+                if any(ref.lower() not in known_fields for ref in field_refs):
+                    raise SchemaError("%s.%s: Calculated fieldRef is not in this list" % (n, fn))
+                if any(ref.lower() == fn.lower() for ref in field_refs):
+                    raise SchemaError("%s.%s: Calculated cannot reference itself" % (n, fn))
+                if any(known_fields[ref.lower()].get("type") not in CALCULATED_REFERENCE_TYPES for ref in field_refs):
+                    raise SchemaError("%s.%s: Calculated fieldRef has an unsupported field type" % (n, fn))
+                if f.get("required") or f.get("unique") or f.get("indexed"):
+                    raise SchemaError("%s.%s: Calculated cannot be required, unique, or indexed" % (n, fn))
+            elif any(key in f for key in ("formula", "outputType", "fieldRef")):
+                raise SchemaError("%s.%s: calculated props only valid for Calculated" % (n, fn))
         indexed = [f["internalName"] for f in fields if f.get("indexed") or f.get("unique")]
         if len(indexed) > MAX_INDEXED_COLUMNS:
             raise SchemaError("%s: %d indexed columns exceeds the SharePoint limit of %d"
@@ -345,6 +370,10 @@ def _field(f):
     if f["type"] == "Lookup":
         d["lookupList"] = f["lookupList"]
         d["lookupField"] = f["lookupField"]
+    if f["type"] == "Calculated":
+        d["formula"] = f["formula"]
+        d["outputType"] = f["outputType"]
+        d["fieldRef"] = list(f["fieldRef"])
     # Value constraints the executor can enforce server-side (Number min/max, Text maxLength).
     # Note maxLength stays a client-side contract: SharePoint multi-line text has no length attribute.
     for key in ("min", "max"):
@@ -400,9 +429,13 @@ def build_plan(schema, selected_lists=None):
     for l in ordered:
         add(action="create_list", list=l["internalName"], title=l["name"],
             template="genericList")
-    for l in ordered:  # plain fields first, so lookup targets exist
+    for l in ordered:  # ordinary fields first, so calculated references exist
         for f in l.get("fields", []):
-            if f["type"] != "Lookup":
+            if f["type"] not in ("Lookup", "Calculated"):
+                add(action="add_field", list=l["internalName"], field=_field(f))
+    for l in ordered:  # calculated fields only after all referenced ordinary fields
+        for f in l.get("fields", []):
+            if f["type"] == "Calculated":
                 add(action="add_field", list=l["internalName"], field=_field(f))
     for l in ordered:  # lookups once every list and plain field exists
         for f in l.get("fields", []):

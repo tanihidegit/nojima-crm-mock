@@ -414,7 +414,7 @@ class GraphClient(Client):
         spec = {f["internalName"]: f for f in self._schema[list_name]["fields"]}
         ok = (type(fields) is dict and type(lookups) is dict and type(row_hash) is str
               and type(fields.get("Title")) is str and fields.get(KEY_COLUMN[list_name]) == key
-              and all(type(k) is str and (k == "Title" or (k in spec and spec[k]["type"] != "Lookup")) for k in fields)
+              and all(type(k) is str and (k == "Title" or (k in spec and spec[k]["type"] not in ("Lookup", "Calculated"))) for k in fields)
               and all(type(v) in (str, int) for v in fields.values()))
         for name, ref in (lookups.items() if type(lookups) is dict else ()):
             ok = ok and name in spec and spec[name]["type"] == "Lookup" and type(ref) is tuple and len(ref) == 2 \
@@ -460,6 +460,8 @@ class GraphClient(Client):
         fields = {"Title": got.get("Title") or ""}
         for f in self._schema[list_name]["fields"]:
             n = f["internalName"]
+            if f["type"] == "Calculated":
+                continue
             if f["type"] == "Lookup":
                 rid = got.get(n + "LookupId")
                 if rid not in (None, ""):

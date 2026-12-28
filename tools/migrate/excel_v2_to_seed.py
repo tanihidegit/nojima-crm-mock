@@ -95,7 +95,7 @@ def _schema_choice(schema, token):
 
 def _headers(schema, list_name):
     fields = next(x for x in schema["lists"] if x["internalName"] == list_name)["fields"]
-    return ["Title"] + [f["internalName"] for f in fields]
+    return ["Title"] + [f["internalName"] for f in fields if f["type"] != "Calculated"]
 
 
 def _require_config(config):

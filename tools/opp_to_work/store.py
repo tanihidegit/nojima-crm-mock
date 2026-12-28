@@ -394,6 +394,26 @@ class SandboxStore:
         return store
 
     # --------------------------------------------------------- validation
+    def _refresh_calculated_fields(self, list_name: str, item: Dict[str, Any]) -> None:
+        """Emulate the configured SharePoint calculated field for offline acceptance tests."""
+        for fname, fdef in self.fields_by_list[list_name].items():
+            if fdef["type"] != "Calculated":
+                continue
+            if (list_name, fname, fdef.get("formula"), fdef.get("outputType"), fdef.get("fieldRef")) != (
+                "WorkHistory", "CompletionFiscalYear",
+                '=IF(完成引渡日="","",YEAR(完成引渡日)-IF(MONTH(完成引渡日)<4,1,0))', "Number", ["CompletedOn"],
+            ):
+                raise SchemaViolationError("CALCULATED_DEFINITION_UNSUPPORTED", f"{list_name}.{fname}")
+            completed_on = item.get("CompletedOn")
+            if not completed_on:
+                item[fname] = None
+                continue
+            try:
+                completed = datetime.fromisoformat(str(completed_on).replace("Z", "+00:00")) if "T" in str(completed_on) else datetime.strptime(str(completed_on), "%Y-%m-%d")
+            except ValueError as exc:
+                raise SchemaViolationError("FIELD_TYPE", f"{list_name}.CompletedOn") from exc
+            item[fname] = completed.year - (1 if completed.month < 4 else 0)
+
     def _validate_item_payload(
         self,
         list_name: str,
@@ -452,7 +472,7 @@ class SandboxStore:
                         datetime.strptime(val, "%Y-%m-%d")
                 except ValueError as exc:
                     raise SchemaViolationError("FIELD_TYPE", f"{list_name}.{fname}") from exc
-            elif ftype in ("Number", "Currency"):
+            elif ftype in ("Number", "Currency") or (ftype == "Calculated" and fdef.get("outputType") in ("Number", "Currency")):
                 try:
                     num = _parse_number(val)
                 except (ValueError, InvalidOperation) as exc:
@@ -546,6 +566,8 @@ class SandboxStore:
         }
         for fname, fdef in self.fields_by_list[list_name].items():
             if fname in fields:
+                if fdef["type"] == "Calculated":
+                    continue  # Existing DTO clones may contain it; SharePoint ignores calculated writes.
                 val = fields[fname]
                 if fdef["type"] in ("Number", "Currency") and val not in (None, ""):
                     val = _parse_number(val)
@@ -556,6 +578,8 @@ class SandboxStore:
                                  if fdef["type"] == "DateTime" and default == "[today]" else default)
             else:
                 record[fname] = None
+
+        self._refresh_calculated_fields(list_name, record)
 
         # Check for unknown keys passed by caller.
         extra = set(fields) - ({"Title"} | set(self.fields_by_list[list_name]))
@@ -610,6 +634,9 @@ class SandboxStore:
         extra = set(patch) - ({"Title"} | set(self.fields_by_list[list_name]))
         if extra:
             raise SchemaViolationError("FIELD_UNKNOWN", f"{list_name}: {sorted(extra)}")
+        for fname in patch:
+            if fname != "Title" and self.fields_by_list[list_name][fname]["type"] == "Calculated":
+                raise SchemaViolationError("FIELD_READ_ONLY", f"{list_name}.{fname}")
 
         candidate = copy.deepcopy(current)
         for k, v in patch.items():
@@ -620,6 +647,8 @@ class SandboxStore:
                 if fdef["type"] in ("Number", "Currency") and v not in (None, ""):
                     v = _parse_number(v)
                 candidate[k] = copy.deepcopy(v) if v != "" else None
+
+        self._refresh_calculated_fields(list_name, candidate)
 
         etag_num = int(current["_etag"].strip('"')) + 1
         candidate["_etag"] = f'"{etag_num}"'

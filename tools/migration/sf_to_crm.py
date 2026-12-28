@@ -65,13 +65,14 @@ class MigrationError(Exception):
 
 
 def load_schema(schema_path=DEFAULT_SCHEMA):
-    """lists.json を読み取り専用で読み、{List: {"columns": [...], "choices": {col: set}}} を返す。"""
+    """lists.json を読み取り専用で読み、書込み可能な列だけを返す。"""
     data = json.loads(Path(schema_path).read_text(encoding="utf-8"))
     out = {}
     for lst in data["lists"]:
-        cols = ["Title"] + [f["internalName"] for f in lst["fields"]]
+        fields = {f["internalName"]: f for f in lst["fields"]}
+        cols = ["Title"] + [f["internalName"] for f in lst["fields"] if f["type"] != "Calculated"]
         choices = {f["internalName"]: set(f["choices"]) for f in lst["fields"] if f["type"] == "Choice"}
-        out[lst["internalName"]] = {"columns": cols, "choices": choices}
+        out[lst["internalName"]] = {"columns": cols, "choices": choices, "fields": fields}
     return out
 
 
@@ -313,14 +314,16 @@ def convert(rows, schema, value_map=None, run_id="SF-DRYRUN-001"):
             ("PlannerName", r.get("Planner__c", "")), ("DesignerName", r.get("Designer__c", "")),
             ("AfterServiceStatus", mapped["AfterServiceStatus"]), ("AfterCompletedOn", dates["AfterCompletedOn"]),
             ("Opportunity", ""), ("OpportunityCode", ""),  # 過去取込は元商談Lookupなし（商談→工事遷移フロー専用列）
-            ("AssignedToPerson", ""), ("PlannerPerson", ""), ("DesignerPerson", ""), ("CompletionFiscalYear", ""),
+            ("AssignedToPerson", ""), ("PlannerPerson", ""), ("DesignerPerson", ""),
         ]))
 
     outputs = {"CustomersV1": customers, "Properties": properties, "WorkHistory": work_rows}
     # 出力列が schema と一致することを保証（schema 側の列増減を検知）
     for lname, lrows in outputs.items():
         for row in lrows:
-            if list(row.keys()) != schema[lname]["columns"]:
+            writable_columns = [col for col in schema[lname]["columns"]
+                                if col == "Title" or schema[lname]["fields"][col]["type"] != "Calculated"]
+            if list(row.keys()) != writable_columns:
                 raise MigrationError("OUTPUT_COLUMNS_MISMATCH", lname)
 
     counts["customers"], counts["properties"], counts["work_history"] = len(customers), len(properties), len(work_rows)
@@ -505,7 +508,9 @@ def write_outputs(out_dir, outputs, report, schema, overwrite=False, payments=No
     out_dir.mkdir(parents=True, exist_ok=True)
     write_csv(out_dir / OUT_CUSTOMERS, schema["CustomersV1"]["columns"], outputs["CustomersV1"])
     write_csv(out_dir / OUT_PROPERTIES, schema["Properties"]["columns"], outputs["Properties"])
-    write_csv(out_dir / OUT_WORK, schema["WorkHistory"]["columns"], outputs["WorkHistory"])
+    work_columns = [col for col in schema["WorkHistory"]["columns"]
+                    if col == "Title" or schema["WorkHistory"]["fields"][col]["type"] != "Calculated"]
+    write_csv(out_dir / OUT_WORK, work_columns, outputs["WorkHistory"])
     (out_dir / OUT_REPORT).write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n",
                                       encoding="utf-8", newline="\n")
     if payments is not None:

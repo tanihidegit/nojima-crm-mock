@@ -73,7 +73,8 @@ def step_loader_format(root, ctx):
     for fn, (lname, key) in LIST_OF.items():
         header, rows, _ = loader.read_csv(ctx["mig_out"] / fn)
         fields = lists[lname]["fields"]
-        if header != ["Title"] + [f["internalName"] for f in fields]:
+        writable_fields = [f for f in fields if f["type"] != "Calculated"]
+        if header != ["Title"] + [f["internalName"] for f in writable_fields]:
             problems.append(f"{lname}: ヘッダ不一致")
             continue
         counts[lname] = len(rows)
@@ -87,7 +88,7 @@ def step_loader_format(root, ctx):
             seen.add(k)
             if not (row.get("Title") or "").strip():
                 problems.append(f"{lname} row#{i}: Title空")
-            for f in fields:
+            for f in writable_fields:
                 v = (row.get(f["internalName"]) or "").strip()
                 if not v:
                     if f["required"] and f["internalName"] not in PENDING_BLANK:
@@ -115,6 +116,10 @@ def simple_snapshot(lists_json):
             for k in ("default", "lookupList", "lookupField"):
                 if f.get(k) is not None:
                     c[k] = f[k]
+            if f["type"] == "Calculated":
+                c["formula"] = f["formula"]
+                c["outputType"] = f["outputType"]
+                c["fieldRef"] = list(f["fieldRef"])
             cols.append(c)
         out.append({"internalName": l["internalName"], "columns": cols})
     return {"format": "simple", "lists": out}

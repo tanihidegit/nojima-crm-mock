@@ -41,7 +41,8 @@ param(
     [Parameter(Mandatory = $true, ParameterSetName = 'MultiChoiceXmlOnly')][switch]$TestMultiChoiceXml,
     [Parameter(Mandatory = $true, ParameterSetName = 'DateTimeXmlOnly')][switch]$TestDateTimeXml,
     [Parameter(Mandatory = $true, ParameterSetName = 'ConstraintXmlOnly')][switch]$TestConstraintXml,
-    [Parameter(Mandatory = $true, ParameterSetName = 'ChoiceXmlOnly')][Parameter(Mandatory = $true, ParameterSetName = 'MultiChoiceXmlOnly')][Parameter(Mandatory = $true, ParameterSetName = 'DateTimeXmlOnly')][Parameter(Mandatory = $true, ParameterSetName = 'ConstraintXmlOnly')][psobject]$TestField,
+    [Parameter(Mandatory = $true, ParameterSetName = 'CalculatedXmlOnly')][switch]$TestCalculatedXml,
+    [Parameter(Mandatory = $true, ParameterSetName = 'ChoiceXmlOnly')][Parameter(Mandatory = $true, ParameterSetName = 'MultiChoiceXmlOnly')][Parameter(Mandatory = $true, ParameterSetName = 'DateTimeXmlOnly')][Parameter(Mandatory = $true, ParameterSetName = 'ConstraintXmlOnly')][Parameter(Mandatory = $true, ParameterSetName = 'CalculatedXmlOnly')][psobject]$TestField,
     [Parameter(Mandatory = $true, ParameterSetName = 'RedirectGuardOnly')][switch]$TestRedirectGuard,
     [Parameter(Mandatory = $true, ParameterSetName = 'RedirectGuardOnly')][string]$TestTargetUrl,
     [Parameter(Mandatory = $true, ParameterSetName = 'RedirectGuardOnly')][string]$TestFinalUrl,
@@ -90,6 +91,19 @@ function Get-DateTimeFieldXml {
         ([string][bool]$Field.required).ToUpperInvariant()
 }
 
+function Get-CalculatedFieldXml {
+    param([Parameter(Mandatory = $true)]$Field)
+    $refs = @($Field.fieldRef | ForEach-Object {
+        '<FieldRef Name="{0}" />' -f [System.Security.SecurityElement]::Escape([string]$_)
+    }) -join ''
+    return '<Field Type="Calculated" DisplayName="{0}" Name="{1}" StaticName="{1}" ResultType="{2}" ReadOnly="TRUE"><Formula>{3}</Formula><FieldRefs>{4}</FieldRefs></Field>' -f `
+        [System.Security.SecurityElement]::Escape($Field.displayName), `
+        $Field.internalName, `
+        $Field.outputType, `
+        [System.Security.SecurityElement]::Escape($Field.formula), `
+        $refs
+}
+
 function Get-ConstrainedFieldXml {
     # Number min/max and Text maxLength are only expressible through field XML attributes,
     # so constrained fields go through Add-PnPFieldFromXml (same pattern as Choice/DateTime).
@@ -131,6 +145,9 @@ if ($PSCmdlet.ParameterSetName -eq 'DateTimeXmlOnly') {
 }
 if ($PSCmdlet.ParameterSetName -eq 'ConstraintXmlOnly') {
     return (Get-ConstrainedFieldXml -Field $TestField)
+}
+if ($PSCmdlet.ParameterSetName -eq 'CalculatedXmlOnly') {
+    return (Get-CalculatedFieldXml -Field $TestField)
 }
 
 $scriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
@@ -190,8 +207,17 @@ function Read-StrictUtf8 {
 $script:NameRx = '^[A-Za-z][A-Za-z0-9_]{0,31}$'
 function Assert-PlanValues {
     param($Steps)
-    $types = @('Text', 'Note', 'Choice', 'MultiChoice', 'DateTime', 'Number', 'Currency', 'Lookup', 'Boolean', 'User')
+    $types = @('Text', 'Note', 'Choice', 'MultiChoice', 'DateTime', 'Number', 'Currency', 'Lookup', 'Boolean', 'User', 'Calculated')
     $builtin = @('Title', 'ID', 'Created', 'Modified', 'Author', 'Editor', 'LinkTitle')
+    $calculatedFields = @{}
+    foreach ($candidate in $Steps) {
+        if ($candidate.action -eq 'add_field' -and $candidate.PSObject.Properties['list'] -and
+            $candidate.PSObject.Properties['field'] -and $candidate.field -is [psobject] -and
+            $candidate.field.PSObject.Properties['internalName'] -and $candidate.field.PSObject.Properties['type'] -and
+            $candidate.field.type -eq 'Calculated') {
+            $calculatedFields[(([string]$candidate.list).ToLowerInvariant() + '|' + ([string]$candidate.field.internalName).ToLowerInvariant())] = $true
+        }
+    }
     foreach ($s in $Steps) {
         if ($s.PSObject.Properties['list'] -and $s.list -cnotmatch $script:NameRx) { throw 'PLAN_INVALID_LIST_NAME' }
         if ($s.PSObject.Properties['title'] -and ([string]$s.title -match '[\x00-\x1f]' -or ([string]$s.title).Length -gt 255 -or [string]::IsNullOrWhiteSpace($s.title))) { throw 'Plan value rejected (list title)' }
@@ -199,6 +225,8 @@ function Assert-PlanValues {
             $f = $s.field
             if ($s.action -eq 'set_index') {
                 if ([string]$f -cnotmatch $script:NameRx) { throw 'PLAN_INVALID_INDEX_FIELD' }
+                $calculatedKey = ([string]$s.list).ToLowerInvariant() + '|' + ([string]$f).ToLowerInvariant()
+                if ($calculatedFields.ContainsKey($calculatedKey)) { throw 'PLAN_CALCULATED_INDEX_FORBIDDEN' }
             }
             else {
                 if ([string]$f.internalName -cnotmatch $script:NameRx) { throw 'PLAN_INVALID_FIELD_NAME' }
@@ -258,6 +286,22 @@ function Assert-PlanValues {
                     if ($f.PSObject.Properties['default'] -and $null -ne $f.default -and [string]$f.default -ne '[today]') {
                         throw 'PLAN_DATETIME_DEFAULT_NOT_TODAY'
                     }
+                }
+                elseif ($f.type -eq 'Calculated') {
+                    if (-not $f.PSObject.Properties['formula'] -or $f.formula -isnot [string] -or [string]::IsNullOrWhiteSpace([string]$f.formula) -or [string]$f.formula -match '[\x00-\x1f]' -or
+                        -not $f.PSObject.Properties['outputType'] -or @('Text', 'Number', 'Currency', 'DateTime', 'Boolean') -cnotcontains [string]$f.outputType -or
+                        -not $f.PSObject.Properties['fieldRef'] -or $f.fieldRef -is [string] -or -not ($f.fieldRef -is [System.Collections.IEnumerable]) -or @($f.fieldRef).Count -eq 0) {
+                        throw 'PLAN_INVALID_CALCULATED_FIELD'
+                    }
+                    $seenRefs = @{}
+                    foreach ($ref in @($f.fieldRef)) {
+                        if ($ref -isnot [string] -or [string]$ref -cnotmatch $script:NameRx -or $seenRefs.ContainsKey(([string]$ref).ToLowerInvariant())) { throw 'PLAN_INVALID_CALCULATED_FIELD' }
+                        $seenRefs[([string]$ref).ToLowerInvariant()] = $true
+                    }
+                    if ($f.PSObject.Properties['default'] -or
+                        ($f.PSObject.Properties['required'] -and $f.required) -or
+                        ($f.PSObject.Properties['unique'] -and $f.unique) -or
+                        ($f.PSObject.Properties['indexed'] -and $f.indexed)) { throw 'PLAN_INVALID_CALCULATED_FIELD' }
                 }
                 else {
                     if ($f.PSObject.Properties['default'] -and $null -ne $f.default) {
@@ -696,6 +740,10 @@ foreach ($s in $steps) {
             }
             elseif ($f.type -eq 'DateTime' -and $f.PSObject.Properties['default'] -and [string]$f.default -eq '[today]') {
                 $xml = Get-DateTimeFieldXml -Field $f
+                Add-PnPFieldFromXml -List (Resolve-ListRef $s.list) -FieldXml $xml | Out-Null
+            }
+            elseif ($f.type -eq 'Calculated') {
+                $xml = Get-CalculatedFieldXml -Field $f
                 Add-PnPFieldFromXml -List (Resolve-ListRef $s.list) -FieldXml $xml | Out-Null
             }
             elseif (Test-FieldHasConstraint -Field $f) {

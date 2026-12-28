@@ -277,6 +277,17 @@ class Planner(unittest.TestCase):
         self.assertEqual(order, sorted(order))
         self.assertTrue(all(s["onExists"] == "skip" for s in steps))
 
+    def test_calculated_fields_are_planned_after_all_ordinary_fields(self):
+        s = schema()
+        fields = s["lists"][1]["fields"]
+        fields.insert(1, {"internalName": "CustomerYear", "displayName": "Customer year", "type": "Calculated",
+                          "required": False, "indexed": False, "unique": False,
+                          "formula": "=YEAR([CustomerCode])", "outputType": "Number", "fieldRef": ["CustomerCode"]})
+        plan = p.build_plan(s)
+        added = [step for step in plan["steps"] if step["action"] == "add_field"]
+        calculated = next(step for step in added if step["field"]["type"] == "Calculated")
+        self.assertGreater(calculated["seq"], max(step["seq"] for step in added if step["field"]["type"] not in ("Lookup", "Calculated")))
+
     def test_idempotent_plan(self):
         a = json.dumps(p.build_plan(schema()), sort_keys=True)
         b = json.dumps(p.build_plan(schema()), sort_keys=True)
@@ -361,6 +372,25 @@ class SchemaValidation(unittest.TestCase):
             target["fields"][0]["internalName"] = invalid
             with self.subTest(value=invalid), self.assertRaises(p.SchemaError):
                 p.validate_schema(bad)
+
+    def test_calculated_validation_rejects_indexes_invalid_refs_and_control_input(self):
+        def calculated(s):
+            s["lists"][1]["fields"].append({"internalName": "CustomerYear", "displayName": "Customer year", "type": "Calculated",
+                                                "required": False, "indexed": False, "unique": False,
+                                                "formula": "=YEAR([CustomerCode])", "outputType": "Number", "fieldRef": ["CustomerCode"]})
+            return s["lists"][1]["fields"][-1]
+        cases = (
+            lambda s: calculated(s).update(indexed=True),
+            lambda s: calculated(s).update(formula="=1\n2"),
+            lambda s: calculated(s).update(fieldRef=["CustomerCode", "customercode"]),
+            lambda s: calculated(s).update(fieldRef=["CustomerYear"]),
+            lambda s: calculated(s).update(fieldRef=["Owner"]),
+        )
+        for mutate in cases:
+            with self.subTest(mutate=mutate), self.assertRaises(p.SchemaError):
+                s = schema()
+                mutate(s)
+                p.validate_schema(s)
 
     def test_validation_and_plan_do_not_mutate_input_schema(self):
         original = schema()
@@ -707,6 +737,22 @@ class ExecutorPowerShellExecutionTests(unittest.TestCase):
         self.assertIn('Format="DateOnly"', out)
         self.assertIn('<Default>[today]</Default>', out)
 
+    def test_xml_command_construction_for_calculated_field(self):
+        ps_script = os.path.join(HERE, "Invoke-Provision.ps1")
+        code = (
+            f"$f = [pscustomobject]@{{ internalName='CompletionFiscalYear'; displayName='竣工年度'; "
+            f"type='Calculated'; required=$false; formula='=IF(完成引渡日=\"\",\"\",YEAR(完成引渡日)-IF(MONTH(完成引渡日)<4,1,0))'; "
+            f"outputType='Number'; fieldRef=@('CompletedOn') }}; "
+            f"& '{ps_script}' -TestCalculatedXml -TestField $f"
+        )
+        res = self._run_ps(["-Command", code])
+        self.assertEqual(res.returncode, 0, res.stderr)
+        out = res.stdout.strip()
+        self.assertIn('<Field Type="Calculated"', out)
+        self.assertIn('ResultType="Number"', out)
+        self.assertIn('<FieldRef Name="CompletedOn" />', out)
+        self.assertIn('<Formula>=IF(完成引渡日=&quot;&quot;,&quot;&quot;,YEAR(完成引渡日)-IF(MONTH(完成引渡日)&lt;4,1,0))</Formula>', out)
+
     def test_xml_command_construction_escapes_special_characters(self):
         ps_script = os.path.join(HERE, "Invoke-Provision.ps1")
         code = (
@@ -742,6 +788,31 @@ class ExecutorPowerShellExecutionTests(unittest.TestCase):
             self.assertIn("DRY-RUN", res.stdout)
             self.assertIn("Deals.Stage (default=[REDACTED])", res.stdout)
             self.assertNotIn("default=Lead", res.stdout)
+
+    def test_lists_json_calculated_plan_dry_run_and_calculated_index_rejection(self):
+        ps_script = os.path.join(HERE, "Invoke-Provision.ps1")
+        full = load_pr30_schema(REPO_ROOT)
+        with tempfile.TemporaryDirectory() as d:
+            allow_fp = os.path.join(d, "allow.txt")
+            plan_fp = os.path.join(d, "plan.json")
+            with open(allow_fp, "w", encoding="utf-8") as f:
+                f.write("https://contoso.sharepoint.com/sites/nojima-crm-sandbox\n")
+            with open(plan_fp, "w", encoding="utf-8") as f:
+                json.dump(p.build_plan(full, ["WorkHistory"]), f, ensure_ascii=False)
+            args = ["-File", ps_script, "-PlanPath", plan_fp, "-TargetSiteUrl", SANDBOX, "-AllowlistPath", allow_fp,
+                    "-Lists", "WorkHistory"]
+            res = self._run_ps(args)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertIn("WorkHistory.CompletionFiscalYear", res.stdout)
+            with open(plan_fp, encoding="utf-8") as f:
+                plan = json.load(f)
+            plan["steps"].append({"seq": len(plan["steps"]) + 1, "action": "set_index", "list": "WorkHistory",
+                                  "field": "CompletionFiscalYear", "unique": False, "onExists": "skip"})
+            with open(plan_fp, "w", encoding="utf-8") as f:
+                json.dump(plan, f, ensure_ascii=False)
+            res = self._run_ps(args)
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn("PLAN_CALCULATED_INDEX_FORBIDDEN", res.stderr)
 
     def test_redirect_guard_rejects_demo_other_tenant_and_accepts_normalized_same_url(self):
         ps_script = os.path.join(HERE, "Invoke-Provision.ps1")
