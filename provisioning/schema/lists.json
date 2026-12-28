@@ -297,6 +297,22 @@
           "choices": [],
           "lookupList": null,
           "lookupField": null
+        },
+        {
+          "internalName": "BusinessDivision",
+          "displayName": "事業区分",
+          "type": "Choice",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "建設",
+            "ドッグラン",
+            "建設・ドッグラン"
+          ],
+          "default": "建設",
+          "lookupList": null,
+          "lookupField": null
         }
       ],
       "views": [
@@ -310,7 +326,8 @@
             "CustomerStatus",
             "SalesRep",
             "Area",
-            "LastContactOn"
+            "LastContactOn",
+            "BusinessDivision"
           ],
           "rowLimit": 5000
         },
@@ -320,6 +337,18 @@
           "fields": [
             "CustomerId",
             "Title",
+            "CustomerStatus",
+            "SalesRep"
+          ],
+          "rowLimit": 5000
+        },
+        {
+          "name": "事業区分別",
+          "query": "<GroupBy Collapse=\"TRUE\"><FieldRef Name=\"BusinessDivision\"/></GroupBy><OrderBy><FieldRef Name=\"CustomerId\"/></OrderBy>",
+          "fields": [
+            "CustomerId",
+            "Title",
+            "BusinessDivision",
             "CustomerStatus",
             "SalesRep"
           ],
@@ -4626,6 +4655,200 @@
             "IsActive",
             "SortOrder",
             "Notes"
+          ],
+          "rowLimit": 100
+        }
+      ]
+    },
+    {
+      "name": "ペット情報",
+      "internalName": "PetInfo",
+      "template": "genericList",
+      "fields": [
+        {
+          "internalName": "PetId",
+          "displayName": "ペットID",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": true,
+          "choices": [],
+          "autoNumber": {
+            "prefix": "PET-",
+            "width": 4,
+            "mode": "tenant-adapter-retry-required",
+            "retryLimit": 3
+          },
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Customer",
+          "displayName": "顧客",
+          "type": "Lookup",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": "CustomersV1",
+          "lookupField": "CustomerId"
+        },
+        {
+          "internalName": "CustomerCode",
+          "displayName": "顧客ID",
+          "type": "Text",
+          "required": true,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "PetName",
+          "displayName": "ペット名",
+          "type": "Text",
+          "required": true,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "BirthDate",
+          "displayName": "生年月日",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Gender",
+          "displayName": "性別",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "オス",
+            "メス"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "BreedCategory",
+          "displayName": "犬種の種別",
+          "type": "Choice",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "超小型犬",
+            "小型犬",
+            "中型犬",
+            "大型犬",
+            "超大型犬"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "BreedName",
+          "displayName": "犬種名",
+          "type": "Text",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "RabiesVaccinationDate",
+          "displayName": "狂犬病ワクチン接種日",
+          "type": "DateTime",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "MixedVaccinationDate",
+          "displayName": "混合ワクチン接種日",
+          "type": "DateTime",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Notes",
+          "displayName": "備考",
+          "type": "Note",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "SalesforceId",
+          "displayName": "Salesforce ID",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "RunId",
+          "displayName": "実行ID",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        }
+      ],
+      "views": [
+        {
+          "name": "顧客別ペット一覧",
+          "query": "<OrderBy><FieldRef Name=\"CustomerCode\"/></OrderBy>",
+          "fields": [
+            "PetId",
+            "Title",
+            "Customer",
+            "PetName",
+            "BreedCategory",
+            "BreedName",
+            "Gender"
+          ],
+          "rowLimit": 100
+        },
+        {
+          "name": "ワクチン接種管理",
+          "query": "<OrderBy><FieldRef Name=\"RabiesVaccinationDate\"/></OrderBy>",
+          "fields": [
+            "PetId",
+            "Title",
+            "Customer",
+            "PetName",
+            "RabiesVaccinationDate",
+            "MixedVaccinationDate"
           ],
           "rowLimit": 100
         }

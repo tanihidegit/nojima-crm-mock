@@ -510,6 +510,22 @@
           "choices": [],
           "lookupList": null,
           "lookupField": null
+        },
+        {
+          "internalName": "BusinessDivision",
+          "displayName": "事業区分",
+          "type": "Choice",
+          "required": false,
+          "indexed": true,
+          "unique": false,
+          "choices": [
+            "建設",
+            "ドッグラン",
+            "建設・ドッグラン"
+          ],
+          "default": "建設",
+          "lookupList": null,
+          "lookupField": null
         }
       ],
       "views": [
@@ -523,7 +539,8 @@
             "CustomerStatus",
             "SalesRep",
             "Area",
-            "LastContactOn"
+            "LastContactOn",
+            "BusinessDivision"
           ],
           "rowLimit": 5000
         },
@@ -533,6 +550,18 @@
           "fields": [
             "CustomerId",
             "Title",
+            "CustomerStatus",
+            "SalesRep"
+          ],
+          "rowLimit": 5000
+        },
+        {
+          "name": "事業区分別",
+          "query": "<GroupBy Collapse=\"TRUE\"><FieldRef Name=\"BusinessDivision\"/></GroupBy><OrderBy><FieldRef Name=\"CustomerId\"/></OrderBy>",
+          "fields": [
+            "CustomerId",
+            "Title",
+            "BusinessDivision",
             "CustomerStatus",
             "SalesRep"
           ],

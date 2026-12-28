@@ -1667,5 +1667,34 @@ class SalesforceTraceabilityProvisionPlanTest(unittest.TestCase):
             self.assertEqual(False, indexes[("CustomerImportLedger", idx_col)], idx_col)
 
 
+class DogrunPetInfoProvisionPlanTest(unittest.TestCase):
+    """Scoped provisioning plan for CustomersV1.BusinessDivision + PetInfo stays strictly additive."""
+
+    @classmethod
+    def setUpClass(cls):
+        with open(os.path.join(REPO_ROOT, "provisioning", "schema", "lists.json"), encoding="utf-8-sig") as f:
+            cls.schema = json.load(f)
+        cls.plan = p.build_plan(cls.schema, ["PetInfo"])
+
+    def test_pet_info_plan_is_additive_with_expected_indexes_and_lookup(self):
+        self.assertFalse(self.plan["destructive"])
+        self.assertEqual({"CustomersV1"}, set(self.plan["scope"]["dependencyOnlyLists"]))
+        self.assertTrue(all(s["onExists"] == "skip" for s in self.plan["steps"]))
+        fields = {s["field"]["internalName"]: s["field"]
+                  for s in self.plan["steps"] if s["action"] == "add_field" and s["list"] == "PetInfo"}
+        indexes = {s["field"]: s["unique"]
+                   for s in self.plan["steps"] if s["action"] == "set_index" and s["list"] == "PetInfo"}
+        schema_fields = {f["internalName"]: f for l in self.schema["lists"] if l["internalName"] == "PetInfo" for f in l["fields"]}
+        self.assertEqual(13, len(fields))
+        self.assertEqual(("Text", True), (fields["PetId"]["type"], fields["PetId"]["required"]))
+        self.assertEqual(("CustomersV1", "CustomerId"), (fields["Customer"]["lookupList"], fields["Customer"]["lookupField"]))
+        self.assertEqual({"prefix": "PET-", "width": 4, "mode": "tenant-adapter-retry-required", "retryLimit": 3},
+                         schema_fields["PetId"]["autoNumber"])
+        self.assertEqual(True, indexes["PetId"])
+        self.assertEqual(False, indexes["RabiesVaccinationDate"])
+        self.assertEqual(False, indexes["SalesforceId"])
+        self.assertNotIn("SalesforceExternalId", fields)
+
+
 if __name__ == "__main__":
     unittest.main()
