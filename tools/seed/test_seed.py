@@ -304,6 +304,17 @@ class SeedTests(unittest.TestCase):
         self.assertTrue(sample_status & set(gen.PRE_CONSTRUCTION))
         self.assertTrue(sample_status & set(gen.IN_CONSTRUCTION))
 
+    def test_committed_work_history_completion_fiscal_years(self):
+        with open(SAMPLE / "work_history.csv", encoding="utf-8-sig", newline="") as fh:
+            rows = list(csv.DictReader(fh))
+        for row in rows:
+            if not row["CompletedOn"]:
+                expected = ""
+            else:
+                completed = date.fromisoformat(row["CompletedOn"])
+                expected = f"{completed.year - (1 if completed.month < 4 else 0)}年度"
+            self.assertEqual(expected, row["CompletionFiscalYear"], row["WorkId"])
+
     def test_properties_built_age_band_schema_calculation_and_sample(self):
         pf = {f["internalName"]: f for f in LISTS["Properties"]["fields"]}
         band = pf["BuiltAgeBand"]

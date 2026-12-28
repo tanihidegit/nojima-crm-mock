@@ -188,7 +188,10 @@ class CleanMatchTests(Base):
     def test_the_committed_schema_has_the_expected_shape(self):
         m = model()
         self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService", "Vendors", "SubcontractAssignments", "Payments", "MonthlyPaymentsSnapshot", "MonthlyPaymentsSnapshotLine", "CustomerImportLedger", "PropertyEquipment", "PropertyInspection", "Contracts", "OpportunityCategoryMaster", "InternalStaffMaster"], [l["name"] for l in m])
-        self.assertEqual(268, sum(len(l["columns"]) for l in m))  # latest main plus additive high schema extensions
+        self.assertEqual(269, sum(len(l["columns"]) for l in m))  # latest main plus additive high schema extensions
+        self.assertEqual(("Text", False, True), (find(m, "WorkHistory", "CompletionFiscalYear")["type"],
+                                                    find(m, "WorkHistory", "CompletionFiscalYear")["required"],
+                                                    find(m, "WorkHistory", "CompletionFiscalYear")["indexed"]))
         payments = listof(m, "Payments")
         self.assertEqual(("Lookup", False, True, "Opportunities", "OpportunityId"),
                          (find(m, "Payments", "Opportunity")["type"], find(m, "Payments", "Opportunity")["required"],
@@ -199,6 +202,13 @@ class CleanMatchTests(Base):
                                                    find(m, "Payments", "OpportunityCode")["indexed"]))
         self.assertFalse(find(m, "Payments", "Amount")["required"])
         self.assertEqual(["Opportunity自動", "手動", "過去取込"], find(m, "Payments", "Source")["choices"])
+
+    def test_completion_fiscal_year_missing_is_detected(self):
+        m = model()
+        listof(m, "WorkHistory")["columns"].remove(find(m, "WorkHistory", "CompletionFiscalYear"))
+        code, found, _ = self.codes(m)
+        self.assertEqual(1, code)
+        self.assertTrue(self.has(found, "COLUMN_MISSING"))
 
     def test_pre_concierge_role_snapshot_gets_additive_add_choices_fix_plan(self):
         for fmt in RENDERERS:

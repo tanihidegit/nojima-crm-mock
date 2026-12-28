@@ -55,6 +55,7 @@ class TestDefaults(unittest.TestCase):
         w = out["WorkHistory"][0]
         self.assertEqual((w["WorkClass"], w["WorkStatus"], w["Source"]), ("通常", "図面確定", "過去取込"))
         self.assertEqual(w["Amount"], "")
+        self.assertEqual(w["CompletionFiscalYear"], "")
         self.assertEqual(w["RunId"], "SF-DRYRUN-001")
 
     def test_customer_status_never_auto_set(self):

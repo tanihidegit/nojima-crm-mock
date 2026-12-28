@@ -246,12 +246,13 @@
       "isPublic": true,
       "purpose": "工事状況(WorkStatus) 8フェーズでグループ化する非既定パブリックボードビュー（旧称: 工事状況別ボード、Item #50/#53）。WorkId非表示・PropertyCode/CustomerCodeカード表面リンク対応。",
       "fields": [
-        "PropertyCode",
         "Title",
         "CustomerCode",
         "Customer",
         "Property",
+        "PropertyCode",
         "WorkType",
+        "Amount",
         "AssignedTo",
         "StartDate",
         "CompletedOn",
@@ -322,6 +323,40 @@
       ],
       "rowLimit": 100,
       "note": "2年経過の自動非表示: 引き渡し完了(WorkStatus=引き渡し)かつ完成日(CompletedOn)が730日より前の工事を除外。データは削除せず、全件表示は「全件表示(アーカイブ含む)」ビューで確認する。"
+    },
+    {
+      "name": "引渡し年度別",
+      "status": "PROPOSED",
+      "viewType": "board",
+      "isPublic": true,
+      "purpose": "引き渡し済み工事を竣工年度(CompletionFiscalYear)でグループ化するボードビュー。2026年度＝2026年4月〜2027年3月。",
+      "fields": [
+        "Title",
+        "CustomerCode",
+        "Customer",
+        "Property",
+        "PropertyCode",
+        "WorkType",
+        "Amount",
+        "CompletedOn",
+        "CompletionFiscalYear",
+        "WorkStatus"
+      ],
+      "filters": [
+        {
+          "field": "WorkStatus",
+          "op": "Eq",
+          "value": "引き渡し"
+        }
+      ],
+      "groupBy": "CompletionFiscalYear",
+      "orderBy": [
+        {
+          "field": "CompletedOn",
+          "ascending": false
+        }
+      ],
+      "rowLimit": 100
     },
     {
       "name": "全件表示(アーカイブ含む)",

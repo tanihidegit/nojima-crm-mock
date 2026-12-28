@@ -532,7 +532,7 @@
       "urlName": "Lists/WorkHistory",
       "keyField": "WorkId",
       "keyPattern": "^W[0-9]{4,}$",
-      "select": "Id,Title,WorkId,Customer/Id,Customer/CustomerId,CustomerCode,Property/Id,Property/PropertyId,PropertyCode,ContractCode,WorkClass,WorkType,StartDate,CompletedOn,WorkStatus,Amount,AssignedTo,Source,SalesRecordedOn,RunId,OpportunityPhase,OpportunityExpectedCloseOn,ContractStatus,ContractSignedOn,PlannerName,DesignerName,AfterServiceStatus,AfterCompletedOn,Opportunity/Id,Opportunity/OpportunityId,OpportunityCode,AssignedToPerson/Id,AssignedToPerson/Title,PlannerPerson/Id,PlannerPerson/Title,DesignerPerson/Id,DesignerPerson/Title",
+      "select": "Id,Title,WorkId,Customer/Id,Customer/CustomerId,CustomerCode,Property/Id,Property/PropertyId,PropertyCode,ContractCode,WorkClass,WorkType,StartDate,CompletedOn,WorkStatus,Amount,AssignedTo,Source,SalesRecordedOn,RunId,OpportunityPhase,OpportunityExpectedCloseOn,ContractStatus,ContractSignedOn,PlannerName,DesignerName,AfterServiceStatus,AfterCompletedOn,Opportunity/Id,Opportunity/OpportunityId,OpportunityCode,AssignedToPerson/Id,AssignedToPerson/Title,PlannerPerson/Id,PlannerPerson/Title,DesignerPerson/Id,DesignerPerson/Title,CompletionFiscalYear",
       "expand": "Customer,Property,Opportunity,AssignedToPerson,PlannerPerson,DesignerPerson",
       "fields": [
         {
@@ -865,6 +865,16 @@
           "type": "User",
           "required": false,
           "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "name": "CompletionFiscalYear",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
           "unique": false,
           "choices": [],
           "lookupList": null,

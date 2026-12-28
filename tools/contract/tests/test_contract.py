@@ -601,6 +601,7 @@ ADDED_COLUMNS = [
     ("WorkHistory", "DesignerName", "Text", True, []),
     ("WorkHistory", "AfterServiceStatus", "Choice", False, ["対応不要", "対応中", "完了", "再訪予定"]),
     ("WorkHistory", "AfterCompletedOn", "DateTime", False, []),
+    ("WorkHistory", "CompletionFiscalYear", "Text", True, []),
     ("CustomersV1", "LastContactNote", "Note", False, []),
     ("Properties", "BuiltAgeBand", "Choice", True, ["1ヶ月点検", "1年点検", "2年点検", "10年点検", "20年点検", "20年以上", "未実施", "要望なし"]),
 ]
@@ -647,7 +648,7 @@ class SalesforceRetirePhase1SchemaTests(unittest.TestCase):
     def test_views_are_unchanged(self):
         self.assertEqual(["顧客検索", "ステータス別"], [v["name"] for v in self.lists["CustomersV1"]["views"]])
         self.assertEqual(["顧客別物件"], [v["name"] for v in self.lists["Properties"]["views"]])
-        self.assertEqual(["顧客別工事履歴", "進行中の工事"], [v["name"] for v in self.lists["WorkHistory"]["views"]])
+        self.assertEqual(["顧客別工事履歴", "進行中の工事", "引渡し年度別"], [v["name"] for v in self.lists["WorkHistory"]["views"]])
 
     def test_pr89_columns_are_still_defined(self):
         w = {f["internalName"]: f for f in self.lists["WorkHistory"]["fields"]}
@@ -737,7 +738,7 @@ class ActivityLogsTests(unittest.TestCase):
         doc = json.loads(C.SCHEMA_PATH.read_text(encoding="utf-8-sig"))
         self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService", "Vendors", "SubcontractAssignments", "Payments", "MonthlyPaymentsSnapshot", "MonthlyPaymentsSnapshotLine", "CustomerImportLedger", "PropertyEquipment", "PropertyInspection", "Contracts", "OpportunityCategoryMaster", "InternalStaffMaster"], [l["internalName"] for l in doc["lists"]])
         by = {l["internalName"]: l for l in doc["lists"]}
-        self.assertEqual({"CustomersV1": 24, "Properties": 22, "WorkHistory": 29, "ActivityLogs": 11,
+        self.assertEqual({"CustomersV1": 24, "Properties": 22, "WorkHistory": 30, "ActivityLogs": 11,
                           "Opportunities": 24, "AfterService": 21, "Vendors": 16, "SubcontractAssignments": 14, "Payments": 20,
                           "MonthlyPaymentsSnapshot": 11, "MonthlyPaymentsSnapshotLine": 12, "CustomerImportLedger": 21, "PropertyEquipment": 12, "PropertyInspection": 12, "Contracts": 12, "OpportunityCategoryMaster": 3, "InternalStaffMaster": 4},
                          {name: len(lst["fields"]) for name, lst in by.items()})
@@ -1090,12 +1091,17 @@ class WorkHistoryViewUnificationTests(unittest.TestCase):
 
     def test_workhistory_views_hide_workid_and_lead_with_property_code(self):
         by_name = {v["name"]: v for v in self.wh["views"]}
-        self.assertEqual({"顧客別工事履歴", "進行中の工事"}, set(by_name))
+        self.assertEqual({"顧客別工事履歴", "進行中の工事", "引渡し年度別"}, set(by_name))
         for name, view in by_name.items():
             fields = view["fields"]
             self.assertNotIn("WorkId", fields, name)
-            self.assertEqual("PropertyCode", fields[0], name)
             self.assertIn("Property", fields, name)
+        for name in ("顧客別工事履歴", "進行中の工事"):
+            self.assertEqual("PropertyCode", by_name[name]["fields"][0], name)
+        self.assertEqual(
+            ["Title", "CustomerCode", "Customer", "Property", "PropertyCode", "WorkType", "Amount", "CompletedOn", "CompletionFiscalYear", "WorkStatus"],
+            by_name["引渡し年度別"]["fields"],
+        )
 
 
 class AfterServiceContractTests(unittest.TestCase):
