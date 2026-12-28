@@ -104,6 +104,7 @@ SUITES = [
     Suite(name="powerapps_equipment_spec", path="tools/powerapps/tests/test_equipment_spec_check.py", min_tests=3),
     Suite(name="powerapps_linkage_title", path="tools/powerapps/tests/test_linkage_title_check.py", min_tests=11),
     Suite(name="powerapps_id_generation", path="tools/powerapps/tests/test_id_generation_check.py", min_tests=3),
+    Suite(name="powerapps_contract_registration", path="tools/powerapps/tests/test_contract_registration_check.py", min_tests=6),
     Suite(name="powerapps_auto_linkage", path="tools/powerapps/tests/test_auto_linkage_flow.py", min_tests=3),
     Suite(name="opp_lifecycle_acceptance", path="tools/opp_to_work/tests/test_opportunity_lifecycle_acceptance.py", min_tests=5),
     Suite(name="sandbox_client_watchdog", path="tools/sandbox_client/tests/test_watchdog.py", min_tests=9),
