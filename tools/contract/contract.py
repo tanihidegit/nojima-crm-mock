@@ -187,7 +187,7 @@ def _check_value(f, v, strict_choices):
     elif t == "DateTime":
         if type(v) is not str or not DATE_RE.fullmatch(v):
             raise ContractError("FIELD_TYPE")
-    elif t in ("Number", "Currency"):
+    elif t in ("Number", "Currency") or (t == "Calculated" and f.get("outputType") in ("Number", "Currency")):
         if not _num(v):
             raise ContractError("FIELD_TYPE")
         if v < f.get("min", v) or v > f.get("max", v):
@@ -671,7 +671,7 @@ def build_contract():
                        "fields": [dict({"name": f["internalName"], "type": f["type"], "required": f["required"], "indexed": f["indexed"],
                                         "unique": f["unique"], "choices": f["choices"], "lookupList": f["lookupList"],
                                         "lookupField": f["lookupField"]},
-                                       **{k: f[k] for k in ("min", "max", "maxLength") if k in f})   # optional limits, only where declared
+                                       **{k: f[k] for k in ("min", "max", "maxLength", "formula", "outputType", "fieldRef") if k in f})   # optional limits, only where declared
                                   for f in l["fields"].values()]}
     return {"contractVersion": 1, "schemaVersion": 1, "limits": {"defaultTop": DEFAULT_TOP, "maxTop": MAX_TOP, "maxPages": MAX_PAGES,
                                                                  "maxSearchLength": MAX_SEARCH_LEN},

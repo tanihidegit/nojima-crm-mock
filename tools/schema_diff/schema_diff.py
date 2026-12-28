@@ -28,7 +28,7 @@ MAX_DEPTH = 24
 MAX_LISTS, MAX_COLUMNS, MAX_STR, MAX_CHOICES = 200, 1000, 2000, 1000
 MAX_INDEXED_COLUMNS, MAX_VIEW_LOOKUP_PERSON_COLUMNS = 20, 12
 EXIT_OK, EXIT_DIFF, EXIT_INVALID = 0, 1, 2
-TYPES = {"Text", "Note", "Choice", "MultiChoice", "DateTime", "Number", "Currency", "Lookup", "Boolean", "User"}
+TYPES = {"Text", "Note", "Choice", "MultiChoice", "DateTime", "Number", "Currency", "Lookup", "Boolean", "User", "Calculated"}
 BUILTIN = {"Title", "ID", "Created", "Modified", "Author", "Editor", "ContentType", "ContentTypeId", "Attachments", "LinkTitle",
            "LinkTitleNoMenu", "Edit", "DocIcon", "ItemChildCount", "FolderChildCount", "AppAuthor", "AppEditor", "ComplianceAssetId",
            "_UIVersionString", "_ColorTag", "_ComplianceFlags", "_ComplianceTag", "_ComplianceTagWrittenTime", "_ComplianceTagUserId",
@@ -192,7 +192,9 @@ def _graph_type(c):
     t = c.get("text")
     if type(t) is dict:
         return "Note" if t.get("allowMultipleLines") is True else "Text"
-    for facet in ("calculated", "hyperlinkOrPicture", "thumbnail", "term", "geolocation", "contentApprovalStatus"):
+    if type(c.get("calculated")) is dict:
+        return "Calculated"
+    for facet in ("hyperlinkOrPicture", "thumbnail", "term", "geolocation", "contentApprovalStatus"):
         if type(c.get(facet)) is dict:
             return "Other:" + facet
     return "Other:unknown"

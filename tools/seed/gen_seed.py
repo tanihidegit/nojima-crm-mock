@@ -110,7 +110,7 @@ HEADERS = {
                      "WorkClass", "WorkType", "StartDate", "CompletedOn", "WorkStatus", "Amount",
                      "AssignedTo", "Source", "SalesRecordedOn", "RunId",
                      "OpportunityPhase", "OpportunityExpectedCloseOn", "ContractStatus", "ContractSignedOn",
-                     "PlannerName", "DesignerName", "AfterServiceStatus", "AfterCompletedOn", "AssignedToPerson", "PlannerPerson", "DesignerPerson", "CompletionFiscalYear"],
+                     "PlannerName", "DesignerName", "AfterServiceStatus", "AfterCompletedOn", "AssignedToPerson", "PlannerPerson", "DesignerPerson"],
     "activity_logs": ["Title", "ActivityType", "ActivityDateTime", "AssignedTo", "CustomerId", "WorkId",
                       "DurationMinutes", "Summary", "NextActionDate", "NextActionNote", "Outcome", "ErrorCode"],
     "after_service": ["Title", "AfterServiceId", "CustomerCode", "PropertyCode", "RelatedWorkCode",

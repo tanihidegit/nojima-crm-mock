@@ -106,6 +106,8 @@ def render_graph(m, drop_keys=()):
                 d["currency"] = {"locale": "ja-JP"}
             elif t == "Boolean":
                 d["boolean"] = {}
+            elif t == "Calculated":
+                d["calculated"] = {}
             elif t == "User":
                 d["personOrGroup"] = {}
             elif t.startswith("Other:"):
@@ -189,7 +191,7 @@ class CleanMatchTests(Base):
         m = model()
         self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService", "Vendors", "SubcontractAssignments", "Payments", "MonthlyPaymentsSnapshot", "MonthlyPaymentsSnapshotLine", "CustomerImportLedger", "PropertyEquipment", "PropertyInspection", "Contracts", "OpportunityCategoryMaster", "InternalStaffMaster", "PetInfo"], [l["name"] for l in m])
         self.assertEqual(329, sum(len(l["columns"]) for l in m))  # latest main plus additive high schema extensions
-        self.assertEqual(("Text", False, True), (find(m, "WorkHistory", "CompletionFiscalYear")["type"],
+        self.assertEqual(("Calculated", False, True), (find(m, "WorkHistory", "CompletionFiscalYear")["type"],
                                                     find(m, "WorkHistory", "CompletionFiscalYear")["required"],
                                                     find(m, "WorkHistory", "CompletionFiscalYear")["indexed"]))
         payments = listof(m, "Payments")

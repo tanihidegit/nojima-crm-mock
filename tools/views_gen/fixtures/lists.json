@@ -942,13 +942,18 @@
         {
           "internalName": "CompletionFiscalYear",
           "displayName": "竣工年度",
-          "type": "Text",
+          "type": "Calculated",
           "required": false,
           "indexed": true,
           "unique": false,
           "choices": [],
           "lookupList": null,
-          "lookupField": null
+          "lookupField": null,
+          "formula": "=IF(完成引渡日=\"\",\"\",YEAR(完成引渡日)-IF(MONTH(完成引渡日)<4,1,0))",
+          "outputType": "Number",
+          "fieldRef": [
+            "CompletedOn"
+          ]
         }
       ],
       "views": [

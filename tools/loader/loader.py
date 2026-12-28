@@ -136,7 +136,7 @@ def validate(schema_path=DEFAULT_SCHEMA, sample_dir=DEFAULT_SAMPLE, use_dq=None)
         except (OSError, UnicodeDecodeError, csv.Error):
             findings.append(("CSV_UNREADABLE", name, "-"))
             continue
-        expected = ["Title"] + [f["internalName"] for f in lists[name]["fields"]]
+        expected = ["Title"] + [f["internalName"] for f in lists[name]["fields"] if f["type"] != "Calculated"]
         if header != expected:
             findings.append(("HEADER_MISMATCH", name, "-"))
             continue
@@ -179,6 +179,8 @@ def validate(schema_path=DEFAULT_SCHEMA, sample_dir=DEFAULT_SAMPLE, use_dq=None)
                 findings.append(("PII_PATTERN", name, label))
             fields, lookups = {"Title": row.get("Title") or ""}, {}
             for f in lists[name]["fields"]:
+                if f["type"] == "Calculated":
+                    continue  # SharePoint calculates this read-only value server-side.
                 n = f["internalName"]
                 v = (row.get(n) or "").strip()
                 if f["type"] == "Lookup":

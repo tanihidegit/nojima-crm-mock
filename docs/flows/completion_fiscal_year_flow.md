@@ -1,44 +1,32 @@
-# 竣工年度自動設定フロー
+# 竣工年度の計算列実装記録
 
-対象リスト: `WorkHistory`（工事履歴）  
-更新列: `CompletedOn`（完成引渡日）、`CompletionFiscalYear`（竣工年度）
+対象リスト: `WorkHistory`（工事履歴）
+対象フィールド: `CompletionFiscalYear`（竣工年度）
+フィールド内部名: `_x4f1a__x8a08__x5e74__x5ea6_`
+フィールド GUID: `697a8e50-b5b5-45fa-97e7-29dafb10c9fb`
 
-## 目的
+## 実装方式
 
-完成引渡日の変更に合わせて、竣工年度を `YYYY年度` 形式で自動更新する。年度は 4 月 1 日から翌年 3 月 31 日までとし、たとえば 2027-01-15 は `2026年度`、2027-04-01 は `2027年度` とする。
+竣工年度は SharePoint の計算列（Calculated column）で算出する。Power Automate フローは使用しない。
 
-## Power Automate の構成
+参照フィールドは完成引渡日 `CompletedOn`（表示名: 完成引渡日）である。4 月始まりの会計年度として、完成引渡日が 1 月から 3 月の場合は前年の年度を、それ以外の場合は当年の年度を返す。完成引渡日が空欄の場合は空欄を返す。
 
-1. SharePoint のトリガー **項目が作成または変更されたとき** を使用する。サイト、リスト名 `WorkHistory` を指定する。
-2. **項目またはファイルの変更を取得する (プロパティのみ)** を追加し、ID はトリガーの `ID`、Since はトリガーの `Trigger Window Start Token` を指定する。
-3. 条件 **Has Column Changed: CompletedOn** が `true` の場合だけ後続処理を実行する。これにより `CompletionFiscalYear` 自身の更新で再実行しない。
-4. `CompletedOn` が空の場合は、**項目の更新** で `CompletionFiscalYear` を空文字列にする。
-5. `CompletedOn` がある場合は、次の式を Compose（または項目の更新の `CompletionFiscalYear`）に設定する。`CompletedOn` は日本時間で判定する。
+```text
+=IF(完成引渡日="","",YEAR(完成引渡日)-IF(MONTH(完成引渡日)<4,1,0))
+```
 
-   ```text
-   if(
-     greaterOrEquals(
-       int(formatDateTime(convertTimeZone(triggerBody()?['CompletedOn'], 'UTC', 'Tokyo Standard Time'), 'MM')),
-       4
-     ),
-     concat(formatDateTime(convertTimeZone(triggerBody()?['CompletedOn'], 'UTC', 'Tokyo Standard Time'), 'yyyy'), '年度'),
-     concat(
-       string(sub(int(formatDateTime(convertTimeZone(triggerBody()?['CompletedOn'], 'UTC', 'Tokyo Standard Time'), 'yyyy')), 1)),
-       '年度'
-     )
-   )
-   ```
+計算結果の型は数値（整数の年度）とする。
 
-6. **項目の更新** で同じ ID の `CompletionFiscalYear` に Compose の出力を設定する。必須列があるテナントでは、それらの既存値も更新アクションへ渡す。
+## 経緯
+
+当初は Power Automate フロー「竣工年度自動設定」による自動設定を設計していた。その後、完成引渡日を参照する SharePoint の計算列のみで要件を満たせると判明したため、計算列へ実装を変更し、Power Automate フローは削除済みである。
 
 ## 確認項目
 
-| CompletedOn | 期待する CompletionFiscalYear |
+| 完成引渡日 | 期待する竣工年度 |
 | --- | --- |
 | 空欄 | 空欄 |
-| 2026-03-31 | 2025年度 |
-| 2026-04-01 | 2026年度 |
-| 2027-01-15 | 2026年度 |
-| 2027-04-01 | 2027年度 |
-
-フローを保存後、上記の 5 ケースを別レコードまたは検証用レコードで確認する。`CompletionFiscalYear` のみを手動更新した場合に年度計算が再実行されないことも確認する。
+| 2026-03-31 | 2025 |
+| 2026-04-01 | 2026 |
+| 2027-01-15 | 2026 |
+| 2027-04-01 | 2027 |

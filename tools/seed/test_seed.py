@@ -25,7 +25,7 @@ spec = importlib.util.spec_from_file_location("gen_seed", Path(__file__).resolve
 gen = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gen)
 
-TYPES = {"Text", "Note", "Choice", "MultiChoice", "DateTime", "Number", "Currency", "Lookup", "Boolean", "User"}
+TYPES = {"Text", "Note", "Choice", "MultiChoice", "DateTime", "Number", "Currency", "Lookup", "Boolean", "User", "Calculated"}
 FIELD_KEYS = {"internalName", "displayName", "type", "required", "indexed", "unique", "choices", "lookupList", "lookupField"}
 LIMIT_KEYS = {"min", "max", "maxLength"}  # optional value limits (ActivityLogs only)
 AUTO_NUMBER_KEYS = {"prefix", "width", "mode", "retryLimit"}
@@ -53,7 +53,9 @@ class SchemaTests(unittest.TestCase):
             self.assertLessEqual(sum(1 for f in l["fields"] if f["indexed"]), 20, "index limit 20")
             for f in l["fields"]:
                 field_keys = set(f) - LIMIT_KEYS
-                self.assertIn(field_keys - {"autoNumber"}, (FIELD_KEYS, FIELD_KEYS | {"default"}), f["internalName"])
+                expected_keys = (FIELD_KEYS | {"formula", "outputType", "fieldRef"}
+                                 if f["type"] == "Calculated" else FIELD_KEYS)
+                self.assertIn(field_keys - {"autoNumber"}, (expected_keys, expected_keys | {"default"}), f["internalName"])
                 if set(f) & LIMIT_KEYS:
                     self.assertIn(l["internalName"], ("ActivityLogs", "Opportunities", "CustomerImportLedger"), "limits are new-list only (existing columns are untouched)")
                 self.assertRegex(f["internalName"], NAME_RE)
@@ -304,16 +306,17 @@ class SeedTests(unittest.TestCase):
         self.assertTrue(sample_status & set(gen.PRE_CONSTRUCTION))
         self.assertTrue(sample_status & set(gen.IN_CONSTRUCTION))
 
-    def test_committed_work_history_completion_fiscal_years(self):
+    def test_completion_fiscal_year_is_a_calculated_column_not_seeded(self):
+        field = {f["internalName"]: f for f in LISTS["WorkHistory"]["fields"]}["CompletionFiscalYear"]
+        self.assertEqual("Calculated", field["type"])
+        self.assertEqual('=IF(完成引渡日="","",YEAR(完成引渡日)-IF(MONTH(完成引渡日)<4,1,0))', field["formula"])
+        self.assertEqual("Number", field["outputType"])
+        self.assertEqual(["CompletedOn"], field["fieldRef"])
+        self.assertNotIn("CompletionFiscalYear", gen.HEADERS["work_history"])
         with open(SAMPLE / "work_history.csv", encoding="utf-8-sig", newline="") as fh:
             rows = list(csv.DictReader(fh))
-        for row in rows:
-            if not row["CompletedOn"]:
-                expected = ""
-            else:
-                completed = date.fromisoformat(row["CompletedOn"])
-                expected = f"{completed.year - (1 if completed.month < 4 else 0)}年度"
-            self.assertEqual(expected, row["CompletionFiscalYear"], row["WorkId"])
+        self.assertTrue(rows)
+        self.assertNotIn("CompletionFiscalYear", rows[0])
 
     def test_properties_built_age_band_schema_calculation_and_sample(self):
         pf = {f["internalName"]: f for f in LISTS["Properties"]["fields"]}

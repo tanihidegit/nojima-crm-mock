@@ -90,6 +90,19 @@ function Get-DateTimeFieldXml {
         ([string][bool]$Field.required).ToUpperInvariant()
 }
 
+function Get-CalculatedFieldXml {
+    param([Parameter(Mandatory = $true)]$Field)
+    $refs = @($Field.fieldRef | ForEach-Object {
+        '<FieldRef Name="{0}" />' -f [System.Security.SecurityElement]::Escape([string]$_)
+    }) -join ''
+    return '<Field Type="Calculated" DisplayName="{0}" Name="{1}" StaticName="{1}" ResultType="{2}" ReadOnly="TRUE"><Formula>{3}</Formula><FieldRefs>{4}</FieldRefs></Field>' -f `
+        [System.Security.SecurityElement]::Escape($Field.displayName), `
+        $Field.internalName, `
+        $Field.outputType, `
+        [System.Security.SecurityElement]::Escape($Field.formula), `
+        $refs
+}
+
 function Get-ConstrainedFieldXml {
     # Number min/max and Text maxLength are only expressible through field XML attributes,
     # so constrained fields go through Add-PnPFieldFromXml (same pattern as Choice/DateTime).
@@ -190,7 +203,7 @@ function Read-StrictUtf8 {
 $script:NameRx = '^[A-Za-z][A-Za-z0-9_]{0,31}$'
 function Assert-PlanValues {
     param($Steps)
-    $types = @('Text', 'Note', 'Choice', 'MultiChoice', 'DateTime', 'Number', 'Currency', 'Lookup', 'Boolean', 'User')
+    $types = @('Text', 'Note', 'Choice', 'MultiChoice', 'DateTime', 'Number', 'Currency', 'Lookup', 'Boolean', 'User', 'Calculated')
     $builtin = @('Title', 'ID', 'Created', 'Modified', 'Author', 'Editor', 'LinkTitle')
     foreach ($s in $Steps) {
         if ($s.PSObject.Properties['list'] -and $s.list -cnotmatch $script:NameRx) { throw 'PLAN_INVALID_LIST_NAME' }
@@ -258,6 +271,17 @@ function Assert-PlanValues {
                     if ($f.PSObject.Properties['default'] -and $null -ne $f.default -and [string]$f.default -ne '[today]') {
                         throw 'PLAN_DATETIME_DEFAULT_NOT_TODAY'
                     }
+                }
+                elseif ($f.type -eq 'Calculated') {
+                    if (-not $f.PSObject.Properties['formula'] -or [string]::IsNullOrWhiteSpace([string]$f.formula) -or
+                        -not $f.PSObject.Properties['outputType'] -or @('Text', 'Number', 'Currency', 'DateTime', 'Boolean') -cnotcontains [string]$f.outputType -or
+                        -not $f.PSObject.Properties['fieldRef'] -or $f.fieldRef -is [string] -or -not ($f.fieldRef -is [System.Collections.IEnumerable]) -or @($f.fieldRef).Count -eq 0) {
+                        throw 'PLAN_INVALID_CALCULATED_FIELD'
+                    }
+                    foreach ($ref in @($f.fieldRef)) {
+                        if ([string]$ref -cnotmatch $script:NameRx) { throw 'PLAN_INVALID_CALCULATED_FIELD' }
+                    }
+                    if ($f.required -or $f.unique) { throw 'PLAN_INVALID_CALCULATED_FIELD' }
                 }
                 else {
                     if ($f.PSObject.Properties['default'] -and $null -ne $f.default) {
@@ -696,6 +720,10 @@ foreach ($s in $steps) {
             }
             elseif ($f.type -eq 'DateTime' -and $f.PSObject.Properties['default'] -and [string]$f.default -eq '[today]') {
                 $xml = Get-DateTimeFieldXml -Field $f
+                Add-PnPFieldFromXml -List (Resolve-ListRef $s.list) -FieldXml $xml | Out-Null
+            }
+            elseif ($f.type -eq 'Calculated') {
+                $xml = Get-CalculatedFieldXml -Field $f
                 Add-PnPFieldFromXml -List (Resolve-ListRef $s.list) -FieldXml $xml | Out-Null
             }
             elseif (Test-FieldHasConstraint -Field $f) {

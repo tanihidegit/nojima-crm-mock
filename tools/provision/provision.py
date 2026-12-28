@@ -20,7 +20,8 @@ import urllib.parse
 
 DEMO_SITE_SEGMENT = "nojima-crm-mock"
 FIELD_TYPES = {"Text", "Note", "Choice", "MultiChoice", "DateTime", "Number", "Currency",
-               "Lookup", "Boolean", "User"}
+               "Lookup", "Boolean", "User", "Calculated"}
+CALCULATED_OUTPUT_TYPES = {"Text", "Number", "Currency", "DateTime", "Boolean"}
 BUILTIN_FIELDS = {"Title", "ID", "Created", "Modified", "Author", "Editor",
                   "LinkTitle"}
 NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,31}$")
@@ -278,6 +279,23 @@ def validate_schema(schema):
                     raise SchemaError("%s.%s: Lookup cannot be unique" % (n, fn))
             elif f.get("lookupList") or f.get("lookupField"):
                 raise SchemaError("%s.%s: lookup props only valid for Lookup" % (n, fn))
+            if t == "Calculated":
+                formula, output_type, field_refs = f.get("formula"), f.get("outputType"), f.get("fieldRef")
+                if not isinstance(formula, str) or not formula.strip():
+                    raise SchemaError("%s.%s: Calculated requires a formula" % (n, fn))
+                if output_type not in CALCULATED_OUTPUT_TYPES:
+                    raise SchemaError("%s.%s: Calculated outputType is invalid" % (n, fn))
+                if (not isinstance(field_refs, list) or not field_refs
+                        or not all(isinstance(ref, str) and NAME_RE.match(ref) for ref in field_refs)
+                        or len({ref.lower() for ref in field_refs}) != len(field_refs)):
+                    raise SchemaError("%s.%s: Calculated fieldRef must be unique field internal names" % (n, fn))
+                known_fields = {x.get("internalName", "").lower() for x in fields if isinstance(x, dict)}
+                if any(ref.lower() not in known_fields for ref in field_refs):
+                    raise SchemaError("%s.%s: Calculated fieldRef is not in this list" % (n, fn))
+                if f.get("required") or f.get("unique"):
+                    raise SchemaError("%s.%s: Calculated cannot be required or unique" % (n, fn))
+            elif any(key in f for key in ("formula", "outputType", "fieldRef")):
+                raise SchemaError("%s.%s: calculated props only valid for Calculated" % (n, fn))
         indexed = [f["internalName"] for f in fields if f.get("indexed") or f.get("unique")]
         if len(indexed) > MAX_INDEXED_COLUMNS:
             raise SchemaError("%s: %d indexed columns exceeds the SharePoint limit of %d"
@@ -345,6 +363,10 @@ def _field(f):
     if f["type"] == "Lookup":
         d["lookupList"] = f["lookupList"]
         d["lookupField"] = f["lookupField"]
+    if f["type"] == "Calculated":
+        d["formula"] = f["formula"]
+        d["outputType"] = f["outputType"]
+        d["fieldRef"] = list(f["fieldRef"])
     # Value constraints the executor can enforce server-side (Number min/max, Text maxLength).
     # Note maxLength stays a client-side contract: SharePoint multi-line text has no length attribute.
     for key in ("min", "max"):
