@@ -1,0 +1,1869 @@
+scrContractRegister As screen:
+    BackgroundImage: |
+        =""
+    ContentLanguage: =""
+    CopilotContext: |-
+        ={ ScreenName: Self.Name }
+    CopilotPromptSuggestions: =[]
+    Fill: =Color.White
+    LoadingSpinnerColor: =RGBA(56, 96, 178, 1)
+    OnVisible: |-
+        =Refresh(契約);
+        If(
+            varContractFormMode = "edit" && !IsBlank(varSelectedContract),
+            With(
+                {_cur: Coalesce(LookUp(契約, ID = varSelectedContract.ID), varSelectedContract)},
+                Set(varSelectedContract, _cur);
+                Set(varSavedContract, _cur);
+                Set(varClientRequestId, _cur.ClientRequestId);
+                Set(varPendingVersion, _cur.バージョン番号);
+                Set(varPendingModified, _cur.更新日時);
+                Set(varPendingContractId, _cur.ContractId);
+                Set(varRecoveryState, Coalesce(_cur.採番回復状態.Value, If(StartsWith(_cur.ContractId, "CT-"), "Completed", "Pending")));
+                Set(varRecoveryMessage, "契約（" & Coalesce(_cur.ContractId, "-") & "）を閲覧・編集モードで表示しています。変更後は「契約を更新」を押してください。")
+            );
+            EditForm(Form3);
+            ResetForm(Form3),
+            Set(varContractFormMode, "new");
+            If(IsBlank(varClientRequestId), Set(varClientRequestId, Text(GUID())));
+            If(IsBlank(varRecoveryState), Set(varRecoveryState, "Idle"));
+            Set(varRecoveryMessage, "");
+            NewForm(Form3);
+            ResetForm(Form3)
+        )
+
+    Form3 As form:
+        AcceptsFocus: =false
+        DataSource: =契約
+        DefaultMode: =If(varContractFormMode = "edit", FormMode.Edit, FormMode.New)
+        Height: =900
+        Item: =If(varContractFormMode = "edit", Coalesce(varSavedContract, varSelectedContract), Blank())
+        X: =40
+        Y: =40
+        ZIndex: =1
+
+        タイトル_DataCard1 As typedDataCard.textualEditCard:
+            AutoHeight: =true
+            BorderStyle: =BorderStyle.Solid
+            BorderThickness: =0
+            ContentLanguage: =""
+            DataField: ="Title"
+            Default: =ThisItem.タイトル
+            DisplayMode: =Parent.DisplayMode
+            DisplayName: =DataSourceInfo([@契約],DataSourceInfo.DisplayName,タイトル)
+            Fill: =RGBA(0, 0, 0, 0)
+            Height: =90
+            LayoutHeight: =0
+            LayoutWidth: =0
+            LayoutX: =0
+            LayoutY: =0
+            maximumHeight: =7680
+            maximumWidth: =1366
+            MaxLength: =DataSourceInfo([@契約], DataSourceInfo.MaxLength, タイトル)
+            minimumHeight: =20
+            minimumWidth: =20
+            Required: =false
+            Update: =DataCardValue13.Text
+            Visible: =true
+            Width: =266
+            WidthFit: =false
+            X: =0
+            Y: =0
+            ZIndex: =1
+
+            DataCardKey22 As label:
+                AutoHeight: =true
+                BorderColor: =RGBA(0, 0, 0, 1)
+                Color: =RGBA(0, 18, 107, 1)
+                Height: =34
+                Text: =Parent.DisplayName
+                Width: =Parent.Width - 60
+                Wrap: =false
+                X: =30
+                Y: =10
+                ZIndex: =1
+
+            DataCardValue13 As text:
+                BorderColor: =If(IsBlank(Parent.Error), Parent.BorderColor, Color.Red)
+                Default: =Parent.Default
+                DelayOutput: =true
+                DisplayMode: =Parent.DisplayMode
+                HintText: =""
+                MaxLength: =Parent.MaxLength
+                PaddingLeft: =5
+                RadiusBottomLeft: =0
+                RadiusBottomRight: =0
+                RadiusTopLeft: =0
+                RadiusTopRight: =0
+                Tooltip: =Parent.DisplayName
+                Width: =Parent.Width - 60
+                X: =30
+                Y: =DataCardKey22.Y + DataCardKey22.Height + 5
+                ZIndex: =2
+
+            ErrorMessage22 As label:
+                AutoHeight: =true
+                BorderColor: =RGBA(0, 0, 0, 1)
+                Color: =RGBA(168, 0, 0, 1)
+                FontWeight: =FontWeight.Semibold
+                Height: =10
+                Live: =Live.Assertive
+                PaddingBottom: =0
+                PaddingLeft: =0
+                PaddingRight: =0
+                PaddingTop: =0
+                Size: =14
+                Text: =Parent.Error
+                Visible: =Parent.DisplayMode=DisplayMode.Edit
+                Width: =Parent.Width - 60
+                X: =30
+                Y: =DataCardValue13.Y + DataCardValue13.Height
+                ZIndex: =3
+
+            StarVisible22 As label:
+                Align: =Align.Center
+                BorderColor: =RGBA(0, 0, 0, 1)
+                Color: =RGBA(0, 18, 107, 1)
+                Height: =DataCardKey22.Height
+                Text: ="*"
+                Visible: =And(Parent.Required, Parent.DisplayMode=DisplayMode.Edit)
+                Width: =30
+                Wrap: =false
+                Y: =DataCardKey22.Y
+                ZIndex: =4
+
+        添付ファイル_DataCard1 As typedDataCard.attachmentsEditCard:
+            AutoHeight: =true
+            BorderStyle: =BorderStyle.Solid
+            BorderThickness: =0
+            ContentLanguage: =""
+            DataField: ="{Attachments}"
+            Default: =ThisItem.添付ファイル
+            DisplayMode: =Parent.DisplayMode
+            DisplayName: =DataSourceInfo([@契約],DataSourceInfo.DisplayName,添付ファイル)
+            Fill: =RGBA(0, 0, 0, 0)
+            Height: =50
+            LayoutHeight: =0
+            LayoutWidth: =0
+            LayoutX: =0
+            LayoutY: =0
+            maximumHeight: =7680
+            maximumWidth: =1366
+            minimumHeight: =20
+            minimumWidth: =20
+            Required: =false
+            Update: =DataCardValue22.Attachments
+            Visible: =true
+            Width: =266
+            WidthFit: =false
+            X: =1
+            Y: =0
+            ZIndex: =2
+
+            DataCardKey25 As label:
+                AutoHeight: =true
+                BorderColor: =RGBA(0, 0, 0, 1)
+                Color: =RGBA(0, 18, 107, 1)
+                Height: =34
+                Text: =Parent.DisplayName
+                Width: =Parent.Width - 60
+                Wrap: =false
+                X: =30
+                Y: =10
+                ZIndex: =1
+
+            DataCardValue22 As attachments:
+                AddAttachmentText: ="ファイルを添付"
+                AttachedFileListLabel: ="添付ファイル"
+                BorderColor: =If(IsBlank(Parent.Error), Parent.BorderColor, Color.Red)
+                DisplayMode: =Parent.DisplayMode
+                DownloadErrorMessageText: ="要求されたファイルをダウンロードできませんでした。"
+                DownloadErrorMessageTitle: ="ダウンロード エラー"
+                FetchErrorMessageText: ="ファイルを取得できませんでした"
+                IsInDataCard: =true
+                Items: =Parent.Default
+                MaxAttachmentsText: ="最大ファイル数に達しました。"
+                NoAttachmentsText: ="添付されているものはありません。"
+                PaddingBottom: =5
+                PaddingLeft: =If(Self.DisplayMode = DisplayMode.Edit, 5, 0)
+                PaddingRight: =5
+                PaddingTop: =5
+                RemoveAttachmentTooltip: ="削除"
+                Tooltip: =Parent.DisplayName
+                UndoRemoveAttachmentTooltip: ="削除を元に戻す"
+                Width: =Parent.Width - 60
+                X: =30
+                Y: =DataCardKey25.Y + DataCardKey25.Height + 5
+                ZIndex: =2
+
+            ErrorMessage25 As label:
+                AutoHeight: =true
+                BorderColor: =RGBA(0, 0, 0, 1)
+                Color: =RGBA(168, 0, 0, 1)
+                FontWeight: =FontWeight.Semibold
+                Height: =10
+                Live: =Live.Assertive
+                PaddingBottom: =0
+                PaddingLeft: =0
+                PaddingRight: =0
+                PaddingTop: =0
+                Size: =14
+                Text: =Parent.Error
+                Visible: =Parent.DisplayMode=DisplayMode.Edit
+                Width: =Parent.Width - 60
+                X: =30
+                Y: =DataCardValue22.Y + DataCardValue22.Height
+                ZIndex: =3
+
+            StarVisible25 As label:
+                Align: =Align.Center
+                BorderColor: =RGBA(0, 0, 0, 1)
+                Color: =RGBA(0, 18, 107, 1)
+                Height: =DataCardKey25.Height
+                Text: ="*"
+                Visible: =And(Parent.Required, Parent.DisplayMode=DisplayMode.Edit)
+                Width: =30
+                Wrap: =false
+                Y: =DataCardKey25.Y
+                ZIndex: =4
+
+        顧客ID_DataCard2 As typedDataCard.textualEditCard:
+            AutoHeight: =true
+            BorderStyle: =BorderStyle.Solid
+            BorderThickness: =0
+            ContentLanguage: =""
+            DataField: ="OData__x9867__x5ba2_ID"
+            Default: =ThisItem.顧客ID
+            DisplayMode: =Parent.DisplayMode
+            DisplayName: =DataSourceInfo([@契約],DataSourceInfo.DisplayName,顧客ID)
+            Fill: =RGBA(0, 0, 0, 0)
+            Height: =90
+            LayoutHeight: =0
+            LayoutWidth: =0
+            LayoutX: =0
+            LayoutY: =0
+            maximumHeight: =7680
+            maximumWidth: =1366
+            MaxLength: =DataSourceInfo([@契約], DataSourceInfo.MaxLength, 顧客ID)
+            minimumHeight: =20
+            minimumWidth: =20
+            Required: =false
+            Update: =Coalesce(DataCardValue14.Selected.顧客ID, ThisItem.顧客ID)
+            Visible: =true
+            Width: =266
+            WidthFit: =false
+            X: =2
+            Y: =0
+            ZIndex: =3
+
+            DataCardKey26 As label:
+                AutoHeight: =true
+                BorderColor: =RGBA(0, 0, 0, 1)
+                Color: =RGBA(0, 18, 107, 1)
+                Height: =34
+                Text: =Parent.DisplayName
+                Width: =Parent.Width - 60
+                Wrap: =false
+                X: =30
+                Y: =10
+                ZIndex: =1
+
+            DataCardValue23 As text:
+                BorderColor: =If(IsBlank(Parent.Error), Parent.BorderColor, Color.Red)
+                Default: =Parent.Default
+                DelayOutput: =true
+                DisplayMode: =Parent.DisplayMode
+                HintText: =""
+                MaxLength: =Parent.MaxLength
+                PaddingLeft: =5
+                RadiusBottomLeft: =0
+                RadiusBottomRight: =0
+                RadiusTopLeft: =0
+                RadiusTopRight: =0
+                Tooltip: =Parent.DisplayName
+                Visible: =false
+                Width: =Parent.Width - 60
+                X: =30
+                Y: =DataCardKey26.Y + DataCardKey26.Height + 5
+                ZIndex: =2
+
+            ErrorMessage26 As label:
+                AutoHeight: =true
+                BorderColor: =RGBA(0, 0, 0, 1)
+                Color: =RGBA(168, 0, 0, 1)
+                FontWeight: =FontWeight.Semibold
+                Height: =10
+                Live: =Live.Assertive
+                PaddingBottom: =0
+                PaddingLeft: =0
+                PaddingRight: =0
+                PaddingTop: =0
+                Size: =14
+                Text: =Parent.Error
+                Visible: =Parent.DisplayMode=DisplayMode.Edit
+                Width: =Parent.Width - 60
+                X: =30
+                Y: =DataCardValue23.Y + DataCardValue23.Height
+                ZIndex: =3
+
+            StarVisible26 As label:
+                Align: =Align.Center
+                BorderColor: =RGBA(0, 0, 0, 1)
+                Color: =RGBA(0, 18, 107, 1)
+                Height: =DataCardKey26.Height
+                Text: ="*"
+                Visible: =And(Parent.Required, Parent.DisplayMode=DisplayMode.Edit)
+                Width: =30
+                Wrap: =false
+                Y: =DataCardKey26.Y
+                ZIndex: =4
+
+            ComboBox2 As combobox:
+                AccessibleLabel: ="顧客ID"
+                DefaultSelectedItems: =If(IsBlank(DataCardValue14.Selected), Blank(), DataCardValue14.Selected)
+                DisplayFields: =["Lbl"]
+                DisplayMode: =DisplayMode.View
+                InputTextPlaceholder: ="アイテムの検索"
+                Items: =If(IsMatch(Self.SearchText, "^[A-Za-z0-9-]+$"), AddColumns(Filter('顧客V1(検証用)', StartsWith(顧客ID, Self.SearchText)), Lbl, 顧客ID & " " & タイトル), AddColumns(Filter('顧客V1(検証用)', StartsWith(タイトル, Self.SearchText)), Lbl, 顧客ID & " " & タイトル))
+                SearchFields: =["Title"]
+                SearchItems: =Search(If(IsMatch(Self.SearchText,"^[A-Za-z0-9-]+$"),AddColumns(Filter('顧客V1(検証用)',StartsWith(顧客ID,Self.SearchText)),Lbl,顧客ID&" "&タイトル),AddColumns(Filter('顧客V1(検証用)',StartsWith(タイトル,Self.SearchText)),Lbl,顧客ID&" "&タイトル)),ComboBox2.SearchText,タイトル)
+                X: =40
+                Y: =40
+                ZIndex: =5
+
+        商談ID_DataCard1 As typedDataCard.textualEditCard:
+            AutoHeight: =true
+            BorderStyle: =BorderStyle.Solid
+            BorderThickness: =0
+            ContentLanguage: =""
+            DataField: ="OData__x5546__x8ac7_ID"
+            Default: =ThisItem.商談ID
+            DisplayMode: =Parent.DisplayMode
+            DisplayName: =DataSourceInfo([@契約],DataSourceInfo.DisplayName,商談ID)
+            Fill: =RGBA(0, 0, 0, 0)
+            Height: =90
+            LayoutHeight: =0
+            LayoutWidth: =0
+            LayoutX: =0
+            LayoutY: =0
+            maximumHeight: =7680
+            maximumWidth: =1366
+            MaxLength: =DataSourceInfo([@契約], DataSourceInfo.MaxLength, 商談ID)
+            minimumHeight: =20
+            minimumWidth: =20
+            Required: =false
+            Update: =Coalesce(DataCardValue21.Selected.商談ID, ThisItem.商談ID)
+            Visible: =true
+            Width: =266
+            WidthFit: =false
+            X: =0
+            Y: =1
+            ZIndex: =4
+
+            DataCardKey27 As label:
+                AutoHeight: =true
+                BorderColor: =RGBA(0, 0, 0, 1)
+                Color: =RGBA(0, 18, 107, 1)
+                Height: =34
+                Text: =Parent.DisplayName
+                Width: =Parent.Width - 60
+                Wrap: =false
+                X: =30
+                Y: =10
+                ZIndex: =1
+
+            DataCardValue24 As text:
+                BorderColor: =If(IsBlank(Parent.Error), Parent.BorderColor, Color.Red)
+                Default: =Parent.Default
+                DelayOutput: =true
+                DisplayMode: =Parent.DisplayMode
+                HintText: =""
+                MaxLength: =Parent.MaxLength
+                PaddingLeft: =5
+                RadiusBottomLeft: =0
+                RadiusBottomRight: =0
+                RadiusTopLeft: =0
+                RadiusTopRight: =0
+                Tooltip: =Parent.DisplayName
+                Visible: =false
+                Width: =Parent.Width - 60
+                X: =30
+                Y: =DataCardKey27.Y + DataCardKey27.Height + 5
+                ZIndex: =2
+
+            ErrorMessage27 As label:
+                AutoHeight: =true
+                BorderColor: =RGBA(0, 0, 0, 1)
+                Color: =RGBA(168, 0, 0, 1)
+                FontWeight: =FontWeight.Semibold
+                Height: =10
+                Live: =Live.Assertive
+                PaddingBottom: =0
+                PaddingLeft: =0
+                PaddingRight: =0
+                PaddingTop: =0
+                Size: =14
+                Text: =Parent.Error
+                Visible: =Parent.DisplayMode=DisplayMode.Edit
+                Width: =Parent.Width - 60
+                X: =30
+                Y: =DataCardValue24.Y + DataCardValue24.Height
+                ZIndex: =3
+
+            StarVisible27 As label:
+                Align: =Align.Center
+                BorderColor: =RGBA(0, 0, 0, 1)
+                Color: =RGBA(0, 18, 107, 1)
+                Height: =DataCardKey27.Height
+                Text: ="*"
+                Visible: =And(Parent.Required, Parent.DisplayMode=DisplayMode.Edit)
+                Width: =30
+                Wrap: =false
+                Y: =DataCardKey27.Y
+                ZIndex: =4
+
+            ComboBox3 As combobox:
+                DefaultSelectedItems: =If(IsBlank(DataCardValue21.Selected), Blank(), DataCardValue21.Selected)
+                DisplayFields: =["Lbl"]
+                DisplayMode: =DisplayMode.View
+                InputTextPlaceholder: ="アイテムの検索"
+                Items: =If(IsMatch(Self.SearchText, "^[A-Za-z0-9-]+$"), AddColumns(Filter(商談, StartsWith(商談ID, Self.SearchText)), Lbl, 商談ID & " " & 商談名), AddColumns(Filter(商談, StartsWith(商談名, Self.SearchText)), Lbl, 商談ID & " " & 商談名))
+                SearchFields: =["Lbl"]
+                SearchItems: =Search(If(IsMatch(Self.SearchText,"^[A-Za-z0-9-]+$"),AddColumns(Filter(商談,StartsWith(商談ID,Self.SearchText)),Lbl,商談ID&" "&商談名),AddColumns(Filter(商談,StartsWith(商談名,Self.SearchText)),Lbl,商談ID&" "&商談名)),ComboBox3.SearchText,Lbl)
+                X: =40
+                Y: =40
+                ZIndex: =5
+
+        物件ID_DataCard1 As typedDataCard.textualEditCard:
+            AutoHeight: =true
+            BorderStyle: =BorderStyle.Solid
+            BorderThickness: =0
+            ContentLanguage: =""
+            DataField: ="OData__x7269__x4ef6_ID"
+            Default: =ThisItem.物件ID
+            DisplayMode: =Parent.DisplayMode
+            DisplayName: =DataSourceInfo([@契約],DataSourceInfo.DisplayName,物件ID)
+            Fill: =RGBA(0, 0, 0, 0)
+            Height: =90
+            LayoutHeight: =0
+            LayoutWidth: =0
+            LayoutX: =0
+            LayoutY: =0
+            maximumHeight: =7680
+            maximumWidth: =1366
+            MaxLength: =DataSourceInfo([@契約], DataSourceInfo.MaxLength, 物件ID)
+            minimumHeight: =20
+            minimumWidth: =20
+            Required: =false
+            Update: =Coalesce(DataCardValue28.Selected.物件ID, ThisItem.物件ID)
+            Visible: =true
+            Width: =266
+            WidthFit: =false
+            X: =1
+            Y: =1
+            ZIndex: =5
+
+            DataCardKey28 As label:
+                AutoHeight: =true
+                BorderColor: =RGBA(0, 0, 0, 1)
+                Color: =RGBA(0, 18, 107, 1)
+                Height: =34
+                Text: =Parent.DisplayName
+                Width: =Parent.Width - 60
+                Wrap: =false
+                X: =30
+                Y: =10
+                ZIndex: =1
+
+            DataCardValue25 As text:
+                BorderColor: =If(IsBlank(Parent.Error), Parent.BorderColor, Color.Red)
+                Default: =Parent.Default
+                DelayOutput: =true
+                DisplayMode: =Parent.DisplayMode
+                HintText: =""
+                MaxLength: =Parent.MaxLength
+                PaddingLeft: =5
+                RadiusBottomLeft: =0
+                RadiusBottomRight: =0
+                RadiusTopLeft: =0
+                RadiusTopRight: =0
+                Tooltip: =Parent.DisplayName
+                Visible: =false
+                Width: =Parent.Width - 60
+                X: =30
+                Y: =DataCardKey28.Y + DataCardKey28.Height + 5
+                ZIndex: =2
+
+            ErrorMessage28 As label:
+                AutoHeight: =true
+                BorderColor: =RGBA(0, 0, 0, 1)
+                Color: =RGBA(168, 0, 0, 1)
+                FontWeight: =FontWeight.Semibold
+                Height: =10
+                Live: =Live.Assertive
+                PaddingBottom: =0
+                PaddingLeft: =0
+                PaddingRight: =0
+                PaddingTop: =0
+                Size: =14
+                Text: =Parent.Error
+                Visible: =Parent.DisplayMode=DisplayMode.Edit
+                Width: =Parent.Width - 60
+                X: =30
+                Y: =DataCardValue25.Y + DataCardValue25.Height
+                ZIndex: =3
+
+            StarVisible28 As label:
+                Align: =Align.Center
+                BorderColor: =RGBA(0, 0, 0, 1)
+                Color: =RGBA(0, 18, 107, 1)
+                Height: =DataCardKey28.Height
+                Text: ="*"
+                Visible: =And(Parent.Required, Parent.DisplayMode=DisplayMode.Edit)
+                Width: =30
+                Wrap: =false
+                Y: =DataCardKey28.Y
+                ZIndex: =4
+
+            ComboBox4 As combobox:
+                DefaultSelectedItems: =If(IsBlank(DataCardValue28.Selected), Blank(), DataCardValue28.Selected)
+                DisplayFields: =["Lbl"]
+                DisplayMode: =DisplayMode.View
+                InputTextPlaceholder: ="アイテムの検索"
+                Items: =If(IsMatch(Self.SearchText, "^[A-Za-z0-9-]+$"), AddColumns(Filter(物件, StartsWith(物件ID, Self.SearchText)), Lbl, 物件ID & " " & Title), AddColumns(Filter(物件, StartsWith(Title, Self.SearchText)), Lbl, 物件ID & " " & Title))
+                SearchFields: =["Lbl"]
+                SearchItems: =Search(If(IsMatch(Self.SearchText,"^[A-Za-z0-9-]+$"),AddColumns(Filter(物件,StartsWith(物件ID,Self.SearchText)),Lbl,物件ID&" "&Title),AddColumns(Filter(物件,StartsWith(Title,Self.SearchText)),Lbl,物件ID&" "&Title)),ComboBox4.SearchText,Lbl)
+                X: =40
+                Y: =40
+                ZIndex: =5
+
+        契約日_DataCard1 As typedDataCard.dateEditCard:
+            AutoHeight: =true
+            BorderStyle: =BorderStyle.Solid
+            BorderThickness: =0
+            ContentLanguage: =""
+            DataField: ="OData__x5951__x7d04__x65e5_"
+            Default: =ThisItem.契約日
+            DisplayMode: =Parent.DisplayMode
+            DisplayName: =DataSourceInfo([@契約],DataSourceInfo.DisplayName,契約日)
+            Fill: =RGBA(0, 0, 0, 0)
+            Height: =90
+            LayoutHeight: =0
+            LayoutWidth: =0
+            LayoutX: =0
+            LayoutY: =0
+            maximumHeight: =7680
+            maximumWidth: =1366
+            minimumHeight: =20
+            minimumWidth: =20
+            Required: =false
+            Update: =DataCardValue26.SelectedDate
+            Visible: =true
+            Width: =266
+            WidthFit: =false
+            X: =2
+            Y: =1
+            ZIndex: =6
+
+            DataCardKey29 As label:
+                AutoHeight: =true
+                BorderColor: =RGBA(0, 0, 0, 1)
+                Color: =RGBA(0, 18, 107, 1)
+                Height: =34
+                Text: =Parent.DisplayName
+                Width: =Parent.Width - 60
+                Wrap: =false
+                X: =30
+                Y: =10
+                ZIndex: =1
+
+            DataCardValue26 As datepicker:
+                BorderColor: =If(IsBlank(Parent.Error), Parent.BorderColor, Color.Red)
+                CalendarHeaderFill: =App.Theme.Colors.Primary
+                DefaultDate: =Parent.Default
+                DisplayMode: =Parent.DisplayMode
+                EndYear: =Year(Today())+100
+                HoverDateFill: =App.Theme.Colors.Lighter70
+                IsEditable: =true
+                PaddingBottom: =0
+                PaddingLeft: =If(Self.DisplayMode = DisplayMode.Edit, 5, 0)
+                SelectedDateFill: =App.Theme.Colors.Primary
+                StartYear: =1899
+                Tooltip: =Parent.DisplayName
+                Width: =Parent.Width - 60
+                X: =30
+                Y: =DataCardKey29.Y + DataCardKey29.Height + 5
+                ZIndex: =2
+
+            ErrorMessage29 As label:
+                AutoHeight: =true
+                BorderColor: =RGBA(0, 0, 0, 1)
+                Color: =RGBA(168, 0, 0, 1)
+                FontWeight: =FontWeight.Semibold
+                Height: =10
+                Live: =Live.Assertive
+                PaddingBottom: =0
+                PaddingLeft: =0
+                PaddingRight: =0
+                PaddingTop: =0
+                Size: =14
+                Text: =Parent.Error
+                Visible: =Parent.DisplayMode=DisplayMode.Edit
+                Width: =Parent.Width - 60
+                X: =30
+                Y: =DataCardValue26.Y + DataCardValue26.Height
+                ZIndex: =3
+
+            StarVisible29 As label:
+                Align: =Align.Center
+                BorderColor: =RGBA(0, 0, 0, 1)
+                Color: =RGBA(0, 18, 107, 1)
+                Height: =DataCardKey29.Height
+                Text: ="*"
+                Visible: =And(Parent.Required, Parent.DisplayMode=DisplayMode.Edit)
+                Width: =30
+                Wrap: =false
+                Y: =DataCardKey29.Y
+                ZIndex: =4
+
+        契約状態_DataCard1 As typedDataCard.comboBoxEditCard:
+            AutoHeight: =true
+            BorderStyle: =BorderStyle.Solid
+            BorderThickness: =0
+            ContentLanguage: =""
+            DataField: ="OData__x5951__x7d04__x72b6__x614b_"
+            Default: =ThisItem.契約状態
+            DisplayMode: =Parent.DisplayMode
+            DisplayName: =DataSourceInfo([@契約],DataSourceInfo.DisplayName,契約状態)
+            Fill: =RGBA(0, 0, 0, 0)
+            Height: =90
+            LayoutHeight: =0
+            LayoutWidth: =0
+            LayoutX: =0
+            LayoutY: =0
+            maximumHeight: =7680
+            maximumWidth: =1366
+            minimumHeight: =20
+            minimumWidth: =20
+            Required: =true
+            Update: =DataCardValue27.Selected
+            Visible: =true
+            Width: =266
+            WidthFit: =false
+            X: =0
+            Y: =2
+            ZIndex: =7
+
+            DataCardKey30 As label:
+                AutoHeight: =true
+                BorderColor: =RGBA(0, 0, 0, 1)
+                Color: =RGBA(0, 18, 107, 1)
+                Height: =34
+                Text: =Parent.DisplayName
+                Width: =Parent.Width - 60
+                Wrap: =false
+                X: =30
+                Y: =10
+                ZIndex: =1
+
+            DataCardValue27 As combobox:
+                BorderColor: =If(IsBlank(Parent.Error), Parent.BorderColor, Color.Red)
+                DefaultSelectedItems: =Parent.Default
+                DisplayFields: =["Value"]
+                DisplayMode: =Parent.DisplayMode
+                InputTextPlaceholder: ="アイテムの検索"
+                Items: |
+                    =Table({Value:"起案中"},{Value:"契約済"},{Value:"取消"})
+                PaddingLeft: =If(Self.DisplayMode = DisplayMode.Edit, 5, 0)
+                SearchFields: =["Value"]
+                SearchItems: |-
+                    =Search(Table({Value:"起案中"},{Value:"契約済"},{Value:"取消"}),DataCardValue27.SearchText,Value)
+                SelectMultiple: =false
+                Tooltip: =Parent.DisplayName
+                Width: =Parent.Width - 60
+                X: =30
+                Y: =DataCardKey30.Y + DataCardKey30.Height + 5
+                ZIndex: =2
+
+            ErrorMessage30 As label:
+                AutoHeight: =true
+                BorderColor: =RGBA(0, 0, 0, 1)
+                Color: =RGBA(168, 0, 0, 1)
+                FontWeight: =FontWeight.Semibold
+                Height: =10
+                Live: =Live.Assertive
+                PaddingBottom: =0
+                PaddingLeft: =0
+                PaddingRight: =0
+                PaddingTop: =0
+                Size: =14
+                Text: =Parent.Error
+                Visible: =Parent.DisplayMode=DisplayMode.Edit
+                Width: =Parent.Width - 60
+                X: =30
+                Y: =DataCardValue27.Y + DataCardValue27.Height
+                ZIndex: =3
+
+            StarVisible30 As label:
+                Align: =Align.Center
+                BorderColor: =RGBA(0, 0, 0, 1)
+                Color: =RGBA(0, 18, 107, 1)
+                Height: =DataCardKey30.Height
+                Text: ="*"
+                Visible: =And(Parent.Required, Parent.DisplayMode=DisplayMode.Edit)
+                Width: =30
+                Wrap: =false
+                Y: =DataCardKey30.Y
+                ZIndex: =4
+
+        税込金額_DataCard2 As typedDataCard.numberEditCard:
+            AutoHeight: =true
+            BorderStyle: =BorderStyle.Solid
+            BorderThickness: =0
+            ContentLanguage: =""
+            DataField: ="OData__x7a0e__x8fbc__x91d1__x984d_"
+            Default: =ThisItem.税込金額
+            DisplayMode: =Parent.DisplayMode
+            DisplayName: =DataSourceInfo([@契約],DataSourceInfo.DisplayName,税込金額)
+            Fill: =RGBA(0, 0, 0, 0)
+            Height: =90
+            LayoutHeight: =0
+            LayoutWidth: =0
+            LayoutX: =0
+            LayoutY: =0
+            maximumHeight: =7680
+            maximumWidth: =1366
+            minimumHeight: =20
+            minimumWidth: =20
+            Required: =true
+            Update: =Value(DataCardValue29.Text)
+            Visible: =true
+            Width: =266
+            WidthFit: =false
+            X: =1
+            Y: =2
+            ZIndex: =8
+
+            DataCardKey32 As label:
+                AutoHeight: =true
+                BorderColor: =RGBA(0, 0, 0, 1)
+                Color: =RGBA(0, 18, 107, 1)
+                Height: =34
+                Text: =Parent.DisplayName
+                Width: =Parent.Width - 60
+                Wrap: =false
+                X: =30
+                Y: =10
+                ZIndex: =1
+
+            DataCardValue29 As text:
+                BorderColor: =If(IsBlank(Parent.Error), Parent.BorderColor, Color.Red)
+                Default: =Parent.Default
+                DelayOutput: =true
+                DisplayMode: =Parent.DisplayMode
+                Format: =TextFormat.Number
+                HintText: =""
+                PaddingLeft: =5
+                RadiusBottomLeft: =0
+                RadiusBottomRight: =0
+                RadiusTopLeft: =0
+                RadiusTopRight: =0
+                Tooltip: =Parent.DisplayName
+                Width: =Parent.Width - 60
+                X: =30
+                Y: =DataCardKey32.Y + DataCardKey32.Height + 5
+                ZIndex: =2
+
+            ErrorMessage32 As label:
+                AutoHeight: =true
+                BorderColor: =RGBA(0, 0, 0, 1)
+                Color: =RGBA(168, 0, 0, 1)
+                FontWeight: =FontWeight.Semibold
+                Height: =10
+                Live: =Live.Assertive
+                PaddingBottom: =0
+                PaddingLeft: =0
+                PaddingRight: =0
+                PaddingTop: =0
+                Size: =14
+                Text: =Parent.Error
+                Visible: =Parent.DisplayMode=DisplayMode.Edit
+                Width: =Parent.Width - 60
+                X: =30
+                Y: =DataCardValue29.Y + DataCardValue29.Height
+                ZIndex: =3
+
+            StarVisible32 As label:
+                Align: =Align.Center
+                BorderColor: =RGBA(0, 0, 0, 1)
+                Color: =RGBA(0, 18, 107, 1)
+                Height: =DataCardKey32.Height
+                Text: ="*"
+                Visible: =And(Parent.Required, Parent.DisplayMode=DisplayMode.Edit)
+                Width: =30
+                Wrap: =false
+                Y: =DataCardKey32.Y
+                ZIndex: =4
+
+        顧客参照_DataCard1 As typedDataCard.comboBoxEditCard:
+            AutoHeight: =true
+            BorderStyle: =BorderStyle.Solid
+            BorderThickness: =0
+            ContentLanguage: =""
+            DataField: ="OData__x9867__x5ba2__x53c2__x7167_"
+            Default: =ThisItem.顧客参照
+            DisplayMode: =Parent.DisplayMode
+            DisplayName: =DataSourceInfo([@契約],DataSourceInfo.DisplayName,OData__x9867__x5ba2__x53c2__x7167_)
+            Fill: =RGBA(0, 0, 0, 0)
+            Height: =90
+            LayoutHeight: =0
+            LayoutWidth: =0
+            LayoutX: =0
+            LayoutY: =0
+            maximumHeight: =7680
+            maximumWidth: =1366
+            minimumHeight: =20
+            minimumWidth: =20
+            Required: =false
+            Update: |-
+                =If(IsBlank(DataCardValue14.Selected.ID), Blank(), {Id: DataCardValue14.Selected.ID, Value: DataCardValue14.Selected.タイトル})
+            Visible: =true
+            Width: =266
+            WidthFit: =false
+            X: =2
+            Y: =2
+            ZIndex: =9
+
+            DataCardKey23 As label:
+                AutoHeight: =true
+                BorderColor: =RGBA(0, 0, 0, 1)
+                Color: =RGBA(0, 18, 107, 1)
+                Height: =34
+                Text: =Parent.DisplayName
+                Width: =Parent.Width - 60
+                Wrap: =false
+                X: =30
+                Y: =10
+                ZIndex: =1
+
+            DataCardValue14 As combobox:
+                AccessibleLabel: ="顧客参照"
+                BorderColor: =If(IsBlank(Parent.Error), Parent.BorderColor, Color.Red)
+                DefaultSelectedItems: =If(!IsBlank(varContractInitCustomer.ID), First(AddColumns(Filter('顧客V1(検証用)', ID = varContractInitCustomer.ID), Lbl, 顧客ID & " ｜ " & タイトル)), If(IsBlank(ThisItem.顧客参照.Id), Blank(), First(AddColumns(Filter('顧客V1(検証用)', ID = ThisItem.顧客参照.Id), Lbl, 顧客ID & " ｜ " & タイトル))))
+                DisplayFields: =["Lbl"]
+                DisplayMode: =Parent.DisplayMode
+                InputTextPlaceholder: ="アイテムの検索"
+                Items: =If(IsBlank(Trim(Self.SearchText)), AddColumns(Filter('顧客V1(検証用)', StartsWith(タイトル, "")), Lbl, 顧客ID & " ｜ " & タイトル), If(IsMatch(Trim(Self.SearchText), "^[A-Za-z0-9-]+$"), AddColumns(Filter('顧客V1(検証用)', StartsWith(顧客ID, Trim(Self.SearchText))), Lbl, 顧客ID & " ｜ " & タイトル), AddColumns(Filter('顧客V1(検証用)', StartsWith(タイトル, Trim(Self.SearchText))), Lbl, 顧客ID & " ｜ " & タイトル)))
+                OnChange: =Reset(DataCardValue21); Reset(DataCardValue28)
+                PaddingLeft: =If(Self.DisplayMode = DisplayMode.Edit, 5, 0)
+                SearchFields: =["Title"]
+                SearchItems: =Search(If(IsBlank(Trim(Self.SearchText)),AddColumns(Filter('顧客V1(検証用)',StartsWith(タイトル,"")),Lbl,顧客ID&" ｜ "&タイトル),If(IsMatch(Trim(Self.SearchText),"^[A-Za-z0-9-]+$"),AddColumns(Filter('顧客V1(検証用)',StartsWith(顧客ID,Trim(Self.SearchText))),Lbl,顧客ID&" ｜ "&タイトル),AddColumns(Filter('顧客V1(検証用)',StartsWith(タイトル,Trim(Self.SearchText))),Lbl,顧客ID&" ｜ "&タイトル))),DataCardValue14.SearchText,タイトル)
+                SelectMultiple: =false
+                Tooltip: =Parent.DisplayName
+                Width: =Parent.Width - 60
+                X: =30
+                Y: =DataCardKey23.Y + DataCardKey23.Height + 5
+                ZIndex: =2
+
+            ErrorMessage23 As label:
+                AutoHeight: =true
+                BorderColor: =RGBA(0, 0, 0, 1)
+                Color: =RGBA(168, 0, 0, 1)
+                FontWeight: =FontWeight.Semibold
+                Height: =10
+                Live: =Live.Assertive
+                PaddingBottom: =0
+                PaddingLeft: =0
+                PaddingRight: =0
+                PaddingTop: =0
+                Size: =14
+                Text: =Parent.Error
+                Visible: =Parent.DisplayMode=DisplayMode.Edit
+                Width: =Parent.Width - 60
+                X: =30
+                Y: =DataCardValue14.Y + DataCardValue14.Height
+                ZIndex: =3
+
+            StarVisible23 As label:
+                Align: =Align.Center
+                BorderColor: =RGBA(0, 0, 0, 1)
+                Color: =RGBA(0, 18, 107, 1)
+                Height: =DataCardKey23.Height
+                Text: ="*"
+                Visible: =And(Parent.Required, Parent.DisplayMode=DisplayMode.Edit)
+                Width: =30
+                Wrap: =false
+                Y: =DataCardKey23.Y
+                ZIndex: =4
+
+        商談参照_DataCard1 As typedDataCard.comboBoxEditCard:
+            AutoHeight: =true
+            BorderStyle: =BorderStyle.Solid
+            BorderThickness: =0
+            ContentLanguage: =""
+            DataField: ="OData__x5546__x8ac7__x53c2__x7167_"
+            Default: =ThisItem.商談参照
+            DisplayMode: =Parent.DisplayMode
+            DisplayName: =DataSourceInfo([@契約],DataSourceInfo.DisplayName,OData__x5546__x8ac7__x53c2__x7167_)
+            Fill: =RGBA(0, 0, 0, 0)
+            Height: =90
+            LayoutHeight: =0
+            LayoutWidth: =0
+            LayoutX: =0
+            LayoutY: =0
+            maximumHeight: =7680
+            maximumWidth: =1366
+            minimumHeight: =20
+            minimumWidth: =20
+            Required: =false
+            Update: |-
+                =If(IsBlank(DataCardValue21.Selected.ID), Blank(), {Id: DataCardValue21.Selected.ID, Value: DataCardValue21.Selected.商談名})
+            Visible: =true
+            Width: =266
+            WidthFit: =false
+            X: =0
+            Y: =3
+            ZIndex: =10
+
+            DataCardKey24 As label:
+                AutoHeight: =true
+                BorderColor: =RGBA(0, 0, 0, 1)
+                Color: =RGBA(0, 18, 107, 1)
+                Height: =34
+                Text: =Parent.DisplayName
+                Width: =Parent.Width - 60
+                Wrap: =false
+                X: =30
+                Y: =10
+                ZIndex: =1
+
+            DataCardValue21 As combobox:
+                AccessibleLabel: ="商談参照"
+                BorderColor: =If(IsBlank(Parent.Error), Parent.BorderColor, Color.Red)
+                DefaultSelectedItems: =If(!IsBlank(varContractInitOpp.ID), First(AddColumns(Filter(商談, ID = varContractInitOpp.ID), Lbl, 商談ID & " ｜ " & 商談名)), If(IsBlank(ThisItem.商談参照.Id), Blank(), First(AddColumns(Filter(商談, ID = ThisItem.商談参照.Id), Lbl, 商談ID & " ｜ " & 商談名))))
+                DisplayFields: =["Lbl"]
+                DisplayMode: =Parent.DisplayMode
+                InputTextPlaceholder: ="アイテムの検索"
+                Items: =If(!IsBlank(DataCardValue14.Selected.顧客ID), AddColumns(Filter(商談, '顧客ID(文字列)' = DataCardValue14.Selected.顧客ID), Lbl, 商談ID & " ｜ " & 商談名), If(IsMatch(Trim(Self.SearchText), "^[A-Za-z0-9-]+$"), AddColumns(Filter(商談, StartsWith(商談ID, Trim(Self.SearchText))), Lbl, 商談ID & " ｜ " & 商談名), AddColumns(Filter(商談, StartsWith(商談名, Trim(Self.SearchText))), Lbl, 商談ID & " ｜ " & 商談名)))
+                PaddingLeft: =If(Self.DisplayMode = DisplayMode.Edit, 5, 0)
+                SearchFields: =["Lbl"]
+                SearchItems: =Search(If(!IsBlank(DataCardValue14.Selected.顧客ID),AddColumns(Filter(商談,'顧客ID(文字列)'=DataCardValue14.Selected.顧客ID),Lbl,商談ID&" ｜ "&商談名),If(IsMatch(Trim(Self.SearchText),"^[A-Za-z0-9-]+$"),AddColumns(Filter(商談,StartsWith(商談ID,Trim(Self.SearchText))),Lbl,商談ID&" ｜ "&商談名),AddColumns(Filter(商談,StartsWith(商談名,Trim(Self.SearchText))),Lbl,商談ID&" ｜ "&商談名))),DataCardValue21.SearchText,Lbl)
+                SelectMultiple: =false
+                Tooltip: =Parent.DisplayName
+                Width: =Parent.Width - 60
+                X: =30
+                Y: =DataCardKey24.Y + DataCardKey24.Height + 5
+                ZIndex: =2
+
+            ErrorMessage24 As label:
+                AutoHeight: =true
+                BorderColor: =RGBA(0, 0, 0, 1)
+                Color: =RGBA(168, 0, 0, 1)
+                FontWeight: =FontWeight.Semibold
+                Height: =10
+                Live: =Live.Assertive
+                PaddingBottom: =0
+                PaddingLeft: =0
+                PaddingRight: =0
+                PaddingTop: =0
+                Size: =14
+                Text: =Parent.Error
+                Visible: =Parent.DisplayMode=DisplayMode.Edit
+                Width: =Parent.Width - 60
+                X: =30
+                Y: =DataCardValue21.Y + DataCardValue21.Height
+                ZIndex: =3
+
+            StarVisible24 As label:
+                Align: =Align.Center
+                BorderColor: =RGBA(0, 0, 0, 1)
+                Color: =RGBA(0, 18, 107, 1)
+                Height: =DataCardKey24.Height
+                Text: ="*"
+                Visible: =And(Parent.Required, Parent.DisplayMode=DisplayMode.Edit)
+                Width: =30
+                Wrap: =false
+                Y: =DataCardKey24.Y
+                ZIndex: =4
+
+        物件参照_DataCard1 As typedDataCard.comboBoxEditCard:
+            AutoHeight: =true
+            BorderStyle: =BorderStyle.Solid
+            BorderThickness: =0
+            ContentLanguage: =""
+            DataField: ="OData__x7269__x4ef6__x53c2__x7167_"
+            Default: =ThisItem.物件参照
+            DisplayMode: =Parent.DisplayMode
+            DisplayName: =DataSourceInfo([@契約],DataSourceInfo.DisplayName,OData__x7269__x4ef6__x53c2__x7167_)
+            Fill: =RGBA(0, 0, 0, 0)
+            Height: =90
+            LayoutHeight: =0
+            LayoutWidth: =0
+            LayoutX: =0
+            LayoutY: =0
+            maximumHeight: =7680
+            maximumWidth: =1366
+            minimumHeight: =20
+            minimumWidth: =20
+            Required: =false
+            Update: |-
+                =If(IsBlank(DataCardValue28.Selected.ID), Blank(), {Id: DataCardValue28.Selected.ID, Value: DataCardValue28.Selected.Title})
+            Visible: =true
+            Width: =266
+            WidthFit: =false
+            X: =1
+            Y: =3
+            ZIndex: =11
+
+            DataCardKey31 As label:
+                AutoHeight: =true
+                BorderColor: =RGBA(0, 0, 0, 1)
+                Color: =RGBA(0, 18, 107, 1)
+                Height: =34
+                Text: =Parent.DisplayName
+                Width: =Parent.Width - 60
+                Wrap: =false
+                X: =30
+                Y: =10
+                ZIndex: =1
+
+            DataCardValue28 As combobox:
+                AccessibleLabel: ="物件参照"
+                BorderColor: =If(IsBlank(Parent.Error), Parent.BorderColor, Color.Red)
+                DefaultSelectedItems: =If(!IsBlank(varContractInitProp.ID), First(AddColumns(Filter(物件, ID = varContractInitProp.ID), Lbl, 物件ID & " ｜ " & Title)), If(IsBlank(ThisItem.物件参照.Id), Blank(), First(AddColumns(Filter(物件, ID = ThisItem.物件参照.Id), Lbl, 物件ID & " ｜ " & Title))))
+                DisplayFields: =["Lbl"]
+                DisplayMode: =Parent.DisplayMode
+                InputTextPlaceholder: ="アイテムの検索"
+                Items: =If(!IsBlank(DataCardValue14.Selected.顧客ID), AddColumns(Filter(物件, '顧客ID(文字列)' = DataCardValue14.Selected.顧客ID), Lbl, 物件ID & " ｜ " & Title), If(IsMatch(Trim(Self.SearchText), "^[A-Za-z0-9-]+$"), AddColumns(Filter(物件, StartsWith(物件ID, Trim(Self.SearchText))), Lbl, 物件ID & " ｜ " & Title), AddColumns(Filter(物件, StartsWith(Title, Trim(Self.SearchText))), Lbl, 物件ID & " ｜ " & Title)))
+                PaddingLeft: =If(Self.DisplayMode = DisplayMode.Edit, 5, 0)
+                SearchFields: =["Lbl"]
+                SearchItems: =Search(If(!IsBlank(DataCardValue14.Selected.顧客ID),AddColumns(Filter(物件,'顧客ID(文字列)'=DataCardValue14.Selected.顧客ID),Lbl,物件ID&" ｜ "&Title),If(IsMatch(Trim(Self.SearchText),"^[A-Za-z0-9-]+$"),AddColumns(Filter(物件,StartsWith(物件ID,Trim(Self.SearchText))),Lbl,物件ID&" ｜ "&Title),AddColumns(Filter(物件,StartsWith(Title,Trim(Self.SearchText))),Lbl,物件ID&" ｜ "&Title))),DataCardValue28.SearchText,Lbl)
+                SelectMultiple: =false
+                Tooltip: =Parent.DisplayName
+                Width: =Parent.Width - 60
+                X: =30
+                Y: =DataCardKey31.Y + DataCardKey31.Height + 5
+                ZIndex: =2
+
+            ErrorMessage31 As label:
+                AutoHeight: =true
+                BorderColor: =RGBA(0, 0, 0, 1)
+                Color: =RGBA(168, 0, 0, 1)
+                FontWeight: =FontWeight.Semibold
+                Height: =10
+                Live: =Live.Assertive
+                PaddingBottom: =0
+                PaddingLeft: =0
+                PaddingRight: =0
+                PaddingTop: =0
+                Size: =14
+                Text: =Parent.Error
+                Visible: =Parent.DisplayMode=DisplayMode.Edit
+                Width: =Parent.Width - 60
+                X: =30
+                Y: =DataCardValue28.Y + DataCardValue28.Height
+                ZIndex: =3
+
+            StarVisible31 As label:
+                Align: =Align.Center
+                BorderColor: =RGBA(0, 0, 0, 1)
+                Color: =RGBA(0, 18, 107, 1)
+                Height: =DataCardKey31.Height
+                Text: ="*"
+                Visible: =And(Parent.Required, Parent.DisplayMode=DisplayMode.Edit)
+                Width: =30
+                Wrap: =false
+                Y: =DataCardKey31.Y
+                ZIndex: =4
+
+    Button4 As button:
+        DisabledFill: =RGBA(203, 213, 225, 1)
+        DisplayMode: =If(varContractSaving, DisplayMode.Disabled, DisplayMode.Edit)
+        Fill: =RGBA(24, 54, 96, 1)
+        FontWeight: =FontWeight.Bold
+        Height: =44
+        HoverFill: =ColorFade(RGBA(24, 54, 96, 1), -20%)
+        OnSelect: |-
+            =If(
+                varContractSaving,
+                Notify("保存処理中です。完了までお待ちください。", NotificationType.Warning),
+                Set(varContractSaving, true);
+                Refresh(契約);
+                If(
+                    varContractFormMode = "edit" && !IsBlank(Coalesce(varSavedContract, varSelectedContract)),
+                    If(
+                        !Form3.Valid || IsBlank(DataCardValue14.Selected.ID),
+                        Set(varRecoveryMessage, "必須項目および顧客参照を選択してください。");
+                        Notify("必須項目と顧客参照を選択してください。", NotificationType.Error),
+                        If(
+                            IsBlank(Value(DataCardValue29.Text)) || Value(DataCardValue29.Text) < 1 || Value(DataCardValue29.Text) > 999999999999 || Mod(Value(DataCardValue29.Text), 1) <> 0,
+                            Set(varRecoveryMessage, "税込金額は 1〜999,999,999,999 の整数円で入力してください。");
+                            Notify("税込金額は 1〜999,999,999,999 の整数円で入力してください。", NotificationType.Error),
+                            If(
+                                !IsBlank(DataCardValue26.SelectedDate) && DataCardValue26.SelectedDate > Today(),
+                                Set(varRecoveryMessage, "契約日に未来日は指定できません。");
+                                Notify("契約日に未来日は指定できません。", NotificationType.Error),
+                                With(
+                                    {
+                                        _target: LookUp(契約, ID = Coalesce(varSavedContract.ID, varSelectedContract.ID)),
+                                        _cust: LookUp('顧客V1(検証用)', ID = DataCardValue14.Selected.ID),
+                                        _opp: If(IsBlank(DataCardValue21.Selected.ID), Blank(), LookUp(商談, ID = DataCardValue21.Selected.ID)),
+                                        _prop: If(IsBlank(DataCardValue28.Selected.ID), Blank(), LookUp(物件, ID = DataCardValue28.Selected.ID))
+                                    },
+                                    If(
+                                        IsBlank(_target),
+                                        Set(varRecoveryMessage, "更新対象の契約レコードが見つかりません。契約一覧から開き直してください。");
+                                        Notify("更新対象の契約が見つかりません。", NotificationType.Error),
+                                        If(
+                                            (!IsBlank(varPendingVersion) && _target.バージョン番号 <> varPendingVersion) ||
+                                            (!IsBlank(varPendingModified) && _target.更新日時 <> varPendingModified),
+                                            Set(varSelectedContract, _target);
+                                            Set(varSavedContract, _target);
+                                            Set(varPendingVersion, _target.バージョン番号);
+                                            Set(varPendingModified, _target.更新日時);
+                                            Set(varRecoveryMessage, "他の更新を検知しました（Ver:" & _target.バージョン番号 & "）。最新状態を再読込しましたので確認後に再度更新してください。");
+                                            Notify("他の更新を検知したため上書きを中止しました。", NotificationType.Warning),
+                                            If(
+                                                IsBlank(_cust) || IsBlank(_cust.顧客ID) ||
+                                                (!IsBlank(_opp) && (IsBlank(_opp.商談ID) || (!IsBlank(_opp.'顧客ID(文字列)') && _opp.'顧客ID(文字列)' <> _cust.顧客ID))) ||
+                                                (!IsBlank(_prop) && (IsBlank(_prop.物件ID) || (!IsBlank(_prop.'顧客ID(文字列)') && _prop.'顧客ID(文字列)' <> _cust.顧客ID))),
+                                                Set(varRecoveryMessage, "親レコードの整合性検証に失敗しました（存在確認・顧客ID一致を確認してください）。更新を中止しました。");
+                                                Notify("親レコードの組合せが一致しません。再選択してください。", NotificationType.Error),
+                                                IfError(
+                                                    With(
+                                                        {
+                                                            _updated: Patch(
+                                                                契約,
+                                                                _target,
+                                                                Form3.Updates,
+                                                                {
+                                                                    顧客参照: {Id: _cust.ID, Value: _cust.タイトル},
+                                                                    商談参照: If(IsBlank(_opp), Blank(), {Id: _opp.ID, Value: _opp.商談名}),
+                                                                    物件参照: If(IsBlank(_prop), Blank(), {Id: _prop.ID, Value: _prop.Title}),
+                                                                    顧客ID: _cust.顧客ID,
+                                                                    商談ID: If(IsBlank(_opp), "", _opp.商談ID),
+                                                                    物件ID: If(IsBlank(_prop), "", _prop.物件ID)
+                                                                }
+                                                            )
+                                                        },
+                                                        Refresh(契約);
+                                                        With(
+                                                            {_reloaded: Coalesce(LookUp(契約, ID = _updated.ID), _updated)},
+                                                            Set(varSelectedContract, _reloaded);
+                                                            Set(varSavedContract, _reloaded);
+                                                            Set(varPendingVersion, _reloaded.バージョン番号);
+                                                            Set(varPendingModified, _reloaded.更新日時);
+                                                            Set(varPendingContractId, _reloaded.ContractId);
+                                                            Set(varContractInitCustomer, _cust);
+                                                            Set(varContractInitOpp, _opp);
+                                                            Set(varContractInitProp, _prop);
+                                                            Set(varRecoveryMessage, "契約（" & _reloaded.ContractId & " / ID:" & Text(_reloaded.ID) & " / Ver:" & _reloaded.バージョン番号 & "）を更新しました。");
+                                                            Notify("契約（" & _reloaded.ContractId & "）を更新しました。", NotificationType.Success)
+                                                        )
+                                                    ),
+                                                    Set(varRecoveryMessage, "契約の更新に失敗しました: " & Coalesce(FirstError.Message, "通信または権限エラー"));
+                                                    Notify("契約の更新に失敗しました。", NotificationType.Error)
+                                                )
+                                            )
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    ),
+                    If(IsBlank(varClientRequestId), Set(varClientRequestId, Text(GUID())));
+                    With(
+                        {_same: LookUp(契約, ClientRequestId = varClientRequestId)},
+                        If(
+                            !IsBlank(_same),
+                            Set(varSavedContract, _same);
+                            Set(varPendingVersion, _same.バージョン番号);
+                            Set(varPendingModified, _same.更新日時);
+                            Set(varPendingContractId, _same.ContractId);
+                            If(
+                                _same.採番回復状態.Value = "Completed" && (_same.ContractId = "CT-" & Text(_same.ID, "0000") || _same.ContractId = "CT-" & Text(_same.ID)),
+                                Set(varRecoveryState, "Completed");
+                                Set(varRecoveryMessage, "既存の完了済み契約（" & _same.ContractId & " / ID:" & Text(_same.ID) & " / Ver:" & _same.バージョン番号 & "）を冪等回復しました。二重作成は行っていません。");
+                                Notify("既存の完了済み契約（" & _same.ContractId & "）を回復しました。", NotificationType.Success),
+                                If(
+                                    _same.採番回復状態.Value = "RecoveryRequired",
+                                    Set(varRecoveryState, "RecoveryRequired");
+                                    Set(varRecoveryMessage, "対象リクエスト（ID:" & Text(_same.ID) & " / Ver:" & _same.バージョン番号 & "）は RecoveryRequired のため自動再送・上書きを停止しました。再照会のみ可能です。");
+                                    Notify("RecoveryRequired のため再送を停止しました。", NotificationType.Error),
+                                    Set(varRecoveryState, "Pending");
+                                    Set(varRecoveryMessage, "既存の Pending 行（ID:" & Text(_same.ID) & " / ContractId:" & _same.ContractId & " / Ver:" & _same.バージョン番号 & "）を検出しました。二重作成せず「Pending確定回復(ETagガード)」を実行してください。");
+                                    Notify("Pending行を検出しました。二重作成を停止しました。", NotificationType.Warning)
+                                )
+                            ),
+                            If(
+                                !Form3.Valid || IsBlank(DataCardValue14.Selected.ID),
+                                Set(varRecoveryMessage, "必須項目および顧客参照を選択してください。");
+                                Notify("必須項目と顧客参照を選択してください。", NotificationType.Error),
+                                If(
+                                    IsBlank(Value(DataCardValue29.Text)) || Value(DataCardValue29.Text) < 1 || Value(DataCardValue29.Text) > 999999999999 || Mod(Value(DataCardValue29.Text), 1) <> 0,
+                                    Set(varRecoveryMessage, "税込金額は 1〜999,999,999,999 の整数円で入力してください。");
+                                    Notify("税込金額は 1〜999,999,999,999 の整数円で入力してください。", NotificationType.Error),
+                                    If(
+                                        !IsBlank(DataCardValue26.SelectedDate) && DataCardValue26.SelectedDate > Today(),
+                                        Set(varRecoveryMessage, "契約日に未来日は指定できません。");
+                                        Notify("契約日に未来日は指定できません。", NotificationType.Error),
+                                        With(
+                                            {
+                                                _cust: LookUp('顧客V1(検証用)', ID = DataCardValue14.Selected.ID),
+                                                _opp: If(IsBlank(DataCardValue21.Selected.ID), Blank(), LookUp(商談, ID = DataCardValue21.Selected.ID)),
+                                                _prop: If(IsBlank(DataCardValue28.Selected.ID), Blank(), LookUp(物件, ID = DataCardValue28.Selected.ID))
+                                            },
+                                            If(
+                                                IsBlank(_cust) || IsBlank(_cust.顧客ID) ||
+                                                (!IsBlank(_opp) && (IsBlank(_opp.商談ID) || (!IsBlank(_opp.'顧客ID(文字列)') && _opp.'顧客ID(文字列)' <> _cust.顧客ID))) ||
+                                                (!IsBlank(_prop) && (IsBlank(_prop.物件ID) || (!IsBlank(_prop.'顧客ID(文字列)') && _prop.'顧客ID(文字列)' <> _cust.顧客ID))),
+                                                Set(varRecoveryMessage, "親レコードの整合性検証に失敗しました（存在確認・顧客ID一致を確認してください）。書込みを中止しました。");
+                                                Notify("親レコードの組合せが一致しません。再選択してください。", NotificationType.Error),
+                                                IfError(
+                                                    With(
+                                                        {
+                                                            _created: Patch(
+                                                                契約,
+                                                                Defaults(契約),
+                                                                Form3.Updates,
+                                                                {
+                                                                    ContractId: "TMP-" & varClientRequestId,
+                                                                    ClientRequestId: varClientRequestId,
+                                                                    採番回復状態: {Value: "Pending"},
+                                                                    顧客参照: {Id: _cust.ID, Value: _cust.タイトル},
+                                                                    商談参照: If(IsBlank(_opp), Blank(), {Id: _opp.ID, Value: _opp.商談名}),
+                                                                    物件参照: If(IsBlank(_prop), Blank(), {Id: _prop.ID, Value: _prop.Title}),
+                                                                    顧客ID: _cust.顧客ID,
+                                                                    商談ID: If(IsBlank(_opp), "", _opp.商談ID),
+                                                                    物件ID: If(IsBlank(_prop), "", _prop.物件ID)
+                                                                }
+                                                            )
+                                                        },
+                                                        Set(varSavedContract, _created);
+                                                        Set(varPendingVersion, _created.バージョン番号);
+                                                        Set(varPendingModified, _created.更新日時);
+                                                        Set(varPendingContractId, _created.ContractId);
+                                                        Set(varRecoveryState, "Pending");
+                                                        Refresh(契約);
+                                                        With(
+                                                            {_fresh: LookUp(契約, ID = _created.ID)},
+                                                            If(
+                                                                IsBlank(_fresh),
+                                                                Set(varRecoveryState, "RecoveryRequired");
+                                                                Set(varRecoveryMessage, "第2段階前の再読取で対象行（ID:" & Text(_created.ID) & "）を取得できず fail-closed で停止しました。");
+                                                                Notify("再読取に失敗したため停止しました（RecoveryRequired）。", NotificationType.Error),
+                                                                If(
+                                                                    _fresh.採番回復状態.Value = "Completed" && (_fresh.ContractId = "CT-" & Text(_fresh.ID, "0000") || _fresh.ContractId = "CT-" & Text(_fresh.ID)),
+                                                                    Set(varSavedContract, _fresh);
+                                                                    Set(varRecoveryState, "Completed");
+                                                                    Set(varRecoveryMessage, "再読取で完了済み（" & _fresh.ContractId & "）を確認しました。");
+                                                                    Notify("契約（" & _fresh.ContractId & "）は既に完了済みです。", NotificationType.Success),
+                                                                    If(
+                                                                        _fresh.採番回復状態.Value <> "Pending" ||
+                                                                        _fresh.バージョン番号 <> _created.バージョン番号 ||
+                                                                        _fresh.更新日時 <> _created.更新日時 ||
+                                                                        _fresh.ContractId <> _created.ContractId,
+                                                                        If(
+                                                                            _fresh.採番回復状態.Value = "Pending",
+                                                                            IfError(
+                                                                                Patch(契約, _fresh, {採番回復状態: {Value: "RecoveryRequired"}}); true,
+                                                                                Refresh(契約)
+                                                                            )
+                                                                        );
+                                                                        Refresh(契約);
+                                                                        Set(varSavedContract, Coalesce(LookUp(契約, ID = _fresh.ID), _fresh));
+                                                                        Set(varRecoveryState, "RecoveryRequired");
+                                                                        Set(varRecoveryMessage, "ETag/バージョン競合検知(fail-closed): 期待Ver=" & _created.バージョン番号 & " / 最新Ver=" & _fresh.バージョン番号 & " / 状態=" & Coalesce(_fresh.採番回復状態.Value, "-") & "。上書きを中止しました。");
+                                                                        Notify("競合検知のため第2段階を中止しました（fail-closed）。", NotificationType.Error),
+                                                                        IfError(
+                                                                            Patch(
+                                                                                契約,
+                                                                                _fresh,
+                                                                                {
+                                                                                    ContractId: "CT-" & Text(_fresh.ID, "0000"),
+                                                                                    採番回復状態: {Value: "Completed"}
+                                                                                }
+                                                                            );
+                                                                            Refresh(契約);
+                                                                            With(
+                                                                                {_verified: LookUp(契約, ID = _fresh.ID)},
+                                                                                Set(varSavedContract, _verified);
+                                                                                Set(varPendingVersion, _verified.バージョン番号);
+                                                                                Set(varPendingModified, _verified.更新日時);
+                                                                                Set(varPendingContractId, _verified.ContractId);
+                                                                                If(
+                                                                                    !IsBlank(_verified) && _verified.採番回復状態.Value = "Completed" && _verified.ContractId = "CT-" & Text(_verified.ID, "0000"),
+                                                                                    Set(varRecoveryState, "Completed");
+                                                                                    Set(varRecoveryMessage, "保存・採番完了: " & _verified.ContractId & "（ID:" & Text(_verified.ID) & " / Ver:" & _verified.バージョン番号 & "）。Lookupと文字列IDを同一処理で同期保存しました。");
+                                                                                    Notify("契約（" & _verified.ContractId & "）を保存しました。", NotificationType.Success),
+                                                                                    Set(varRecoveryState, "RecoveryRequired");
+                                                                                    Set(varRecoveryMessage, "完了後再読取で Completed/CT-0001形式を確認できず fail-closed で停止しました。");
+                                                                                    Notify("完了確認に失敗しました（RecoveryRequired）。", NotificationType.Error)
+                                                                                )
+                                                                            ),
+                                                                            Refresh(契約);
+                                                                            With(
+                                                                                {_rec: LookUp(契約, ClientRequestId = varClientRequestId)},
+                                                                                Set(varSavedContract, _rec);
+                                                                                If(
+                                                                                    !IsBlank(_rec) && _rec.採番回復状態.Value = "Completed" && (_rec.ContractId = "CT-" & Text(_rec.ID, "0000") || _rec.ContractId = "CT-" & Text(_rec.ID)),
+                                                                                    Set(varRecoveryState, "Completed");
+                                                                                    Set(varRecoveryMessage, "第2段階応答喪失後の再読取で Completed（" & _rec.ContractId & "）を回復しました。");
+                                                                                    Notify("完了済み契約（" & _rec.ContractId & "）を回復しました。", NotificationType.Success),
+                                                                                    If(
+                                                                                        !IsBlank(_rec) && _rec.採番回復状態.Value = "Pending",
+                                                                                        IfError(
+                                                                                            Patch(契約, _rec, {採番回復状態: {Value: "RecoveryRequired"}}); true,
+                                                                                            Refresh(契約)
+                                                                                        );
+                                                                                        Refresh(契約);
+                                                                                        Set(varSavedContract, LookUp(契約, ClientRequestId = varClientRequestId))
+                                                                                    );
+                                                                                    Set(varRecoveryState, "RecoveryRequired");
+                                                                                    Set(varRecoveryMessage, "第2段階エラー/競合を検知したため RecoveryRequired で停止しました。自動削除・自動再送は行いません。");
+                                                                                    Notify("第2段階でエラー/競合を検知しました（RecoveryRequired）。", NotificationType.Error)
+                                                                                )
+                                                                            )
+                                                                        )
+                                                                    )
+                                                                )
+                                                            )
+                                                        )
+                                                    ),
+                                                    Refresh(契約);
+                                                    With(
+                                                        {_rec1: LookUp(契約, ClientRequestId = varClientRequestId)},
+                                                        If(
+                                                            !IsBlank(_rec1),
+                                                            Set(varSavedContract, _rec1);
+                                                            Set(varPendingVersion, _rec1.バージョン番号);
+                                                            Set(varPendingModified, _rec1.更新日時);
+                                                            Set(varPendingContractId, _rec1.ContractId);
+                                                            If(
+                                                                _rec1.採番回復状態.Value = "Completed" && (_rec1.ContractId = "CT-" & Text(_rec1.ID, "0000") || _rec1.ContractId = "CT-" & Text(_rec1.ID)),
+                                                                Set(varRecoveryState, "Completed");
+                                                                Set(varRecoveryMessage, "第1段階エラー後の再読取で既存の完了済み行（" & _rec1.ContractId & "）を回復しました。"),
+                                                                Set(varRecoveryState, Coalesce(_rec1.採番回復状態.Value, "Pending"));
+                                                                Set(varRecoveryMessage, "第1段階エラー後の再読取で同一 ClientRequestId の行（ID:" & Text(_rec1.ID) & " / 状態:" & Coalesce(_rec1.採番回復状態.Value, "Pending") & "）を検出しました。二重作成を停止しました。")
+                                                            ),
+                                                            Set(varRecoveryState, "Idle");
+                                                            Set(varRecoveryMessage, "第1段階の保存に失敗しました（サーバー行0件）。同一 ClientRequestId のまま再確認後に再試行できます。")
+                                                        )
+                                                    );
+                                                    Notify("第1段階の保存に失敗しました。再照会結果を確認してください。", NotificationType.Error)
+                                                )
+                                            )
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    )
+                );
+                Set(varContractSaving, false)
+            )
+        RadiusBottomLeft: =6
+        RadiusBottomRight: =6
+        RadiusTopLeft: =6
+        RadiusTopRight: =6
+        Size: =13
+        Text: =If(varContractSaving, "保存処理中...", If(varContractFormMode = "edit", "契約を更新（" & Coalesce(varSavedContract.ContractId, varSelectedContract.ContractId, "-") & "）", "契約を保存（CT-0001採番＋Lookup同期）"))
+        Width: =420
+        X: =24
+        Y: =694
+        ZIndex: =2
+
+    rectCtHdrBar As rectangle:
+        BorderColor: =App.Theme.Colors.Darker40
+        Fill: =RGBA(24, 54, 96, 1)
+        Height: =60
+        Width: =1366
+        ZIndex: =3
+
+    lblCtHdrTitle As label:
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(255, 255, 255, 1)
+        FontWeight: =FontWeight.Bold
+        Height: =32
+        Size: =16
+        Text: =If(varContractFormMode = "edit", "野島建設 CRM｜契約閲覧・編集（" & Coalesce(varSavedContract.ContractId, varSelectedContract.ContractId, "-") & "）", "野島建設 CRM｜契約登録・冪等回復（検証環境）")
+        Width: =520
+        X: =20
+        Y: =14
+        ZIndex: =4
+
+    btnCtNavCustomer As button:
+        BorderColor: =App.Theme.Colors.Primary
+        Color: =RGBA(24, 54, 96, 1)
+        DisabledBorderColor: =RGBA(244, 244, 244, 1)
+        Fill: =RGBA(255, 255, 255, 1)
+        Height: =36
+        HoverBorderColor: =App.Theme.Colors.Darker10
+        HoverColor: =App.Theme.Colors.PrimaryForeground
+        HoverFill: =App.Theme.Colors.Darker10
+        OnSelect: |-
+            =With(
+                {_cid: Coalesce(varSavedContract.顧客参照.Id, DataCardValue14.Selected.ID)},
+                If(!IsBlank(_cid), Set(varReturnCustomer, LookUp('顧客V1(検証用)', ID = _cid)));
+                Set(varCustTab, "contracts");
+                Navigate(Screen1, ScreenTransition.None)
+            )
+        PressedBorderColor: =App.Theme.Colors.Darker40
+        PressedColor: =Self.Color
+        PressedFill: =App.Theme.Colors.Darker40
+        RadiusBottomLeft: =6
+        RadiusBottomRight: =6
+        RadiusTopLeft: =6
+        RadiusTopRight: =6
+        Size: =11
+        Text: ="← 顧客カルテ（契約一覧）"
+        Width: =210
+        X: =650
+        Y: =12
+        ZIndex: =5
+
+    btnCtNavDeal As button:
+        BorderColor: =App.Theme.Colors.Primary
+        DisabledBorderColor: =RGBA(244, 244, 244, 1)
+        Fill: =RGBA(37, 99, 235, 1)
+        Height: =36
+        HoverBorderColor: =App.Theme.Colors.Darker10
+        HoverColor: =App.Theme.Colors.PrimaryForeground
+        HoverFill: =App.Theme.Colors.Darker10
+        OnSelect: |-
+            =With(
+                {_cid: Coalesce(varSavedContract.顧客参照.Id, DataCardValue14.Selected.ID)},
+                If(!IsBlank(_cid), Set(varReturnCustomer, LookUp('顧客V1(検証用)', ID = _cid)));
+                Set(varCustTab, "deals");
+                Navigate(Screen1, ScreenTransition.None)
+            )
+        PressedBorderColor: =App.Theme.Colors.Darker40
+        PressedColor: =Self.Color
+        PressedFill: =App.Theme.Colors.Darker40
+        RadiusBottomLeft: =6
+        RadiusBottomRight: =6
+        RadiusTopLeft: =6
+        RadiusTopRight: =6
+        Size: =11
+        Text: ="親商談一覧へ"
+        Width: =150
+        X: =870
+        Y: =12
+        ZIndex: =6
+
+    btnCtNavProperty As button:
+        BorderColor: =App.Theme.Colors.Primary
+        DisabledBorderColor: =RGBA(244, 244, 244, 1)
+        Fill: =RGBA(15, 118, 110, 1)
+        Height: =36
+        HoverBorderColor: =App.Theme.Colors.Darker10
+        HoverColor: =App.Theme.Colors.PrimaryForeground
+        HoverFill: =App.Theme.Colors.Darker10
+        OnSelect: |-
+            =With(
+                {_pid: Coalesce(varSavedContract.物件参照.Id, DataCardValue28.Selected.ID)},
+                With(
+                    {_p: If(IsBlank(_pid), Blank(), LookUp(物件, ID = _pid))},
+                    If(
+                        IsBlank(_p),
+                        Notify("遷移先の親物件が見つかりません。物件参照を選択してください。", NotificationType.Warning),
+                        Set(varSelectedProperty, _p);
+                        Set(varSelectedPropertyId, _p.物件ID);
+                        Set(varPropTab, "overview");
+                        Navigate(scrPropertyDetail, ScreenTransition.None)
+                    )
+                )
+            )
+        PressedBorderColor: =App.Theme.Colors.Darker40
+        PressedColor: =Self.Color
+        PressedFill: =App.Theme.Colors.Darker40
+        RadiusBottomLeft: =6
+        RadiusBottomRight: =6
+        RadiusTopLeft: =6
+        RadiusTopRight: =6
+        Size: =11
+        Text: ="親物件詳細へ（工事・アフター）"
+        Width: =240
+        X: =1030
+        Y: =12
+        ZIndex: =7
+
+    rectCtRecPanel As rectangle:
+        BorderColor: =RGBA(203, 213, 225, 1)
+        BorderThickness: =1
+        Fill: =RGBA(248, 250, 252, 1)
+        Height: =670
+        Width: =486
+        X: =860
+        Y: =72
+        ZIndex: =8
+
+    lblCtRecTitle As label:
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(24, 54, 96, 1)
+        FontWeight: =FontWeight.Bold
+        Height: =28
+        Text: ="冪等回復・ETag競合ガード状態"
+        Width: =450
+        X: =878
+        Y: =84
+        ZIndex: =9
+
+    lblCtRecBadge As label:
+        Align: =Align.Center
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(255, 255, 255, 1)
+        Fill: |-
+            =Switch(
+                Coalesce(varRecoveryState, "Idle"),
+                "Completed", RGBA(21, 128, 61, 1),
+                "Pending", RGBA(180, 83, 9, 1),
+                "RecoveryRequired", RGBA(185, 28, 28, 1),
+                RGBA(71, 85, 105, 1)
+            )
+        FontWeight: =FontWeight.Bold
+        Height: =34
+        Size: =12
+        Text: |-
+            =Switch(
+                Coalesce(varRecoveryState, "Idle"),
+                "Completed", "状態: Completed（採番・同期確定済）",
+                "Pending", "状態: Pending（第2段階未確定・回復待機）",
+                "RecoveryRequired", "状態: RecoveryRequired（競合/異常検知・停止）",
+                "状態: 未送信（新規待機）"
+            )
+        Width: =450
+        X: =878
+        Y: =118
+        ZIndex: =10
+
+    lblCtCurReqLbl As label:
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(51, 65, 85, 1)
+        FontWeight: =FontWeight.Semibold
+        Height: =22
+        Size: =10
+        Text: ="現在の ClientRequestId（再送・回復キー／読取専用）"
+        Width: =450
+        X: =878
+        Y: =160
+        ZIndex: =11
+
+    txtCtCurReqId As text:
+        AccessibleLabel: ="現在のClientRequestId"
+        BorderColor: =RGBA(148, 163, 184, 1)
+        Default: =Coalesce(varClientRequestId, "")
+        DisplayMode: =DisplayMode.View
+        Fill: =RGBA(241, 245, 249, 1)
+        Height: =34
+        HintText: =""
+        HoverBorderColor: =App.Theme.Colors.Darker40
+        HoverFill: =App.Theme.Colors.Lighter70
+        Size: =10
+        Width: =450
+        X: =878
+        Y: =184
+        ZIndex: =12
+
+    lblCtLookupLbl As label:
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(51, 65, 85, 1)
+        FontWeight: =FontWeight.Semibold
+        Height: =22
+        Size: =10
+        Text: ="回復照会用 ClientRequestId（空欄時は現在キーを照会）"
+        Width: =450
+        X: =878
+        Y: =226
+        ZIndex: =13
+
+    txtCtLookupReqId As text:
+        AccessibleLabel: ="回復照会用ClientRequestId"
+        BorderColor: =RGBA(148, 163, 184, 1)
+        Default: =""
+        Height: =36
+        HintText: ="ClientRequestId を入力して再照会"
+        HoverBorderColor: =App.Theme.Colors.Darker40
+        HoverFill: =App.Theme.Colors.Lighter70
+        Size: =10
+        Width: =450
+        X: =878
+        Y: =250
+        ZIndex: =14
+
+    btnCtRequery As button:
+        BorderColor: =App.Theme.Colors.Primary
+        DisabledBorderColor: =RGBA(244, 244, 244, 1)
+        DisplayMode: =If(varContractSaving, DisplayMode.Disabled, DisplayMode.Edit)
+        Fill: =RGBA(30, 64, 175, 1)
+        Height: =36
+        HoverBorderColor: =App.Theme.Colors.Darker10
+        HoverColor: =App.Theme.Colors.PrimaryForeground
+        HoverFill: =App.Theme.Colors.Darker10
+        OnSelect: |-
+            =With(
+                {_key: If(IsBlank(Trim(txtCtLookupReqId.Text)), varClientRequestId, Trim(txtCtLookupReqId.Text))},
+                If(
+                    IsBlank(_key),
+                    Set(varRecoveryMessage, "照会する ClientRequestId が空です。");
+                    Notify("ClientRequestId を入力してください。", NotificationType.Warning),
+                    Refresh(契約);
+                    Set(varClientRequestId, _key);
+                    With(
+                        {_found: LookUp(契約, ClientRequestId = _key)},
+                        If(
+                            IsBlank(_found),
+                            Set(varSavedContract, Blank());
+                            Set(varPendingVersion, "");
+                            Set(varPendingModified, Blank());
+                            Set(varPendingContractId, "");
+                            Set(varRecoveryState, "Idle");
+                            Set(varRecoveryMessage, "再照会結果: 該当行 0 件（ClientRequestId=" & _key & "）。同一キーで明示的に保存できます。");
+                            Notify("該当する契約行はありません（0件）。", NotificationType.Information),
+                            Set(varSavedContract, _found);
+                            Set(varPendingVersion, _found.バージョン番号);
+                            Set(varPendingModified, _found.更新日時);
+                            Set(varPendingContractId, _found.ContractId);
+                            If(
+                                _found.採番回復状態.Value = "Completed" && (_found.ContractId = "CT-" & Text(_found.ID, "0000") || _found.ContractId = "CT-" & Text(_found.ID)),
+                                Set(varRecoveryState, "Completed");
+                                Set(varRecoveryMessage, "再照会結果: Completed（" & _found.ContractId & " / ID:" & Text(_found.ID) & " / Ver:" & _found.バージョン番号 & "）。変更なしで回復表示しました。"),
+                                If(
+                                    _found.採番回復状態.Value = "RecoveryRequired",
+                                    Set(varRecoveryState, "RecoveryRequired");
+                                    Set(varRecoveryMessage, "再照会結果: RecoveryRequired（ID:" & Text(_found.ID) & " / ContractId:" & _found.ContractId & " / Ver:" & _found.バージョン番号 & "）。自動再送・自動削除は停止しています。"),
+                                    Set(varRecoveryState, "Pending");
+                                    Set(varRecoveryMessage, "再照会結果: Pending（ID:" & Text(_found.ID) & " / ContractId:" & _found.ContractId & " / Ver:" & _found.バージョン番号 & "）。ETag比較ガード付の確定回復が可能です。")
+                                )
+                            );
+                            Notify("再照会完了: " & varRecoveryState, NotificationType.Information)
+                        )
+                    )
+                )
+            )
+        PressedBorderColor: =App.Theme.Colors.Darker40
+        PressedColor: =Self.Color
+        PressedFill: =App.Theme.Colors.Darker40
+        RadiusBottomLeft: =6
+        RadiusBottomRight: =6
+        RadiusTopLeft: =6
+        RadiusTopRight: =6
+        Size: =11
+        Text: ="再照会（読取のみ）"
+        Width: =218
+        X: =878
+        Y: =294
+        ZIndex: =15
+
+    btnCtRecoverPending As button:
+        BorderColor: =App.Theme.Colors.Primary
+        DisabledBorderColor: =RGBA(244, 244, 244, 1)
+        DisabledFill: =RGBA(203, 213, 225, 1)
+        DisplayMode: =If(!varContractSaving && varRecoveryState = "Pending" && !IsBlank(varSavedContract), DisplayMode.Edit, DisplayMode.Disabled)
+        Fill: =RGBA(180, 83, 9, 1)
+        Height: =36
+        HoverBorderColor: =App.Theme.Colors.Darker10
+        HoverColor: =App.Theme.Colors.PrimaryForeground
+        HoverFill: =App.Theme.Colors.Darker10
+        OnSelect: |-
+            =Set(varContractSaving, true);
+            Refresh(契約);
+            With(
+                {_fresh: LookUp(契約, ID = varSavedContract.ID)},
+                If(
+                    IsBlank(_fresh),
+                    Set(varRecoveryState, "RecoveryRequired");
+                    Set(varRecoveryMessage, "fail-closed: 対象行（ID:" & Text(varSavedContract.ID) & "）を再読取できませんでした。書込みを中止しました。");
+                    Notify("対象行を再読取できず停止しました。", NotificationType.Error),
+                    If(
+                        _fresh.採番回復状態.Value = "Completed" && (_fresh.ContractId = "CT-" & Text(_fresh.ID, "0000") || _fresh.ContractId = "CT-" & Text(_fresh.ID)),
+                        Set(varSavedContract, _fresh);
+                        Set(varPendingVersion, _fresh.バージョン番号);
+                        Set(varPendingModified, _fresh.更新日時);
+                        Set(varPendingContractId, _fresh.ContractId);
+                        Set(varRecoveryState, "Completed");
+                        Set(varRecoveryMessage, "再読取で既に Completed（" & _fresh.ContractId & "）と確認できたため、上書きせず完了回復しました。");
+                        Notify("既に完了済み（" & _fresh.ContractId & "）のため回復しました。", NotificationType.Success),
+                        If(
+                            _fresh.採番回復状態.Value <> "Pending" ||
+                            (!IsBlank(varPendingVersion) && _fresh.バージョン番号 <> varPendingVersion) ||
+                            (!IsBlank(varPendingModified) && _fresh.更新日時 <> varPendingModified) ||
+                            (!IsBlank(varPendingContractId) && _fresh.ContractId <> varPendingContractId),
+                            With(
+                                {_expVer: Coalesce(varPendingVersion, "-")},
+                                If(
+                                    _fresh.採番回復状態.Value = "Pending",
+                                    IfError(
+                                        Patch(契約, _fresh, {採番回復状態: {Value: "RecoveryRequired"}}); true,
+                                        Refresh(契約)
+                                    )
+                                );
+                                Refresh(契約);
+                                With(
+                                    {_after: LookUp(契約, ID = _fresh.ID)},
+                                    Set(varSavedContract, Coalesce(_after, _fresh));
+                                    Set(varPendingVersion, Coalesce(_after.バージョン番号, _fresh.バージョン番号));
+                                    Set(varPendingModified, Coalesce(_after.更新日時, _fresh.更新日時));
+                                    Set(varPendingContractId, Coalesce(_after.ContractId, _fresh.ContractId))
+                                );
+                                Set(varRecoveryState, "RecoveryRequired");
+                                Set(varRecoveryMessage, "ETag/バージョン競合検知(fail-closed): 取得時Ver=" & _expVer & " / 最新Ver=" & _fresh.バージョン番号 & " / 状態=" & Coalesce(_fresh.採番回復状態.Value, "-") & "。Completedへの更新を中止し RecoveryRequired で停止しました。");
+                                Notify("競合検知（fail-closed）: RecoveryRequired で停止しました。", NotificationType.Error)
+                            ),
+                            IfError(
+                                Patch(
+                                    契約,
+                                    _fresh,
+                                    {
+                                        ContractId: "CT-" & Text(_fresh.ID, "0000"),
+                                        採番回復状態: {Value: "Completed"}
+                                    }
+                                );
+                                Refresh(契約);
+                                With(
+                                    {_ver: LookUp(契約, ID = _fresh.ID)},
+                                    Set(varSavedContract, _ver);
+                                    Set(varPendingVersion, _ver.バージョン番号);
+                                    Set(varPendingModified, _ver.更新日時);
+                                    Set(varPendingContractId, _ver.ContractId);
+                                    If(
+                                        !IsBlank(_ver) && _ver.採番回復状態.Value = "Completed" && _ver.ContractId = "CT-" & Text(_ver.ID, "0000"),
+                                        Set(varRecoveryState, "Completed");
+                                        Set(varRecoveryMessage, "Pending行の確定回復が完了しました: " & _ver.ContractId & "（ID:" & Text(_ver.ID) & " / Ver:" & _ver.バージョン番号 & "）。");
+                                        Notify("Pending行を確定回復しました（" & _ver.ContractId & "）。", NotificationType.Success),
+                                        Set(varRecoveryState, "RecoveryRequired");
+                                        Set(varRecoveryMessage, "確定回復後の再読取で Completed/CT-0001形式を確認できず fail-closed で停止しました。");
+                                        Notify("確定確認に失敗しました（RecoveryRequired）。", NotificationType.Error)
+                                    )
+                                ),
+                                Refresh(契約);
+                                With(
+                                    {_rec2: LookUp(契約, ID = _fresh.ID)},
+                                    Set(varSavedContract, _rec2);
+                                    If(
+                                        !IsBlank(_rec2) && _rec2.採番回復状態.Value = "Completed" && (_rec2.ContractId = "CT-" & Text(_rec2.ID, "0000") || _rec2.ContractId = "CT-" & Text(_rec2.ID)),
+                                        Set(varRecoveryState, "Completed");
+                                        Set(varRecoveryMessage, "応答喪失後の再読取で Completed（" & _rec2.ContractId & "）を確認・回復しました。");
+                                        Notify("完了済み（" & _rec2.ContractId & "）を回復しました。", NotificationType.Success),
+                                        If(
+                                            !IsBlank(_rec2) && _rec2.採番回復状態.Value = "Pending",
+                                            IfError(
+                                                Patch(契約, _rec2, {採番回復状態: {Value: "RecoveryRequired"}}); true,
+                                                Refresh(契約)
+                                            );
+                                            Refresh(契約);
+                                            Set(varSavedContract, LookUp(契約, ID = _fresh.ID))
+                                        );
+                                        Set(varRecoveryState, "RecoveryRequired");
+                                        Set(varRecoveryMessage, "第2段階回復エラー/競合のため RecoveryRequired で停止しました。");
+                                        Notify("確定回復エラー（RecoveryRequired）。", NotificationType.Error)
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+            );
+            Set(varContractSaving, false)
+        PressedBorderColor: =App.Theme.Colors.Darker40
+        PressedColor: =Self.Color
+        PressedFill: =App.Theme.Colors.Darker40
+        RadiusBottomLeft: =6
+        RadiusBottomRight: =6
+        RadiusTopLeft: =6
+        RadiusTopRight: =6
+        Size: =10
+        Text: ="Pending確定回復(ETagガード)"
+        Width: =222
+        X: =1106
+        Y: =294
+        ZIndex: =16
+
+    btnCtNewRequest As button:
+        BorderColor: =App.Theme.Colors.Primary
+        Color: =RGBA(51, 65, 85, 1)
+        DisabledBorderColor: =RGBA(244, 244, 244, 1)
+        DisplayMode: =If(varContractSaving, DisplayMode.Disabled, DisplayMode.Edit)
+        Fill: =RGBA(226, 232, 240, 1)
+        Height: =34
+        HoverBorderColor: =App.Theme.Colors.Darker10
+        HoverColor: =App.Theme.Colors.PrimaryForeground
+        HoverFill: =App.Theme.Colors.Darker10
+        OnSelect: |-
+            =Set(varContractFormMode, "new");
+            Set(varSelectedContract, Blank());
+            Set(varSavedContract, Blank());
+            Set(varContractInitCustomer, Blank());
+            Set(varContractInitOpp, Blank());
+            Set(varContractInitProp, Blank());
+            Set(varClientRequestId, Text(GUID()));
+            Set(varPendingVersion, "");
+            Set(varPendingModified, Blank());
+            Set(varPendingContractId, "");
+            Set(varRecoveryState, "Idle");
+            Set(varRecoveryMessage, "新しい ClientRequestId を発行しました。フォームを新規入力できます。");
+            Reset(txtCtLookupReqId);
+            NewForm(Form3);
+            ResetForm(Form3)
+        PressedBorderColor: =App.Theme.Colors.Darker40
+        PressedColor: =Self.Color
+        PressedFill: =App.Theme.Colors.Darker40
+        RadiusBottomLeft: =6
+        RadiusBottomRight: =6
+        RadiusTopLeft: =6
+        RadiusTopRight: =6
+        Size: =11
+        Text: ="新規登録（新しい ClientRequestId を発行）"
+        Width: =450
+        X: =878
+        Y: =338
+        ZIndex: =17
+
+    lblCtRecMessage As label:
+        BorderColor: =RGBA(203, 213, 225, 1)
+        BorderThickness: =1
+        Color: =If(varRecoveryState = "RecoveryRequired", RGBA(185, 28, 28, 1), If(varRecoveryState = "Completed", RGBA(21, 128, 61, 1), RGBA(30, 41, 59, 1)))
+        Fill: =RGBA(255, 255, 255, 1)
+        Height: =92
+        PaddingLeft: =8
+        PaddingRight: =8
+        Size: =10
+        Text: =Coalesce(varRecoveryMessage, "保存時は親参照を再読取してLookupと文字列IDを同一Patchで同期し、第2段階でバージョン・更新日時を比較ガードしてCT-0001形式を確定します。")
+        VerticalAlign: =VerticalAlign.Top
+        Width: =450
+        X: =878
+        Y: =382
+        ZIndex: =18
+
+    lblCtRecDetail As label:
+        BorderColor: =RGBA(203, 213, 225, 1)
+        BorderThickness: =1
+        Color: =RGBA(15, 23, 42, 1)
+        Fill: =RGBA(255, 255, 255, 1)
+        Height: =248
+        PaddingLeft: =8
+        PaddingRight: =8
+        Size: =10
+        Text: |-
+            =If(
+                IsBlank(varSavedContract),
+                "対象契約レコード: 未取得（保存または再照会後に表示）" & Char(10) &
+                "選択中の親:" & Char(10) &
+                "・顧客: " & If(IsBlank(DataCardValue14.Selected.ID), "未選択", DataCardValue14.Selected.顧客ID & " / " & DataCardValue14.Selected.タイトル & " (ID:" & Text(DataCardValue14.Selected.ID) & ")") & Char(10) &
+                "・商談: " & If(IsBlank(DataCardValue21.Selected.ID), "未選択", DataCardValue21.Selected.商談ID & " / " & DataCardValue21.Selected.商談名 & " (ID:" & Text(DataCardValue21.Selected.ID) & ")") & Char(10) &
+                "・物件: " & If(IsBlank(DataCardValue28.Selected.ID), "未選択", DataCardValue28.Selected.物件ID & " / " & DataCardValue28.Selected.Title & " (ID:" & Text(DataCardValue28.Selected.ID) & ")"),
+                "■ 対象契約レコード（ID: " & Text(varSavedContract.ID) & "）" & Char(10) &
+                "ContractId: " & Coalesce(varSavedContract.ContractId, "-") & " ｜ 状態: " & Coalesce(varSavedContract.契約状態.Value, "-") & Char(10) &
+                "採番回復状態: " & Coalesce(varSavedContract.採番回復状態.Value, "(空)") & " ｜ Ver: " & Coalesce(varSavedContract.バージョン番号, "-") & Char(10) &
+                "更新日時: " & If(IsBlank(varSavedContract.更新日時), "-", Text(varSavedContract.更新日時, "yyyy/mm/dd hh:mm:ss")) & Char(10) &
+                "税込金額: ¥" & Text(Coalesce(varSavedContract.税込金額, 0), "#,##0") & Char(10) &
+                "顧客参照: " & Coalesce(varSavedContract.顧客参照.Value & " (Id:" & Text(varSavedContract.顧客参照.Id) & ")", "未設定") & " ｜ 顧客ID: " & Coalesce(varSavedContract.顧客ID, "-") & Char(10) &
+                "商談参照: " & Coalesce(varSavedContract.商談参照.Value & " (Id:" & Text(varSavedContract.商談参照.Id) & ")", "未設定") & " ｜ 商談ID: " & Coalesce(varSavedContract.商談ID, "-") & Char(10) &
+                "物件参照: " & Coalesce(varSavedContract.物件参照.Value & " (Id:" & Text(varSavedContract.物件参照.Id) & ")", "未設定") & " ｜ 物件ID: " & Coalesce(varSavedContract.物件ID, "-")
+            )
+        VerticalAlign: =VerticalAlign.Top
+        Width: =450
+        X: =878
+        Y: =482
+        ZIndex: =19
+
