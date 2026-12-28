@@ -51,6 +51,7 @@ SUITES = [
     Suite(name="migrate", path="tools/migrate/test_excel_v2_to_seed.py"),
     Suite(name="mapping", path="tools/mapping/test_legacy_to_seed.py"),
     Suite(name="migration_sf", path="tools/migration/tests/test_sf_to_crm.py"),
+    Suite(name="migration_dogrun", path="tools/migration/tests/test_sf_dogrun_to_crm.py", min_tests=6),
     Suite(name="customer_import", path="tools/customer_import/tests/test_customer_import.py"),
     Suite(name="customer_excel_dry_run", path="tools/customer_import/tests/test_excel_dry_run.py"),
     Suite(name="customer_enriched_dry_run", path="tools/customer_import/tests/test_enriched_dry_run.py"),

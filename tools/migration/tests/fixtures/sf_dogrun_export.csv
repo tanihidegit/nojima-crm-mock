@@ -1,0 +1,5 @@
+SalesforceId,CustomerType,Account.Name,Account.Type,PetName,BreedCategory,BreedName,Gender,BirthDate,RabiesVaccinationDate,MixedVaccinationDate
+NA01573,W,山田花子（架空）,Individual,ポチ;ハナ,小型犬;中型犬,柴犬;雑種,オス;メス,2020-01-02;2021-03-04,2026-04-01;2026-04-02,2026-05-01;2026-05-02
+NA01574,W,テスト商事（架空）,Corporate,マックス,大型犬,ゴールデンレトリバー,オス,2019-10-01,2026-03-01,2026-03-15
+NA01575,W,既存顧客（架空）,Individual,ココ,超小型犬,チワワ,メス,2022-02-02,2026-01-10,2026-01-20
+NA01576,X,対象外顧客（架空）,Individual,スキップ,小型犬,柴犬,オス,2021-01-01,2026-01-01,2026-01-01
