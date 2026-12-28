@@ -82,8 +82,10 @@ class TestApply(unittest.TestCase):
         class FakeClient:
             def __init__(self):
                 self.calls = []
+                self.payloads = []
             def create(self, list_name, item):
                 self.calls.append(("create", list_name, item["Title"]))
+                self.payloads.append((list_name, item))
                 return {"Id": 11} if list_name == "CustomersV1" else {}
             def update(self, list_name, item_id, item):
                 self.calls.append(("update", list_name, item_id, item["BusinessDivision"]))
@@ -94,6 +96,43 @@ class TestApply(unittest.TestCase):
         m.apply(fake, outputs, report)
         self.assertIn(("update", "CustomersV1", 7, "建設・ドッグラン"), fake.calls)
         self.assertEqual(sum(1 for call in fake.calls if call[:2] == ("create", "PetInfo")), 4)
+        for _, payload in fake.payloads:
+            self.assertTrue(all(val not in ("", None) for val in payload.values()))
+
+    def test_sharepoint_client_list_titles_pagination_and_patch_headers(self):
+        site = "https://example.sharepoint.com/sites/sandbox"
+        client = m.SharePointClient(site, "fake-token")
+        self.assertEqual(client.list_titles["CustomersV1"], "顧客V1")
+        self.assertEqual(client.list_titles["PetInfo"], "ペット情報")
+
+        requests_seen = []
+        pages = [
+            {"value": [{"Id": 1}], "odata.nextLink": f"{site}/_api/web/lists/page2"},
+            {"value": [{"Id": 2}]},
+        ]
+
+        def fake_request(method, url, data=None, extra_headers=None):
+            requests_seen.append((method, url, data, extra_headers))
+            if method == "GET":
+                return pages.pop(0)
+            return {}
+
+        client._request = fake_request
+        items = client.list_items("CustomersV1", ["Id", "CustomerId"])
+        self.assertEqual(items, [{"Id": 1}, {"Id": 2}])
+        self.assertIn("$top=5000", requests_seen[0][1])
+        self.assertEqual(requests_seen[1][1], f"{site}/_api/web/lists/page2")
+
+        client.create("CustomersV1", {"Title": "テスト", "Email": "", "RegisteredOn": None})
+        self.assertEqual(requests_seen[-1][2], {"Title": "テスト"})
+
+        client.update("CustomersV1", 7, {"BusinessDivision": "建設・ドッグラン", "Notes": ""})
+        self.assertEqual(requests_seen[-1][0], "PATCH")
+        self.assertEqual(requests_seen[-1][2], {"BusinessDivision": "建設・ドッグラン"})
+        self.assertEqual(requests_seen[-1][3], {"IF-MATCH": "*"})
+
+        with self.assertRaises(m.MigrationError):
+            client._resolve_url("https://other.example.com/_api/web/lists")
 
 
 if __name__ == "__main__":

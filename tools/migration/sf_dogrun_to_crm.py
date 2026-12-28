@@ -282,41 +282,73 @@ def write_outputs(out_dir, outputs, report, schema, overwrite=False):
     (out_dir / OUT_REPORT).write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
+def _nonempty_payload(item):
+    """Omit blank strings and None so SharePoint REST accepts typed fields."""
+    return {key: val for key, val in item.items() if val not in ("", None)}
+
+
 class SharePointClient:
     """Small REST client, intentionally restricted to the two target lists."""
-    def __init__(self, site_url, access_token):
+    def __init__(self, site_url, access_token, list_titles=None):
         self.site_url = site_url.rstrip("/")
         self.access_token = access_token
         # CLI callers use schema internal names; REST GetByTitle needs the
-        # actual SharePoint list title from provisioning/schema/lists.json.
-        self.list_titles = {"CustomersV1": "顧客V1(検証用)", "PetInfo": "ペット情報"}
+        # actual SharePoint list title on the target site.
+        self.list_titles = dict(list_titles or {"CustomersV1": "顧客V1", "PetInfo": "ペット情報"})
 
     def _list_path(self, list_name):
         title = self.list_titles.get(list_name, list_name)
         return f"/_api/web/lists/getbytitle('{quote(title, safe='')}')"
 
-    def _request(self, method, relative_url, data=None):
+    def _resolve_url(self, url_or_path):
+        if url_or_path.startswith("/"):
+            return self.site_url + url_or_path
+        if url_or_path.startswith(self.site_url + "/"):
+            return url_or_path
+        raise MigrationError("SHAREPOINT_NEXT_LINK_OUT_OF_SCOPE", url_or_path)
+
+    def _request(self, method, relative_or_full_url, data=None, extra_headers=None):
         headers = {"Accept": "application/json;odata=nometadata", "Authorization": f"Bearer {self.access_token}"}
+        if extra_headers:
+            headers.update(extra_headers)
         if data is not None:
             headers["Content-Type"] = "application/json; charset=utf-8"
             data = json.dumps(data, ensure_ascii=False).encode("utf-8")
-        request = Request(self.site_url + relative_url, data=data, headers=headers, method=method)
+        request = Request(self._resolve_url(relative_or_full_url), data=data, headers=headers, method=method)
         try:
             with urlopen(request, timeout=30) as response:
-                return json.loads(response.read().decode("utf-8")) if response.length != 0 else {}
-        except (HTTPError, URLError, OSError) as error:
+                raw = response.read().decode("utf-8").strip()
+                return json.loads(raw) if raw else {}
+        except HTTPError as error:
+            detail = ""
+            try:
+                detail = error.read().decode("utf-8", errors="replace").strip()[:300]
+            except OSError:
+                pass
+            raise MigrationError("SHAREPOINT_REQUEST_FAILED", f"{error} {detail}".strip()) from error
+        except (URLError, OSError) as error:
             raise MigrationError("SHAREPOINT_REQUEST_FAILED", str(error)) from error
 
-    def list_items(self, list_name, fields):
+    def list_items(self, list_name, fields, page_size=5000):
         query = quote(",".join(fields), safe=",")
-        payload = self._request("GET", f"{self._list_path(list_name)}/items?$select={query}")
-        return payload.get("value", [])
+        next_url = f"{self._list_path(list_name)}/items?$select={query}&$top={int(page_size)}"
+        items = []
+        while next_url:
+            payload = self._request("GET", next_url)
+            items.extend(payload.get("value", []))
+            next_url = payload.get("odata.nextLink") or payload.get("@odata.nextLink")
+        return items
 
     def create(self, list_name, item):
-        return self._request("POST", f"{self._list_path(list_name)}/items", item)
+        return self._request("POST", f"{self._list_path(list_name)}/items", _nonempty_payload(item))
 
     def update(self, list_name, item_id, item):
-        self._request("PATCH", f"{self._list_path(list_name)}/items({item_id})", item)
+        self._request(
+            "PATCH",
+            f"{self._list_path(list_name)}/items({item_id})",
+            _nonempty_payload(item),
+            extra_headers={"IF-MATCH": "*"},
+        )
 
 
 def apply(client, outputs, report):
@@ -329,7 +361,7 @@ def apply(client, outputs, report):
     lookup_ids = {update["CustomerId"]: update["Id"] for update in report["updates"]
                   if update.get("Id") is not None}
     for customer in outputs["CustomersV1"]:
-        created = client.create("CustomersV1", customer) or {}
+        created = client.create("CustomersV1", _nonempty_payload(customer)) or {}
         if created.get("Id") is None:
             raise MigrationError("SHAREPOINT_CREATED_CUSTOMER_ID_MISSING", customer["CustomerId"])
         lookup_ids[customer["CustomerId"]] = created["Id"]
@@ -341,7 +373,7 @@ def apply(client, outputs, report):
         lookup_id = lookup_ids.get(pet["CustomerCode"])
         if lookup_id is None:
             raise MigrationError("PET_CUSTOMER_LOOKUP_UNRESOLVED", pet["CustomerCode"])
-        payload = dict(pet)
+        payload = _nonempty_payload(pet)
         payload.pop("Customer", None)
         payload["CustomerId"] = lookup_id
         client.create("PetInfo", payload)
