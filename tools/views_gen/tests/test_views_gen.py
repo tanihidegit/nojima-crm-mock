@@ -367,9 +367,9 @@ class GeneratorTests(Base):
         by_name = {v["name"]: v for v in wh}
         self.assertNotIn("工事状況別ボード", by_name)
         self.assertIn("進捗管理ボード", by_name)
+        self.assertIn("引渡し年度別", by_name)
         for name, view in by_name.items():
             self.assertNotIn("WorkId", view["fields"], name)
-            self.assertEqual("PropertyCode", view["fields"][0], name)
             self.assertIn("Property", view["fields"], name)
         board = by_name["進捗管理ボード"]
         self.assertEqual("board", board["viewType"])
@@ -380,6 +380,11 @@ class GeneratorTests(Base):
         self.assertEqual("view_formatting/WorkHistory.ProgressBoard.board.json", board["viewFormatting"])
         self.assertIn("CustomerCode", board["fields"])
         self.assertIn("Customer", board["fields"])
+        self.assertEqual(["Title", "CustomerCode", "Customer", "Property", "PropertyCode", "WorkType", "Amount", "AssignedTo", "StartDate", "CompletedOn", "WorkStatus"], board["fields"])
+        fiscal = by_name["引渡し年度別"]
+        self.assertEqual(("board", "CompletionFiscalYear"), (fiscal["viewType"], fiscal["groupBy"]))
+        self.assertEqual([{"field": "CompletedOn", "ascending": False}], fiscal["orderBy"])
+        self.assertIn('<Eq><FieldRef Name="WorkStatus"/><Value Type="Text">引き渡し</Value></Eq>', fiscal["caml"])
 
     def test_property_code_column_formatting_lookup_and_injection_guard(self):
         doc = self.fmt("WorkHistory.PropertyCode.column.json")
@@ -436,6 +441,7 @@ class GeneratorTests(Base):
             "[$Customer.lookupId]": 7,
             "[$Customer.lookupValue]": "C1001",
             "[$WorkType]": "外壁・屋根",
+            "[$Amount]": 1000000,
             "[$AssignedTo]": "担当A",
             "[$StartDate]": "2026-10-01T00:00:00Z",
             "[$CompletedOn]": "",

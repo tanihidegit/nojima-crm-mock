@@ -119,12 +119,32 @@
           },
           {
             "elmType": "div",
+            "txtContent": "=if([$Customer.lookupValue] == '', '', '顧客: ' + [$Customer.lookupValue])",
+            "attributes": {
+              "class": "ms-fontColor-neutralSecondary"
+            },
+            "style": {
+              "display": "=if([$Customer.lookupValue] == '', 'none', 'block')"
+            }
+          },
+          {
+            "elmType": "div",
             "txtContent": "=if([$WorkType] == '', '', '工種: ' + [$WorkType])",
             "attributes": {
               "class": "ms-fontColor-neutralSecondary"
             },
             "style": {
               "display": "=if([$WorkType] == '', 'none', 'block')"
+            }
+          },
+          {
+            "elmType": "div",
+            "txtContent": "=if([$Amount] == '', '', '売上計上額: ' + [$Amount])",
+            "attributes": {
+              "class": "ms-fontColor-neutralSecondary"
+            },
+            "style": {
+              "display": "=if([$Amount] == '', 'none', 'block')"
             }
           },
           {

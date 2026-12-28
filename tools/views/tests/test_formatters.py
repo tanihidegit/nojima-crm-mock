@@ -174,8 +174,8 @@ class FormatterTests(unittest.TestCase):
         self.assertEqual("column_formatting/AfterService.AfterServiceId.column.json", after_service_formatter["file"])
         self.assertEqual(len(VIEWS.get("viewFormatting", [])), 5)
         self.assertIn("要補完Payments", names)
-        # 45 + 「全件表示(アーカイブ含む)」(WorkHistory/Opportunities同名のため集合では1件)
-        self.assertEqual(len(names), 46)
+        # 45 + 「全件表示(アーカイブ含む)」(WorkHistory/Opportunities同名のため集合では1件) + 「引渡し年度別」
+        self.assertEqual(len(names), 47)
 
 
 if __name__ == "__main__":

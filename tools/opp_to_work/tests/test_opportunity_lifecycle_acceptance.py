@@ -664,9 +664,9 @@ class OpportunityLifecycleAcceptanceTests(unittest.TestCase):
         opp_views = {v["name"] for v in by_name["Opportunities"].get("views", [])}
         self.assertEqual(opp_views, {"進行中の商談", "フェーズ別商談", "顧客別商談", "終了商談一覧"})
 
-        # WorkHistory sits at 19/20 indexed columns (1 slot remaining before SharePoint 20-index limit).
+        # WorkHistory uses all 20 SharePoint index slots, including CompletionFiscalYear for the annual handover board.
         wh_indexed = sum(1 for f in by_name["WorkHistory"]["fields"] if f.get("indexed"))
-        self.assertEqual(wh_indexed, 19)
+        self.assertEqual(wh_indexed, 20)
 
         # ActivityLogs has ErrorCode + PropertyIssue, and currently defines 0 views (lacks '要物件確認').
         act_fields = {f["internalName"]: f for f in by_name["ActivityLogs"]["fields"]}
