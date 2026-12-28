@@ -569,6 +569,7 @@ def _refresh_entry(transport, item):
 
 
 def reconcile(transport, run_id, ledger_rows=None, customer_rows=None):
+    check_run_id(run_id)  # before any list_all/I/O
     ledger_rows = transport.list_all("CustomerImportLedger") if ledger_rows is None else ledger_rows
     customer_rows = transport.list_all("CustomersV1") if customer_rows is None else customer_rows
     by_customer = _unique_customer_index(customer_rows)

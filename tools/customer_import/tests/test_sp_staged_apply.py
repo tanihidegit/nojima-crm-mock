@@ -2,6 +2,7 @@
 import json
 import io
 import tempfile
+import types
 import unittest
 import zipfile
 from contextlib import redirect_stdout
@@ -106,6 +107,34 @@ class LedgerPiiGuardTests(unittest.TestCase):
                     call()
                 self.assertEqual("RUN_ID_FORMAT", str(cm.exception))
                 self.assertNotIn(bad.strip() or "\0", str(cm.exception))
+
+    def test_reconcile_rejects_pii_run_id_with_zero_io(self):
+        for bad in PII_VALUES:
+            with self.subTest(bad=bad):
+                t = FakeTransport()
+                with self.assertRaises(app.SafeError) as cm:
+                    app.reconcile(t, bad)
+                self.assertEqual("RUN_ID_FORMAT", str(cm.exception))
+                self.assertNotIn(bad.strip() or "\0", str(cm.exception))
+                self.assertEqual([], t.calls)
+
+    def test_mutant_without_reconcile_run_id_check_is_killed(self):
+        src = Path(app.__file__).read_text(encoding="utf-8")
+        needle = "    check_run_id(run_id)  # before any list_all/I/O\n"
+        self.assertEqual(1, src.count(needle))
+        mutant = types.ModuleType("mutant_staged_apply")
+        mutant.__file__ = app.__file__
+        exec(compile(src.replace(needle, ""), "mutant_staged_apply", "exec"), mutant.__dict__)
+        t = FakeTransport()
+        try:
+            mutant.reconcile(t, "yamada.taro@example.test")
+        except Exception:
+            pass
+        self.assertTrue(t.calls, "mutant must perform I/O, proving the zero-I/O test detects the removed check")
+        real = FakeTransport()
+        with self.assertRaises(app.SafeError):
+            app.reconcile(real, "yamada.taro@example.test")
+        self.assertEqual([], real.calls)
 
     def test_every_ledger_write_path_rejects_pii_before_the_transport(self):
         t = FakeTransport()
