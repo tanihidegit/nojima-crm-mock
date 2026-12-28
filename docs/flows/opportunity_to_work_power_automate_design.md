@@ -107,7 +107,7 @@ Power Automate の実行回数浪費・無限ループ・ロック中の状態�
 |---|---:|---:|---|---|---|
 | `CustomersV1`（顧客V1(検証用)） | 25 (+`Title`) | 10 / 20 | `CustomerId` | 0 | 顧客存在確認・`CustomerId` 照合・`Title`（顧客名）取得 |
 | `Properties`（物件） | 22 (+`Title`) | 8 / 20 | `PropertyId` | 1 (`Customer`) | 物件存在確認・`PropertyId` ミラー照合・所有顧客一致検証 |
-| `WorkHistory`（工事履歴） | 30 (+`Title`) | **20 / 20（竣工年度で使用）** | `WorkId` | 6 (`Customer`, `Property`, `Opportunity`, `AssignedToPerson`, `PlannerPerson`, `DesignerPerson`) | 既存検索・新規作成・行 ETag 採用/廃棄マーク・2段階後片付け |
+| `WorkHistory`（工事履歴） | 30 (+`Title`) | **19 / 20**（計算列 `CompletionFiscalYear` は非索引） | `WorkId` | 6 (`Customer`, `Property`, `Opportunity`, `AssignedToPerson`, `PlannerPerson`, `DesignerPerson`) | 既存検索・新規作成・行 ETag 採用/廃棄マーク・2段階後片付け |
 | `ActivityLogs`（活動履歴） | 11 (+`Title`) | 4 / 20 | なし | 3 (`AssignedTo`[User], `CustomerId`, `WorkId`) | 失敗・警告・競合・ロールバックの監査記録（schema は main 反映済。テナント適用状況は別途確認） |
 | `Opportunities`（商談） | 70 (+`Title`) | **16 / 20（残4）** | `OpportunityId` | 4 (`CustomerId`, `WorkId`, `Property`, `SalesOwnerPerson`) | トリガー元・排他ロック保持・`WorkId` 書戻し先 |
 
@@ -379,7 +379,7 @@ IF-MATCH: @{variables('varOppEtag')}
 
 - **後方互換性**: S1〜S7 はすべて **任意列の追加** または **Choice 選択肢の追加のみ** であり、既存列の型・必須・Choice 値・既存ビューは一切破壊しない。
 - **SharePoint 制限定量確認**:
-  - 現行 main 実値: `Opportunities` 16/20、`WorkHistory` 20/20、`ActivityLogs` 4/20（全 List 上限 20 以内）。
+  - 現行 main 実値: `Opportunities` 16/20、`WorkHistory` 19/20、`ActivityLogs` 4/20（全 List 上限 20 以内）。
   - Lookup / Person 列: `Opportunities` 4、`WorkHistory` 6、`ActivityLogs` 3（SharePoint 上限 12 以内）。
 
 ### 7.2 旧差分案（適用不要・現行スキーマに反映済み）
@@ -458,7 +458,7 @@ IF-MATCH: @{variables('varOppEtag')}
 ### 7.3 将来検討候補（本フェーズ対象外・要業務量確認）
 
 - **専用採番カウンタ（`WorkId` 発番）**: 同時登録頻度が上がる場合や、ごみ箱復元による番号衝突を完全に排除したい場合、単一行カウンタリスト（ETag `IF-MATCH` でアトミックに `+1`）を導入する案。初期フェーズでは §5.2 の最大値+1＋一意制約リトライ（最大3回）で運用し、衝突ログ発生率を見て判断する。
-- **`WorkHistory.Source` の索引化**: `WorkHistory` の索引は現行 main で **20/20** であり、`CompletionFiscalYear` が引渡し年度別ビューに使用する。`Source` は非索引のまま `RunId` 索引（`startswith(RunId,'OPP2WORK-')`）で代替する。`Source` を直接絞る必要が生じた場合は、既存索引の見直しを PO が判断する。
+- **`WorkHistory.Source` の索引化**: `WorkHistory` の索引は現行 main で **19/20** である。`CompletionFiscalYear` は計算列のため索引化できず、`Source` は非索引のまま `RunId` 索引（`startswith(RunId,'OPP2WORK-')`）で代替する。`Source` を直接絞る必要が生じた場合は、既存索引の見直しを PO が判断する。
 
 ### 7.4 別 HIGH スキーマ PR および非文書フォローアップ一覧（本 docs-only PR 対象外）
 

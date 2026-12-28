@@ -116,6 +116,10 @@ def simple_snapshot(lists_json):
             for k in ("default", "lookupList", "lookupField"):
                 if f.get(k) is not None:
                     c[k] = f[k]
+            if f["type"] == "Calculated":
+                c["formula"] = f["formula"]
+                c["outputType"] = f["outputType"]
+                c["fieldRef"] = list(f["fieldRef"])
             cols.append(c)
         out.append({"internalName": l["internalName"], "columns": cols})
     return {"format": "simple", "lists": out}

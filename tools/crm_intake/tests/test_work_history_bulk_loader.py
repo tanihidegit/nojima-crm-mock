@@ -28,6 +28,13 @@ def _errs(rows, existing=None):
 
 
 class BulkLoaderTest(unittest.TestCase):
+    def test_calculated_fields_are_not_accepted_as_csv_columns(self):
+        self.assertNotIn("CompletionFiscalYear", FIELDS)
+        rows = _rows()[:1]
+        rows[0]["CompletionFiscalYear"] = "2025"
+        self.assertIn("unknown columns ['CompletionFiscalYear']",
+                      "\n".join(m.validate(rows, list(rows[0]), FIELDS, _props())))
+
     def test_generated_sample_is_valid(self):
         rows = _rows()
         self.assertEqual(len(rows), 30)

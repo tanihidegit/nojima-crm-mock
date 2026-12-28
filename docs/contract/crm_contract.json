@@ -888,7 +888,7 @@
           "name": "CompletionFiscalYear",
           "type": "Calculated",
           "required": false,
-          "indexed": true,
+          "indexed": false,
           "unique": false,
           "choices": [],
           "lookupList": null,

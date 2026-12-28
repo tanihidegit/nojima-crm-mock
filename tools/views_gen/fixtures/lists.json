@@ -944,7 +944,7 @@
           "displayName": "竣工年度",
           "type": "Calculated",
           "required": false,
-          "indexed": true,
+          "indexed": false,
           "unique": false,
           "choices": [],
           "lookupList": null,

@@ -640,7 +640,7 @@ ADDED_COLUMNS = [
     ("WorkHistory", "DesignerName", "Text", True, []),
     ("WorkHistory", "AfterServiceStatus", "Choice", False, ["対応不要", "対応中", "完了", "再訪予定"]),
     ("WorkHistory", "AfterCompletedOn", "DateTime", False, []),
-    ("WorkHistory", "CompletionFiscalYear", "Calculated", True, []),
+    ("WorkHistory", "CompletionFiscalYear", "Calculated", False, []),
     ("CustomersV1", "LastContactNote", "Note", False, []),
     ("Properties", "BuiltAgeBand", "Choice", True, ["1ヶ月点検", "1年点検", "2年点検", "10年点検", "20年点検", "20年以上", "未実施", "要望なし"]),
 ]

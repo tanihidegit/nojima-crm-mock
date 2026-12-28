@@ -48,7 +48,7 @@ def model():
             cols.append({"internal": f["internalName"], "display": f["displayName"], "type": f["type"], "required": f["required"],
                          "indexed": f["indexed"], "unique": f["unique"], "choices": list(f["choices"]) if f["type"] in ("Choice", "MultiChoice") else None,
                          "default": f.get("default"), "lookup_list": f.get("lookupList"), "lookup_field": f.get("lookupField"),
-                         "hidden": False})
+                         "formula": f.get("formula"), "output_type": f.get("outputType"), "field_ref": f.get("fieldRef"), "hidden": False})
         out.append({"name": l["internalName"], "id": "0000000%d-aaaa-4aaa-8aaa-aaaaaaaaaaaa" % (i + 1), "columns": cols})
     return out
 
@@ -68,7 +68,8 @@ def render_simple(m, drop_keys=()):
         for c in l["columns"]:
             d = {"internalName": c["internal"], "displayName": c["display"], "type": c["type"], "required": c["required"],
                  "indexed": c["indexed"], "unique": c["unique"], "choices": c["choices"], "default": c["default"],
-                 "lookupList": c["lookup_list"], "lookupField": c["lookup_field"], "hidden": c["hidden"]}
+                 "lookupList": c["lookup_list"], "lookupField": c["lookup_field"], "formula": c.get("formula"),
+                 "outputType": c.get("output_type"), "fieldRef": c.get("field_ref"), "hidden": c["hidden"]}
             for k in drop_keys:
                 d.pop(k, None)
             cols.append(d)
@@ -107,7 +108,7 @@ def render_graph(m, drop_keys=()):
             elif t == "Boolean":
                 d["boolean"] = {}
             elif t == "Calculated":
-                d["calculated"] = {}
+                d["calculated"] = {"formula": c.get("formula"), "outputType": c.get("output_type"), "fieldRef": c.get("field_ref")}
             elif t == "User":
                 d["personOrGroup"] = {}
             elif t.startswith("Other:"):
@@ -133,7 +134,8 @@ def render_rest(m, drop_keys=()):
             d = {"InternalName": c["internal"], "Title": c["display"], "TypeAsString": c["type"], "Required": c["required"],
                  "Indexed": c["indexed"], "EnforceUniqueValues": c["unique"], "Hidden": c["hidden"],
                  "DefaultValue": c["default"] or "", "Choices": c["choices"], "LookupField": c["lookup_field"] or "",
-                 "LookupList": ("{%s}" % ids.get(c["lookup_list"], "99999999-0000-0000-0000-000000000000")) if c["lookup_list"] else ""}
+                 "LookupList": ("{%s}" % ids.get(c["lookup_list"], "99999999-0000-0000-0000-000000000000")) if c["lookup_list"] else "",
+                 "Formula": c.get("formula"), "OutputType": c.get("output_type"), "FieldRefs": c.get("field_ref")}
             for k in drop_keys:
                 d.pop(k, None)
             fields.append(d)
@@ -191,9 +193,12 @@ class CleanMatchTests(Base):
         m = model()
         self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService", "Vendors", "SubcontractAssignments", "Payments", "MonthlyPaymentsSnapshot", "MonthlyPaymentsSnapshotLine", "CustomerImportLedger", "PropertyEquipment", "PropertyInspection", "Contracts", "OpportunityCategoryMaster", "InternalStaffMaster", "PetInfo"], [l["name"] for l in m])
         self.assertEqual(329, sum(len(l["columns"]) for l in m))  # latest main plus additive high schema extensions
-        self.assertEqual(("Calculated", False, True), (find(m, "WorkHistory", "CompletionFiscalYear")["type"],
+        self.assertEqual(("Calculated", False, False), (find(m, "WorkHistory", "CompletionFiscalYear")["type"],
                                                     find(m, "WorkHistory", "CompletionFiscalYear")["required"],
                                                     find(m, "WorkHistory", "CompletionFiscalYear")["indexed"]))
+        completion = find(m, "WorkHistory", "CompletionFiscalYear")
+        self.assertEqual(('=IF(完成引渡日="","",YEAR(完成引渡日)-IF(MONTH(完成引渡日)<4,1,0))', "Number", ["CompletedOn"]),
+                         (completion["formula"], completion["output_type"], completion["field_ref"]))
         payments = listof(m, "Payments")
         self.assertEqual(("Lookup", False, True, "Opportunities", "OpportunityId"),
                          (find(m, "Payments", "Opportunity")["type"], find(m, "Payments", "Opportunity")["required"],
@@ -211,6 +216,26 @@ class CleanMatchTests(Base):
         code, found, _ = self.codes(m)
         self.assertEqual(1, code)
         self.assertTrue(self.has(found, "COLUMN_MISSING"))
+
+    def test_calculated_definition_drift_is_detected_and_add_plan_preserves_it(self):
+        m = model()
+        completion = find(m, "WorkHistory", "CompletionFiscalYear")
+        completion["formula"] = "=1"
+        completion["output_type"] = "Text"
+        completion["field_ref"] = ["WorkId"]
+        code, found, _ = self.codes(m)
+        self.assertEqual(1, code)
+        self.assertTrue(self.has(found, "CALCULATED_FORMULA_MISMATCH", "WorkHistory", "CompletionFiscalYear"))
+        self.assertTrue(self.has(found, "CALCULATED_OUTPUT_TYPE_MISMATCH", "WorkHistory", "CompletionFiscalYear"))
+        self.assertTrue(self.has(found, "CALCULATED_FIELD_REF_MISMATCH", "WorkHistory", "CompletionFiscalYear"))
+        m = model()
+        listof(m, "WorkHistory")["columns"].remove(find(m, "WorkHistory", "CompletionFiscalYear"))
+        plan_path = self.tmp / "fix_calculated.json"
+        code, _ = self.run_tool(self.write(render_simple(m)), "--fix-plan", str(plan_path))
+        self.assertEqual(1, code)
+        spec = json.loads(plan_path.read_text(encoding="utf-8"))["actions"][0]["detail"]["spec"]
+        self.assertEqual(('=IF(完成引渡日="","",YEAR(完成引渡日)-IF(MONTH(完成引渡日)<4,1,0))', "Number", ["CompletedOn"]),
+                         (spec["formula"], spec["outputType"], spec["fieldRef"]))
 
     def test_pre_concierge_role_snapshot_gets_additive_add_choices_fix_plan(self):
         for fmt in RENDERERS:
