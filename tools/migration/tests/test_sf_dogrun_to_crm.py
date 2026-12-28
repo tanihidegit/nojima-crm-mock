@@ -69,6 +69,49 @@ class TestDogrunConversion(unittest.TestCase):
         self.assertEqual((outputs["CustomersV1"], outputs["PetInfo"]), ([], []))
         self.assertEqual(report["counts"]["skipped_not_wellness"], 1)
 
+    def test_japanese_sf_template_and_nw_fallback_matching(self):
+        existing = [
+            {"Id": 101, "CustomerId": "C1001", "Title": "テスト　太郎", "SalesforceId": "", "BusinessDivision": ""},
+            {"Id": 102, "CustomerId": "C1002", "Title": "仮顧客（架空）", "SalesforceId": "", "BusinessDivision": ""},
+        ]
+        rows = [
+            {
+                "外部ID（取引先/個人取引先）": "NA01901",
+                "個人取引先: 顧客分類": "NW",
+                "取引先名": "テスト 太郎",
+                "個人取引先: メール": "test@example.invalid",
+                "ペット情報": (
+                    "＜ペット①＞\n名前：モモちゃん\n生年月日：2023.4.5\n性別：女の子\n"
+                    "犬種：トイプードル｜犬種の種別：小型犬\n"
+                    "狂犬病ワクチン接種日：2026/4/1\n混合ワクチンの接種日：2026.5.2\n\n"
+                    "＜ペット②＞\n名前：クロくん\n性：男\n犬種の種別ダックス：小型犬\n"
+                    "狂犬病ワクチン接種日：2026年4月10日\n混合ワクチンの接種日：2026/5/12\n"
+                    "※次回確認"
+                ),
+            },
+            {
+                "外部ID（取引先/個人取引先）": "NA01902",
+                "個人取引先: 顧客分類": "W",
+                "取引先名": "仮顧客（架空）",
+                "ペット情報": "＜ペット①＞\n名前：\n生年月日：\n性別：\n犬種：｜犬種の種別：\n狂犬病ワクチン接種日：\n混合ワクチンの接種日：",
+            },
+        ]
+        outputs, report = m.convert(rows, SCHEMA, existing)
+        self.assertEqual(outputs["CustomersV1"], [])
+        self.assertEqual(len(report["updates"]), 2)
+        self.assertEqual(report["updates"][0]["BusinessDivision"], "建設・ドッグラン")
+        self.assertEqual(report["updates"][0]["SalesforceId"], "NA01901")
+        self.assertEqual(report["updates"][0]["Email"], "test@example.invalid")
+        self.assertEqual(report["updates"][1]["BusinessDivision"], "ドッグラン")
+        pets = outputs["PetInfo"]
+        self.assertEqual(len(pets), 2)
+        self.assertEqual((pets[0]["PetName"], pets[0]["Gender"], pets[0]["BreedCategory"], pets[0]["BreedName"],
+                          pets[0]["BirthDate"], pets[0]["RabiesVaccinationDate"], pets[0]["MixedVaccinationDate"]),
+                         ("モモちゃん", "メス", "小型犬", "トイプードル", "2023-04-05", "2026-04-01", "2026-05-02"))
+        self.assertEqual((pets[1]["PetName"], pets[1]["Gender"], pets[1]["BreedCategory"], pets[1]["BreedName"],
+                          pets[1]["RabiesVaccinationDate"], pets[1]["MixedVaccinationDate"], pets[1]["Notes"]),
+                         ("クロくん", "オス", "小型犬", "ダックス", "2026-04-10", "2026-05-12", "※次回確認"))
+
     def test_dry_run_writes_schema_ordered_csvs(self):
         with tempfile.TemporaryDirectory() as directory:
             self.assertEqual(call_cli("--input", str(SAMPLE), "--out-dir", directory)[0], 0)
