@@ -25,7 +25,7 @@ spec = importlib.util.spec_from_file_location("gen_seed", Path(__file__).resolve
 gen = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gen)
 
-TYPES = {"Text", "Note", "Choice", "DateTime", "Number", "Currency", "Lookup", "Boolean", "User"}
+TYPES = {"Text", "Note", "Choice", "MultiChoice", "DateTime", "Number", "Currency", "Lookup", "Boolean", "User"}
 FIELD_KEYS = {"internalName", "displayName", "type", "required", "indexed", "unique", "choices", "lookupList", "lookupField"}
 LIMIT_KEYS = {"min", "max", "maxLength"}  # optional value limits (ActivityLogs only)
 AUTO_NUMBER_KEYS = {"prefix", "width", "mode", "retryLimit"}
@@ -40,7 +40,7 @@ class SchemaTests(unittest.TestCase):
     def test_top_level(self):
         self.assertEqual(set(SCHEMA_DOC), {"schemaVersion", "lists"})
         self.assertEqual(SCHEMA_DOC["schemaVersion"], 1)
-        self.assertEqual({l["name"] for l in SCHEMA_DOC["lists"]}, {"顧客V1(検証用)", "物件", "進行中物件", "活動履歴", "商談", "アフター管理", "業者マスタ", "協力業者割当", "入金管理", "月次入金スナップショット", "月次入金スナップショット明細", "顧客インポート照合台帳", "設備メーカー仕様", "点検記録", "契約", "商談区分マスタ"})
+        self.assertEqual({l["name"] for l in SCHEMA_DOC["lists"]}, {"顧客V1(検証用)", "物件", "進行中物件", "活動履歴", "商談", "アフター管理", "業者マスタ", "協力業者割当", "入金管理", "月次入金スナップショット", "月次入金スナップショット明細", "顧客インポート照合台帳", "設備メーカー仕様", "点検記録", "契約", "商談区分マスタ", "社内担当者マスタ"})
 
     def test_lists_and_fields(self):
         self.assertEqual(len(LISTS), len(SCHEMA_DOC["lists"]), "list internalNames unique")
@@ -63,7 +63,7 @@ class SchemaTests(unittest.TestCase):
                     self.assertIsInstance(f[k], bool)
                 if f["unique"]:
                     self.assertTrue(f["indexed"], "unique requires index")
-                if f["type"] == "Choice":
+                if f["type"] in ("Choice", "MultiChoice"):
                     self.assertTrue(f["choices"] and len(set(f["choices"])) == len(f["choices"]))
                 else:
                     self.assertEqual(f["choices"], [])
@@ -907,6 +907,39 @@ class PaymentsSampleTests(unittest.TestCase):
                 self.assertEqual(int(w["Amount"]), total[wid], wid)
                 checked += 1
         self.assertGreaterEqual(checked, 15)
+
+
+class InternalStaffMasterSchemaTests(unittest.TestCase):
+    """InternalStaffMaster (社内担当者マスタ): MultiChoice Roles including コンシェルジュ担当."""
+
+    EXPECTED_ROLES = [
+        "物件所有者",
+        "営業担当",
+        "プランナー担当",
+        "デザイナー担当",
+        "ディレクター担当",
+        "コンシェルジュ担当",
+    ]
+
+    def test_schema_and_roles_choices(self):
+        lst = LISTS["InternalStaffMaster"]
+        self.assertEqual("社内担当者マスタ", lst["name"])
+        self.assertEqual("genericList", lst["template"])
+        fields = {f["internalName"]: f for f in lst["fields"]}
+        self.assertEqual(["Roles", "IsActive", "SortOrder", "Notes"], list(fields))
+        roles = fields["Roles"]
+        self.assertEqual("役割", roles["displayName"])
+        self.assertEqual("MultiChoice", roles["type"])
+        self.assertTrue(roles["required"])
+        self.assertFalse(roles["indexed"])
+        self.assertFalse(roles["unique"])
+        self.assertEqual(self.EXPECTED_ROLES, roles["choices"])
+        self.assertNotIn("default", roles)
+        self.assertEqual(("Boolean", False), (fields["IsActive"]["type"], fields["IsActive"]["required"]))
+        self.assertEqual(("Number", False), (fields["SortOrder"]["type"], fields["SortOrder"]["required"]))
+        self.assertEqual(("Note", False), (fields["Notes"]["type"], fields["Notes"]["required"]))
+        self.assertEqual(1, len(lst["views"]))
+        self.assertEqual(["Title", "Roles", "IsActive", "SortOrder", "Notes"], lst["views"][0]["fields"])
 
 
 if __name__ == "__main__":

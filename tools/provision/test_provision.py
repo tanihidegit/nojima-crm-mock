@@ -673,6 +673,24 @@ class ExecutorPowerShellExecutionTests(unittest.TestCase):
         self.assertIn('<CHOICE>重複候補</CHOICE>', out)
         self.assertIn('<CHOICE>統合済</CHOICE>', out)
 
+    def test_xml_command_construction_for_multichoice(self):
+        ps_script = os.path.join(HERE, "Invoke-Provision.ps1")
+        code = (
+            f"$f = [pscustomobject]@{{ internalName='Roles'; displayName='役割'; "
+            f"type='MultiChoice'; required=$true; choices=@('物件所有者', '営業担当', 'コンシェルジュ担当') }}; "
+            f"& '{ps_script}' -TestMultiChoiceXml -TestField $f"
+        )
+        res = self._run_ps(["-Command", code])
+        self.assertEqual(res.returncode, 0, res.stderr)
+        out = res.stdout.strip()
+        self.assertIn('<Field Type="MultiChoice"', out)
+        self.assertIn('DisplayName="役割"', out)
+        self.assertIn('Name="Roles"', out)
+        self.assertIn('Required="TRUE"', out)
+        self.assertIn('FillInChoice="FALSE"', out)
+        self.assertIn('<CHOICE>物件所有者</CHOICE>', out)
+        self.assertIn('<CHOICE>コンシェルジュ担当</CHOICE>', out)
+
     def test_xml_command_construction_for_datetime_today_default(self):
         ps_script = os.path.join(HERE, "Invoke-Provision.ps1")
         code = (
@@ -869,7 +887,7 @@ class ExecutorPowerShellExecutionTests(unittest.TestCase):
                     self.assertNotIn("TEST_MUTATION", decode_ps_output(res.stdout))
                     with open(log_fp, encoding="utf-8-sig") as f: log = f.read()
                     self.assertIn(code, log)
-                for unsupported in ("Note", "Choice", "Currency", "Boolean", "User"):
+                for unsupported in ("Note", "Choice", "MultiChoice", "Currency", "Boolean", "User"):
                     res = run(shell, "type-" + unsupported, make_plan())
                     self.assertNotEqual(res.returncode, 0, unsupported)
                     self.assertIn("TEST_DISCONNECT", decode_ps_output(res.stdout))
@@ -1590,6 +1608,30 @@ class NewListsProvisionTests(unittest.TestCase):
                     self.assertLessEqual(used, set(fld["choices"]), "%s.%s" % (name, fld["internalName"]))
                 if fld.get("required") and fld["type"] != "User":
                     self.assertTrue(all(r[fld["internalName"]] for r in rows), "%s.%s" % (name, fld["internalName"]))
+
+
+class InternalStaffMasterProvisionTests(unittest.TestCase):
+    def test_multichoice_validation_and_plan(self):
+        repo_schema = load_pr30_schema(REPO_ROOT)
+        plan = p.build_plan(repo_schema, selected_lists=["InternalStaffMaster"])
+        self.assertFalse(plan["destructive"])
+        roles_step = next(s for s in plan["steps"] if s["action"] == "add_field" and s["field"]["internalName"] == "Roles")
+        self.assertEqual("MultiChoice", roles_step["field"]["type"])
+        self.assertTrue(roles_step["field"]["required"])
+        self.assertEqual(
+            ["物件所有者", "営業担当", "プランナー担当", "デザイナー担当", "ディレクター担当", "コンシェルジュ担当"],
+            roles_step["field"]["choices"],
+        )
+
+        # Reject empty, duplicate, or default on MultiChoice
+        for bad_field in (
+            {"internalName": "Roles", "displayName": "役割", "type": "MultiChoice", "required": True, "choices": []},
+            {"internalName": "Roles", "displayName": "役割", "type": "MultiChoice", "required": True, "choices": ["A", "A"]},
+            {"internalName": "Roles", "displayName": "役割", "type": "MultiChoice", "required": True, "choices": ["A"], "default": "A"},
+        ):
+            bad_schema = {"schemaVersion": 1, "lists": [{"name": "担当者", "internalName": "Staff", "template": "genericList", "fields": [bad_field], "views": []}]}
+            with self.assertRaises(p.SchemaError):
+                p.validate_schema(bad_schema)
 
 
 if __name__ == "__main__":

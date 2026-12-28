@@ -110,7 +110,7 @@ def simple_snapshot(lists_json):
         for f in l["fields"]:
             c = {"internalName": f["internalName"], "displayName": f.get("displayName"), "type": f["type"],
                  "required": bool(f.get("required")), "indexed": bool(f.get("indexed")), "unique": bool(f.get("unique"))}
-            if f["type"] == "Choice":
+            if f["type"] in ("Choice", "MultiChoice"):
                 c["choices"] = list(f.get("choices") or [])
             for k in ("default", "lookupList", "lookupField"):
                 if f.get(k) is not None:

@@ -19,7 +19,7 @@ import sys
 import urllib.parse
 
 DEMO_SITE_SEGMENT = "nojima-crm-mock"
-FIELD_TYPES = {"Text", "Note", "Choice", "DateTime", "Number", "Currency",
+FIELD_TYPES = {"Text", "Note", "Choice", "MultiChoice", "DateTime", "Number", "Currency",
                "Lookup", "Boolean", "User"}
 BUILTIN_FIELDS = {"Title", "ID", "Created", "Modified", "Author", "Editor",
                   "LinkTitle"}
@@ -220,13 +220,13 @@ def validate_schema(schema):
             if f.get("unique") and not f.get("indexed"):
                 raise SchemaError("%s.%s: unique requires indexed" % (n, fn))
             ch = f.get("choices")
-            if t == "Choice":
+            if t in ("Choice", "MultiChoice"):
                 if (not isinstance(ch, list) or not ch
                         or not all(isinstance(c, str) and c for c in ch)
                         or len(set(ch)) != len(ch)):
-                    raise SchemaError("%s.%s: Choice needs unique non-empty choices" % (n, fn))
+                    raise SchemaError("%s.%s: %s needs unique non-empty choices" % (n, fn, t))
             elif ch:
-                raise SchemaError("%s.%s: choices only valid for Choice" % (n, fn))
+                raise SchemaError("%s.%s: choices only valid for Choice/MultiChoice" % (n, fn))
             if "default" in f:
                 dval = f["default"]
                 if t == "Choice":
@@ -338,7 +338,7 @@ def _order_lists(lists):
 def _field(f):
     d = {"internalName": f["internalName"], "displayName": f["displayName"],
          "type": f["type"], "required": bool(f.get("required", False))}
-    if f["type"] == "Choice":
+    if f["type"] in ("Choice", "MultiChoice"):
         d["choices"] = list(f["choices"])
     if "default" in f and f["default"] is not None:
         d["default"] = f["default"]

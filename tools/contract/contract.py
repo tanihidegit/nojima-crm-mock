@@ -32,12 +32,13 @@ KEY_PATTERN = {"CustomersV1": r"C[0-9]{4,}", "Properties": r"B[0-9]{4,}", "WorkH
                "Payments": r"PAY-[0-9]{4,}", "CustomerImportLedger": r"CIL-[0-9A-F]{32}",
                "MonthlyPaymentsSnapshot": r"[0-9]{6}-[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
                "Contracts": r"[A-Za-z0-9_-]+", "OpportunityCategoryMaster": None,   # Contracts ID format is not yet fixed; master list keyed by item Id
+               "InternalStaffMaster": None,
                "MonthlyPaymentsSnapshotLine": r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"}
 KEY_FIELD = {"CustomersV1": "CustomerId", "Properties": "PropertyId", "WorkHistory": "WorkId", "ActivityLogs": "Id",
              "Opportunities": "OpportunityId", "AfterService": "AfterServiceId", "Vendors": "VendorId",
              "SubcontractAssignments": "AssignmentId", "PropertyEquipment": "EquipmentId", "PropertyInspection": "InspectionId", "Payments": "PaymentId",
              "MonthlyPaymentsSnapshot": "SnapshotId", "MonthlyPaymentsSnapshotLine": "SnapshotLineId", "CustomerImportLedger": "LedgerId",
-             "Contracts": "ContractId", "OpportunityCategoryMaster": "Id"}
+             "Contracts": "ContractId", "OpportunityCategoryMaster": "Id", "InternalStaffMaster": "Id"}
 DEFAULT_TOP, MAX_TOP, MAX_PAGES, MAX_SEARCH_LEN, MAX_TEXT = 50, 100, 50, 60, 2000
 MAX_NOTE = 20000                 # multi-line Note column (CustomersV1.LastContactNote); generous, still bounded
 LIST_URL = "Lists/%s"            # list URL name = internalName; confirm with the first real snapshot (docs/contract)
@@ -111,6 +112,9 @@ def _check_value(f, v, strict_choices):
             raise ContractError("FIELD_TYPE")
         if strict_choices and v not in f["choices"]:
             raise ContractError("CHOICE_UNKNOWN")
+    elif t == "Boolean":
+        if type(v) is not bool:
+            raise ContractError("FIELD_TYPE")
     elif t == "DateTime":
         if type(v) is not str or not DATE_RE.fullmatch(v):
             raise ContractError("FIELD_TYPE")
@@ -148,7 +152,27 @@ def validate_item(name, item, strict_choices=True):
                 raise ContractError("REQUIRED_MISSING")
             dto[fname] = None
             continue
-        if f["type"] == "User":
+        if f["type"] == "MultiChoice":
+            if type(v) is list:
+                vals = v
+            elif type(v) is dict and type(v.get("results")) is list:
+                vals = v["results"]
+            else:
+                raise ContractError("FIELD_TYPE")
+            if not vals:
+                if f["required"]:
+                    raise ContractError("REQUIRED_MISSING")
+                dto[fname] = []
+                continue
+            seen_vals = set()
+            for x in vals:
+                if type(x) is not str or x in seen_vals:
+                    raise ContractError("FIELD_TYPE")
+                if strict_choices and x not in f["choices"]:
+                    raise ContractError("CHOICE_UNKNOWN")
+                seen_vals.add(x)
+            dto[fname] = list(vals)
+        elif f["type"] == "User":
             if (type(v) is not dict or type(v.get("Id")) is not int or v["Id"] < 1 or type(v.get("Title")) is not str
                     or not v["Title"] or len(v["Title"]) > MAX_TEXT):
                 raise ContractError("USER_SHAPE")

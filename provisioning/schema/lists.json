@@ -3835,6 +3835,78 @@
           "rowLimit": 100
         }
       ]
+    },
+    {
+      "name": "社内担当者マスタ",
+      "internalName": "InternalStaffMaster",
+      "template": "genericList",
+      "fields": [
+        {
+          "internalName": "Roles",
+          "displayName": "役割",
+          "type": "MultiChoice",
+          "required": true,
+          "indexed": false,
+          "unique": false,
+          "choices": [
+            "物件所有者",
+            "営業担当",
+            "プランナー担当",
+            "デザイナー担当",
+            "ディレクター担当",
+            "コンシェルジュ担当"
+          ],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "IsActive",
+          "displayName": "有効",
+          "type": "Boolean",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "SortOrder",
+          "displayName": "表示順",
+          "type": "Number",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
+          "internalName": "Notes",
+          "displayName": "備考",
+          "type": "Note",
+          "required": false,
+          "indexed": false,
+          "unique": false,
+          "choices": [],
+          "lookupList": null,
+          "lookupField": null
+        }
+      ],
+      "views": [
+        {
+          "name": "すべての担当者",
+          "query": "",
+          "fields": [
+            "Title",
+            "Roles",
+            "IsActive",
+            "SortOrder",
+            "Notes"
+          ],
+          "rowLimit": 100
+        }
+      ]
     }
   ]
 }
