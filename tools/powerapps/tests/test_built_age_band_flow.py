@@ -184,14 +184,18 @@ class BuiltAgeBandStaticVerificationTests(unittest.TestCase):
         self.assertIn("FLOW10_NOTIFY_COND_MISSING", codes)
         self.assertIn("FLOW10_SUMMARY_EMAIL_MISSING", codes)
 
-    def test_mutation_binding_initial_state_on_or_missing_env_var_fails(self):
+    def test_mutation_binding_initial_state_on_or_false_env_var_claim_fails(self):
         bad = copy.deepcopy(self.binding)
         bad["flows"][0]["initialState"] = "On"
         bad["flows"][0]["jsonState"] = "Started"
-        del bad["parameterDeploymentMode"]["environmentVariables"]["dryRun"]
+        bad["parameterDeploymentMode"]["environmentVariableBindingStatus"] = "bound"
+        bad["parameterDeploymentMode"]["plannedEnvironmentVariables"]["dryRun"]["boundInCurrentJson"] = True
+        del bad["parameterDeploymentMode"]["plannedEnvironmentVariables"]["maxUpdatesPerRun"]
         codes = {v["code"] for v in mod.verify_binding(bad, self.ssot)}
         self.assertIn("BINDING_INITIAL_STATE", codes)
         self.assertIn("BINDING_JSON_STATE", codes)
+        self.assertIn("BINDING_ENV_VAR_STATUS", codes)
+        self.assertIn("BINDING_ENV_VAR_FALSE_CLAIM", codes)
         self.assertIn("BINDING_ENV_VARS", codes)
 
 

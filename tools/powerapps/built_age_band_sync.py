@@ -770,10 +770,17 @@ def verify_binding(binding: Mapping[str, Any], ssot_choices: Tuple[str, ...]) ->
         fail("BINDING_LIST_GUID", "binding Properties GUID mismatch")
 
     param_mode = binding.get("parameterDeploymentMode", {})
-    env_vars = param_mode.get("environmentVariables", {})
+    if param_mode.get("environmentVariableBindingStatus") != "planned-not-yet-bound":
+        fail(
+            "BINDING_ENV_VAR_STATUS",
+            "parameterDeploymentMode.environmentVariableBindingStatus must explicitly be 'planned-not-yet-bound'",
+        )
+    env_vars = param_mode.get("plannedEnvironmentVariables", {})
     for key in ("dryRun", "allowLegacyValueMigration", "maxUpdatesPerRun"):
         if key not in env_vars:
-            fail("BINDING_ENV_VARS", f"parameterDeploymentMode.environmentVariables missing {key}")
+            fail("BINDING_ENV_VARS", f"parameterDeploymentMode.plannedEnvironmentVariables missing {key}")
+        elif env_vars[key].get("boundInCurrentJson") is not False:
+            fail("BINDING_ENV_VAR_FALSE_CLAIM", f"plannedEnvironmentVariables.{key}.boundInCurrentJson must be false")
 
     legacy_names = {f.get("displayName") for f in binding.get("legacyTenantFlowsToDisableFirst", [])}
     expected_legacy = {"物件 築年帯自動振り分け", "物件_築年帯自動設定", "物件 築年帯年次更新"}
@@ -841,7 +848,9 @@ def verify_artifacts(root: Path = ROOT) -> List[Dict[str, str]]:
             "varCapReachedCount",
             "varConcurrentSkipCount",
             "691〜963",
-            "definition-level",
+            "definition.parameters",
+            "planned-not-yet-bound",
+            "実行履歴（run history）",
             "環境変数",
             "Stopped",
         ):

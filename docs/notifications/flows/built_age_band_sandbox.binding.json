@@ -22,24 +22,28 @@
     }
   },
   "parameterDeploymentMode": {
-    "referenceJsonScope": "definition-level parameters (not editable from Power Automate run UI)",
-    "recommendedSolutionBinding": "Bind to Dataverse Solution Environment Variables when packaging unmanaged solution .zip",
+    "environmentVariableBindingStatus": "planned-not-yet-bound",
+    "currentFlowDefinitionBinding": "definition.parameters (flow09/flow10 currently reference plain @parameters('dryRun'), @parameters('allowLegacyValueMigration'), @parameters('maxUpdatesPerRun'); NOT bound to Dataverse environment variables and NOT editable from Power Automate run UI)",
+    "plannedSolutionBinding": "When packaging an unmanaged solution .zip in a future PR, replace definition-level parameter defaults with Dataverse Solution Environment Variable bindings",
     "withoutSolutionProcedure": "Turn flow OFF -> edit parameters.*.defaultValue in flow JSON / designer -> re-import or save -> test/run -> restore safe defaults while OFF",
-    "environmentVariables": {
+    "plannedEnvironmentVariables": {
       "dryRun": {
         "schemaName": "nojima_BuiltAgeBandDryRun",
         "type": "Bool",
-        "defaultValue": true
+        "defaultValue": true,
+        "boundInCurrentJson": false
       },
       "allowLegacyValueMigration": {
         "schemaName": "nojima_BuiltAgeBandAllowLegacyMigration",
         "type": "Bool",
-        "defaultValue": false
+        "defaultValue": false,
+        "boundInCurrentJson": false
       },
       "maxUpdatesPerRun": {
         "schemaName": "nojima_BuiltAgeBandMaxUpdatesPerRun",
         "type": "Int",
-        "defaultValue": 50
+        "defaultValue": 50,
+        "boundInCurrentJson": false
       }
     }
   },

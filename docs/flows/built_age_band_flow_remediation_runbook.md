@@ -103,13 +103,14 @@
   - **サーキットブレーカーと可視化/通知**:
     - `maxUpdatesPerRun`（既定 **50**）を超えた差分行は `varCapReachedCount` へ、同時更新・再読取不一致によるスキップは `varConcurrentSkipCount` へ分離計上。
     - ループ直後の **`Compose_Sweep_Summary`** に `plannedUpdateCount` / `updatedCount` / `capReachedCount` / `concurrentSkipCount` / `skippedCount` / `remainingNeedsRerun` を JSON 出力し、**`Notify_Owner_Sweep_Summary`**（`SendEmailV2`）で管理者へ通知（`dryRun=true` 実行時、実更新あり時、上限到達時、同時更新スキップ時のいずれも必ず通知）。
+    - なお `dryRun=false` かつ変更対象 0 件（`plannedUpdateCount == 0`, `updatedCount == 0`, `capReachedCount == 0`, `concurrentSkipCount == 0`）のゼロ変更確認実行では `Condition_Notify_Sweep_Summary` が `false` となり不要なメールは送信しない。ゼロ変更確認はメールではなく Power Automate の **実行履歴（run history）内の `Compose_Sweep_Summary` 出力** で確認する。
 
 ### 4.3 パラメータ切替方法（`dryRun` / `allowLegacyValueMigration` / `maxUpdatesPerRun`）
 
-参考 JSON 内の `dryRun`・`allowLegacyValueMigration`・`maxUpdatesPerRun` は **definition-level パラメータ（`definition.parameters`）であり、Power Automate の実行画面 UI からは直接変更できない**。切替は以下のいずれかの正規手順で行う。
+参考 JSON（`flow09` / `flow10`）内の `dryRun`・`allowLegacyValueMigration`・`maxUpdatesPerRun` は **現時点では `definition.parameters`（通常の `@parameters('...')` 参照）のままであり、Dataverse 環境変数へのバインドは未実装（計画のみ：`environmentVariableBindingStatus: "planned-not-yet-bound"`）** である。Power Automate の実行画面 UI からは直接変更できないため、以下の手順で切り替える。
 
-1. **推奨（unmanaged solution `.zip` 化時）**: `built_age_band_sandbox.binding.json` の `parameterDeploymentMode.environmentVariables` に従い、Dataverse 環境変数（`nojima_BuiltAgeBandDryRun` / `nojima_BuiltAgeBandAllowLegacyMigration` / `nojima_BuiltAgeBandMaxUpdatesPerRun`）へバインドし、ソリューションの環境変数設定から切り替える。
-2. **参考 JSON 直接インポート／デザイナー運用時（環境変数未導入時）**:
+1. **将来の推奨計画（unmanaged solution `.zip` 化時・未実装）**: `built_age_band_sandbox.binding.json` の `parameterDeploymentMode.plannedEnvironmentVariables`（いずれも現 JSON では `boundInCurrentJson: false`）に従い、将来の solution 化 PR で Dataverse 環境変数（`nojima_BuiltAgeBandDryRun` / `nojima_BuiltAgeBandAllowLegacyMigration` / `nojima_BuiltAgeBandMaxUpdatesPerRun`）へバインドを差し替える。
+2. **現行参考 JSON での運用手順（環境変数バインド未実装の間）**:
    - 切替前に必ず対象フローを **OFF** にする。
    - JSON の `parameters.<name>.defaultValue` を変更して再インポート（またはデザイナー上で対応値を更新して保存）する。
    - 作業完了後は再び **OFF** にし、既定の安全値（`dryRun=true`, `allowLegacyValueMigration=false`, `maxUpdatesPerRun=50`）へ戻して再デプロイ・保存する。
@@ -157,7 +158,7 @@
 1. `flow09` は **OFF** のまま、§4.3 の手順（環境変数更新または OFF 状態での再デプロイ）で `flow10` を **`dryRun=true`, `allowLegacyValueMigration=true`** に設定して手動実行する。
 2. 実行履歴の **`Compose_Sweep_Summary`** および **`Notify_Owner_Sweep_Summary` メール** で `varPlannedUpdateCount` を確認し、§1.2 の想定レンジ（**691〜963 件**。内訳: 旧値 689 件＋空欄かつ `CompletionDate` あり 2 件＋既存 `20年以上` 272 件中の新基準不一致件数）と整合することを検証する。
 3. 問題なければ §4.3 の手順で `flow10` を **`dryRun=false`, `allowLegacyValueMigration=true`, `maxUpdatesPerRun=50`** に設定して段階的に手動実行する（1 回あたり最大 50 件、各回 15 分以上間隔を空けて `flow06` 稼働とスロットリング無発生を確認）。
-4. 各バッチ後の `Notify_Owner_Sweep_Summary` メール / `Compose_Sweep_Summary` で `varCapReachedCount` と `varConcurrentSkipCount` を確認し、**`remainingNeedsRerun == false`（`capReachedCount == 0` かつ `concurrentSkipCount == 0`）** になるまで手動再実行を繰り返す。最終確認としてもう 1 回実行し、`varPlannedUpdateCount == 0` かつ `varUpdatedCount == 0` を確認する。
+4. 各バッチ後の `Notify_Owner_Sweep_Summary` メール / `Compose_Sweep_Summary` で `varCapReachedCount` と `varConcurrentSkipCount` を確認し、**`remainingNeedsRerun == false`（`capReachedCount == 0` かつ `concurrentSkipCount == 0`）** になるまで手動再実行を繰り返す。最終確認のゼロ変更再実行（`dryRun=false`、残件 0）では通知メールは送信されないため、Power Automate の **実行履歴（run history）で `Compose_Sweep_Summary` の出力** を開き、`plannedUpdateCount == 0`・`updatedCount == 0`・`capReachedCount == 0`・`concurrentSkipCount == 0` を確認する。
 5. 移行完了後、§4.3 の手順で **`flow10` の `allowLegacyValueMigration` を `false` に戻し**（通常運用パラメータへ復帰）、`築年帯別ボード` から旧ゴースト 4 レーンが消滅して新 8 区分＋未割り当て（`CompletionDate` 欠損 64 件）に収束したことを確認する。
 6. §4.3 の手順で `flow09` を **`dryRun=false`, `allowLegacyValueMigration=false`** として有効化し、24 時間監視して過剰実行・スロットリング警告がないことを確認する。
 
@@ -167,7 +168,7 @@
 
 1. 毎年 1 月 1 日（または年次実行日）に `Notify_Owner_Sweep_Summary` メールを確認する。
 2. 件名・本文に `上限保留 > 0`（`varCapReachedCount > 0`）または `同時更新スキップ > 0`（`varConcurrentSkipCount > 0`）が記載されている場合、管理者は 15 分以上間隔を空けて `flow10` を手動再実行する（1 回あたり最大 50 件ずつ処理）。
-3. `remainingNeedsRerun == false`（`capReachedCount == 0` かつ `concurrentSkipCount == 0`）になり、確認再実行で `plannedUpdateCount == 0` になるまで当日〜翌営業日以内に完了させる。
+3. `remainingNeedsRerun == false`（`capReachedCount == 0` かつ `concurrentSkipCount == 0`）になるまで当日〜翌営業日以内に手動再実行を完了させ、最終のゼロ変更確認実行（`dryRun=false`、メール非送信）は Power Automate の **実行履歴（run history）内の `Compose_Sweep_Summary`** で `plannedUpdateCount == 0`・`updatedCount == 0` を確認する。
 
 ### ロールバック手順
 
