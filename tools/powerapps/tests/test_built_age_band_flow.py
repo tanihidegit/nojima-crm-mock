@@ -2,14 +2,17 @@
 
 Covers:
   - Static verification of flow09, flow10, binding ledger, runbook, and lists.json SSOT
-  - Mutation tests ensuring broken throttle/loop/protection/dryRun guards are caught
+  - Off/Stopped import state gate on both flow09 and flow10 JSON files
+  - Mutation tests ensuring broken throttle/loop/protection/dryRun/ID/allowlist/summary guards are caught
   - Parity with tools/seed/gen_seed.py::calc_built_age_band across all year boundaries
   - Missing/invalid/future CompletionDate handling (no BuiltYear guess fallback)
+  - Invalid/missing/mismatched SharePoint item ID gate (fail-closed)
   - Protected choices ('未実施' / '要望なし') never overwritten under any flag
   - Legacy 689-row values locked by default (opt-in only) and unknown strings fail-closed
-  - Concurrent modification detection (Modified mismatch skips stale writes)
+  - Concurrent modification detection (Modified mismatch skips stale writes & counts skips)
   - Idempotency / zero self-retrigger after update
-  - Annual sweep circuit breaker (maxUpdatesPerRun) and 2026-12-29 1,027-row simulation
+  - Annual sweep circuit breaker (maxUpdatesPerRun), summary/rerun flag, and 2026-12-29 1,027-row simulation
+    including age-20 boundary items currently stored as '20年以上'
 """
 from __future__ import annotations
 
@@ -32,7 +35,7 @@ TODAY = date(2026, 12, 29)
 
 
 def _prop(
-    item_id: int = 1,
+    item_id: object = 1,
     completion_date: object = "2020-06-15",
     band: object = "",
     modified: str = "2026-12-29T01:00:00Z",
@@ -40,7 +43,7 @@ def _prop(
 ) -> dict:
     row = {
         "ID": item_id,
-        "PropertyId": f"B{item_id:04d}",
+        "PropertyId": f"B{item_id:04d}" if isinstance(item_id, int) else "B0000",
         "Title": f"テスト様邸 {item_id}",
         "CompletionDate": completion_date,
         "BuiltAgeBand": {"Value": band} if band is not None else None,
@@ -79,6 +82,18 @@ class BuiltAgeBandStaticVerificationTests(unittest.TestCase):
         self.assertIsNotNone(mod.check_wdl_expression("@equals('unterminated)"))
         self.assertIsNotNone(mod.check_wdl_expression("equals(1,1)"))
 
+    def test_mutation_flow09_state_started_fails_off_import_gate(self):
+        bad = copy.deepcopy(self.flow09)
+        bad["properties"]["state"] = "Started"
+        codes = {v["code"] for v in mod.verify_flow09(bad, self.ssot)}
+        self.assertIn("FLOW09_STATE_NOT_STOPPED", codes)
+
+    def test_mutation_flow10_state_started_fails_off_import_gate(self):
+        bad = copy.deepcopy(self.flow10)
+        bad["properties"]["state"] = "Started"
+        codes = {v["code"] for v in mod.verify_flow10(bad, self.ssot)}
+        self.assertIn("FLOW10_STATE_NOT_STOPPED", codes)
+
     def test_mutation_flow09_missing_diff_trigger_condition_fails(self):
         bad = copy.deepcopy(self.flow09)
         bad["properties"]["definition"]["triggers"]["When_property_created_or_modified"]["conditions"].pop()
@@ -86,9 +101,21 @@ class BuiltAgeBandStaticVerificationTests(unittest.TestCase):
         self.assertIn("FLOW09_TRIGGER_CONDITIONS_COUNT", codes)
         self.assertIn("FLOW09_TRIGGER_CONDITION_MISSING", codes)
 
+    def test_mutation_flow09_missing_id_gate_fails(self):
+        bad = copy.deepcopy(self.flow09)
+        bad["properties"]["definition"]["triggers"]["When_property_created_or_modified"]["conditions"].pop(0)
+        scope = bad["properties"]["definition"]["actions"]["Scope_Main"]["actions"]
+        scope["Condition_Valid_Trigger_Id"]["expression"] = "@equals(1,1)"
+        codes = {v["code"] for v in mod.verify_flow09(bad, self.ssot)}
+        self.assertIn("FLOW09_TRIGGER_CONDITION_MISSING", codes)
+        self.assertIn("FLOW09_ID_GATE_EXPR", codes)
+
     def test_mutation_flow09_missing_concurrent_modified_guard_fails(self):
         bad = copy.deepcopy(self.flow09)
-        cond = bad["properties"]["definition"]["actions"]["Scope_Main"]["actions"]["Condition_Safe_To_Patch"]
+        cond = (
+            bad["properties"]["definition"]["actions"]["Scope_Main"]["actions"]
+            ["Condition_Valid_Trigger_Id"]["actions"]["Condition_Safe_To_Patch"]
+        )
         cond["expression"] = "@equals(parameters('dryRun'),false)"
         codes = {v["code"] for v in mod.verify_flow09(bad, self.ssot)}
         self.assertIn("FLOW09_SCOPE_GUARD_MISSING", codes)
@@ -107,6 +134,7 @@ class BuiltAgeBandStaticVerificationTests(unittest.TestCase):
         bad["properties"]["definition"]["parameters"]["dryRun"]["defaultValue"] = False
         patch = (
             bad["properties"]["definition"]["actions"]["Scope_Main"]["actions"]
+            ["Condition_Valid_Trigger_Id"]["actions"]
             ["Condition_Safe_To_Patch"]["actions"]["Patch_Property_BuiltAgeBand"]
         )
         patch["inputs"]["parameters"]["item/Title"] = "clobber"
@@ -129,11 +157,42 @@ class BuiltAgeBandStaticVerificationTests(unittest.TestCase):
         self.assertIn("FLOW10_CIRCUIT_BREAKER_CAP", codes)
         self.assertIn("FLOW10_LOOP_CONCURRENCY", codes)
 
-    def test_mutation_binding_initial_state_on_fails(self):
+    def test_mutation_flow10_missing_latest_allowlist_or_modified_guard_fails(self):
+        bad = copy.deepcopy(self.flow10)
+        latest_cond = (
+            bad["properties"]["definition"]["actions"]["Scope_Main"]["actions"]
+            ["Apply_to_each_Property"]["actions"]["Condition_Needs_Diff_Update"]["actions"]
+            ["Condition_Apply_And_Under_CircuitBreaker"]["actions"]["Condition_Latest_Safe_To_Patch"]
+        )
+        latest_cond["expression"] = "@not(equals(coalesce(body('Get_Property_Latest_In_Sweep')?['BuiltAgeBand/Value'],''),outputs('Compose_TargetBand')))"
+        codes = {v["code"] for v in mod.verify_flow10(bad, self.ssot)}
+        self.assertIn("FLOW10_LATEST_GUARD_MISSING", codes)
+
+    def test_mutation_flow10_missing_dryrun_cap_guard_or_summary_notification_fails(self):
+        bad = copy.deepcopy(self.flow10)
+        scope = bad["properties"]["definition"]["actions"]["Scope_Main"]["actions"]
+        cap_cond = (
+            scope["Apply_to_each_Property"]["actions"]["Condition_Needs_Diff_Update"]["actions"]
+            ["Condition_Apply_And_Under_CircuitBreaker"]
+        )
+        cap_cond["expression"] = "@equals(1,1)"
+        del scope["Compose_Sweep_Summary"]
+        del scope["Condition_Notify_Sweep_Summary"]
+        codes = {v["code"] for v in mod.verify_flow10(bad, self.ssot)}
+        self.assertIn("FLOW10_CAP_GUARD_MISSING", codes)
+        self.assertIn("FLOW10_SUMMARY_MISSING", codes)
+        self.assertIn("FLOW10_NOTIFY_COND_MISSING", codes)
+        self.assertIn("FLOW10_SUMMARY_EMAIL_MISSING", codes)
+
+    def test_mutation_binding_initial_state_on_or_missing_env_var_fails(self):
         bad = copy.deepcopy(self.binding)
         bad["flows"][0]["initialState"] = "On"
+        bad["flows"][0]["jsonState"] = "Started"
+        del bad["parameterDeploymentMode"]["environmentVariables"]["dryRun"]
         codes = {v["code"] for v in mod.verify_binding(bad, self.ssot)}
         self.assertIn("BINDING_INITIAL_STATE", codes)
+        self.assertIn("BINDING_JSON_STATE", codes)
+        self.assertIn("BINDING_ENV_VARS", codes)
 
 
 class BuiltAgeBandMappingAndGuardTests(unittest.TestCase):
@@ -148,10 +207,25 @@ class BuiltAgeBandMappingAndGuardTests(unittest.TestCase):
             self.assertNotIn(actual, mod.PROTECTED_BANDS)
 
     def test_jst_timezone_conversion_handles_utc_boundary(self):
-        # 2025-12-31T15:00:00Z == 2026-01-01T00:00:00+09:00 (JST year 2026 -> 0y -> 1ヶ月点検)
         parsed = mod.parse_completion_date_jst("2025-12-31T15:00:00Z")
         self.assertEqual(date(2026, 1, 1), parsed)
         self.assertEqual("1ヶ月点検", mod.calc_target_built_age_band(parsed, TODAY))
+
+    def test_invalid_missing_or_mismatched_item_id_skips_safely(self):
+        for bad_id in (None, "", "   ", 0, -5, "abc", True):
+            item = _prop(item_id=bad_id, completion_date="2020-05-01", band="")
+            fired, trig_reason = mod.should_trigger_sync(item, TODAY)
+            self.assertFalse(fired, f"bad_id={bad_id!r}")
+            self.assertEqual("TRIGGER_SKIP_INVALID_ITEM_ID", trig_reason)
+            dec = mod.evaluate_property_update(item, item, TODAY, dry_run=False)
+            self.assertEqual("SKIP", dec.action)
+            self.assertEqual("INVALID_ITEM_ID", dec.reason)
+
+        trig = _prop(item_id=10, completion_date="2020-05-01", band="")
+        other = _prop(item_id=11, completion_date="2020-05-01", band="")
+        dec_mismatch = mod.evaluate_property_update(trig, other, TODAY, dry_run=False)
+        self.assertEqual("SKIP", dec_mismatch.action)
+        self.assertEqual("ID_MISMATCH", dec_mismatch.reason)
 
     def test_missing_completion_date_skips_and_never_falls_back_to_built_year(self):
         for raw in (None, "", "   "):
@@ -246,7 +320,6 @@ class BuiltAgeBandMappingAndGuardTests(unittest.TestCase):
         self.assertEqual("PATCH", dec1.action)
         self.assertEqual({"item/BuiltAgeBand/Value": "2年点検"}, dec1.patch_payload)
 
-        # Simulate SharePoint bumping Modified after PatchItem writes '2年点検'
         after_patch = _prop(
             completion_date="2024-04-01",
             band=dec1.patch_payload["item/BuiltAgeBand/Value"],
@@ -261,38 +334,65 @@ class BuiltAgeBandMappingAndGuardTests(unittest.TestCase):
 
 
 class BuiltAgeBandAnnualSweepSimulationTests(unittest.TestCase):
-    def test_circuit_breaker_caps_writes_and_second_pass_is_idempotent(self):
-        # 120 properties with blank BuiltAgeBand and valid CompletionDate
+    def test_circuit_breaker_and_concurrent_skip_counts_require_rerun_until_converged(self):
         items = [_prop(item_id=i, completion_date="2015-05-01", band="") for i in range(1, 121)]
         dry = mod.simulate_annual_sweep(items, TODAY, dry_run=True, max_updates_per_run=50)
         self.assertEqual(120, dry.planned_updates)
         self.assertEqual(0, dry.applied_updates)
+        self.assertEqual(0, dry.cap_reached_count)
         self.assertFalse(dry.circuit_breaker_tripped)
+        self.assertFalse(dry.remaining_needs_rerun)
 
-        pass1 = mod.simulate_annual_sweep(items, TODAY, dry_run=False, max_updates_per_run=50)
+        # Simulate 1 concurrent modification on item #1 during pass 1
+        latest_map = {r["ID"]: dict(r) for r in items}
+        latest_map[1]["Modified"] = "2026-12-29T02:00:00Z"
+
+        pass1 = mod.simulate_annual_sweep(items, TODAY, dry_run=False, max_updates_per_run=50, latest_by_id=latest_map)
         self.assertEqual(50, pass1.applied_updates)
+        self.assertEqual(1, pass1.concurrent_skip_count)
+        self.assertEqual(69, pass1.cap_reached_count)
         self.assertTrue(pass1.circuit_breaker_tripped)
+        self.assertTrue(pass1.remaining_needs_rerun)
 
         pass2 = mod.simulate_annual_sweep(pass1.items, TODAY, dry_run=False, max_updates_per_run=50)
         self.assertEqual(50, pass2.applied_updates)
-        self.assertTrue(pass2.circuit_breaker_tripped)
+        self.assertEqual(20, pass2.cap_reached_count)
+        self.assertTrue(pass2.remaining_needs_rerun)
 
         pass3 = mod.simulate_annual_sweep(pass2.items, TODAY, dry_run=False, max_updates_per_run=50)
         self.assertEqual(20, pass3.applied_updates)
-        self.assertFalse(pass3.circuit_breaker_tripped)
+        self.assertEqual(0, pass3.cap_reached_count)
+        self.assertEqual(0, pass3.concurrent_skip_count)
+        self.assertFalse(pass3.remaining_needs_rerun)
 
-        # Pass 4: fully converged -> 0 planned, 0 applied
         pass4 = mod.simulate_annual_sweep(pass3.items, TODAY, dry_run=False, max_updates_per_run=50)
         self.assertEqual(0, pass4.planned_updates)
         self.assertEqual(0, pass4.applied_updates)
+        self.assertFalse(pass4.remaining_needs_rerun)
 
-    def test_20261229_live_distribution_simulation_1027_items(self):
-        """Reproduce the 2026-12-29 audit distribution (1,027 items) safely."""
+    def test_sweep_skips_invalid_ids_and_protects_latest_unknown_value_on_reread(self):
+        items = [
+            _prop(item_id=None, completion_date="2020-05-01", band=""),
+            _prop(item_id=2, completion_date="2020-05-01", band=""),
+        ]
+        # Item 2 is concurrently changed on server to an unknown string with same Modified edge case
+        latest_map = {2: _prop(item_id=2, completion_date="2020-05-01", band="築5年未満")}
+        res = mod.simulate_annual_sweep(items, TODAY, dry_run=False, allow_legacy_migration=True, latest_by_id=latest_map)
+        self.assertEqual(0, res.applied_updates)
+        self.assertEqual(1, res.reasons["INVALID_ITEM_ID"])
+        self.assertEqual(1, res.concurrent_skip_count)
+        self.assertEqual(1, res.reasons["UNKNOWN_CURRENT_VALUE"])
+
+    def test_20261229_live_distribution_simulation_1027_items_with_age20_reclassification(self):
+        """Reproduce 2026-12-29 audit distribution (1,027 items), including age=20 rows in '20年以上'."""
         items = []
         idx = 1
-        # 272 items already '20年以上' with old completion dates
-        for _ in range(272):
+        # 272 items currently '20年以上': 252 truly >=21y (2000) + 20 at age=20 (2006 -> '20年点検')
+        for _ in range(252):
             items.append(_prop(idx, "2000-05-01", "20年以上"))
+            idx += 1
+        for _ in range(20):
+            items.append(_prop(idx, "2006-05-01", "20年以上"))
             idx += 1
         # 689 legacy items: 322 '10〜20年', 295 '2〜10年', 70 '平成6年以前', 2 '築2年未満'
         for _ in range(322):
@@ -317,20 +417,21 @@ class BuiltAgeBandAnnualSweepSimulationTests(unittest.TestCase):
             idx += 1
         self.assertEqual(1027, len(items))
 
-        # Default (allow_legacy_migration=False): only the 2 blank-with-CompletionDate items are planned
+        # Default (allow_legacy_migration=False): 2 blank + 20 age-20 '20年以上' rows = 22 planned (within 2..274)
         res_locked = mod.simulate_annual_sweep(items, TODAY, dry_run=True, allow_legacy_migration=False)
-        self.assertEqual(2, res_locked.planned_updates)
+        self.assertEqual(22, res_locked.planned_updates)
         self.assertEqual(689, res_locked.reasons["LEGACY_VALUE_LOCKED"])
         self.assertEqual(64, res_locked.reasons["MISSING_COMPLETION_DATE"])
-        self.assertEqual(272, res_locked.reasons["ALREADY_MATCHES"])
+        self.assertEqual(252, res_locked.reasons["ALREADY_MATCHES"])
 
-        # Approved migration (allow_legacy_migration=True): 689 legacy + 2 blank = 691 planned, 64 missing stay untouched
+        # Approved migration (allow_legacy_migration=True): 689 legacy + 2 blank + 20 age-20 = 711 (within 691..963)
         res_migr = mod.simulate_annual_sweep(
             items, TODAY, dry_run=False, allow_legacy_migration=True, max_updates_per_run=1000
         )
-        self.assertEqual(691, res_migr.applied_updates)
+        self.assertEqual(711, res_migr.applied_updates)
         self.assertEqual(64, res_migr.reasons["MISSING_COMPLETION_DATE"])
-        self.assertEqual(272, res_migr.reasons["ALREADY_MATCHES"])
+        self.assertEqual(252, res_migr.reasons["ALREADY_MATCHES"])
+        self.assertFalse(res_migr.remaining_needs_rerun)
 
         # Re-run after migration -> 0 updates!
         res_rerun = mod.simulate_annual_sweep(

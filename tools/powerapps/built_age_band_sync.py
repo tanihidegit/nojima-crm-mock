@@ -74,8 +74,11 @@ class SweepResult:
     items: List[Dict[str, Any]]
     planned_updates: int
     applied_updates: int
+    cap_reached_count: int
+    concurrent_skip_count: int
     skipped: int
     circuit_breaker_tripped: bool
+    remaining_needs_rerun: bool
     reasons: Dict[str, int] = field(default_factory=dict)
 
 
@@ -100,6 +103,25 @@ def extract_band_value(item: Mapping[str, Any]) -> str:
     if not isinstance(raw, str):
         return str(raw)
     return raw
+
+
+def parse_item_id(item: Mapping[str, Any]) -> Optional[int]:
+    """Validate SharePoint list item ID as a positive integer (fail-closed)."""
+    raw = item.get("ID")
+    if raw is None or isinstance(raw, bool):
+        return None
+    if isinstance(raw, int):
+        return raw if raw > 0 else None
+    if isinstance(raw, str):
+        text = raw.strip()
+        if not text:
+            return None
+        try:
+            val = int(text)
+        except ValueError:
+            return None
+        return val if val > 0 else None
+    return None
 
 
 def parse_completion_date_jst(raw: Any) -> Optional[date]:
@@ -185,7 +207,10 @@ def should_trigger_sync(
     *,
     allow_legacy_migration: bool = False,
 ) -> Tuple[bool, str]:
-    """Evaluate flow09 trigger conditions. Returns (should_fire, reason)."""
+    """Evaluate flow09 trigger conditions (including ID gate). Returns (should_fire, reason)."""
+    if parse_item_id(item) is None:
+        return False, "TRIGGER_SKIP_INVALID_ITEM_ID"
+
     comp_date, err = _validate_completion_date(item, today_jst)
     if err is not None:
         return False, f"TRIGGER_SKIP_{err}"
@@ -212,13 +237,23 @@ def evaluate_property_update(
     dry_run: bool = True,
     allow_legacy_migration: bool = False,
 ) -> Decision:
-    """Evaluate flow09 Scope_Main with fresh re-read and concurrent-update protection.
+    """Evaluate flow09 Scope_Main with ID gate, fresh re-read, and concurrent-update protection.
 
     Never falls back to BuiltYear when CompletionDate is missing or invalid.
     Produces a minimal partial patch containing ONLY item/BuiltAgeBand/Value.
     """
-    if latest_item is None or latest_item.get("ID") in (None, ""):
+    trigger_id = parse_item_id(trigger_item)
+    if trigger_id is None:
+        return Decision("SKIP", "INVALID_ITEM_ID", extract_band_value(trigger_item), None)
+
+    if latest_item is None:
         return Decision("SKIP", "MISSING_LATEST_ITEM", extract_band_value(trigger_item), None)
+
+    latest_id = parse_item_id(latest_item)
+    if latest_id is None:
+        return Decision("SKIP", "MISSING_LATEST_ITEM", extract_band_value(latest_item), None)
+    if latest_id != trigger_id:
+        return Decision("SKIP", "ID_MISMATCH", extract_band_value(latest_item), None)
 
     latest_band = extract_band_value(latest_item)
     trig_mod = str(trigger_item.get("Modified") or "")
@@ -257,21 +292,28 @@ def simulate_annual_sweep(
     max_updates_per_run: int = 50,
     latest_by_id: Optional[Mapping[Any, Mapping[str, Any]]] = None,
 ) -> SweepResult:
-    """Simulate flow10 sequential diff-only sweep with circuit breaker and concurrent guard."""
+    """Simulate flow10 sequential diff-only sweep with circuit breaker, ID gate, and summary counts."""
     if max_updates_per_run < 0:
         raise ValueError("max_updates_per_run must be >= 0")
 
     updated_items: List[Dict[str, Any]] = [dict(row) for row in items]
     planned = 0
     applied = 0
+    cap_reached = 0
+    concurrent_skips = 0
     skipped = 0
-    breaker_tripped = False
     reasons: Dict[str, int] = {}
 
     def _bump(reason: str) -> None:
         reasons[reason] = reasons.get(reason, 0) + 1
 
     for idx, row in enumerate(updated_items):
+        item_id = parse_item_id(row)
+        if item_id is None:
+            skipped += 1
+            _bump("INVALID_ITEM_ID")
+            continue
+
         comp_date, err = _validate_completion_date(row, today_jst)
         if err is not None:
             skipped += 1
@@ -300,12 +342,10 @@ def simulate_annual_sweep(
             _bump("DRY_RUN")
             continue
         if applied >= max_updates_per_run:
-            breaker_tripped = True
-            skipped += 1
+            cap_reached += 1
             _bump("CIRCUIT_BREAKER_CAP")
             continue
 
-        item_id = row.get("ID")
         latest = latest_by_id.get(item_id) if latest_by_id is not None else row
         decision = evaluate_property_update(
             row,
@@ -327,15 +367,18 @@ def simulate_annual_sweep(
             applied += 1
             _bump("PATCHED")
         else:
-            skipped += 1
+            concurrent_skips += 1
             _bump(decision.reason)
 
     return SweepResult(
         items=updated_items,
         planned_updates=planned,
         applied_updates=applied,
+        cap_reached_count=cap_reached,
+        concurrent_skip_count=concurrent_skips,
         skipped=skipped,
-        circuit_breaker_tripped=breaker_tripped,
+        circuit_breaker_tripped=cap_reached > 0,
+        remaining_needs_rerun=(cap_reached > 0 or concurrent_skips > 0),
         reasons=reasons,
     )
 
@@ -396,14 +439,37 @@ def _find_actions_by_operation(actions: Mapping[str, Any], op_id: str) -> List[T
         host = action.get("inputs", {}).get("host", {}) if isinstance(action.get("inputs"), Mapping) else {}
         if host.get("operationId") == op_id:
             matches.append((name, dict(action)))
-        for branch_key in ("actions",):
-            sub = action.get(branch_key)
-            if isinstance(sub, Mapping):
-                matches.extend(_find_actions_by_operation(sub, op_id))
+        sub = action.get("actions")
+        if isinstance(sub, Mapping):
+            matches.extend(_find_actions_by_operation(sub, op_id))
         else_block = action.get("else")
         if isinstance(else_block, Mapping) and isinstance(else_block.get("actions"), Mapping):
             matches.extend(_find_actions_by_operation(else_block["actions"], op_id))
     return matches
+
+
+def _find_action_by_name(actions: Mapping[str, Any], target_name: str) -> Optional[Dict[str, Any]]:
+    for name, action in actions.items():
+        if not isinstance(action, Mapping):
+            continue
+        if name == target_name:
+            return dict(action)
+        sub = action.get("actions")
+        if isinstance(sub, Mapping):
+            hit = _find_action_by_name(sub, target_name)
+            if hit is not None:
+                return hit
+        else_block = action.get("else")
+        if isinstance(else_block, Mapping) and isinstance(else_block.get("actions"), Mapping):
+            hit = _find_action_by_name(else_block["actions"], target_name)
+            if hit is not None:
+                return hit
+    return None
+
+
+def _check_bounded_retry(action: Mapping[str, Any]) -> bool:
+    rp = action.get("inputs", {}).get("retryPolicy", {})
+    return rp.get("type") == "exponential" and 1 <= int(rp.get("count", 0)) <= 3
 
 
 def verify_flow09(flow: Mapping[str, Any], ssot_choices: Tuple[str, ...]) -> List[Dict[str, str]]:
@@ -420,7 +486,11 @@ def verify_flow09(flow: Mapping[str, Any], ssot_choices: Tuple[str, ...]) -> Lis
     if "production" in serialized.lower():
         fail("FLOW09_PRODUCTION_REF", "production reference found in flow09")
 
-    defn = flow["properties"]["definition"]
+    props = flow.get("properties", {})
+    if props.get("state") != "Stopped":
+        fail("FLOW09_STATE_NOT_STOPPED", f"flow09 properties.state must be 'Stopped' for safe Off import (got {props.get('state')!r})")
+
+    defn = props["definition"]
     params = defn.get("parameters", {})
     if params.get("dryRun", {}).get("defaultValue") is not True:
         fail("FLOW09_DRYRUN_DEFAULT", "flow09 parameter dryRun must default to true")
@@ -447,10 +517,11 @@ def verify_flow09(flow: Mapping[str, Any], ssot_choices: Tuple[str, ...]) -> Lis
         fail("FLOW09_CONCURRENCY", f"trigger concurrency.runs must be 1 (got {runs})")
 
     conds = [c.get("expression", "") for c in trigger.get("conditions", [])]
-    if len(conds) < 5:
-        fail("FLOW09_TRIGGER_CONDITIONS_COUNT", f"expected >= 5 trigger conditions, got {len(conds)}")
+    if len(conds) < 6:
+        fail("FLOW09_TRIGGER_CONDITIONS_COUNT", f"expected >= 6 trigger conditions (incl. ID gate), got {len(conds)}")
     joined_conds = " ".join(conds)
     for token in (
+        "isInt(string(coalesce(triggerOutputs()?['body/ID'],'')))",
         "body/CompletionDate",
         "1900",
         "Tokyo Standard Time",
@@ -469,9 +540,18 @@ def verify_flow09(flow: Mapping[str, Any], ssot_choices: Tuple[str, ...]) -> Lis
     if "Scope_Main" not in actions or "Condition_FailureOrErrors" not in actions:
         fail("FLOW09_ERROR_STRUCTURE", "flow09 must wrap work in Scope_Main with Condition_FailureOrErrors")
 
+    id_gate = _find_action_by_name(actions, "Condition_Valid_Trigger_Id")
+    if not id_gate or "Get_Property_Latest" not in id_gate.get("actions", {}):
+        fail("FLOW09_ID_GATE_MISSING", "flow09 must gate Get_Property_Latest behind Condition_Valid_Trigger_Id")
+    elif "isInt(string(coalesce(triggerOutputs()?['body/ID'],'')))" not in str(id_gate.get("expression", "")):
+        fail("FLOW09_ID_GATE_EXPR", "Condition_Valid_Trigger_Id must validate trigger ID as positive int")
+
     get_items = _find_actions_by_operation(actions, "GetItem")
     if len(get_items) != 1:
         fail("FLOW09_REREAD_MISSING", f"flow09 must re-read latest item with exactly 1 GetItem (found {len(get_items)})")
+    elif not _check_bounded_retry(get_items[0][1]):
+        fail("FLOW09_REREAD_RETRY_POLICY", "flow09 GetItem must set bounded exponential retryPolicy")
+
     patches = _find_actions_by_operation(actions, "PatchItem")
     if len(patches) != 1:
         fail("FLOW09_PATCH_COUNT", f"flow09 must have exactly 1 PatchItem (found {len(patches)})")
@@ -481,14 +561,23 @@ def verify_flow09(flow: Mapping[str, Any], ssot_choices: Tuple[str, ...]) -> Lis
         item_keys = sorted(k for k in patch_params if k.startswith("item/"))
         if item_keys != ["item/BuiltAgeBand/Value"]:
             fail("FLOW09_PARTIAL_PATCH_ONLY", f"PatchItem must only write item/BuiltAgeBand/Value (got {item_keys})")
-        rp = patch_action["inputs"].get("retryPolicy", {})
-        if rp.get("type") != "exponential" or not (1 <= int(rp.get("count", 0)) <= 3):
-            fail("FLOW09_RETRY_POLICY", f"PatchItem must set bounded exponential retryPolicy (got {rp})")
+        if not _check_bounded_retry(patch_action):
+            fail("FLOW09_RETRY_POLICY", "PatchItem must set bounded exponential retryPolicy")
 
-    scope_str = json.dumps(actions.get("Scope_Main", {}), ensure_ascii=False)
-    for token in ("body('Get_Property_Latest')?['Modified']", "triggerOutputs()?['body/Modified']", "parameters('dryRun')"):
-        if token not in scope_str:
-            fail("FLOW09_SCOPE_GUARD_MISSING", f"Scope_Main missing required guard: {token}")
+    safe_cond = _find_action_by_name(actions, "Condition_Safe_To_Patch")
+    safe_expr = str((safe_cond or {}).get("expression", ""))
+    for token in (
+        "body('Get_Property_Latest')?['ID']",
+        "triggerOutputs()?['body/ID']",
+        "body('Get_Property_Latest')?['Modified']",
+        "triggerOutputs()?['body/Modified']",
+        "parameters('dryRun')",
+        "parameters('allowLegacyValueMigration')",
+        "未実施",
+        "要望なし",
+    ):
+        if token not in safe_expr:
+            fail("FLOW09_SCOPE_GUARD_MISSING", f"Condition_Safe_To_Patch missing required guard: {token}")
 
     for path, expr in _collect_wdl_expressions(defn):
         err = check_wdl_expression(expr)
@@ -512,7 +601,11 @@ def verify_flow10(flow: Mapping[str, Any], ssot_choices: Tuple[str, ...]) -> Lis
     if "production" in serialized.lower():
         fail("FLOW10_PRODUCTION_REF", "production reference found in flow10")
 
-    defn = flow["properties"]["definition"]
+    props = flow.get("properties", {})
+    if props.get("state") != "Stopped":
+        fail("FLOW10_STATE_NOT_STOPPED", f"flow10 properties.state must be 'Stopped' for safe Off import (got {props.get('state')!r})")
+
+    defn = props["definition"]
     params = defn.get("parameters", {})
     if params.get("dryRun", {}).get("defaultValue") is not True:
         fail("FLOW10_DRYRUN_DEFAULT", "flow10 parameter dryRun must default to true")
@@ -529,6 +622,18 @@ def verify_flow10(flow: Mapping[str, Any], ssot_choices: Tuple[str, ...]) -> Lis
         fail("FLOW10_TIMEZONE", "flow10 trigger must use Tokyo Standard Time")
 
     actions = defn.get("actions", {})
+    if "Scope_Main" not in actions or "Condition_FailureOrErrors" not in actions:
+        fail("FLOW10_ERROR_STRUCTURE", "flow10 must wrap work in Scope_Main with Condition_FailureOrErrors")
+    for required_var in (
+        "Init_varPlannedUpdateCount",
+        "Init_varUpdatedCount",
+        "Init_varCapReachedCount",
+        "Init_varConcurrentSkipCount",
+        "Init_varSkippedCount",
+    ):
+        if required_var not in actions:
+            fail("FLOW10_MISSING_COUNTER", f"flow10 missing required counter initializer: {required_var}")
+
     scope = actions.get("Scope_Main", {}).get("actions", {})
     get_items_list = _find_actions_by_operation(actions, "GetItems")
     if len(get_items_list) != 1:
@@ -539,10 +644,86 @@ def verify_flow10(flow: Mapping[str, Any], ssot_choices: Tuple[str, ...]) -> Lis
             fail("FLOW10_GETITEMS_TARGET", "flow10 GetItems must target sandbox Properties list")
         if gparams.get("$filter") != "CompletionDate ne null":
             fail("FLOW10_GETITEMS_FILTER", "flow10 GetItems must filter CompletionDate ne null")
+        if not _check_bounded_retry(get_items_list[0][1]):
+            fail("FLOW10_GETITEMS_RETRY_POLICY", "flow10 GetItems must set bounded exponential retryPolicy")
 
     loop = scope.get("Apply_to_each_Property", {})
     if loop.get("runtimeConfiguration", {}).get("concurrency", {}).get("repetitions") != 1:
         fail("FLOW10_LOOP_CONCURRENCY", "flow10 Apply_to_each_Property must have concurrency.repetitions == 1")
+
+    # Verify Condition_Needs_Diff_Update (ID gate + allowlist + protected choices)
+    diff_cond = _find_action_by_name(actions, "Condition_Needs_Diff_Update")
+    diff_expr = str((diff_cond or {}).get("expression", ""))
+    for token in (
+        "isInt(string(coalesce(items('Apply_to_each_Property')?['ID'],'')))",
+        "未実施",
+        "要望なし",
+        "parameters('allowLegacyValueMigration')",
+        *AUTO_DERIVED_BANDS,
+        *OBSERVED_LEGACY_BANDS,
+    ):
+        if token not in diff_expr:
+            fail("FLOW10_DIFF_GUARD_MISSING", f"Condition_Needs_Diff_Update missing required guard: {token}")
+
+    # Verify Condition_Apply_And_Under_CircuitBreaker (dryRun + maxUpdatesPerRun)
+    cap_cond = _find_action_by_name(actions, "Condition_Apply_And_Under_CircuitBreaker")
+    cap_expr = str((cap_cond or {}).get("expression", ""))
+    for token in (
+        "equals(parameters('dryRun'),false)",
+        "less(variables('varUpdatedCount'),parameters('maxUpdatesPerRun'))",
+    ):
+        if token not in cap_expr:
+            fail("FLOW10_CAP_GUARD_MISSING", f"Condition_Apply_And_Under_CircuitBreaker missing guard: {token}")
+
+    # Verify Condition_Latest_Safe_To_Patch (ID match + Modified guard + protected + legacy allowlist + unknown exclusion)
+    latest_cond = _find_action_by_name(actions, "Condition_Latest_Safe_To_Patch")
+    latest_expr = str((latest_cond or {}).get("expression", ""))
+    for token in (
+        "body('Get_Property_Latest_In_Sweep')?['ID']",
+        "items('Apply_to_each_Property')?['ID']",
+        "body('Get_Property_Latest_In_Sweep')?['Modified']",
+        "items('Apply_to_each_Property')?['Modified']",
+        "未実施",
+        "要望なし",
+        "parameters('allowLegacyValueMigration')",
+        "outputs('Compose_TargetBand')",
+        *AUTO_DERIVED_BANDS,
+        *OBSERVED_LEGACY_BANDS,
+    ):
+        if token not in latest_expr:
+            fail("FLOW10_LATEST_GUARD_MISSING", f"Condition_Latest_Safe_To_Patch missing required guard: {token}")
+
+    # Verify M1 visibility & alerting actions
+    summary = _find_action_by_name(scope, "Compose_Sweep_Summary")
+    if not summary or not isinstance(summary.get("inputs"), Mapping):
+        fail("FLOW10_SUMMARY_MISSING", "flow10 Scope_Main must include Compose_Sweep_Summary with structured counts")
+    else:
+        s_inputs = summary["inputs"]
+        for key in (
+            "dryRun",
+            "plannedUpdateCount",
+            "updatedCount",
+            "capReachedCount",
+            "concurrentSkipCount",
+            "skippedCount",
+            "remainingNeedsRerun",
+        ):
+            if key not in s_inputs:
+                fail("FLOW10_SUMMARY_FIELD_MISSING", f"Compose_Sweep_Summary missing key: {key}")
+
+    notify_cond = _find_action_by_name(scope, "Condition_Notify_Sweep_Summary")
+    notify_expr = str((notify_cond or {}).get("expression", ""))
+    for token in (
+        "parameters('dryRun')",
+        "variables('varCapReachedCount')",
+        "variables('varConcurrentSkipCount')",
+        "variables('varUpdatedCount')",
+    ):
+        if token not in notify_expr:
+            fail("FLOW10_NOTIFY_COND_MISSING", f"Condition_Notify_Sweep_Summary missing trigger token: {token}")
+    summary_emails = _find_actions_by_operation(scope, "SendEmailV2")
+    if len(summary_emails) != 1:
+        fail("FLOW10_SUMMARY_EMAIL_MISSING", f"flow10 Scope_Main must send 1 summary email (found {len(summary_emails)})")
 
     patches = _find_actions_by_operation(actions, "PatchItem")
     if len(patches) != 1:
@@ -552,10 +733,14 @@ def verify_flow10(flow: Mapping[str, Any], ssot_choices: Tuple[str, ...]) -> Lis
         item_keys = sorted(k for k in patch_params if k.startswith("item/"))
         if item_keys != ["item/BuiltAgeBand/Value"]:
             fail("FLOW10_PARTIAL_PATCH_ONLY", f"flow10 PatchItem must only write item/BuiltAgeBand/Value (got {item_keys})")
+        if not _check_bounded_retry(patches[0][1]):
+            fail("FLOW10_PATCH_RETRY_POLICY", "flow10 PatchItem must set bounded exponential retryPolicy")
 
     rereads = _find_actions_by_operation(actions, "GetItem")
     if len(rereads) != 1:
         fail("FLOW10_REREAD_MISSING", f"flow10 must re-read latest item with 1 GetItem before PatchItem (found {len(rereads)})")
+    elif not _check_bounded_retry(rereads[0][1]):
+        fail("FLOW10_REREAD_RETRY_POLICY", "flow10 GetItem must set bounded exponential retryPolicy")
 
     for choice in ssot_choices:
         if choice not in serialized:
@@ -584,6 +769,12 @@ def verify_binding(binding: Mapping[str, Any], ssot_choices: Tuple[str, ...]) ->
     if binding.get("lists", {}).get("Properties") != PROPERTIES_LIST_GUID:
         fail("BINDING_LIST_GUID", "binding Properties GUID mismatch")
 
+    param_mode = binding.get("parameterDeploymentMode", {})
+    env_vars = param_mode.get("environmentVariables", {})
+    for key in ("dryRun", "allowLegacyValueMigration", "maxUpdatesPerRun"):
+        if key not in env_vars:
+            fail("BINDING_ENV_VARS", f"parameterDeploymentMode.environmentVariables missing {key}")
+
     legacy_names = {f.get("displayName") for f in binding.get("legacyTenantFlowsToDisableFirst", [])}
     expected_legacy = {"物件 築年帯自動振り分け", "物件_築年帯自動設定", "物件 築年帯年次更新"}
     if legacy_names != expected_legacy:
@@ -592,6 +783,8 @@ def verify_binding(binding: Mapping[str, Any], ssot_choices: Tuple[str, ...]) ->
     for f in binding.get("flows", []):
         if f.get("initialState") != "Off":
             fail("BINDING_INITIAL_STATE", f"{f.get('file')} must have initialState=Off")
+        if f.get("jsonState") != "Stopped":
+            fail("BINDING_JSON_STATE", f"{f.get('file')} must declare jsonState=Stopped")
         if f.get("defaultDryRun") is not True:
             fail("BINDING_DRYRUN", f"{f.get('file')} must have defaultDryRun=true")
         if f.get("defaultAllowLegacyValueMigration") is not False:
@@ -643,6 +836,14 @@ def verify_artifacts(root: Path = ROOT) -> List[Dict[str, str]]:
             "要望なし",
             "lists.json",
             "実機変更",
+            "Compose_Sweep_Summary",
+            "Notify_Owner_Sweep_Summary",
+            "varCapReachedCount",
+            "varConcurrentSkipCount",
+            "691〜963",
+            "definition-level",
+            "環境変数",
+            "Stopped",
         ):
             if token not in rb:
                 violations.append({"code": "RUNBOOK_MISSING_TOKEN", "message": f"runbook missing required section/token: {token}"})

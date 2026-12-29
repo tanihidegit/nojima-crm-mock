@@ -108,7 +108,7 @@ SUITES = [
     Suite(name="powerapps_contract_registration", path="tools/powerapps/tests/test_contract_registration_check.py", min_tests=6),
     Suite(name="powerapps_auto_linkage", path="tools/powerapps/tests/test_auto_linkage_flow.py", min_tests=3),
     Suite(name="powerapps_auto_linkage_e2e", path="tools/powerapps/tests/test_auto_linkage_e2e_cases.py", min_tests=6),
-    Suite(name="powerapps_built_age_band_flow", path="tools/powerapps/tests/test_built_age_band_flow.py", min_tests=20),
+    Suite(name="powerapps_built_age_band_flow", path="tools/powerapps/tests/test_built_age_band_flow.py", min_tests=28),
     Suite(name="opp_lifecycle_acceptance", path="tools/opp_to_work/tests/test_opportunity_lifecycle_acceptance.py", min_tests=5),
     Suite(name="sandbox_client_watchdog", path="tools/sandbox_client/tests/test_watchdog.py", min_tests=9),
 ]

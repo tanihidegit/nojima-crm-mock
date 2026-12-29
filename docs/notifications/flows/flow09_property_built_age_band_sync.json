@@ -1,7 +1,8 @@
 {
-  "_note": "検証専用・初期 Off・dryRun 既定 true・allowLegacyValueMigration 既定 false。暴走中の『物件 築年帯自動振り分け』(42,261+回/ExecutionThrottling警告中) および停止済み『物件_築年帯自動設定』(45,365回) を置換するための参考定義。正本は provisioning/schema/lists.json の 8 区分（自動算定6区分 + 保護2区分『未実施』『要望なし』）。PR #340 の年差算定式を仮採用しているが、満年月日基準との選択・CompletionDate 欠損時の BuiltYear フォールバック可否・旧値689件移行は PO 承認ゲート通過前には有効化しない。",
+  "_note": "検証専用・初期 Stopped(Off)・dryRun 既定 true・allowLegacyValueMigration 既定 false。暴走中の『物件 築年帯自動振り分け』(42,261+回/ExecutionThrottling警告中) および停止済み『物件_築年帯自動設定』(45,365回) を置換するための参考定義。正本は provisioning/schema/lists.json の 8 区分（自動算定6区分 + 保護2区分『未実施』『要望なし』）。PR #340 の年差算定式を仮採用しているが、満年月日基準との選択・CompletionDate 欠損時の BuiltYear フォールバック可否・旧値689件移行は PO 承認ゲート通過前には有効化しない。dryRun / allowLegacyValueMigration は definition-level パラメータのため、UI から直接変更せず環境変数バインドまたは OFF 状態での再デプロイにより切り替える。",
   "properties": {
     "displayName": "CRM自動連携_09_物件築年帯自動振り分け（安全版）",
+    "state": "Stopped",
     "connectionReferences": {
       "shared_sharepointonline": {
         "connectionName": "da13587112b84606911abfd361a96fe4",
@@ -26,14 +27,14 @@
           "defaultValue": true,
           "type": "Bool",
           "metadata": {
-            "description": "true(既定): SharePoint への PatchItem を実行せず判定のみ行う。PO 承認・Phase 0 旧フロー停止・1件テスト完了後のみ false に変更する。"
+            "description": "true(既定): SharePoint への PatchItem を実行せず判定のみ行う。definition-level パラメータのため、solution 化時は環境変数 nojima_BuiltAgeBandDryRun へバインドするか、フロー OFF 状態で定義を更新・再インポートして切り替える。"
           }
         },
         "allowLegacyValueMigration": {
           "defaultValue": false,
           "type": "Bool",
           "metadata": {
-            "description": "false(既定): 空欄または現行自動算定6区分のみ対象とし、旧選択肢値(築2年未満/2〜10年/10〜20年/平成6年以前)は自動上書きしない。true にすると観察済み旧4値のみ移行対象に含める（保護値 未実施/要望なし および未知文字列は常に除外）。"
+            "description": "false(既定): 空欄または現行自動算定6区分のみ対象とし、旧選択肢値(築2年未満/2〜10年/10〜20年/平成6年以前)は自動上書きしない。solution 化時は環境変数 nojima_BuiltAgeBandAllowLegacyMigration へバインドするか、フロー OFF 状態で定義を更新・再インポートして切り替える（保護値 未実施/要望なし および未知文字列は常に除外）。"
           }
         }
       },
@@ -63,6 +64,9 @@
             }
           },
           "conditions": [
+            {
+              "expression": "@and(not(empty(string(coalesce(triggerOutputs()?['body/ID'],'')))),isInt(string(coalesce(triggerOutputs()?['body/ID'],''))),greater(int(if(isInt(string(coalesce(triggerOutputs()?['body/ID'],''))),string(coalesce(triggerOutputs()?['body/ID'],'')),'0')),0))"
+            },
             {
               "expression": "@not(empty(triggerOutputs()?['body/CompletionDate']))"
             },
@@ -132,92 +136,22 @@
         "Scope_Main": {
           "type": "Scope",
           "actions": {
-            "Get_Property_Latest": {
-              "type": "OpenApiConnection",
-              "inputs": {
-                "host": {
-                  "connectionName": "shared_sharepointonline",
-                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
-                  "operationId": "GetItem"
-                },
-                "parameters": {
-                  "dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
-                  "table": "274d16a4-25c7-426c-9df6-236f291cb48e",
-                  "id": "@triggerOutputs()?['body/ID']"
-                },
-                "retryPolicy": {
-                  "type": "exponential",
-                  "count": 2,
-                  "interval": "PT30S",
-                  "minimumInterval": "PT10S",
-                  "maximumInterval": "PT2M"
-                },
-                "authentication": "@parameters('$authentication')"
-              },
-              "runAfter": {}
-            },
-            "Compose_LatestCompletionDateJst": {
-              "type": "Compose",
-              "inputs": "@if(empty(body('Get_Property_Latest')?['CompletionDate']),'',formatDateTime(convertTimeZone(body('Get_Property_Latest')?['CompletionDate'],'UTC','Tokyo Standard Time'),'yyyy-MM-dd'))",
-              "runAfter": {
-                "Get_Property_Latest": [
-                  "Succeeded"
-                ]
-              }
-            },
-            "Compose_LatestCompletionYear": {
-              "type": "Compose",
-              "inputs": "@if(empty(outputs('Compose_LatestCompletionDateJst')),0,int(substring(outputs('Compose_LatestCompletionDateJst'),0,4)))",
-              "runAfter": {
-                "Compose_LatestCompletionDateJst": [
-                  "Succeeded"
-                ]
-              }
-            },
-            "Compose_LatestCurrentBand": {
-              "type": "Compose",
-              "inputs": "@coalesce(body('Get_Property_Latest')?['BuiltAgeBand/Value'],'')",
-              "runAfter": {
-                "Compose_LatestCompletionYear": [
-                  "Succeeded"
-                ]
-              }
-            },
-            "Compose_AgeYears": {
-              "type": "Compose",
-              "inputs": "@sub(variables('varTodayYear'),outputs('Compose_LatestCompletionYear'))",
-              "runAfter": {
-                "Compose_LatestCurrentBand": [
-                  "Succeeded"
-                ]
-              }
-            },
-            "Compose_TargetBand": {
-              "type": "Compose",
-              "inputs": "@if(or(empty(outputs('Compose_LatestCompletionDateJst')),less(outputs('Compose_LatestCompletionYear'),1900),greater(outputs('Compose_LatestCompletionDateJst'),variables('varTodayJst'))),'',if(less(outputs('Compose_AgeYears'),1),'1ヶ月点検',if(less(outputs('Compose_AgeYears'),2),'1年点検',if(less(outputs('Compose_AgeYears'),3),'2年点検',if(lessOrEquals(outputs('Compose_AgeYears'),10),'10年点検',if(lessOrEquals(outputs('Compose_AgeYears'),20),'20年点検','20年以上'))))))",
-              "runAfter": {
-                "Compose_AgeYears": [
-                  "Succeeded"
-                ]
-              }
-            },
-            "Condition_Safe_To_Patch": {
+            "Condition_Valid_Trigger_Id": {
               "type": "If",
-              "expression": "@and(equals(parameters('dryRun'),false),not(empty(string(coalesce(body('Get_Property_Latest')?['ID'],'')))),equals(coalesce(body('Get_Property_Latest')?['Modified'],''),coalesce(triggerOutputs()?['body/Modified'],'')),not(empty(outputs('Compose_TargetBand'))),not(equals(outputs('Compose_LatestCurrentBand'),'未実施')),not(equals(outputs('Compose_LatestCurrentBand'),'要望なし')),or(contains(createArray('','1ヶ月点検','1年点検','2年点検','10年点検','20年点検','20年以上'),outputs('Compose_LatestCurrentBand')),and(equals(parameters('allowLegacyValueMigration'),true),contains(createArray('築2年未満','2〜10年','10〜20年','平成6年以前'),outputs('Compose_LatestCurrentBand')))),not(equals(outputs('Compose_LatestCurrentBand'),outputs('Compose_TargetBand'))))",
+              "expression": "@and(not(empty(string(coalesce(triggerOutputs()?['body/ID'],'')))),isInt(string(coalesce(triggerOutputs()?['body/ID'],''))),greater(int(if(isInt(string(coalesce(triggerOutputs()?['body/ID'],''))),string(coalesce(triggerOutputs()?['body/ID'],'')),'0')),0))",
               "actions": {
-                "Patch_Property_BuiltAgeBand": {
+                "Get_Property_Latest": {
                   "type": "OpenApiConnection",
                   "inputs": {
                     "host": {
                       "connectionName": "shared_sharepointonline",
                       "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
-                      "operationId": "PatchItem"
+                      "operationId": "GetItem"
                     },
                     "parameters": {
                       "dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
                       "table": "274d16a4-25c7-426c-9df6-236f291cb48e",
-                      "id": "@body('Get_Property_Latest')?['ID']",
-                      "item/BuiltAgeBand/Value": "@outputs('Compose_TargetBand')"
+                      "id": "@int(string(triggerOutputs()?['body/ID']))"
                     },
                     "retryPolicy": {
                       "type": "exponential",
@@ -229,16 +163,105 @@
                     "authentication": "@parameters('$authentication')"
                   },
                   "runAfter": {}
+                },
+                "Compose_LatestCompletionDateJst": {
+                  "type": "Compose",
+                  "inputs": "@if(empty(body('Get_Property_Latest')?['CompletionDate']),'',formatDateTime(convertTimeZone(body('Get_Property_Latest')?['CompletionDate'],'UTC','Tokyo Standard Time'),'yyyy-MM-dd'))",
+                  "runAfter": {
+                    "Get_Property_Latest": [
+                      "Succeeded"
+                    ]
+                  }
+                },
+                "Compose_LatestCompletionYear": {
+                  "type": "Compose",
+                  "inputs": "@if(empty(outputs('Compose_LatestCompletionDateJst')),0,int(substring(outputs('Compose_LatestCompletionDateJst'),0,4)))",
+                  "runAfter": {
+                    "Compose_LatestCompletionDateJst": [
+                      "Succeeded"
+                    ]
+                  }
+                },
+                "Compose_LatestCurrentBand": {
+                  "type": "Compose",
+                  "inputs": "@coalesce(body('Get_Property_Latest')?['BuiltAgeBand/Value'],'')",
+                  "runAfter": {
+                    "Compose_LatestCompletionYear": [
+                      "Succeeded"
+                    ]
+                  }
+                },
+                "Compose_AgeYears": {
+                  "type": "Compose",
+                  "inputs": "@sub(variables('varTodayYear'),outputs('Compose_LatestCompletionYear'))",
+                  "runAfter": {
+                    "Compose_LatestCurrentBand": [
+                      "Succeeded"
+                    ]
+                  }
+                },
+                "Compose_TargetBand": {
+                  "type": "Compose",
+                  "inputs": "@if(or(empty(outputs('Compose_LatestCompletionDateJst')),less(outputs('Compose_LatestCompletionYear'),1900),greater(outputs('Compose_LatestCompletionDateJst'),variables('varTodayJst'))),'',if(less(outputs('Compose_AgeYears'),1),'1ヶ月点検',if(less(outputs('Compose_AgeYears'),2),'1年点検',if(less(outputs('Compose_AgeYears'),3),'2年点検',if(lessOrEquals(outputs('Compose_AgeYears'),10),'10年点検',if(lessOrEquals(outputs('Compose_AgeYears'),20),'20年点検','20年以上'))))))",
+                  "runAfter": {
+                    "Compose_AgeYears": [
+                      "Succeeded"
+                    ]
+                  }
+                },
+                "Condition_Safe_To_Patch": {
+                  "type": "If",
+                  "expression": "@and(equals(parameters('dryRun'),false),not(empty(string(coalesce(body('Get_Property_Latest')?['ID'],'')))),equals(string(coalesce(body('Get_Property_Latest')?['ID'],'')),string(coalesce(triggerOutputs()?['body/ID'],''))),equals(coalesce(body('Get_Property_Latest')?['Modified'],''),coalesce(triggerOutputs()?['body/Modified'],'')),not(empty(outputs('Compose_TargetBand'))),not(equals(outputs('Compose_LatestCurrentBand'),'未実施')),not(equals(outputs('Compose_LatestCurrentBand'),'要望なし')),or(contains(createArray('','1ヶ月点検','1年点検','2年点検','10年点検','20年点検','20年以上'),outputs('Compose_LatestCurrentBand')),and(equals(parameters('allowLegacyValueMigration'),true),contains(createArray('築2年未満','2〜10年','10〜20年','平成6年以前'),outputs('Compose_LatestCurrentBand')))),not(equals(outputs('Compose_LatestCurrentBand'),outputs('Compose_TargetBand'))))",
+                  "actions": {
+                    "Patch_Property_BuiltAgeBand": {
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "connectionName": "shared_sharepointonline",
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                          "operationId": "PatchItem"
+                        },
+                        "parameters": {
+                          "dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
+                          "table": "274d16a4-25c7-426c-9df6-236f291cb48e",
+                          "id": "@body('Get_Property_Latest')?['ID']",
+                          "item/BuiltAgeBand/Value": "@outputs('Compose_TargetBand')"
+                        },
+                        "retryPolicy": {
+                          "type": "exponential",
+                          "count": 2,
+                          "interval": "PT30S",
+                          "minimumInterval": "PT10S",
+                          "maximumInterval": "PT2M"
+                        },
+                        "authentication": "@parameters('$authentication')"
+                      },
+                      "runAfter": {}
+                    }
+                  },
+                  "else": {
+                    "actions": {}
+                  },
+                  "runAfter": {
+                    "Compose_TargetBand": [
+                      "Succeeded"
+                    ]
+                  }
                 }
               },
               "else": {
-                "actions": {}
+                "actions": {
+                  "Append_InvalidTriggerId": {
+                    "type": "AppendToArrayVariable",
+                    "inputs": {
+                      "name": "varErrors",
+                      "value": "InvalidTriggerItemId"
+                    },
+                    "runAfter": {}
+                  }
+                }
               },
-              "runAfter": {
-                "Compose_TargetBand": [
-                  "Succeeded"
-                ]
-              }
+              "runAfter": {}
             }
           },
           "runAfter": {
