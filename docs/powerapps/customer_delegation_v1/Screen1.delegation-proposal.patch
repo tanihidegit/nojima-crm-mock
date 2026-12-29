@@ -1,0 +1,210 @@
+--- a/docs/powerapps/contract_v1/Screen1.published-20261229.fx.yaml
++++ b/docs/powerapps/customer_delegation_v1/Screen1.delegation-proposal.fx.yaml
+@@ -2,7 +2,22 @@
+     CopilotContext: |-
+         ={ ScreenName: Self.Name }
+     CopilotPromptSuggestions: =[]
+-    OnVisible: =Set(varCustTab, Coalesce(varCustTab, "properties")); Set(varShowPropModal, false); Set(varPropModalError, ""); Set(varPropSaving, false); Set(varShowPetModal, false); Set(varPetModalError, ""); Set(varPetSaving, false); ClearCollect(colDealsAll, 商談)
++    OnVisible: |-
++        =Set(varCustTab, Coalesce(varCustTab, "properties"));
++        Set(varShowPropModal, false);
++        Set(varPropModalError, "");
++        Set(varPropSaving, false);
++        Set(varShowPetModal, false);
++        Set(varPetModalError, "");
++        Set(varPetSaving, false);
++        ClearCollect(colDealsAll, 商談);
++        ClearCollect(colFilterDivisions, { Value: "すべて" });
++        Collect(colFilterDivisions, Choices('顧客V1(検証用)'.事業区分));
++        ClearCollect(colFilterStatuses, { Value: "すべて" });
++        Collect(colFilterStatuses, Choices('顧客V1(検証用)'.顧客ステータス));
++        ClearCollect(colStaffMasterCache, SortByColumns(社内担当者マスタ, "SortOrder", SortOrder.Ascending, "ID", SortOrder.Ascending));
++        ClearCollect(colFilterSalesReps, { Value: "すべて" });
++        Collect(colFilterSalesReps, ForAll(Filter(colStaffMasterCache, 有効 = true), { Value: 担当者名 }))
+ 
+     rectHeader As rectangle:
+         BorderColor: =App.Theme.Colors.Darker40
+@@ -47,7 +62,7 @@
+         HoverBorderColor: =App.Theme.Colors.Darker10
+         HoverColor: =App.Theme.Colors.PrimaryForeground
+         HoverFill: =App.Theme.Colors.Darker10
+-        OnSelect: =Reset(txtCustomerSearch); Set(varSelectedPropertyId, Blank()); Set(varSelectedProperty, Blank()); ClearCollect(colDealsAll, 商談)
++        OnSelect: =Reset(txtCustomerSearch); Reset(ddFilterDivision); Reset(ddFilterStatus); Reset(ddFilterSalesRep); Set(varSelectedPropertyId, Blank()); Set(varSelectedProperty, Blank()); ClearCollect(colDealsAll, 商談)
+         PressedBorderColor: =App.Theme.Colors.Darker40
+         PressedColor: =Self.Color
+         PressedFill: =App.Theme.Colors.Darker40
+@@ -78,7 +93,8 @@
+         Font: =App.Theme.Font
+         FontWeight: =FontWeight.Bold
+         Height: =28
+-        Text: ="顧客検索・一覧（" & galCustomers.AllItemsCount & "件）"
++        Text: |-
++            ="顧客検索・一覧（" & If(galCustomers.AllItemsCount >= 100 && Mod(galCustomers.AllItemsCount, 100) = 0, "読込済 " & galCustomers.AllItemsCount & "件〜", galCustomers.AllItemsCount & "件") & If(!IsBlank(Trim(txtCustomerSearch.Text)) || (!IsBlank(ddFilterDivision.Selected.Value) && ddFilterDivision.Selected.Value <> "すべて") || (!IsBlank(ddFilterStatus.Selected.Value) && ddFilterStatus.Selected.Value <> "すべて") || (!IsBlank(ddFilterSalesRep.Selected.Value) && ddFilterSalesRep.Selected.Value <> "すべて"), "・絞込中", "") & "）"
+         Width: =348
+         X: =32
+         Y: =92
+@@ -111,7 +127,7 @@
+         HoverBorderColor: =App.Theme.Colors.Darker10
+         HoverColor: =App.Theme.Colors.PrimaryForeground
+         HoverFill: =App.Theme.Colors.Darker10
+-        OnSelect: =Reset(txtCustomerSearch); Set(varSelectedPropertyId, Blank())
++        OnSelect: =Reset(txtCustomerSearch); Reset(ddFilterDivision); Reset(ddFilterStatus); Reset(ddFilterSalesRep); Set(varSelectedPropertyId, Blank()); Set(varSelectedProperty, Blank())
+         PressedBorderColor: =App.Theme.Colors.Darker40
+         PressedColor: =Self.Color
+         PressedFill: =App.Theme.Colors.Darker40
+@@ -132,8 +148,24 @@
+         Default: =If(!IsBlank(varReturnCustomer), LookUp('顧客V1(検証用)', ID = varReturnCustomer.ID), Blank())
+         DelayItemLoading: =true
+         Fill: =RGBA(255, 255, 255, 1)
+-        Height: =566
+-        Items: =FirstN(SortByColumns(Filter('顧客V1(検証用)', IsBlank(Trim(txtCustomerSearch.Text)) || StartsWith(顧客ID, Trim(txtCustomerSearch.Text)) || StartsWith(タイトル, Trim(txtCustomerSearch.Text)) || StartsWith('顧客名(正規化)', Trim(txtCustomerSearch.Text))), "CustomerId", SortOrder.Ascending), 2000)
++        Height: =458
++        Items: |-
++            =SortByColumns(
++                Filter(
++                    '顧客V1(検証用)',
++                    (IsBlank(ddFilterSalesRep.Selected.Value) || ddFilterSalesRep.Selected.Value = "すべて" || 担当営業 = ddFilterSalesRep.Selected.Value)
++                        && (IsBlank(ddFilterDivision.Selected.Value) || ddFilterDivision.Selected.Value = "すべて" || 事業区分.Value = ddFilterDivision.Selected.Value)
++                        && (IsBlank(ddFilterStatus.Selected.Value) || ddFilterStatus.Selected.Value = "すべて" || 顧客ステータス.Value = ddFilterStatus.Selected.Value)
++                        && (
++                            IsBlank(Trim(txtCustomerSearch.Text))
++                            || StartsWith(顧客ID, Trim(txtCustomerSearch.Text))
++                            || StartsWith(タイトル, Trim(txtCustomerSearch.Text))
++                            || StartsWith('顧客名(正規化)', Trim(txtCustomerSearch.Text))
++                        )
++                ),
++                "CustomerId",
++                SortOrder.Ascending
++            )
+         Layout: =Layout.Vertical
+         LoadingSpinner: =LoadingSpinner.Data
+         OnSelect: =Set(varSelectedPropertyId, Blank()); Set(varSelectedProperty, Blank()); If(varCustTab = "pets" && !(galCustomers.Selected.事業区分.Value = "ドッグラン" || galCustomers.Selected.事業区分.Value = "建設・ドッグラン"), Set(varCustTab, "properties"))
+@@ -141,7 +173,7 @@
+         TemplateSize: =78
+         Width: =348
+         X: =32
+-        Y: =174
++        Y: =282
+         ZIndex: =9
+ 
+         rectCustCard As rectangle:
+@@ -2312,3 +2344,119 @@
+         Y: =14
+         ZIndex: =106
+ 
++    lblFilterDivision As label:
++        BorderColor: =App.Theme.Colors.Darker40
++        Color: =RGBA(51, 65, 85, 1)
++        Font: =App.Theme.Font
++        FontWeight: =FontWeight.Semibold
++        Height: =18
++        Size: =9
++        Text: ="事業区分"
++        Visible: =!varShowPropModal && !varShowPetModal
++        Width: =170
++        X: =32
++        Y: =170
++        ZIndex: =107
++
++    ddFilterDivision As dropdown:
++        AllowEmptySelection: =false
++        BorderColor: =RGBA(186, 198, 214, 1)
++        BorderThickness: =1
++        ChevronBackground: =App.Theme.Colors.Primary
++        ChevronFill: =App.Theme.Colors.PrimaryForeground
++        ChevronHoverBackground: =App.Theme.Colors.Darker10
++        ChevronHoverFill: =App.Theme.Colors.PrimaryForeground
++        Default: ="すべて"
++        Font: =App.Theme.Font
++        Height: =32
++        HoverFill: =App.Theme.Colors.Lighter70
++        Items: =colFilterDivisions
++        OnChange: =Set(varSelectedPropertyId, Blank()); Set(varSelectedProperty, Blank())
++        PressedColor: =App.Theme.Colors.PrimaryForeground
++        PressedFill: =App.Theme.Colors.Darker30
++        SelectionColor: =App.Theme.Colors.PrimaryForeground
++        SelectionFill: =App.Theme.Colors.Primary
++        Size: =10
++        Visible: =!varShowPropModal && !varShowPetModal
++        Width: =170
++        X: =32
++        Y: =188
++        ZIndex: =108
++
++    lblFilterStatus As label:
++        BorderColor: =App.Theme.Colors.Darker40
++        Color: =RGBA(51, 65, 85, 1)
++        Font: =App.Theme.Font
++        FontWeight: =FontWeight.Semibold
++        Height: =18
++        Size: =9
++        Text: ="顧客ステータス"
++        Visible: =!varShowPropModal && !varShowPetModal
++        Width: =170
++        X: =210
++        Y: =170
++        ZIndex: =109
++
++    ddFilterStatus As dropdown:
++        AllowEmptySelection: =false
++        BorderColor: =RGBA(186, 198, 214, 1)
++        BorderThickness: =1
++        ChevronBackground: =App.Theme.Colors.Primary
++        ChevronFill: =App.Theme.Colors.PrimaryForeground
++        ChevronHoverBackground: =App.Theme.Colors.Darker10
++        ChevronHoverFill: =App.Theme.Colors.PrimaryForeground
++        Default: ="すべて"
++        Font: =App.Theme.Font
++        Height: =32
++        HoverFill: =App.Theme.Colors.Lighter70
++        Items: =colFilterStatuses
++        OnChange: =Set(varSelectedPropertyId, Blank()); Set(varSelectedProperty, Blank())
++        PressedColor: =App.Theme.Colors.PrimaryForeground
++        PressedFill: =App.Theme.Colors.Darker30
++        SelectionColor: =App.Theme.Colors.PrimaryForeground
++        SelectionFill: =App.Theme.Colors.Primary
++        Size: =10
++        Visible: =!varShowPropModal && !varShowPetModal
++        Width: =170
++        X: =210
++        Y: =188
++        ZIndex: =110
++
++    lblFilterSalesRep As label:
++        BorderColor: =App.Theme.Colors.Darker40
++        Color: =RGBA(51, 65, 85, 1)
++        Font: =App.Theme.Font
++        FontWeight: =FontWeight.Semibold
++        Height: =18
++        Size: =9
++        Text: ="担当営業"
++        Visible: =!varShowPropModal && !varShowPetModal
++        Width: =348
++        X: =32
++        Y: =224
++        ZIndex: =111
++
++    ddFilterSalesRep As dropdown:
++        AllowEmptySelection: =false
++        BorderColor: =RGBA(186, 198, 214, 1)
++        BorderThickness: =1
++        ChevronBackground: =App.Theme.Colors.Primary
++        ChevronFill: =App.Theme.Colors.PrimaryForeground
++        ChevronHoverBackground: =App.Theme.Colors.Darker10
++        ChevronHoverFill: =App.Theme.Colors.PrimaryForeground
++        Default: ="すべて"
++        Font: =App.Theme.Font
++        Height: =32
++        HoverFill: =App.Theme.Colors.Lighter70
++        Items: =colFilterSalesReps
++        OnChange: =Set(varSelectedPropertyId, Blank()); Set(varSelectedProperty, Blank())
++        PressedColor: =App.Theme.Colors.PrimaryForeground
++        PressedFill: =App.Theme.Colors.Darker30
++        SelectionColor: =App.Theme.Colors.PrimaryForeground
++        SelectionFill: =App.Theme.Colors.Primary
++        Size: =10
++        Visible: =!varShowPropModal && !varShowPetModal
++        Width: =348
++        X: =32
++        Y: =242
++        ZIndex: =112
