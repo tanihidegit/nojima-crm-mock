@@ -1,0 +1,555 @@
+{
+  "_note": "検証専用・初期 Stopped(Off)・dryRun 既定 true・allowLegacyValueMigration 既定 false・maxUpdatesPerRun 既定 50。現在 ON の『物件 築年帯年次更新』(次回 2027-01-01 00:05 JST・差分なし全件更新) を置換するための差分限定・サーキットブレーカー・実行サマリ可視化/通知付きスイープ参考定義。dryRun / allowLegacyValueMigration / maxUpdatesPerRun は definition-level パラメータのため、solution 化時は環境変数バインド、未導入時はフロー OFF 状態での定義更新・再インポートにより切り替える。cap 到達(varCapReachedCount>0)または同時更新スキップ(varConcurrentSkipCount>0)時は通知メールおよび Compose_Sweep_Summary で残件数を可視化し、手動再実行で完了させる。",
+  "properties": {
+    "displayName": "CRM自動連携_10_物件築年帯年次更新（差分限定・安全版）",
+    "state": "Stopped",
+    "connectionReferences": {
+      "shared_sharepointonline": {
+        "connectionName": "da13587112b84606911abfd361a96fe4",
+        "source": "Embedded",
+        "id": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"
+      },
+      "shared_office365": {
+        "connectionName": "3466eafe2a944b92a0b90ecfafacb185",
+        "source": "Embedded",
+        "id": "/providers/Microsoft.PowerApps/apis/shared_office365"
+      }
+    },
+    "definition": {
+      "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+      "contentVersion": "1.0.0.0",
+      "parameters": {
+        "$authentication": {
+          "defaultValue": {},
+          "type": "SecureObject"
+        },
+        "dryRun": {
+          "defaultValue": true,
+          "type": "Bool",
+          "metadata": {
+            "description": "true(既定): PatchItem を実行せず計画件数(varPlannedUpdateCount)のみ集計し、Compose_Sweep_Summary とサマリメールで可視化する。definition-level パラメータのため、solution 化時は環境変数 nojima_BuiltAgeBandDryRun へバインドするか、フロー OFF 状態で定義を更新・再インポートして切り替える。"
+          }
+        },
+        "allowLegacyValueMigration": {
+          "defaultValue": false,
+          "type": "Bool",
+          "metadata": {
+            "description": "false(既定): 旧選択肢値(築2年未満/2〜10年/10〜20年/平成6年以前)は上書きしない。solution 化時は環境変数 nojima_BuiltAgeBandAllowLegacyMigration へバインドするか、フロー OFF 状態で定義を更新・再インポートして切り替える。旧689件移行完了後は必ず false へ戻す。"
+          }
+        },
+        "maxUpdatesPerRun": {
+          "defaultValue": 50,
+          "type": "Int",
+          "metadata": {
+            "description": "1回の実行で PatchItem を許可する上限件数（サーキットブレーカー）。API スロットリングおよび flow06（点検予定自動生成）の一斉連鎖起動を防ぐ。上限到達時は varCapReachedCount に計上しサマリメールで再実行を促す。solution 化時は環境変数 nojima_BuiltAgeBandMaxUpdatesPerRun へバインドする。"
+          }
+        }
+      },
+      "triggers": {
+        "Recurrence_Annual_BuiltAgeBand_Sweep": {
+          "type": "Recurrence",
+          "recurrence": {
+            "frequency": "Month",
+            "interval": 12,
+            "timeZone": "Tokyo Standard Time",
+            "startTime": "2027-01-01T00:15:00+09:00"
+          }
+        }
+      },
+      "actions": {
+        "Init_varTodayJst": {
+          "type": "InitializeVariable",
+          "inputs": {
+            "variables": [
+              {
+                "name": "varTodayJst",
+                "type": "string",
+                "value": "@formatDateTime(convertTimeZone(utcNow(),'UTC','Tokyo Standard Time'),'yyyy-MM-dd')"
+              }
+            ]
+          },
+          "runAfter": {}
+        },
+        "Init_varTodayYear": {
+          "type": "InitializeVariable",
+          "inputs": {
+            "variables": [
+              {
+                "name": "varTodayYear",
+                "type": "integer",
+                "value": "@int(formatDateTime(convertTimeZone(utcNow(),'UTC','Tokyo Standard Time'),'yyyy'))"
+              }
+            ]
+          },
+          "runAfter": {
+            "Init_varTodayJst": [
+              "Succeeded"
+            ]
+          }
+        },
+        "Init_varUpdatedCount": {
+          "type": "InitializeVariable",
+          "inputs": {
+            "variables": [
+              {
+                "name": "varUpdatedCount",
+                "type": "integer",
+                "value": 0
+              }
+            ]
+          },
+          "runAfter": {
+            "Init_varTodayYear": [
+              "Succeeded"
+            ]
+          }
+        },
+        "Init_varPlannedUpdateCount": {
+          "type": "InitializeVariable",
+          "inputs": {
+            "variables": [
+              {
+                "name": "varPlannedUpdateCount",
+                "type": "integer",
+                "value": 0
+              }
+            ]
+          },
+          "runAfter": {
+            "Init_varUpdatedCount": [
+              "Succeeded"
+            ]
+          }
+        },
+        "Init_varCapReachedCount": {
+          "type": "InitializeVariable",
+          "inputs": {
+            "variables": [
+              {
+                "name": "varCapReachedCount",
+                "type": "integer",
+                "value": 0
+              }
+            ]
+          },
+          "runAfter": {
+            "Init_varPlannedUpdateCount": [
+              "Succeeded"
+            ]
+          }
+        },
+        "Init_varConcurrentSkipCount": {
+          "type": "InitializeVariable",
+          "inputs": {
+            "variables": [
+              {
+                "name": "varConcurrentSkipCount",
+                "type": "integer",
+                "value": 0
+              }
+            ]
+          },
+          "runAfter": {
+            "Init_varCapReachedCount": [
+              "Succeeded"
+            ]
+          }
+        },
+        "Init_varSkippedCount": {
+          "type": "InitializeVariable",
+          "inputs": {
+            "variables": [
+              {
+                "name": "varSkippedCount",
+                "type": "integer",
+                "value": 0
+              }
+            ]
+          },
+          "runAfter": {
+            "Init_varConcurrentSkipCount": [
+              "Succeeded"
+            ]
+          }
+        },
+        "Init_varErrors": {
+          "type": "InitializeVariable",
+          "inputs": {
+            "variables": [
+              {
+                "name": "varErrors",
+                "type": "array",
+                "value": []
+              }
+            ]
+          },
+          "runAfter": {
+            "Init_varSkippedCount": [
+              "Succeeded"
+            ]
+          }
+        },
+        "Scope_Main": {
+          "type": "Scope",
+          "actions": {
+            "Get_Properties_With_CompletionDate": {
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_sharepointonline",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                  "operationId": "GetItems"
+                },
+                "parameters": {
+                  "dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
+                  "table": "274d16a4-25c7-426c-9df6-236f291cb48e",
+                  "$filter": "CompletionDate ne null",
+                  "$top": 5000
+                },
+                "retryPolicy": {
+                  "type": "exponential",
+                  "count": 2,
+                  "interval": "PT30S",
+                  "minimumInterval": "PT10S",
+                  "maximumInterval": "PT2M"
+                },
+                "authentication": "@parameters('$authentication')"
+              },
+              "runtimeConfiguration": {
+                "pagination": {
+                  "minimumItemCount": 5000
+                }
+              },
+              "runAfter": {}
+            },
+            "Apply_to_each_Property": {
+              "type": "Foreach",
+              "foreach": "@coalesce(body('Get_Properties_With_CompletionDate')?['value'],json('[]'))",
+              "runtimeConfiguration": {
+                "concurrency": {
+                  "repetitions": 1
+                }
+              },
+              "actions": {
+                "Compose_CompletionDateJst": {
+                  "type": "Compose",
+                  "inputs": "@if(empty(items('Apply_to_each_Property')?['CompletionDate']),'',formatDateTime(convertTimeZone(items('Apply_to_each_Property')?['CompletionDate'],'UTC','Tokyo Standard Time'),'yyyy-MM-dd'))",
+                  "runAfter": {}
+                },
+                "Compose_CompletionYear": {
+                  "type": "Compose",
+                  "inputs": "@if(empty(outputs('Compose_CompletionDateJst')),0,int(substring(outputs('Compose_CompletionDateJst'),0,4)))",
+                  "runAfter": {
+                    "Compose_CompletionDateJst": [
+                      "Succeeded"
+                    ]
+                  }
+                },
+                "Compose_CurrentBand": {
+                  "type": "Compose",
+                  "inputs": "@coalesce(items('Apply_to_each_Property')?['BuiltAgeBand/Value'],'')",
+                  "runAfter": {
+                    "Compose_CompletionYear": [
+                      "Succeeded"
+                    ]
+                  }
+                },
+                "Compose_AgeYears": {
+                  "type": "Compose",
+                  "inputs": "@sub(variables('varTodayYear'),outputs('Compose_CompletionYear'))",
+                  "runAfter": {
+                    "Compose_CurrentBand": [
+                      "Succeeded"
+                    ]
+                  }
+                },
+                "Compose_TargetBand": {
+                  "type": "Compose",
+                  "inputs": "@if(or(empty(outputs('Compose_CompletionDateJst')),less(outputs('Compose_CompletionYear'),1900),greater(outputs('Compose_CompletionDateJst'),variables('varTodayJst'))),'',if(less(outputs('Compose_AgeYears'),1),'1ヶ月点検',if(less(outputs('Compose_AgeYears'),2),'1年点検',if(less(outputs('Compose_AgeYears'),3),'2年点検',if(lessOrEquals(outputs('Compose_AgeYears'),10),'10年点検',if(lessOrEquals(outputs('Compose_AgeYears'),20),'20年点検','20年以上'))))))",
+                  "runAfter": {
+                    "Compose_AgeYears": [
+                      "Succeeded"
+                    ]
+                  }
+                },
+                "Condition_Needs_Diff_Update": {
+                  "type": "If",
+                  "expression": "@and(not(empty(string(coalesce(items('Apply_to_each_Property')?['ID'],'')))),isInt(string(coalesce(items('Apply_to_each_Property')?['ID'],''))),greater(int(if(isInt(string(coalesce(items('Apply_to_each_Property')?['ID'],''))),string(coalesce(items('Apply_to_each_Property')?['ID'],'')),'0')),0),not(empty(outputs('Compose_TargetBand'))),not(equals(outputs('Compose_CurrentBand'),'未実施')),not(equals(outputs('Compose_CurrentBand'),'要望なし')),or(contains(createArray('','1ヶ月点検','1年点検','2年点検','10年点検','20年点検','20年以上'),outputs('Compose_CurrentBand')),and(equals(parameters('allowLegacyValueMigration'),true),contains(createArray('築2年未満','2〜10年','10〜20年','平成6年以前'),outputs('Compose_CurrentBand')))),not(equals(outputs('Compose_CurrentBand'),outputs('Compose_TargetBand'))))",
+                  "actions": {
+                    "Increment_varPlannedUpdateCount": {
+                      "type": "IncrementVariable",
+                      "inputs": {
+                        "name": "varPlannedUpdateCount",
+                        "value": 1
+                      },
+                      "runAfter": {}
+                    },
+                    "Condition_Apply_And_Under_CircuitBreaker": {
+                      "type": "If",
+                      "expression": "@and(equals(parameters('dryRun'),false),less(variables('varUpdatedCount'),parameters('maxUpdatesPerRun')))",
+                      "actions": {
+                        "Get_Property_Latest_In_Sweep": {
+                          "type": "OpenApiConnection",
+                          "inputs": {
+                            "host": {
+                              "connectionName": "shared_sharepointonline",
+                              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                              "operationId": "GetItem"
+                            },
+                            "parameters": {
+                              "dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
+                              "table": "274d16a4-25c7-426c-9df6-236f291cb48e",
+                              "id": "@int(string(items('Apply_to_each_Property')?['ID']))"
+                            },
+                            "retryPolicy": {
+                              "type": "exponential",
+                              "count": 2,
+                              "interval": "PT30S",
+                              "minimumInterval": "PT10S",
+                              "maximumInterval": "PT2M"
+                            },
+                            "authentication": "@parameters('$authentication')"
+                          },
+                          "runAfter": {}
+                        },
+                        "Condition_Latest_Safe_To_Patch": {
+                          "type": "If",
+                          "expression": "@and(not(empty(string(coalesce(body('Get_Property_Latest_In_Sweep')?['ID'],'')))),equals(string(coalesce(body('Get_Property_Latest_In_Sweep')?['ID'],'')),string(coalesce(items('Apply_to_each_Property')?['ID'],''))),equals(coalesce(body('Get_Property_Latest_In_Sweep')?['Modified'],''),coalesce(items('Apply_to_each_Property')?['Modified'],'')),not(equals(coalesce(body('Get_Property_Latest_In_Sweep')?['BuiltAgeBand/Value'],''),'未実施')),not(equals(coalesce(body('Get_Property_Latest_In_Sweep')?['BuiltAgeBand/Value'],''),'要望なし')),or(contains(createArray('','1ヶ月点検','1年点検','2年点検','10年点検','20年点検','20年以上'),coalesce(body('Get_Property_Latest_In_Sweep')?['BuiltAgeBand/Value'],'')),and(equals(parameters('allowLegacyValueMigration'),true),contains(createArray('築2年未満','2〜10年','10〜20年','平成6年以前'),coalesce(body('Get_Property_Latest_In_Sweep')?['BuiltAgeBand/Value'],'')))),not(equals(coalesce(body('Get_Property_Latest_In_Sweep')?['BuiltAgeBand/Value'],''),outputs('Compose_TargetBand'))))",
+                          "actions": {
+                            "Patch_Property_BuiltAgeBand_In_Sweep": {
+                              "type": "OpenApiConnection",
+                              "inputs": {
+                                "host": {
+                                  "connectionName": "shared_sharepointonline",
+                                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                                  "operationId": "PatchItem"
+                                },
+                                "parameters": {
+                                  "dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
+                                  "table": "274d16a4-25c7-426c-9df6-236f291cb48e",
+                                  "id": "@body('Get_Property_Latest_In_Sweep')?['ID']",
+                                  "item/BuiltAgeBand/Value": "@outputs('Compose_TargetBand')"
+                                },
+                                "retryPolicy": {
+                                  "type": "exponential",
+                                  "count": 2,
+                                  "interval": "PT30S",
+                                  "minimumInterval": "PT10S",
+                                  "maximumInterval": "PT2M"
+                                },
+                                "authentication": "@parameters('$authentication')"
+                              },
+                              "runAfter": {}
+                            },
+                            "Increment_varUpdatedCount": {
+                              "type": "IncrementVariable",
+                              "inputs": {
+                                "name": "varUpdatedCount",
+                                "value": 1
+                              },
+                              "runAfter": {
+                                "Patch_Property_BuiltAgeBand_In_Sweep": [
+                                  "Succeeded"
+                                ]
+                              }
+                            }
+                          },
+                          "else": {
+                            "actions": {
+                              "Increment_varConcurrentSkipCount": {
+                                "type": "IncrementVariable",
+                                "inputs": {
+                                  "name": "varConcurrentSkipCount",
+                                  "value": 1
+                                },
+                                "runAfter": {}
+                              }
+                            }
+                          },
+                          "runAfter": {
+                            "Get_Property_Latest_In_Sweep": [
+                              "Succeeded"
+                            ]
+                          }
+                        }
+                      },
+                      "else": {
+                        "actions": {
+                          "Condition_Is_DryRun_Or_Cap": {
+                            "type": "If",
+                            "expression": "@equals(parameters('dryRun'),true)",
+                            "actions": {
+                              "Increment_varSkippedOnDryRun": {
+                                "type": "IncrementVariable",
+                                "inputs": {
+                                  "name": "varSkippedCount",
+                                  "value": 1
+                                },
+                                "runAfter": {}
+                              }
+                            },
+                            "else": {
+                              "actions": {
+                                "Increment_varCapReachedCount": {
+                                  "type": "IncrementVariable",
+                                  "inputs": {
+                                    "name": "varCapReachedCount",
+                                    "value": 1
+                                  },
+                                  "runAfter": {}
+                                }
+                              }
+                            },
+                            "runAfter": {}
+                          }
+                        }
+                      },
+                      "runAfter": {
+                        "Increment_varPlannedUpdateCount": [
+                          "Succeeded"
+                        ]
+                      }
+                    }
+                  },
+                  "else": {
+                    "actions": {
+                      "Increment_varSkippedCount": {
+                        "type": "IncrementVariable",
+                        "inputs": {
+                          "name": "varSkippedCount",
+                          "value": 1
+                        },
+                        "runAfter": {}
+                      }
+                    }
+                  },
+                  "runAfter": {
+                    "Compose_TargetBand": [
+                      "Succeeded"
+                    ]
+                  }
+                }
+              },
+              "runAfter": {
+                "Get_Properties_With_CompletionDate": [
+                  "Succeeded"
+                ]
+              }
+            },
+            "Compose_Sweep_Summary": {
+              "type": "Compose",
+              "inputs": {
+                "runDateJst": "@variables('varTodayJst')",
+                "dryRun": "@parameters('dryRun')",
+                "allowLegacyValueMigration": "@parameters('allowLegacyValueMigration')",
+                "maxUpdatesPerRun": "@parameters('maxUpdatesPerRun')",
+                "plannedUpdateCount": "@variables('varPlannedUpdateCount')",
+                "updatedCount": "@variables('varUpdatedCount')",
+                "capReachedCount": "@variables('varCapReachedCount')",
+                "concurrentSkipCount": "@variables('varConcurrentSkipCount')",
+                "skippedCount": "@variables('varSkippedCount')",
+                "remainingNeedsRerun": "@or(greater(variables('varCapReachedCount'),0),greater(variables('varConcurrentSkipCount'),0))"
+              },
+              "runAfter": {
+                "Apply_to_each_Property": [
+                  "Succeeded"
+                ]
+              }
+            },
+            "Condition_Notify_Sweep_Summary": {
+              "type": "If",
+              "expression": "@or(equals(parameters('dryRun'),true),greater(variables('varCapReachedCount'),0),greater(variables('varConcurrentSkipCount'),0),greater(variables('varUpdatedCount'),0))",
+              "actions": {
+                "Notify_Owner_Sweep_Summary": {
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_office365",
+                      "operationId": "SendEmailV2",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365"
+                    },
+                    "parameters": {
+                      "emailMessage/To": "taniguchi@nojimak.onmicrosoft.com",
+                      "emailMessage/Subject": "@concat('[CRM通知] 物件築年帯年次更新サマリ (dryRun=',string(parameters('dryRun')),', 計画=',string(variables('varPlannedUpdateCount')),', 更新=',string(variables('varUpdatedCount')),', 上限保留=',string(variables('varCapReachedCount')),', 同時更新スキップ=',string(variables('varConcurrentSkipCount')),')')",
+                      "emailMessage/Body": "@concat('<p>物件築年帯年次更新（差分限定・安全版）が完了しました。</p><ul><li>実行日(JST): ',variables('varTodayJst'),'</li><li>dryRun: ',string(parameters('dryRun')),'</li><li>allowLegacyValueMigration: ',string(parameters('allowLegacyValueMigration')),'</li><li>maxUpdatesPerRun: ',string(parameters('maxUpdatesPerRun')),'</li><li>計画更新件数(varPlannedUpdateCount): ',string(variables('varPlannedUpdateCount')),'</li><li>実更新件数(varUpdatedCount): ',string(variables('varUpdatedCount')),'</li><li>上限到達による保留件数(varCapReachedCount): ',string(variables('varCapReachedCount')),'</li><li>同時更新スキップ件数(varConcurrentSkipCount): ',string(variables('varConcurrentSkipCount')),'</li><li>その他スキップ件数(varSkippedCount): ',string(variables('varSkippedCount')),'</li></ul><p>',if(or(greater(variables('varCapReachedCount'),0),greater(variables('varConcurrentSkipCount'),0)),'<strong>要再実行: 上限到達または同時更新スキップの残件があります。15分以上間隔を空けて手動再実行し、保留0件・同時更新スキップ0件になるまで完了させてください。</strong>','残件はありません。'),'</p>')"
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  },
+                  "runAfter": {}
+                }
+              },
+              "else": {
+                "actions": {}
+              },
+              "runAfter": {
+                "Compose_Sweep_Summary": [
+                  "Succeeded"
+                ]
+              }
+            }
+          },
+          "runAfter": {
+            "Init_varErrors": [
+              "Succeeded"
+            ]
+          }
+        },
+        "Condition_FailureOrErrors": {
+          "type": "If",
+          "expression": {
+            "equals": [
+              "@or(not(equals(actions('Scope_Main')?['status'],'Succeeded')),greater(length(variables('varErrors')),0))",
+              true
+            ]
+          },
+          "runAfter": {
+            "Scope_Main": [
+              "Succeeded",
+              "Failed",
+              "TimedOut"
+            ]
+          },
+          "actions": {
+            "Notify_Owner_On_Failure": {
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_office365",
+                  "operationId": "SendEmailV2",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365"
+                },
+                "parameters": {
+                  "emailMessage/To": "taniguchi@nojimak.onmicrosoft.com",
+                  "emailMessage/Subject": "[CRM通知] 物件築年帯年次更新（差分限定・安全版）失敗",
+                  "emailMessage/Body": "@concat('<p>物件築年帯年次更新（差分限定・安全版）の実行に失敗しました。計画=',string(variables('varPlannedUpdateCount')),', 更新=',string(variables('varUpdatedCount')),', 上限保留=',string(variables('varCapReachedCount')),', 同時更新スキップ=',string(variables('varConcurrentSkipCount')),', スキップ=',string(variables('varSkippedCount')),'</p><p>',join(variables('varErrors'),'; '),'</p>')"
+                },
+                "authentication": "@parameters('$authentication')"
+              },
+              "runAfter": {}
+            },
+            "Terminate_Failed": {
+              "type": "Terminate",
+              "inputs": {
+                "runStatus": "Failed",
+                "runError": {
+                  "code": "BuiltAgeBandAnnualSweepFailed",
+                  "message": "Scope_Main が失敗またはタイムアウトしました。"
+                }
+              },
+              "runAfter": {
+                "Notify_Owner_On_Failure": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut"
+                ]
+              }
+            }
+          },
+          "else": {
+            "actions": {}
+          }
+        }
+      }
+    }
+  }
+}

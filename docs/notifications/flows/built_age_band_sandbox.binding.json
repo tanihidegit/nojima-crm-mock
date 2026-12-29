@@ -1,0 +1,131 @@
+{
+  "displayName": "物件 築年帯自動振り分け 是正パッケージ（検証専用・未適用）",
+  "version": "1.1.0",
+  "auditReference": "crm_status_report_20261229.md (2026-12-29 06:20-06:35 JST)",
+  "environment": {
+    "kind": "sandbox-only",
+    "sharePointSite": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
+    "powerAutomateEnvironment": "Default-6688ec74-1f29-4f33-b0d1-95b704a57218",
+    "productionAllowed": false,
+    "realCustomerDataAllowed": false
+  },
+  "connectionReferences": {
+    "shared_sharepointonline": {
+      "connectionName": "da13587112b84606911abfd361a96fe4",
+      "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+      "source": "Embedded"
+    },
+    "shared_office365": {
+      "connectionName": "3466eafe2a944b92a0b90ecfafacb185",
+      "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365",
+      "source": "Embedded"
+    }
+  },
+  "parameterDeploymentMode": {
+    "environmentVariableBindingStatus": "planned-not-yet-bound",
+    "currentFlowDefinitionBinding": "definition.parameters (flow09/flow10 currently reference plain @parameters('dryRun'), @parameters('allowLegacyValueMigration'), @parameters('maxUpdatesPerRun'); NOT bound to Dataverse environment variables and NOT editable from Power Automate run UI)",
+    "plannedSolutionBinding": "When packaging an unmanaged solution .zip in a future PR, replace definition-level parameter defaults with Dataverse Solution Environment Variable bindings",
+    "withoutSolutionProcedure": "Turn flow OFF -> edit parameters.*.defaultValue in flow JSON / designer -> re-import or save -> test/run -> restore safe defaults while OFF",
+    "plannedEnvironmentVariables": {
+      "dryRun": {
+        "schemaName": "nojima_BuiltAgeBandDryRun",
+        "type": "Bool",
+        "defaultValue": true,
+        "boundInCurrentJson": false
+      },
+      "allowLegacyValueMigration": {
+        "schemaName": "nojima_BuiltAgeBandAllowLegacyMigration",
+        "type": "Bool",
+        "defaultValue": false,
+        "boundInCurrentJson": false
+      },
+      "maxUpdatesPerRun": {
+        "schemaName": "nojima_BuiltAgeBandMaxUpdatesPerRun",
+        "type": "Int",
+        "defaultValue": 50,
+        "boundInCurrentJson": false
+      }
+    }
+  },
+  "lists": {
+    "Properties": "274d16a4-25c7-426c-9df6-236f291cb48e"
+  },
+  "legacyTenantFlowsToDisableFirst": [
+    {
+      "displayName": "物件 築年帯自動振り分け",
+      "observedStateOn20261229": "ON",
+      "observedRuns": "42,261+ (ExecutionThrottling warning since 2026-12-23)",
+      "requiredAction": "Phase 0 で最優先 OFF・読取専用バックアップ取得"
+    },
+    {
+      "displayName": "物件_築年帯自動設定",
+      "observedStateOn20261229": "OFF",
+      "observedRuns": "45,365 (stopped by 2026-12-25)",
+      "requiredAction": "OFF 維持・再有効化禁止（アーカイブ/削除候補）"
+    },
+    {
+      "displayName": "物件 築年帯年次更新",
+      "observedStateOn20261229": "ON",
+      "observedRuns": "Scheduled 2027-01-01 00:05 JST (full-list update without diff)",
+      "requiredAction": "2027-01-01 00:05 JST より前に Phase 0 で OFF・読取専用バックアップ取得"
+    }
+  ],
+  "flows": [
+    {
+      "file": "flow09_property_built_age_band_sync.json",
+      "displayName": "CRM自動連携_09_物件築年帯自動振り分け（安全版）",
+      "initialState": "Off",
+      "jsonState": "Stopped",
+      "defaultDryRun": true,
+      "defaultAllowLegacyValueMigration": false,
+      "replaces": [
+        "物件 築年帯自動振り分け",
+        "物件_築年帯自動設定"
+      ],
+      "purpose": "ID検証ゲート・トリガー段の差分遮断・保護2区分除外・最新再読取と同時更新ガード・最小部分パッチで自己再トリガーとスロットリングを防止"
+    },
+    {
+      "file": "flow10_property_built_age_band_annual_sweep.json",
+      "displayName": "CRM自動連携_10_物件築年帯年次更新（差分限定・安全版）",
+      "initialState": "Off",
+      "jsonState": "Stopped",
+      "defaultDryRun": true,
+      "defaultAllowLegacyValueMigration": false,
+      "defaultMaxUpdatesPerRun": 50,
+      "replaces": [
+        "物件 築年帯年次更新"
+      ],
+      "purpose": "差分がある行のみ直列・上限件数付きで更新し、Compose_Sweep_Summaryと通知メールでdryRun結果・上限保留・同時更新スキップを可視化"
+    }
+  ],
+  "schemaSsot": {
+    "source": "provisioning/schema/lists.json",
+    "list": "Properties",
+    "field": "BuiltAgeBand",
+    "autoDerivedChoices": [
+      "1ヶ月点検",
+      "1年点検",
+      "2年点検",
+      "10年点検",
+      "20年点検",
+      "20年以上"
+    ],
+    "protectedChoices": [
+      "未実施",
+      "要望なし"
+    ],
+    "observedLegacyChoicesOn20261229": [
+      "築2年未満",
+      "2〜10年",
+      "10〜20年",
+      "平成6年以前"
+    ]
+  },
+  "preflightBlockers": [
+    "B1: テナント既存3フロー(物件 築年帯自動振り分け / 物件_築年帯自動設定 / 物件 築年帯年次更新)の定義JSONがリポジトリ未管理。Phase 0 で読取エクスポートして実トリガー/式を突合すること。",
+    "B2: 築年帯算定の境界規則(PR #340 暦年差 vs flow06 整合の満年月日)および CompletionDate 欠損64件に対する BuiltYear フォールバック可否が PO 未確定。",
+    "B3: 『未実施』の自動遷移ルール(AfterService.InspectionCompleted 連動条件)が未定義。",
+    "B4: 既存 runbook(properties_board_runbook.md 等)の旧4区分記載が lists.json(8区分) と乖離。",
+    "B5: Power Automate インポート用 unmanaged solution .zip（環境変数定義含む）が未生成。実機適用前に Phase 0 停止を 2027-01-01 00:05 JST より前に実施すること。"
+  ]
+}
