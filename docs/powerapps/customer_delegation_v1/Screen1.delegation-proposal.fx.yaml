@@ -1,0 +1,2462 @@
+Screen1 As screen:
+    CopilotContext: |-
+        ={ ScreenName: Self.Name }
+    CopilotPromptSuggestions: =[]
+    OnVisible: |-
+        =Set(varCustTab, Coalesce(varCustTab, "properties"));
+        Set(varShowPropModal, false);
+        Set(varPropModalError, "");
+        Set(varPropSaving, false);
+        Set(varShowPetModal, false);
+        Set(varPetModalError, "");
+        Set(varPetSaving, false);
+        ClearCollect(colDealsAll, 商談);
+        ClearCollect(colFilterDivisions, { Value: "すべて" });
+        Collect(colFilterDivisions, Choices('顧客V1(検証用)'.事業区分));
+        ClearCollect(colFilterStatuses, { Value: "すべて" });
+        Collect(colFilterStatuses, Choices('顧客V1(検証用)'.顧客ステータス));
+        ClearCollect(colStaffMasterCache, SortByColumns(社内担当者マスタ, "SortOrder", SortOrder.Ascending, "ID", SortOrder.Ascending));
+        ClearCollect(colFilterSalesReps, { Value: "すべて" });
+        Collect(colFilterSalesReps, ForAll(Filter(colStaffMasterCache, 有効 = true), { Value: 担当者名 }))
+
+    rectHeader As rectangle:
+        BorderColor: =App.Theme.Colors.Darker40
+        Fill: =RGBA(24, 54, 96, 1)
+        Height: =64
+        Width: =1366
+        ZIndex: =1
+
+    lblHeaderTitle As label:
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(255, 255, 255, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Bold
+        Height: =34
+        Size: =14
+        Text: ="野島建設 CRM｜顧客カルテ（検証環境 v0.1）"
+        Width: =444
+        X: =16
+        Y: =6
+        ZIndex: =2
+
+    lblHeaderSub As label:
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(205, 224, 248, 1)
+        Font: =App.Theme.Font
+        Height: =22
+        Size: =9
+        Text: ="合成データ検証用・M365標準SharePoint接続（顧客V1 → 物件 → 工事履歴）"
+        Width: =436
+        X: =20
+        Y: =38
+        ZIndex: =3
+
+    btnClearAll As button:
+        BorderColor: =RGBA(255, 255, 255, 0.5)
+        BorderThickness: =1
+        Color: =RGBA(24, 54, 96, 1)
+        DisabledBorderColor: =RGBA(244, 244, 244, 1)
+        Fill: =RGBA(255, 255, 255, 1)
+        Font: =App.Theme.Font
+        Height: =36
+        HoverBorderColor: =App.Theme.Colors.Darker10
+        HoverColor: =App.Theme.Colors.PrimaryForeground
+        HoverFill: =App.Theme.Colors.Darker10
+        OnSelect: =Reset(txtCustomerSearch); Reset(ddFilterDivision); Reset(ddFilterStatus); Reset(ddFilterSalesRep); Set(varSelectedPropertyId, Blank()); Set(varSelectedProperty, Blank()); ClearCollect(colDealsAll, 商談)
+        PressedBorderColor: =App.Theme.Colors.Darker40
+        PressedColor: =Self.Color
+        PressedFill: =App.Theme.Colors.Darker40
+        RadiusBottomLeft: =6
+        RadiusBottomRight: =6
+        RadiusTopLeft: =6
+        RadiusTopRight: =6
+        Size: =11
+        Text: ="全表示 / クリア"
+        Width: =136
+        X: =1210
+        Y: =14
+        ZIndex: =4
+
+    rectLeftPanel As rectangle:
+        BorderColor: =RGBA(218, 226, 236, 1)
+        BorderThickness: =1
+        Fill: =RGBA(248, 250, 252, 1)
+        Height: =672
+        Width: =380
+        X: =16
+        Y: =80
+        ZIndex: =5
+
+    lblSearchTitle As label:
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(24, 54, 96, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Bold
+        Height: =28
+        Text: |-
+            ="顧客検索・一覧（" & If(galCustomers.AllItemsCount >= 100 && Mod(galCustomers.AllItemsCount, 100) = 0, "読込済 " & galCustomers.AllItemsCount & "件〜", galCustomers.AllItemsCount & "件") & If(!IsBlank(Trim(txtCustomerSearch.Text)) || (!IsBlank(ddFilterDivision.Selected.Value) && ddFilterDivision.Selected.Value <> "すべて") || (!IsBlank(ddFilterStatus.Selected.Value) && ddFilterStatus.Selected.Value <> "すべて") || (!IsBlank(ddFilterSalesRep.Selected.Value) && ddFilterSalesRep.Selected.Value <> "すべて"), "・絞込中", "") & "）"
+        Width: =348
+        X: =32
+        Y: =92
+        ZIndex: =6
+
+    txtCustomerSearch As text:
+        BorderColor: =RGBA(186, 198, 214, 1)
+        BorderThickness: =1
+        Default: =""
+        DelayOutput: =true
+        Font: =App.Theme.Font
+        Height: =38
+        HintText: |-
+            ="顧客ID（例: C1001）または顧客名で前方一致"
+        HoverBorderColor: =App.Theme.Colors.Darker40
+        HoverFill: =App.Theme.Colors.Lighter70
+        Size: =11
+        Width: =300
+        X: =32
+        Y: =126
+        ZIndex: =7
+
+    btnClearSearch As button:
+        BorderColor: =App.Theme.Colors.Primary
+        Color: =RGBA(51, 65, 85, 1)
+        DisabledBorderColor: =RGBA(244, 244, 244, 1)
+        Fill: =RGBA(226, 232, 240, 1)
+        Font: =App.Theme.Font
+        Height: =38
+        HoverBorderColor: =App.Theme.Colors.Darker10
+        HoverColor: =App.Theme.Colors.PrimaryForeground
+        HoverFill: =App.Theme.Colors.Darker10
+        OnSelect: =Reset(txtCustomerSearch); Reset(ddFilterDivision); Reset(ddFilterStatus); Reset(ddFilterSalesRep); Set(varSelectedPropertyId, Blank()); Set(varSelectedProperty, Blank())
+        PressedBorderColor: =App.Theme.Colors.Darker40
+        PressedColor: =Self.Color
+        PressedFill: =App.Theme.Colors.Darker40
+        RadiusBottomLeft: =4
+        RadiusBottomRight: =4
+        RadiusTopLeft: =4
+        RadiusTopRight: =4
+        Size: =11
+        Text: ="解除"
+        Width: =44
+        X: =336
+        Y: =126
+        ZIndex: =8
+
+    galCustomers As gallery.galleryVertical:
+        '#CopilotOverlayLabel': ="フィルター済み"
+        BorderColor: =App.Theme.Colors.Darker40
+        Default: =If(!IsBlank(varReturnCustomer), LookUp('顧客V1(検証用)', ID = varReturnCustomer.ID), Blank())
+        DelayItemLoading: =true
+        Fill: =RGBA(255, 255, 255, 1)
+        Height: =458
+        Items: |-
+            =SortByColumns(
+                Filter(
+                    '顧客V1(検証用)',
+                    (IsBlank(ddFilterSalesRep.Selected.Value) || ddFilterSalesRep.Selected.Value = "すべて" || 担当営業 = ddFilterSalesRep.Selected.Value)
+                        && (IsBlank(ddFilterDivision.Selected.Value) || ddFilterDivision.Selected.Value = "すべて" || 事業区分.Value = ddFilterDivision.Selected.Value)
+                        && (IsBlank(ddFilterStatus.Selected.Value) || ddFilterStatus.Selected.Value = "すべて" || 顧客ステータス.Value = ddFilterStatus.Selected.Value)
+                        && (
+                            IsBlank(Trim(txtCustomerSearch.Text))
+                            || StartsWith(顧客ID, Trim(txtCustomerSearch.Text))
+                            || StartsWith(タイトル, Trim(txtCustomerSearch.Text))
+                            || StartsWith('顧客名(正規化)', Trim(txtCustomerSearch.Text))
+                        )
+                ),
+                "CustomerId",
+                SortOrder.Ascending
+            )
+        Layout: =Layout.Vertical
+        LoadingSpinner: =LoadingSpinner.Data
+        OnSelect: =Set(varSelectedPropertyId, Blank()); Set(varSelectedProperty, Blank()); If(varCustTab = "pets" && !(galCustomers.Selected.事業区分.Value = "ドッグラン" || galCustomers.Selected.事業区分.Value = "建設・ドッグラン"), Set(varCustTab, "properties"))
+        TemplatePadding: =4
+        TemplateSize: =78
+        Width: =348
+        X: =32
+        Y: =282
+        ZIndex: =9
+
+        rectCustCard As rectangle:
+            BorderColor: =If(ThisItem.IsSelected, RGBA(37, 99, 235, 1), RGBA(226, 232, 240, 1))
+            BorderThickness: =If(ThisItem.IsSelected, 2, 1)
+            Fill: =If(ThisItem.IsSelected, RGBA(239, 246, 255, 1), RGBA(255, 255, 255, 1))
+            Height: =70
+            OnSelect: =Select(Parent)
+            Width: =332
+            X: =4
+            Y: =2
+            ZIndex: =1
+
+        lblCustId As label:
+            BorderColor: =App.Theme.Colors.Darker40
+            Color: =RGBA(30, 64, 175, 1)
+            Font: =App.Theme.Font
+            FontWeight: =FontWeight.Bold
+            Height: =22
+            OnSelect: =Select(Parent)
+            Size: =10
+            Text: =ThisItem.顧客ID & "  [" & ThisItem.顧客ステータス.Value & "]"
+            Width: =312
+            X: =14
+            Y: =6
+            ZIndex: =2
+
+        lblCustName As label:
+            BorderColor: =App.Theme.Colors.Darker40
+            Color: =RGBA(15, 23, 42, 1)
+            Font: =App.Theme.Font
+            FontWeight: =FontWeight.Semibold
+            Height: =24
+            OnSelect: =Select(Parent)
+            Size: =12
+            Text: =Coalesce(ThisItem.タイトル, ThisItem.'顧客名(正規化)')
+            Width: =312
+            X: =14
+            Y: =26
+            ZIndex: =3
+
+        lblCustMeta As label:
+            BorderColor: =App.Theme.Colors.Darker40
+            Color: =RGBA(100, 116, 139, 1)
+            Font: =App.Theme.Font
+            Height: =20
+            OnSelect: =Select(Parent)
+            Size: =10
+            Text: |-
+                ="営業: " & ThisItem.担当営業 & " ｜ " & ThisItem.所在地
+            Width: =312
+            X: =14
+            Y: =48
+            ZIndex: =4
+
+    rectDetailCard As rectangle:
+        BorderColor: =RGBA(218, 226, 236, 1)
+        BorderThickness: =1
+        Fill: =RGBA(255, 255, 255, 1)
+        Height: =142
+        Width: =938
+        X: =412
+        Y: =80
+        ZIndex: =10
+
+    lblDetailHeader As label:
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(24, 54, 96, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Bold
+        Height: =34
+        Size: =16
+        Text: =Coalesce(galCustomers.Selected.タイトル, galCustomers.Selected.'顧客名(正規化)', "顧客を選択してください")
+        Width: =680
+        X: =432
+        Y: =92
+        ZIndex: =11
+
+    lblDetailBadge As label:
+        Align: =Align.Center
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(30, 64, 175, 1)
+        Fill: =RGBA(219, 234, 254, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Bold
+        Height: =30
+        Size: =11
+        Text: =galCustomers.Selected.顧客ID & " ｜ " & galCustomers.Selected.顧客ステータス.Value
+        Width: =210
+        X: =1124
+        Y: =94
+        ZIndex: =12
+
+    lblDetailRow1 As label:
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(51, 65, 85, 1)
+        Font: =App.Theme.Font
+        Height: =28
+        Size: =11
+        Text: |-
+            ="顧客区分: " & galCustomers.Selected.顧客区分.Value & "　｜　担当営業: " & galCustomers.Selected.担当営業 & "　｜　所在地: " & galCustomers.Selected.所在地
+        Width: =900
+        X: =432
+        Y: =134
+        ZIndex: =13
+
+    lblDetailRow2 As label:
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(71, 85, 105, 1)
+        Font: =App.Theme.Font
+        Height: =28
+        Size: =11
+        Text: |-
+            ="登録日: " & If(IsBlank(galCustomers.Selected.登録日), "-", Text(galCustomers.Selected.登録日, "yyyy/mm/dd")) & "　｜　最終接点日: " & If(IsBlank(galCustomers.Selected.最終接点日), "-", Text(galCustomers.Selected.最終接点日, "yyyy/mm/dd")) & "　｜　関連物件: " & galProperties.AllItemsCount & "件　｜　商談: " & galDeals.AllItemsCount & "件　｜　工事履歴: " & galWorkHistory.AllItemsCount & "件"
+        Width: =900
+        X: =432
+        Y: =166
+        ZIndex: =14
+
+    lblDetailNote As label:
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(100, 116, 139, 1)
+        Font: =App.Theme.Font
+        Height: =22
+        Size: =9
+        Text: ="※下のタブで物件・商談・工事履歴を切替。物件の「物件詳細」「業者・設備」から協力業者割当・設備仕様の参照・入力・編集へ直接遷移できます。"
+        Width: =900
+        X: =432
+        Y: =194
+        ZIndex: =15
+
+    rectPropPanel As rectangle:
+        BorderColor: =RGBA(218, 226, 236, 1)
+        BorderThickness: =1
+        Fill: =RGBA(248, 250, 252, 1)
+        Height: =478
+        Visible: =Coalesce(varCustTab, "properties") = "properties"
+        Width: =938
+        X: =412
+        Y: =274
+        ZIndex: =16
+
+    lblPropTitle As label:
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(24, 54, 96, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Bold
+        Height: =28
+        Text: |-
+            ="関連物件（" & galProperties.AllItemsCount & "件）" & If(IsBlank(varSelectedPropertyId), "", "　※絞込中: " & varSelectedPropertyId)
+        Visible: =Coalesce(varCustTab, "properties") = "properties"
+        Width: =580
+        X: =432
+        Y: =286
+        ZIndex: =17
+
+    btnClearPropFilter As button:
+        BorderColor: =App.Theme.Colors.Primary
+        Color: =RGBA(30, 64, 175, 1)
+        DisabledBorderColor: =RGBA(244, 244, 244, 1)
+        Fill: =RGBA(219, 234, 254, 1)
+        Font: =App.Theme.Font
+        Height: =28
+        HoverBorderColor: =App.Theme.Colors.Darker10
+        HoverColor: =App.Theme.Colors.PrimaryForeground
+        HoverFill: =App.Theme.Colors.Darker10
+        OnSelect: =Set(varSelectedPropertyId, Blank())
+        PressedBorderColor: =App.Theme.Colors.Darker40
+        PressedColor: =Self.Color
+        PressedFill: =App.Theme.Colors.Darker40
+        RadiusBottomLeft: =4
+        RadiusBottomRight: =4
+        RadiusTopLeft: =4
+        RadiusTopRight: =4
+        Size: =10
+        Text: ="物件絞込を解除"
+        Visible: =!IsBlank(varSelectedPropertyId) && Coalesce(varCustTab, "properties") = "properties"
+        Width: =136
+        X: =1028
+        Y: =286
+        ZIndex: =18
+
+    galProperties As gallery.galleryVertical:
+        '#CopilotOverlayLabel': ="フィルター済み"
+        BorderColor: =App.Theme.Colors.Darker40
+        DelayItemLoading: =true
+        Fill: =RGBA(255, 255, 255, 1)
+        Height: =416
+        Items: =SortByColumns(Filter(物件, '顧客ID(文字列)' = galCustomers.Selected.顧客ID), "PropertyId", SortOrder.Ascending)
+        Layout: =Layout.Vertical
+        LoadingSpinner: =LoadingSpinner.Data
+        OnSelect: =Set(varSelectedPropertyId, If(varSelectedPropertyId = ThisItem.物件ID, Blank(), ThisItem.物件ID))
+        TemplatePadding: =4
+        TemplateSize: =64
+        Visible: =Coalesce(varCustTab, "properties") = "properties"
+        Width: =906
+        X: =428
+        Y: =324
+        ZIndex: =19
+
+        rectPropRow As rectangle:
+            BorderColor: =If(varSelectedPropertyId = ThisItem.物件ID, RGBA(37, 99, 235, 1), RGBA(226, 232, 240, 1))
+            BorderThickness: =If(varSelectedPropertyId = ThisItem.物件ID, 2, 1)
+            Fill: =If(varSelectedPropertyId = ThisItem.物件ID, RGBA(239, 246, 255, 1), RGBA(255, 255, 255, 1))
+            Height: =56
+            OnSelect: =Select(Parent)
+            Width: =886
+            X: =4
+            Y: =2
+            ZIndex: =1
+
+        lblPropId As label:
+            BorderColor: =App.Theme.Colors.Darker40
+            Color: =RGBA(30, 64, 175, 1)
+            Font: =App.Theme.Font
+            FontWeight: =FontWeight.Bold
+            Height: =36
+            OnSelect: =Set(varSelectedProperty, ThisItem); Set(varSelectedPropertyId, ThisItem.物件ID); Set(varPropTab, "overview"); Navigate(scrPropertyDetail, ScreenTransition.None)
+            Size: =11
+            Text: =ThisItem.物件ID
+            Underline: =true
+            Width: =80
+            X: =16
+            Y: =10
+            ZIndex: =2
+
+        lblPropName As label:
+            BorderColor: =App.Theme.Colors.Darker40
+            Color: =RGBA(15, 23, 42, 1)
+            Font: =App.Theme.Font
+            FontWeight: =FontWeight.Semibold
+            Height: =24
+            OnSelect: =Select(Parent)
+            Size: =12
+            Text: =ThisItem.タイトル
+            Width: =440
+            X: =100
+            Y: =6
+            ZIndex: =3
+
+        lblPropCity As label:
+            BorderColor: =App.Theme.Colors.Darker40
+            Color: =RGBA(71, 85, 105, 1)
+            Font: =App.Theme.Font
+            Height: =22
+            OnSelect: =Select(Parent)
+            Size: =10
+            Text: |-
+                ="所在地: " & Coalesce(ThisItem.市区町村, "-")
+            Width: =180
+            X: =100
+            Y: =30
+            ZIndex: =4
+
+        lblPropAge As label:
+            BorderColor: =App.Theme.Colors.Darker40
+            Color: =RGBA(71, 85, 105, 1)
+            Font: =App.Theme.Font
+            Height: =22
+            OnSelect: =Select(Parent)
+            Size: =10
+            Text: |-
+                ="築年帯: " & Coalesce(ThisItem.築年帯.Value, "未割当")
+            Width: =250
+            X: =286
+            Y: =30
+            ZIndex: =5
+
+        btnPropOpenDetail As button:
+            BorderColor: =RGBA(147, 197, 253, 1)
+            BorderThickness: =1
+            Color: =RGBA(30, 64, 175, 1)
+            DisabledBorderColor: =RGBA(244, 244, 244, 1)
+            Fill: =RGBA(239, 246, 255, 1)
+            Font: =App.Theme.Font
+            Height: =32
+            HoverBorderColor: =App.Theme.Colors.Darker10
+            HoverColor: =App.Theme.Colors.PrimaryForeground
+            HoverFill: =RGBA(219, 234, 254, 1)
+            OnSelect: |-
+                =Set(varSelectedProperty, ThisItem);
+                Set(varSelectedPropertyId, ThisItem.物件ID);
+                Set(varPropTab, "overview");
+                Navigate(scrPropertyDetail, ScreenTransition.None)
+            PressedBorderColor: =App.Theme.Colors.Darker40
+            PressedColor: =Self.Color
+            PressedFill: =App.Theme.Colors.Darker40
+            RadiusBottomLeft: =4
+            RadiusBottomRight: =4
+            RadiusTopLeft: =4
+            RadiusTopRight: =4
+            Size: =10
+            Text: ="物件詳細"
+            Width: =96
+            X: =556
+            Y: =12
+            ZIndex: =6
+
+        btnPropOpenVendors As button:
+            BorderColor: =RGBA(24, 54, 96, 1)
+            BorderThickness: =1
+            DisabledBorderColor: =RGBA(244, 244, 244, 1)
+            Fill: =RGBA(24, 54, 96, 1)
+            Font: =App.Theme.Font
+            Height: =32
+            HoverBorderColor: =App.Theme.Colors.Darker10
+            HoverColor: =App.Theme.Colors.PrimaryForeground
+            HoverFill: =ColorFade(RGBA(24, 54, 96, 1), -15%)
+            OnSelect: |-
+                =Set(varSelectedProperty, ThisItem);
+                Set(varSelectedPropertyId, ThisItem.物件ID);
+                Set(varPropTab, "vendors");
+                Navigate(scrPropertyDetail, ScreenTransition.None)
+            PressedBorderColor: =App.Theme.Colors.Darker40
+            PressedColor: =Self.Color
+            PressedFill: =App.Theme.Colors.Darker40
+            RadiusBottomLeft: =4
+            RadiusBottomRight: =4
+            RadiusTopLeft: =4
+            RadiusTopRight: =4
+            Size: =10
+            Text: ="業者・設備"
+            Width: =124
+            X: =660
+            Y: =12
+            ZIndex: =7
+
+        btnPropEdit As button:
+            BorderColor: =RGBA(203, 213, 225, 1)
+            BorderThickness: =1
+            Color: =RGBA(51, 65, 85, 1)
+            DisabledBorderColor: =RGBA(244, 244, 244, 1)
+            Fill: =RGBA(241, 245, 249, 1)
+            Font: =App.Theme.Font
+            Height: =32
+            HoverBorderColor: =App.Theme.Colors.Darker10
+            HoverColor: =App.Theme.Colors.PrimaryForeground
+            HoverFill: =RGBA(226, 232, 240, 1)
+            OnSelect: |-
+                =Set(varPropModalMode, "edit");
+                Set(varEditPropRecord, ThisItem);
+                Set(varPropModalError, "");
+                Set(varPropSaving, false);
+                Set(varPropInitTitle, Coalesce(ThisItem.タイトル, ""));
+                Set(varPropInitCity, Coalesce(ThisItem.市区町村, ""));
+                Set(varPropInitAddress, Coalesce(ThisItem.住所, ""));
+                Set(varPropInitAgeBand, Coalesce(ThisItem.築年帯.Value, ""));
+                Set(varPropInitUseDate, !IsBlank(ThisItem.竣工年月日));
+                Set(varPropInitCompDate, Coalesce(ThisItem.竣工年月日, Today()));
+                Set(varPropInitNotes, Coalesce(ThisItem.特記事項, ""));
+                Reset(txtPropTitle); Reset(txtPropCity); Reset(txtPropAddress); Reset(ddPropAgeBand); Reset(chkPropUseDate); Reset(dpPropCompDate); Reset(txtPropNotes);
+                Set(varShowPropModal, true)
+            PressedBorderColor: =App.Theme.Colors.Darker40
+            PressedColor: =Self.Color
+            PressedFill: =App.Theme.Colors.Darker40
+            RadiusBottomLeft: =4
+            RadiusBottomRight: =4
+            RadiusTopLeft: =4
+            RadiusTopRight: =4
+            Size: =10
+            Text: ="編集"
+            Width: =82
+            X: =792
+            Y: =12
+            ZIndex: =8
+
+    rectWorkPanel As rectangle:
+        BorderColor: =RGBA(218, 226, 236, 1)
+        BorderThickness: =1
+        Fill: =RGBA(248, 250, 252, 1)
+        Height: =478
+        Visible: =Coalesce(varCustTab, "properties") = "work"
+        Width: =938
+        X: =412
+        Y: =274
+        ZIndex: =20
+
+    lblWorkTitle As label:
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(24, 54, 96, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Bold
+        Height: =28
+        Text: ="工事履歴タイムライン（" & If(IsBlank(varSelectedPropertyId), "顧客の全物件", "物件 " & varSelectedPropertyId) & "：" & galWorkHistory.AllItemsCount & "件）"
+        Visible: =Coalesce(varCustTab, "properties") = "work"
+        Width: =680
+        X: =432
+        Y: =286
+        ZIndex: =21
+
+    galWorkHistory As gallery.galleryVertical:
+        '#CopilotOverlayLabel': ="フィルター済み"
+        BorderColor: =App.Theme.Colors.Darker40
+        DelayItemLoading: =true
+        Fill: =RGBA(255, 255, 255, 1)
+        Height: =416
+        Items: =SortByColumns(If(IsBlank(varSelectedPropertyId), Filter(工事履歴, '顧客ID(文字列)' = galCustomers.Selected.顧客ID), Filter(工事履歴, '顧客ID(文字列)' = galCustomers.Selected.顧客ID && '物件ID(文字列)' = varSelectedPropertyId)), "StartDate", SortOrder.Descending)
+        Layout: =Layout.Vertical
+        LoadingSpinner: =LoadingSpinner.Data
+        TemplatePadding: =4
+        TemplateSize: =66
+        Visible: =Coalesce(varCustTab, "properties") = "work"
+        Width: =906
+        X: =428
+        Y: =324
+        ZIndex: =22
+
+        rectWorkRow As rectangle:
+            BorderColor: =RGBA(226, 232, 240, 1)
+            BorderThickness: =1
+            Fill: =RGBA(255, 255, 255, 1)
+            Height: =58
+            Width: =886
+            X: =4
+            Y: =2
+            ZIndex: =1
+
+        lblWorkStatus As label:
+            Align: =Align.Center
+            BorderColor: =App.Theme.Colors.Darker40
+            Color: =RGBA(24, 54, 96, 1)
+            Fill: =RGBA(224, 242, 254, 1)
+            Font: =App.Theme.Font
+            FontWeight: =FontWeight.Bold
+            Height: =26
+            Size: =10
+            Text: =ThisItem.工事状況.Value
+            Width: =148
+            X: =14
+            Y: =18
+            ZIndex: =2
+
+        lblWorkName As label:
+            BorderColor: =App.Theme.Colors.Darker40
+            Color: =RGBA(15, 23, 42, 1)
+            Font: =App.Theme.Font
+            FontWeight: =FontWeight.Semibold
+            Height: =26
+            Size: =12
+            Text: =ThisItem.タイトル & "  [" & ThisItem.工事区分.Value & " / " & ThisItem.工種.Value & "]"
+            Width: =470
+            X: =174
+            Y: =6
+            ZIndex: =3
+
+        lblWorkSub As label:
+            BorderColor: =App.Theme.Colors.Darker40
+            Color: =RGBA(100, 116, 139, 1)
+            Font: =App.Theme.Font
+            Height: =22
+            Size: =10
+            Text: |-
+                ="物件ID: " & Coalesce(ThisItem.'物件ID(文字列)', "-")
+            Width: =470
+            X: =174
+            Y: =34
+            ZIndex: =4
+
+        lblWorkDates As label:
+            Align: =Align.Right
+            BorderColor: =App.Theme.Colors.Darker40
+            Color: =RGBA(71, 85, 105, 1)
+            Font: =App.Theme.Font
+            Height: =44
+            Size: =10
+            Text: |-
+                ="着工: " & If(IsBlank(ThisItem.着工日), "-", Text(ThisItem.着工日, "yyyy/mm/dd")) & Char(10) & "引渡: " & If(IsBlank(ThisItem.完成引渡日), "未完了", Text(ThisItem.完成引渡日, "yyyy/mm/dd"))
+            Width: =220
+            X: =656
+            Y: =10
+            ZIndex: =5
+
+    lblPropEmpty As label:
+        Align: =Align.Center
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(100, 116, 139, 1)
+        Font: =App.Theme.Font
+        Size: =11
+        Text: ="該当する関連物件がありません"
+        Visible: =Coalesce(varCustTab, "properties") = "properties" && galProperties.AllItemsCount = 0
+        Width: =906
+        X: =428
+        Y: =440
+        ZIndex: =23
+
+    Button2 As button:
+        Height: =36
+        OnSelect: |
+            =Navigate(Screen2, ScreenTransition.None, {varSelectedCustomer: galCustomers.Selected})
+        Size: =11
+        Text: ="商談登録	"
+        Width: =86
+        X: =678
+        Y: =14
+        ZIndex: =24
+
+    Button2_1 As button:
+        Height: =36
+        OnSelect: |
+            =NewForm(Form2); Navigate(Screen3, ScreenTransition.None)
+        Size: =11
+        Text: ="顧客新規登録	"
+        Width: =106
+        X: =466
+        Y: =14
+        ZIndex: =25
+
+    Button2_2 As button:
+        Height: =36
+        OnSelect: |-
+            =EditForm(Form2); Navigate(Screen3, ScreenTransition.None, {varCustomerToEdit: galCustomers.Selected})
+        Size: =11
+        Text: ="顧客を編集	"
+        Width: =94
+        X: =578
+        Y: =14
+        ZIndex: =26
+
+    btnCustTabProperties As button:
+        BorderColor: =If(Coalesce(varCustTab, "properties") = "properties", RGBA(24, 54, 96, 1), RGBA(203, 213, 225, 1))
+        BorderThickness: =1
+        Color: =If(Coalesce(varCustTab, "properties") = "properties", RGBA(255, 255, 255, 1), RGBA(51, 65, 85, 1))
+        DisabledBorderColor: =RGBA(244, 244, 244, 1)
+        Fill: =If(Coalesce(varCustTab, "properties") = "properties", RGBA(24, 54, 96, 1), RGBA(255, 255, 255, 1))
+        Font: =App.Theme.Font
+        Height: =34
+        HoverBorderColor: =RGBA(24, 54, 96, 1)
+        HoverColor: =If(Coalesce(varCustTab, "properties") = "properties", RGBA(255, 255, 255, 1), RGBA(24, 54, 96, 1))
+        HoverFill: =If(Coalesce(varCustTab, "properties") = "properties", RGBA(24, 54, 96, 1), RGBA(241, 245, 249, 1))
+        OnSelect: =Set(varCustTab, "properties")
+        PressedBorderColor: =App.Theme.Colors.Darker40
+        PressedColor: =Self.Color
+        PressedFill: =App.Theme.Colors.Darker40
+        RadiusBottomLeft: =0
+        RadiusBottomRight: =0
+        RadiusTopLeft: =6
+        RadiusTopRight: =6
+        Size: =11
+        Text: ="物件一覧（" & galProperties.AllItemsCount & "件）"
+        Width: =196
+        X: =412
+        Y: =232
+        ZIndex: =27
+
+    btnCustTabDeals As button:
+        BorderColor: =If(Coalesce(varCustTab, "properties") = "deals", RGBA(24, 54, 96, 1), RGBA(203, 213, 225, 1))
+        BorderThickness: =1
+        Color: =If(Coalesce(varCustTab, "properties") = "deals", RGBA(255, 255, 255, 1), RGBA(51, 65, 85, 1))
+        DisabledBorderColor: =RGBA(244, 244, 244, 1)
+        Fill: =If(Coalesce(varCustTab, "properties") = "deals", RGBA(24, 54, 96, 1), RGBA(255, 255, 255, 1))
+        Font: =App.Theme.Font
+        Height: =34
+        HoverBorderColor: =RGBA(24, 54, 96, 1)
+        HoverColor: =If(Coalesce(varCustTab, "properties") = "deals", RGBA(255, 255, 255, 1), RGBA(24, 54, 96, 1))
+        HoverFill: =If(Coalesce(varCustTab, "properties") = "deals", RGBA(24, 54, 96, 1), RGBA(241, 245, 249, 1))
+        OnSelect: =Set(varCustTab, "deals")
+        PressedBorderColor: =App.Theme.Colors.Darker40
+        PressedColor: =Self.Color
+        PressedFill: =App.Theme.Colors.Darker40
+        RadiusBottomLeft: =0
+        RadiusBottomRight: =0
+        RadiusTopLeft: =6
+        RadiusTopRight: =6
+        Size: =11
+        Text: ="商談一覧（" & galDeals.AllItemsCount & "件）"
+        Width: =196
+        X: =614
+        Y: =232
+        ZIndex: =28
+
+    btnCustTabWork As button:
+        BorderColor: =If(Coalesce(varCustTab, "properties") = "work", RGBA(24, 54, 96, 1), RGBA(203, 213, 225, 1))
+        BorderThickness: =1
+        Color: =If(Coalesce(varCustTab, "properties") = "work", RGBA(255, 255, 255, 1), RGBA(51, 65, 85, 1))
+        DisabledBorderColor: =RGBA(244, 244, 244, 1)
+        Fill: =If(Coalesce(varCustTab, "properties") = "work", RGBA(24, 54, 96, 1), RGBA(255, 255, 255, 1))
+        Font: =App.Theme.Font
+        Height: =34
+        HoverBorderColor: =RGBA(24, 54, 96, 1)
+        HoverColor: =If(Coalesce(varCustTab, "properties") = "work", RGBA(255, 255, 255, 1), RGBA(24, 54, 96, 1))
+        HoverFill: =If(Coalesce(varCustTab, "properties") = "work", RGBA(24, 54, 96, 1), RGBA(241, 245, 249, 1))
+        OnSelect: =Set(varCustTab, "work")
+        PressedBorderColor: =App.Theme.Colors.Darker40
+        PressedColor: =Self.Color
+        PressedFill: =App.Theme.Colors.Darker40
+        RadiusBottomLeft: =0
+        RadiusBottomRight: =0
+        RadiusTopLeft: =6
+        RadiusTopRight: =6
+        Size: =11
+        Text: ="工事履歴（" & galWorkHistory.AllItemsCount & "件）"
+        Width: =196
+        X: =816
+        Y: =232
+        ZIndex: =29
+
+    rectCustTabDivider As rectangle:
+        BorderColor: =App.Theme.Colors.Darker40
+        Fill: =RGBA(24, 54, 96, 1)
+        Height: =2
+        Width: =938
+        X: =412
+        Y: =266
+        ZIndex: =30
+
+    rectDealPanel As rectangle:
+        BorderColor: =RGBA(218, 226, 236, 1)
+        BorderThickness: =1
+        Fill: =RGBA(248, 250, 252, 1)
+        Height: =478
+        Visible: =Coalesce(varCustTab, "properties") = "deals"
+        Width: =938
+        X: =412
+        Y: =274
+        ZIndex: =31
+
+    lblDealTitle As label:
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(24, 54, 96, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Bold
+        Height: =28
+        Text: ="関連商談（" & galDeals.AllItemsCount & "件）"
+        Visible: =Coalesce(varCustTab, "properties") = "deals"
+        Width: =700
+        X: =432
+        Y: =286
+        ZIndex: =32
+
+    btnAddDealTab As button:
+        BorderColor: =App.Theme.Colors.Primary
+        DisabledBorderColor: =RGBA(244, 244, 244, 1)
+        Fill: =RGBA(29, 78, 216, 1)
+        Font: =App.Theme.Font
+        Height: =32
+        HoverBorderColor: =App.Theme.Colors.Darker10
+        HoverColor: =App.Theme.Colors.PrimaryForeground
+        HoverFill: =ColorFade(RGBA(29, 78, 216, 1), -15%)
+        OnSelect: |-
+            =Navigate(Screen2, ScreenTransition.None, {varSelectedCustomer: galCustomers.Selected})
+        PressedBorderColor: =App.Theme.Colors.Darker40
+        PressedColor: =Self.Color
+        PressedFill: =App.Theme.Colors.Darker40
+        RadiusBottomLeft: =6
+        RadiusBottomRight: =6
+        RadiusTopLeft: =6
+        RadiusTopRight: =6
+        Size: =11
+        Text: ="＋ 商談を追加"
+        Visible: =Coalesce(varCustTab, "properties") = "deals"
+        Width: =156
+        X: =1178
+        Y: =284
+        ZIndex: =33
+
+    galDeals As gallery.galleryVertical:
+        '#CopilotOverlayLabel': ="フィルター済み"
+        BorderColor: =App.Theme.Colors.Darker40
+        DelayItemLoading: =true
+        Fill: =RGBA(255, 255, 255, 1)
+        Height: =416
+        Items: =SortByColumns(Filter(colDealsAll, 取引先名.Id = galCustomers.Selected.ID), "ExpectedCloseOn", SortOrder.Descending)
+        Layout: =Layout.Vertical
+        LoadingSpinner: =LoadingSpinner.Data
+        TemplatePadding: =4
+        TemplateSize: =72
+        Visible: =Coalesce(varCustTab, "properties") = "deals"
+        Width: =906
+        X: =428
+        Y: =324
+        ZIndex: =34
+
+        rectDealRow As rectangle:
+            BorderColor: =RGBA(226, 232, 240, 1)
+            BorderThickness: =1
+            Fill: =RGBA(255, 255, 255, 1)
+            Height: =64
+            Width: =886
+            X: =4
+            Y: =2
+            ZIndex: =1
+
+        lblDealPhase As label:
+            Align: =Align.Center
+            BorderColor: =App.Theme.Colors.Darker40
+            Color: =RGBA(30, 64, 175, 1)
+            Fill: =RGBA(219, 234, 254, 1)
+            Font: =App.Theme.Font
+            FontWeight: =FontWeight.Bold
+            Height: =28
+            Size: =10
+            Text: =Coalesce(ThisItem.フェーズ.Value, "未設定")
+            Width: =128
+            X: =14
+            Y: =18
+            ZIndex: =2
+
+        lblDealName As label:
+            BorderColor: =App.Theme.Colors.Darker40
+            Color: =RGBA(15, 23, 42, 1)
+            Font: =App.Theme.Font
+            FontWeight: =FontWeight.Semibold
+            Height: =24
+            Size: =12
+            Text: =ThisItem.商談名 & If(!IsBlank(ThisItem.工事区分.Value), "  [" & ThisItem.工事区分.Value & "]", "")
+            Width: =490
+            X: =154
+            Y: =8
+            ZIndex: =3
+
+        lblDealMeta As label:
+            BorderColor: =App.Theme.Colors.Darker40
+            Color: =RGBA(100, 116, 139, 1)
+            Font: =App.Theme.Font
+            Height: =22
+            Size: =10
+            Text: |-
+                ="担当: " & Coalesce(ThisItem.'商談所有者(旧テキスト)', "-") & "　｜　確度: " & If(IsBlank(ThisItem.'確度(%)'), "-", ThisItem.'確度(%)' & "%") & "　｜　希望時期: " & Coalesce(ThisItem.希望時期.Value, "-")
+            Width: =490
+            X: =154
+            Y: =34
+            ZIndex: =4
+
+        lblDealRight As label:
+            Align: =Align.Right
+            BorderColor: =App.Theme.Colors.Darker40
+            Color: =RGBA(51, 65, 85, 1)
+            Font: =App.Theme.Font
+            Height: =46
+            Size: =10
+            Text: |-
+                ="見込金額: " & If(IsBlank(ThisItem.見込金額), "-", Text(ThisItem.見込金額, "¥#,##0")) & Char(10) & "完了予定: " & If(IsBlank(ThisItem.完了予定日), "-", Text(ThisItem.完了予定日, "yyyy/mm/dd"))
+            Width: =224
+            X: =652
+            Y: =10
+            ZIndex: =5
+
+    lblDealEmpty As label:
+        Align: =Align.Center
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(100, 116, 139, 1)
+        Font: =App.Theme.Font
+        Height: =36
+        Size: =11
+        Text: ="この顧客に紐づく商談はありません（「＋ 商談を追加」から登録できます）"
+        Visible: =Coalesce(varCustTab, "properties") = "deals" && galDeals.AllItemsCount = 0
+        Width: =906
+        X: =428
+        Y: =440
+        ZIndex: =35
+
+    lblWorkEmpty As label:
+        Align: =Align.Center
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(100, 116, 139, 1)
+        Font: =App.Theme.Font
+        Height: =36
+        Size: =11
+        Text: ="該当する工事履歴はありません"
+        Visible: =Coalesce(varCustTab, "properties") = "work" && galWorkHistory.AllItemsCount = 0
+        Width: =906
+        X: =428
+        Y: =440
+        ZIndex: =36
+
+    btnAddProperty As button:
+        BorderColor: =App.Theme.Colors.Primary
+        DisabledBorderColor: =RGBA(244, 244, 244, 1)
+        Fill: =RGBA(29, 78, 216, 1)
+        Font: =App.Theme.Font
+        Height: =32
+        HoverBorderColor: =App.Theme.Colors.Darker10
+        HoverColor: =App.Theme.Colors.PrimaryForeground
+        HoverFill: =ColorFade(RGBA(29, 78, 216, 1), -15%)
+        OnSelect: |-
+            =Set(varPropModalMode, "new");
+            Set(varEditPropRecord, Blank());
+            Set(varPropModalError, "");
+            Set(varPropSaving, false);
+            Set(varPropInitTitle, Coalesce(galCustomers.Selected.タイトル, "") & "様邸");
+            Set(varPropInitCity, Coalesce(galCustomers.Selected.所在地, ""));
+            Set(varPropInitAddress, "");
+            Set(varPropInitAgeBand, "");
+            Set(varPropInitUseDate, false);
+            Set(varPropInitCompDate, Today());
+            Set(varPropInitNotes, "");
+            Reset(txtPropTitle); Reset(txtPropCity); Reset(txtPropAddress); Reset(ddPropAgeBand); Reset(chkPropUseDate); Reset(dpPropCompDate); Reset(txtPropNotes);
+            Set(varShowPropModal, true)
+        PressedBorderColor: =App.Theme.Colors.Darker40
+        PressedColor: =Self.Color
+        PressedFill: =App.Theme.Colors.Darker40
+        RadiusBottomLeft: =6
+        RadiusBottomRight: =6
+        RadiusTopLeft: =6
+        RadiusTopRight: =6
+        Size: =11
+        Text: ="＋ 物件を追加"
+        Visible: =Coalesce(varCustTab, "properties") = "properties"
+        Width: =156
+        X: =1178
+        Y: =284
+        ZIndex: =37
+
+    btnOpenVendorRegister As button:
+        BorderColor: =RGBA(255, 255, 255, 0.35)
+        BorderThickness: =1
+        DisabledBorderColor: =RGBA(244, 244, 244, 1)
+        Fill: =RGBA(14, 116, 144, 1)
+        Font: =App.Theme.Font
+        Height: =36
+        HoverBorderColor: =App.Theme.Colors.Darker10
+        HoverColor: =App.Theme.Colors.PrimaryForeground
+        HoverFill: =RGBA(15, 140, 172, 1)
+        OnSelect: =Set(varVendorRolePreset, "協力業者"); Navigate(scrVendorRegister, ScreenTransition.None)
+        PressedBorderColor: =App.Theme.Colors.Darker40
+        PressedColor: =Self.Color
+        PressedFill: =App.Theme.Colors.Darker40
+        RadiusBottomLeft: =6
+        RadiusBottomRight: =6
+        RadiusTopLeft: =6
+        RadiusTopRight: =6
+        Size: =11
+        Text: ="施工業者登録"
+        Width: =110
+        X: =954
+        Y: =14
+        ZIndex: =38
+
+    btnOpenPropertyRegister As button:
+        BorderColor: =App.Theme.Colors.Primary
+        DisabledBorderColor: =RGBA(244, 244, 244, 1)
+        Fill: =RGBA(29, 78, 216, 1)
+        Font: =App.Theme.Font
+        Height: =36
+        HoverBorderColor: =App.Theme.Colors.Darker10
+        HoverColor: =App.Theme.Colors.PrimaryForeground
+        HoverFill: =ColorFade(RGBA(29, 78, 216, 1), -15%)
+        OnSelect: =Set(varCustTab, "properties"); Select(btnAddProperty)
+        PressedBorderColor: =App.Theme.Colors.Darker40
+        PressedColor: =Self.Color
+        PressedFill: =App.Theme.Colors.Darker40
+        RadiusBottomLeft: =6
+        RadiusBottomRight: =6
+        RadiusTopLeft: =6
+        RadiusTopRight: =6
+        Size: =11
+        Text: ="物件登録"
+        Width: =86
+        X: =862
+        Y: =14
+        ZIndex: =39
+
+    btnOpenMakerRegister As button:
+        BorderColor: =App.Theme.Colors.Primary
+        DisabledBorderColor: =RGBA(244, 244, 244, 1)
+        Fill: =RGBA(14, 116, 144, 1)
+        Font: =App.Theme.Font
+        Height: =36
+        HoverBorderColor: =App.Theme.Colors.Darker10
+        HoverColor: =App.Theme.Colors.PrimaryForeground
+        HoverFill: =RGBA(15, 140, 172, 1)
+        OnSelect: =Set(varVendorRolePreset, "設備メーカー"); Navigate(scrVendorRegister, ScreenTransition.None)
+        PressedBorderColor: =App.Theme.Colors.Darker40
+        PressedColor: =Self.Color
+        PressedFill: =App.Theme.Colors.Darker40
+        RadiusBottomLeft: =6
+        RadiusBottomRight: =6
+        RadiusTopLeft: =6
+        RadiusTopRight: =6
+        Size: =11
+        Text: ="設備メーカー登録"
+        Width: =134
+        X: =1070
+        Y: =14
+        ZIndex: =40
+
+    btnCustTabContracts As button:
+        BorderColor: =If(Coalesce(varCustTab, "properties") = "contracts", RGBA(24, 54, 96, 1), RGBA(203, 213, 225, 1))
+        BorderThickness: =1
+        Color: =If(Coalesce(varCustTab, "properties") = "contracts", RGBA(255, 255, 255, 1), RGBA(51, 65, 85, 1))
+        DisabledBorderColor: =RGBA(244, 244, 244, 1)
+        Fill: =If(Coalesce(varCustTab, "properties") = "contracts", RGBA(24, 54, 96, 1), RGBA(255, 255, 255, 1))
+        Height: =34
+        HoverBorderColor: =RGBA(24, 54, 96, 1)
+        HoverColor: =If(Coalesce(varCustTab, "properties") = "contracts", RGBA(255, 255, 255, 1), RGBA(24, 54, 96, 1))
+        HoverFill: =If(Coalesce(varCustTab, "properties") = "contracts", RGBA(24, 54, 96, 1), RGBA(241, 245, 249, 1))
+        OnSelect: =Refresh(契約); Set(varCustTab, "contracts")
+        PressedBorderColor: =App.Theme.Colors.Darker40
+        PressedColor: =Self.Color
+        PressedFill: =App.Theme.Colors.Darker40
+        RadiusBottomLeft: =0
+        RadiusBottomRight: =0
+        RadiusTopLeft: =6
+        RadiusTopRight: =6
+        Size: =11
+        Text: ="契約一覧（" & galContracts.AllItemsCount & "件）"
+        Width: =196
+        X: =1018
+        Y: =232
+        ZIndex: =41
+
+    rectContractPanel As rectangle:
+        BorderColor: =RGBA(218, 226, 236, 1)
+        BorderThickness: =1
+        Fill: =RGBA(248, 250, 252, 1)
+        Height: =478
+        Visible: =Coalesce(varCustTab, "properties") = "contracts"
+        Width: =938
+        X: =412
+        Y: =274
+        ZIndex: =42
+
+    lblContractPanelTitle As label:
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(24, 54, 96, 1)
+        FontWeight: =FontWeight.Bold
+        Height: =28
+        Text: ="関連契約（" & galContracts.AllItemsCount & "件）"
+        Visible: =Coalesce(varCustTab, "properties") = "contracts"
+        Width: =680
+        X: =432
+        Y: =286
+        ZIndex: =43
+
+    btnOpenContractRegister As button:
+        BorderColor: =App.Theme.Colors.Primary
+        DisabledBorderColor: =RGBA(244, 244, 244, 1)
+        Fill: =RGBA(29, 78, 216, 1)
+        Height: =32
+        HoverBorderColor: =App.Theme.Colors.Darker10
+        HoverColor: =App.Theme.Colors.PrimaryForeground
+        HoverFill: =App.Theme.Colors.Darker10
+        OnSelect: |-
+            =Set(varContractFormMode, "new");
+            Set(varSelectedContract, Blank());
+            Set(varSavedContract, Blank());
+            Set(varClientRequestId, Text(GUID()));
+            Set(varPendingVersion, "");
+            Set(varPendingModified, Blank());
+            Set(varPendingContractId, "");
+            Set(varRecoveryState, "Idle");
+            Set(varRecoveryMessage, "");
+            Set(varContractInitCustomer, galCustomers.Selected);
+            Set(varContractInitOpp, Blank());
+            Set(varContractInitProp, Blank());
+            NewForm(Form3);
+            Navigate(scrContractRegister, ScreenTransition.None)
+        PressedBorderColor: =App.Theme.Colors.Darker40
+        PressedColor: =Self.Color
+        PressedFill: =App.Theme.Colors.Darker40
+        RadiusBottomLeft: =6
+        RadiusBottomRight: =6
+        RadiusTopLeft: =6
+        RadiusTopRight: =6
+        Size: =11
+        Text: ="＋ 契約を追加"
+        Visible: =Coalesce(varCustTab, "properties") = "contracts"
+        Width: =156
+        X: =1178
+        Y: =284
+        ZIndex: =44
+
+    galContracts As gallery.galleryVertical:
+        '#CopilotOverlayLabel': ="フィルター済み"
+        BorderColor: =RGBA(203, 213, 225, 1)
+        DelayItemLoading: =true
+        Fill: =RGBA(255, 255, 255, 1)
+        Height: =416
+        Items: =SortByColumns(Filter(契約, 顧客ID = galCustomers.Selected.顧客ID), "ID", SortOrder.Descending)
+        Layout: =Layout.Vertical
+        LoadingSpinner: =LoadingSpinner.Data
+        TemplatePadding: =4
+        TemplateSize: =80
+        Visible: =Coalesce(varCustTab, "properties") = "contracts"
+        Width: =906
+        X: =428
+        Y: =324
+        ZIndex: =45
+
+        rectContractRow As rectangle:
+            BorderColor: =RGBA(226, 232, 240, 1)
+            BorderThickness: =1
+            Fill: =RGBA(255, 255, 255, 1)
+            Height: =72
+            Width: =886
+            X: =4
+            Y: =2
+            ZIndex: =1
+
+        lblContractRowTitle As label:
+            BorderColor: =App.Theme.Colors.Darker40
+            Color: =RGBA(15, 23, 42, 1)
+            FontWeight: =FontWeight.Bold
+            Height: =24
+            Size: =11
+            Text: =Coalesce(ThisItem.ContractId, "-") & " ｜ " & Coalesce(ThisItem.タイトル, "（無題）")
+            Width: =540
+            X: =16
+            Y: =8
+            ZIndex: =2
+
+        lblContractRowMeta As label:
+            BorderColor: =App.Theme.Colors.Darker40
+            Color: =RGBA(71, 85, 105, 1)
+            Height: =34
+            Size: =10
+            Text: |-
+                ="状態: " & Coalesce(ThisItem.契約状態.Value, "-") & " ｜ 回復: " & Coalesce(ThisItem.採番回復状態.Value, "-") & " ｜ 税込: ¥" & Text(Coalesce(ThisItem.税込金額, 0), "#,##0") & Char(10) &
+                "商談: " & Coalesce(ThisItem.商談ID, "-") & " ｜ 物件: " & Coalesce(ThisItem.物件ID, "-") & " ｜ Ver: " & Coalesce(ThisItem.バージョン番号, "-")
+            Width: =620
+            X: =16
+            Y: =34
+            ZIndex: =3
+
+        btnContractRowOpen As button:
+            BorderColor: =App.Theme.Colors.Primary
+            DisabledBorderColor: =RGBA(244, 244, 244, 1)
+            Fill: =RGBA(24, 54, 96, 1)
+            Height: =30
+            HoverBorderColor: =App.Theme.Colors.Darker10
+            HoverColor: =App.Theme.Colors.PrimaryForeground
+            HoverFill: =App.Theme.Colors.Darker10
+            OnSelect: |-
+                =Set(varContractFormMode, "edit");
+                Set(varSelectedContract, ThisItem);
+                Set(varSavedContract, ThisItem);
+                Set(varContractInitCustomer, If(!IsBlank(ThisItem.顧客参照.Id), LookUp('顧客V1(検証用)', ID = ThisItem.顧客参照.Id), If(!IsBlank(ThisItem.顧客ID), LookUp('顧客V1(検証用)', 顧客ID = ThisItem.顧客ID), Blank())));
+                Set(varContractInitOpp, If(!IsBlank(ThisItem.商談参照.Id), LookUp(商談, ID = ThisItem.商談参照.Id), If(!IsBlank(ThisItem.商談ID), LookUp(商談, 商談ID = ThisItem.商談ID), Blank())));
+                Set(varContractInitProp, If(!IsBlank(ThisItem.物件参照.Id), LookUp(物件, ID = ThisItem.物件参照.Id), If(!IsBlank(ThisItem.物件ID), LookUp(物件, 物件ID = ThisItem.物件ID), Blank())));
+                EditForm(Form3);
+                Navigate(scrContractRegister, ScreenTransition.None)
+            PressedBorderColor: =App.Theme.Colors.Darker40
+            PressedColor: =Self.Color
+            PressedFill: =App.Theme.Colors.Darker40
+            RadiusBottomLeft: =4
+            RadiusBottomRight: =4
+            RadiusTopLeft: =4
+            RadiusTopRight: =4
+            Size: =10
+            Text: ="閲覧・編集"
+            Width: =118
+            X: =646
+            Y: =22
+            ZIndex: =4
+
+        btnContractRowProp As button:
+            BorderColor: =App.Theme.Colors.Primary
+            DisabledBorderColor: =RGBA(244, 244, 244, 1)
+            Fill: =RGBA(15, 118, 110, 1)
+            Height: =30
+            HoverBorderColor: =App.Theme.Colors.Darker10
+            HoverColor: =App.Theme.Colors.PrimaryForeground
+            HoverFill: =App.Theme.Colors.Darker10
+            OnSelect: |-
+                =With(
+                    {_p: If(!IsBlank(ThisItem.物件参照.Id), LookUp(物件, ID = ThisItem.物件参照.Id), LookUp(物件, 物件ID = ThisItem.物件ID))},
+                    If(
+                        IsBlank(_p),
+                        Notify("関連物件が見つかりません。", NotificationType.Warning),
+                        Set(varSelectedProperty, _p);
+                        Set(varSelectedPropertyId, _p.物件ID);
+                        Set(varPropTab, "overview");
+                        Navigate(scrPropertyDetail, ScreenTransition.None)
+                    )
+                )
+            PressedBorderColor: =App.Theme.Colors.Darker40
+            PressedColor: =Self.Color
+            PressedFill: =App.Theme.Colors.Darker40
+            RadiusBottomLeft: =4
+            RadiusBottomRight: =4
+            RadiusTopLeft: =4
+            RadiusTopRight: =4
+            Size: =10
+            Text: ="物件詳細へ"
+            Width: =106
+            X: =772
+            Y: =22
+            ZIndex: =5
+
+    lblContractEmpty As label:
+        Align: =Align.Center
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(100, 116, 139, 1)
+        Size: =11
+        Text: ="該当する関連契約がありません"
+        Visible: =Coalesce(varCustTab, "properties") = "contracts" && galContracts.AllItemsCount = 0
+        Width: =906
+        X: =428
+        Y: =440
+        ZIndex: =46
+
+    rectPropModalOverlay As rectangle:
+        BorderColor: =App.Theme.Colors.Darker40
+        Fill: =RGBA(15, 23, 42, 0.45)
+        Height: =768
+        Visible: =varShowPropModal
+        Width: =1366
+        ZIndex: =47
+
+    rectPropModalCard As rectangle:
+        BorderColor: =RGBA(226, 232, 240, 1)
+        BorderThickness: =1
+        Fill: =RGBA(255, 255, 255, 1)
+        Height: =580
+        Visible: =varShowPropModal
+        Width: =800
+        X: =283
+        Y: =94
+        ZIndex: =48
+
+    rectPropModalHeader As rectangle:
+        BorderColor: =App.Theme.Colors.Darker40
+        Fill: =RGBA(248, 250, 252, 1)
+        Height: =64
+        Visible: =varShowPropModal
+        Width: =800
+        X: =283
+        Y: =94
+        ZIndex: =49
+
+    rectPropModalHeaderLine As rectangle:
+        BorderColor: =App.Theme.Colors.Darker40
+        Fill: =RGBA(226, 232, 240, 1)
+        Height: =1
+        Visible: =varShowPropModal
+        Width: =800
+        X: =283
+        Y: =158
+        ZIndex: =50
+
+    lblPropModalTitle As label:
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(24, 54, 96, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Bold
+        Height: =28
+        Size: =14
+        Text: =If(varPropModalMode = "edit", "物件情報を編集（" & Coalesce(varEditPropRecord.物件ID, "") & "）", "新規物件を登録")
+        Visible: =varShowPropModal
+        Width: =680
+        X: =307
+        Y: =102
+        ZIndex: =51
+
+    lblPropModalSub As label:
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(100, 116, 139, 1)
+        Font: =App.Theme.Font
+        Height: =22
+        Size: =10
+        Text: |-
+            ="対象顧客: " & Coalesce(galCustomers.Selected.顧客ID, "-") & " ｜ " & Coalesce(galCustomers.Selected.タイトル, "-")
+        Visible: =varShowPropModal
+        Width: =680
+        X: =307
+        Y: =130
+        ZIndex: =52
+
+    btnPropModalClose As button:
+        BorderColor: =App.Theme.Colors.Primary
+        Color: =RGBA(71, 85, 105, 1)
+        DisabledBorderColor: =RGBA(244, 244, 244, 1)
+        Fill: =RGBA(241, 245, 249, 1)
+        Font: =App.Theme.Font
+        Height: =32
+        HoverBorderColor: =App.Theme.Colors.Darker10
+        HoverColor: =App.Theme.Colors.PrimaryForeground
+        HoverFill: =App.Theme.Colors.Darker10
+        OnSelect: =Set(varShowPropModal, false); Set(varPropModalError, "")
+        PressedBorderColor: =App.Theme.Colors.Darker40
+        PressedColor: =Self.Color
+        PressedFill: =App.Theme.Colors.Darker40
+        RadiusBottomLeft: =16
+        RadiusBottomRight: =16
+        RadiusTopLeft: =16
+        RadiusTopRight: =16
+        Size: =12
+        Text: ="×"
+        Visible: =varShowPropModal
+        Width: =32
+        X: =1035
+        Y: =108
+        ZIndex: =53
+
+    lblPropTitleField As label:
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(51, 65, 85, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Semibold
+        Height: =22
+        Size: =10
+        Text: ="物件名（タイトル） *"
+        Visible: =varShowPropModal
+        Width: =364
+        X: =307
+        Y: =174
+        ZIndex: =54
+
+    txtPropTitle As text:
+        BorderColor: =RGBA(186, 198, 214, 1)
+        BorderThickness: =1
+        Default: =varPropInitTitle
+        Font: =App.Theme.Font
+        Height: =38
+        HintText: |-
+            ="例: 山田 太郎様邸"
+        HoverBorderColor: =App.Theme.Colors.Darker40
+        HoverFill: =App.Theme.Colors.Lighter70
+        Size: =11
+        Visible: =varShowPropModal
+        Width: =364
+        X: =307
+        Y: =198
+        ZIndex: =55
+
+    lblPropCityField As label:
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(51, 65, 85, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Semibold
+        Height: =22
+        Size: =10
+        Text: ="所在地（市区町村）"
+        Visible: =varShowPropModal
+        Width: =364
+        X: =695
+        Y: =174
+        ZIndex: =56
+
+    txtPropCity As text:
+        BorderColor: =RGBA(186, 198, 214, 1)
+        BorderThickness: =1
+        Default: =varPropInitCity
+        Font: =App.Theme.Font
+        Height: =38
+        HintText: |-
+            ="例: 滑川市"
+        HoverBorderColor: =App.Theme.Colors.Darker40
+        HoverFill: =App.Theme.Colors.Lighter70
+        Size: =11
+        Visible: =varShowPropModal
+        Width: =364
+        X: =695
+        Y: =198
+        ZIndex: =57
+
+    lblPropAddressField As label:
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(51, 65, 85, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Semibold
+        Height: =22
+        Size: =10
+        Text: ="住所"
+        Visible: =varShowPropModal
+        Width: =752
+        X: =307
+        Y: =250
+        ZIndex: =58
+
+    txtPropAddress As text:
+        BorderColor: =RGBA(186, 198, 214, 1)
+        BorderThickness: =1
+        Default: =varPropInitAddress
+        Font: =App.Theme.Font
+        Height: =38
+        HintText: ="例：富山市大手町1-1"
+        HoverBorderColor: =App.Theme.Colors.Darker40
+        HoverFill: =App.Theme.Colors.Lighter70
+        Size: =11
+        Visible: =varShowPropModal
+        Width: =752
+        X: =307
+        Y: =274
+        ZIndex: =59
+
+    lblPropAgeBandField As label:
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(51, 65, 85, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Semibold
+        Height: =22
+        Size: =10
+        Text: ="築年帯"
+        Visible: =varShowPropModal
+        Width: =364
+        X: =307
+        Y: =326
+        ZIndex: =60
+
+    ddPropAgeBand As dropdown:
+        AllowEmptySelection: =true
+        BorderColor: =RGBA(186, 198, 214, 1)
+        BorderThickness: =1
+        ChevronBackground: =App.Theme.Colors.Primary
+        ChevronFill: =App.Theme.Colors.PrimaryForeground
+        ChevronHoverBackground: =App.Theme.Colors.Darker10
+        ChevronHoverFill: =App.Theme.Colors.PrimaryForeground
+        Default: =varPropInitAgeBand
+        Font: =App.Theme.Font
+        Height: =38
+        HoverFill: =App.Theme.Colors.Lighter70
+        Items: =Choices(物件.築年帯)
+        PressedColor: =App.Theme.Colors.PrimaryForeground
+        PressedFill: =App.Theme.Colors.Darker30
+        SelectionColor: =App.Theme.Colors.PrimaryForeground
+        SelectionFill: =App.Theme.Colors.Primary
+        Size: =11
+        Visible: =varShowPropModal
+        Width: =364
+        X: =307
+        Y: =350
+        ZIndex: =61
+
+    lblPropCompDateField As label:
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(51, 65, 85, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Semibold
+        Height: =22
+        Size: =10
+        Text: ="竣工年月日"
+        Visible: =varShowPropModal
+        Width: =140
+        X: =695
+        Y: =326
+        ZIndex: =62
+
+    chkPropUseDate As checkbox:
+        BorderColor: =App.Theme.Colors.Darker40
+        CheckboxBorderColor: =App.Theme.Colors.Primary
+        CheckmarkFill: =App.Theme.Colors.Primary
+        Color: =RGBA(51, 65, 85, 1)
+        Default: =varPropInitUseDate
+        Font: =App.Theme.Font
+        Height: =28
+        HoverColor: =App.Theme.Colors.Darker30
+        Size: =10
+        Text: ="竣工日を設定する"
+        Visible: =varShowPropModal
+        Width: =219
+        X: =840
+        Y: =322
+        ZIndex: =63
+
+    dpPropCompDate As datepicker:
+        BorderColor: =RGBA(186, 198, 214, 1)
+        CalendarHeaderFill: =App.Theme.Colors.Primary
+        DefaultDate: =varPropInitCompDate
+        DisplayMode: =If(chkPropUseDate.Value, DisplayMode.Edit, DisplayMode.Disabled)
+        Fill: =If(chkPropUseDate.Value, RGBA(255, 255, 255, 1), RGBA(241, 245, 249, 1))
+        Font: =App.Theme.Font
+        Format: ="yyyy/mm/dd"
+        Height: =38
+        HoverDateFill: =App.Theme.Colors.Lighter70
+        IconBackground: =App.Theme.Colors.Primary
+        IconFill: =App.Theme.Colors.PrimaryForeground
+        SelectedDateFill: =App.Theme.Colors.Primary
+        Size: =11
+        Visible: =varShowPropModal
+        Width: =364
+        X: =695
+        Y: =350
+        ZIndex: =64
+
+    lblPropNotesField As label:
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(51, 65, 85, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Semibold
+        Height: =22
+        Size: =10
+        Text: ="特記事項"
+        Visible: =varShowPropModal
+        Width: =752
+        X: =307
+        Y: =402
+        ZIndex: =65
+
+    txtPropNotes As text:
+        BorderColor: =RGBA(186, 198, 214, 1)
+        BorderThickness: =1
+        Default: =varPropInitNotes
+        Font: =App.Theme.Font
+        Height: =88
+        HintText: |
+            ="例：特記事項を入力"
+        HoverBorderColor: =App.Theme.Colors.Darker40
+        HoverFill: =App.Theme.Colors.Lighter70
+        Mode: =TextMode.MultiLine
+        Size: =11
+        Visible: =varShowPropModal
+        Width: =752
+        X: =307
+        Y: =426
+        ZIndex: =66
+
+    lblPropModalError As label:
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(185, 28, 28, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Semibold
+        Height: =28
+        Size: =10
+        Text: =varPropModalError
+        Visible: =varShowPropModal && !IsBlank(varPropModalError)
+        Width: =752
+        X: =307
+        Y: =524
+        ZIndex: =67
+
+    rectPropModalFooterLine As rectangle:
+        BorderColor: =App.Theme.Colors.Darker40
+        Fill: =RGBA(226, 232, 240, 1)
+        Height: =1
+        Visible: =varShowPropModal
+        Width: =800
+        X: =283
+        Y: =594
+        ZIndex: =68
+
+    btnPropModalCancel As button:
+        BorderColor: =RGBA(203, 213, 225, 1)
+        BorderThickness: =1
+        Color: =RGBA(51, 65, 85, 1)
+        DisabledBorderColor: =RGBA(244, 244, 244, 1)
+        Fill: =RGBA(241, 245, 249, 1)
+        Font: =App.Theme.Font
+        HoverBorderColor: =App.Theme.Colors.Darker10
+        HoverColor: =App.Theme.Colors.PrimaryForeground
+        HoverFill: =App.Theme.Colors.Darker10
+        OnSelect: =Set(varShowPropModal, false); Set(varPropModalError, "")
+        PressedBorderColor: =App.Theme.Colors.Darker40
+        PressedColor: =Self.Color
+        PressedFill: =App.Theme.Colors.Darker40
+        RadiusBottomLeft: =6
+        RadiusBottomRight: =6
+        RadiusTopLeft: =6
+        RadiusTopRight: =6
+        Size: =11
+        Text: ="キャンセル"
+        Visible: =varShowPropModal
+        Width: =136
+        X: =767
+        Y: =612
+        ZIndex: =69
+
+    btnPropModalSave As button:
+        BorderColor: =App.Theme.Colors.Primary
+        DisabledBorderColor: =RGBA(244, 244, 244, 1)
+        DisplayMode: =If(varPropSaving || IsBlank(LookUp('顧客V1(検証用)', ID = galCustomers.Selected.ID).顧客ID), DisplayMode.Disabled, DisplayMode.Edit)
+        Fill: =RGBA(29, 78, 216, 1)
+        Font: =App.Theme.Font
+        HoverBorderColor: =App.Theme.Colors.Darker10
+        HoverColor: =App.Theme.Colors.PrimaryForeground
+        HoverFill: =ColorFade(RGBA(29, 78, 216, 1), -15%)
+        OnSelect: |-
+            =If(IsBlank(galCustomers.Selected) || IsBlank(galCustomers.Selected.顧客ID), Set(varPropModalError, "対象顧客が選択されていません。"), IsBlank(Trim(txtPropTitle.Text)), Set(varPropModalError, "物件名（タイトル）を入力してください。"), IsBlank(Trim(txtPropCity.Text)), Set(varPropModalError, "市区町村を入力してください。"), Set(varPropModalError, ""); Set(varPropSaving, true); With({_propId: If(varPropModalMode = "edit", varEditPropRecord.物件ID, With({_latest: First(SortByColumns(物件, "PropertyId", SortOrder.Descending)).物件ID}, "B" & Text(If(IsBlank(_latest), 1, IfError(Value(Substitute(_latest, "B", "")), 0) + 1), "0000")))}, IfError(Patch(物件, If(varPropModalMode = "edit", varEditPropRecord, Defaults(物件)), {タイトル: Left(Trim(txtPropTitle.Text), 255), 物件ID: _propId, 顧客: {Id: galCustomers.Selected.ID, Value: galCustomers.Selected.顧客ID}, '顧客ID(文字列)': galCustomers.Selected.顧客ID, 市区町村: Trim(txtPropCity.Text), 住所: Trim(txtPropAddress.Text), 築年帯: If(IsBlank(ddPropAgeBand.Selected.Value), Blank(), {Value: ddPropAgeBand.Selected.Value}), 竣工年月日: If(chkPropUseDate.Value, dpPropCompDate.SelectedDate, Blank()), 特記事項: Trim(txtPropNotes.Text)}), Set(varPropSaving, false); Set(varPropModalError, "保存に失敗しました: " & Coalesce(FirstError.Message, "通信または権限エラー")), Refresh(物件); Set(varPropSaving, false); Set(varShowPropModal, false); Notify(If(varPropModalMode = "edit", "物件情報（" & _propId & "）を更新しました。", "新規物件（" & _propId & "）を登録しました。"), NotificationType.Success))))
+        PressedBorderColor: =App.Theme.Colors.Darker40
+        PressedColor: =Self.Color
+        PressedFill: =App.Theme.Colors.Darker40
+        RadiusBottomLeft: =6
+        RadiusBottomRight: =6
+        RadiusTopLeft: =6
+        RadiusTopRight: =6
+        Size: =11
+        Text: =If(varPropSaving, "保存中...", varPropModalMode = "edit", "変更を保存", "登録する")
+        Visible: =varShowPropModal
+        Width: =144
+        X: =915
+        Y: =612
+        ZIndex: =70
+
+    btnCustTabPets As button:
+        BorderColor: =If(Coalesce(varCustTab, "properties") = "pets", RGBA(24, 54, 96, 1), RGBA(203, 213, 225, 1))
+        BorderThickness: =1
+        Color: =If(Coalesce(varCustTab, "properties") = "pets", RGBA(255, 255, 255, 1), RGBA(51, 65, 85, 1))
+        DisabledBorderColor: =RGBA(244, 244, 244, 1)
+        Fill: =If(Coalesce(varCustTab, "properties") = "pets", RGBA(24, 54, 96, 1), RGBA(255, 255, 255, 1))
+        Height: =34
+        HoverBorderColor: =RGBA(24, 54, 96, 1)
+        HoverColor: =If(Coalesce(varCustTab, "properties") = "pets", RGBA(255, 255, 255, 1), RGBA(24, 54, 96, 1))
+        HoverFill: =If(Coalesce(varCustTab, "properties") = "pets", RGBA(24, 54, 96, 1), RGBA(241, 245, 249, 1))
+        OnSelect: =Refresh(ペット情報); Set(varCustTab, "pets")
+        PaddingLeft: =4
+        PaddingRight: =4
+        PressedBorderColor: =App.Theme.Colors.Darker40
+        PressedColor: =Self.Color
+        PressedFill: =App.Theme.Colors.Darker40
+        RadiusBottomLeft: =0
+        RadiusBottomRight: =0
+        RadiusTopLeft: =6
+        RadiusTopRight: =6
+        Size: =10
+        Text: ="ペット情報（" & galPets.AllItemsCount & "件）"
+        Visible: =galCustomers.Selected.事業区分.Value = "ドッグラン" || galCustomers.Selected.事業区分.Value = "建設・ドッグラン"
+        Width: =130
+        X: =1220
+        Y: =232
+        ZIndex: =71
+
+    rectPetPanel As rectangle:
+        BorderColor: =RGBA(218, 226, 236, 1)
+        BorderThickness: =1
+        Fill: =RGBA(248, 250, 252, 1)
+        Height: =478
+        Visible: =Coalesce(varCustTab, "properties") = "pets" && (galCustomers.Selected.事業区分.Value = "ドッグラン" || galCustomers.Selected.事業区分.Value = "建設・ドッグラン")
+        Width: =938
+        X: =412
+        Y: =274
+        ZIndex: =72
+
+    lblPetPanelTitle As label:
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(24, 54, 96, 1)
+        FontWeight: =FontWeight.Bold
+        Height: =28
+        Text: ="ペット情報（" & galPets.AllItemsCount & "件）"
+        Visible: =Coalesce(varCustTab, "properties") = "pets" && (galCustomers.Selected.事業区分.Value = "ドッグラン" || galCustomers.Selected.事業区分.Value = "建設・ドッグラン")
+        Width: =680
+        X: =432
+        Y: =286
+        ZIndex: =73
+
+    btnAddPet As button:
+        BorderColor: =App.Theme.Colors.Primary
+        DisabledBorderColor: =RGBA(244, 244, 244, 1)
+        Fill: =RGBA(29, 78, 216, 1)
+        Height: =32
+        HoverBorderColor: =App.Theme.Colors.Darker10
+        HoverColor: =App.Theme.Colors.PrimaryForeground
+        HoverFill: =ColorFade(RGBA(29, 78, 216, 1), -15%)
+        OnSelect: |-
+            =Set(varPetModalError, "");
+            Set(varPetSaving, false);
+            Set(varPetInitName, "");
+            Set(varPetInitBreedCat, "");
+            Set(varPetInitBreedName, "");
+            Set(varPetInitGender, "");
+            Set(varPetInitUseBirthDate, false);
+            Set(varPetInitBirthDate, Today());
+            Set(varPetInitUseRabiesDate, false);
+            Set(varPetInitRabiesDate, Today());
+            Set(varPetInitUseMixedDate, false);
+            Set(varPetInitMixedDate, Today());
+            Reset(txtPetName); Reset(ddPetBreedCategory); Reset(txtPetBreedName); Reset(ddPetGender); Reset(chkPetUseBirthDate); Reset(dpPetBirthDate); Reset(chkPetUseRabiesDate); Reset(dpPetRabiesDate); Reset(chkPetUseMixedDate); Reset(dpPetMixedDate);
+            Set(varShowPetModal, true)
+        PressedBorderColor: =App.Theme.Colors.Darker40
+        PressedColor: =Self.Color
+        PressedFill: =App.Theme.Colors.Darker40
+        RadiusBottomLeft: =6
+        RadiusBottomRight: =6
+        RadiusTopLeft: =6
+        RadiusTopRight: =6
+        Size: =11
+        Text: ="＋ ペットを追加"
+        Visible: =Coalesce(varCustTab, "properties") = "pets" && (galCustomers.Selected.事業区分.Value = "ドッグラン" || galCustomers.Selected.事業区分.Value = "建設・ドッグラン")
+        Width: =156
+        X: =1178
+        Y: =284
+        ZIndex: =74
+
+    galPets As gallery.galleryVertical:
+        '#CopilotOverlayLabel': ="フィルター済み"
+        BorderColor: =RGBA(203, 213, 225, 1)
+        DelayItemLoading: =true
+        Fill: =RGBA(255, 255, 255, 1)
+        Height: =416
+        Items: =SortByColumns(Filter(ペット情報, 顧客ID = galCustomers.Selected.顧客ID), "PetId", SortOrder.Ascending)
+        Layout: =Layout.Vertical
+        LoadingSpinner: =LoadingSpinner.Data
+        TemplatePadding: =4
+        TemplateSize: =80
+        Visible: =Coalesce(varCustTab, "properties") = "pets" && (galCustomers.Selected.事業区分.Value = "ドッグラン" || galCustomers.Selected.事業区分.Value = "建設・ドッグラン")
+        Width: =906
+        X: =428
+        Y: =324
+        ZIndex: =75
+
+        rectPetRow As rectangle:
+            BorderColor: =RGBA(226, 232, 240, 1)
+            BorderThickness: =1
+            Fill: =RGBA(255, 255, 255, 1)
+            Height: =72
+            Width: =886
+            X: =4
+            Y: =2
+            ZIndex: =1
+
+        lblPetRowId As label:
+            Align: =Align.Center
+            BorderColor: =App.Theme.Colors.Darker40
+            Color: =RGBA(30, 64, 175, 1)
+            Fill: =RGBA(219, 234, 254, 1)
+            FontWeight: =FontWeight.Bold
+            Height: =26
+            Size: =10
+            Text: =Coalesce(ThisItem.ペットID, "-")
+            Width: =96
+            X: =14
+            Y: =22
+            ZIndex: =2
+
+        lblPetRowName As label:
+            BorderColor: =App.Theme.Colors.Darker40
+            Color: =RGBA(15, 23, 42, 1)
+            FontWeight: =FontWeight.Bold
+            Height: =26
+            Size: =12
+            Text: =Coalesce(ThisItem.ペット名, ThisItem.タイトル, "-") & If(!IsBlank(ThisItem.性別.Value), "  [" & ThisItem.性別.Value & "]", "")
+            Width: =440
+            X: =122
+            Y: =8
+            ZIndex: =3
+
+        lblPetRowBreed As label:
+            BorderColor: =App.Theme.Colors.Darker40
+            Color: =RGBA(71, 85, 105, 1)
+            Height: =24
+            Size: =10
+            Text: |-
+                ="犬種の種別: " & Coalesce(ThisItem.犬種の種別.Value, "-") & "　｜　犬種名: " & Coalesce(ThisItem.犬種名, "-")
+            Width: =440
+            X: =122
+            Y: =38
+            ZIndex: =4
+
+        lblPetRowVaccines As label:
+            Align: =Align.Right
+            BorderColor: =App.Theme.Colors.Darker40
+            Color: =RGBA(51, 65, 85, 1)
+            Height: =52
+            Size: =10
+            Text: |-
+                ="狂犬病ワクチン: " & If(IsBlank(ThisItem.狂犬病ワクチン接種日), "未登録", Text(ThisItem.狂犬病ワクチン接種日, "yyyy/mm/dd")) & Char(10) & "混合ワクチン: " & If(IsBlank(ThisItem.混合ワクチン接種日), "未登録", Text(ThisItem.混合ワクチン接種日, "yyyy/mm/dd"))
+            Width: =304
+            X: =570
+            Y: =10
+            ZIndex: =5
+
+    lblPetEmpty As label:
+        Align: =Align.Center
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(100, 116, 139, 1)
+        Height: =36
+        Size: =11
+        Text: ="この顧客に紐づくペット情報はありません（「＋ ペットを追加」から登録できます）"
+        Visible: =Coalesce(varCustTab, "properties") = "pets" && (galCustomers.Selected.事業区分.Value = "ドッグラン" || galCustomers.Selected.事業区分.Value = "建設・ドッグラン") && galPets.AllItemsCount = 0
+        Width: =906
+        X: =428
+        Y: =440
+        ZIndex: =76
+
+    rectPetModalOverlay As rectangle:
+        BorderColor: =App.Theme.Colors.Darker40
+        Fill: =RGBA(15, 23, 42, 0.45)
+        Height: =768
+        Visible: =varShowPetModal
+        Width: =1366
+        ZIndex: =77
+
+    rectPetModalCard As rectangle:
+        BorderColor: =RGBA(226, 232, 240, 1)
+        BorderThickness: =1
+        Fill: =RGBA(255, 255, 255, 1)
+        Height: =600
+        Visible: =varShowPetModal
+        Width: =800
+        X: =283
+        Y: =84
+        ZIndex: =78
+
+    rectPetModalHeader As rectangle:
+        BorderColor: =App.Theme.Colors.Darker40
+        Fill: =RGBA(248, 250, 252, 1)
+        Height: =64
+        Visible: =varShowPetModal
+        Width: =800
+        X: =283
+        Y: =84
+        ZIndex: =79
+
+    rectPetModalHeaderLine As rectangle:
+        BorderColor: =App.Theme.Colors.Darker40
+        Fill: =RGBA(226, 232, 240, 1)
+        Height: =1
+        Visible: =varShowPetModal
+        Width: =800
+        X: =283
+        Y: =148
+        ZIndex: =80
+
+    lblPetModalTitle As label:
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(24, 54, 96, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Bold
+        Height: =28
+        Size: =14
+        Text: ="新規ペット情報を登録"
+        Visible: =varShowPetModal
+        Width: =680
+        X: =307
+        Y: =92
+        ZIndex: =81
+
+    lblPetModalSub As label:
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(100, 116, 139, 1)
+        Font: =App.Theme.Font
+        Height: =22
+        Size: =10
+        Text: |-
+            ="対象顧客: " & Coalesce(galCustomers.Selected.顧客ID, "-") & " ｜ " & Coalesce(galCustomers.Selected.タイトル, "-") & "　｜　ペットID: 自動採番（PET-0001形式）"
+        Visible: =varShowPetModal
+        Width: =680
+        X: =307
+        Y: =120
+        ZIndex: =82
+
+    btnPetModalClose As button:
+        BorderColor: =App.Theme.Colors.Primary
+        Color: =RGBA(71, 85, 105, 1)
+        DisabledBorderColor: =RGBA(244, 244, 244, 1)
+        Fill: =RGBA(241, 245, 249, 1)
+        Font: =App.Theme.Font
+        Height: =32
+        HoverBorderColor: =App.Theme.Colors.Darker10
+        HoverColor: =App.Theme.Colors.PrimaryForeground
+        HoverFill: =App.Theme.Colors.Darker10
+        OnSelect: =Set(varShowPetModal, false); Set(varPetModalError, "")
+        PressedBorderColor: =App.Theme.Colors.Darker40
+        PressedColor: =Self.Color
+        PressedFill: =App.Theme.Colors.Darker40
+        RadiusBottomLeft: =16
+        RadiusBottomRight: =16
+        RadiusTopLeft: =16
+        RadiusTopRight: =16
+        Size: =12
+        Text: ="×"
+        Visible: =varShowPetModal
+        Width: =32
+        X: =1035
+        Y: =98
+        ZIndex: =83
+
+    lblPetNameField As label:
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(51, 65, 85, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Semibold
+        Height: =22
+        Size: =10
+        Text: ="ペット名 *"
+        Visible: =varShowPetModal
+        Width: =364
+        X: =307
+        Y: =164
+        ZIndex: =84
+
+    txtPetName As text:
+        BorderColor: =RGBA(186, 198, 214, 1)
+        BorderThickness: =1
+        Default: =varPetInitName
+        Font: =App.Theme.Font
+        Height: =38
+        HintText: |-
+            ="例: ポチ"
+        HoverBorderColor: =App.Theme.Colors.Darker40
+        HoverFill: =App.Theme.Colors.Lighter70
+        Size: =11
+        Visible: =varShowPetModal
+        Width: =364
+        X: =307
+        Y: =188
+        ZIndex: =85
+
+    lblPetGenderField As label:
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(51, 65, 85, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Semibold
+        Height: =22
+        Size: =10
+        Text: ="性別"
+        Visible: =varShowPetModal
+        Width: =364
+        X: =695
+        Y: =164
+        ZIndex: =86
+
+    ddPetGender As dropdown:
+        AllowEmptySelection: =true
+        BorderColor: =RGBA(186, 198, 214, 1)
+        BorderThickness: =1
+        ChevronBackground: =App.Theme.Colors.Primary
+        ChevronFill: =App.Theme.Colors.PrimaryForeground
+        ChevronHoverBackground: =App.Theme.Colors.Darker10
+        ChevronHoverFill: =App.Theme.Colors.PrimaryForeground
+        Default: =varPetInitGender
+        Font: =App.Theme.Font
+        Height: =38
+        HoverFill: =App.Theme.Colors.Lighter70
+        Items: =Choices(ペット情報.性別)
+        PressedColor: =App.Theme.Colors.PrimaryForeground
+        PressedFill: =App.Theme.Colors.Darker30
+        SelectionColor: =App.Theme.Colors.PrimaryForeground
+        SelectionFill: =App.Theme.Colors.Primary
+        Size: =11
+        Visible: =varShowPetModal
+        Width: =364
+        X: =695
+        Y: =188
+        ZIndex: =87
+
+    lblPetBreedCatField As label:
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(51, 65, 85, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Semibold
+        Height: =22
+        Size: =10
+        Text: ="犬種の種別"
+        Visible: =varShowPetModal
+        Width: =364
+        X: =307
+        Y: =242
+        ZIndex: =88
+
+    ddPetBreedCategory As dropdown:
+        AllowEmptySelection: =true
+        BorderColor: =RGBA(186, 198, 214, 1)
+        BorderThickness: =1
+        ChevronBackground: =App.Theme.Colors.Primary
+        ChevronFill: =App.Theme.Colors.PrimaryForeground
+        ChevronHoverBackground: =App.Theme.Colors.Darker10
+        ChevronHoverFill: =App.Theme.Colors.PrimaryForeground
+        Default: =varPetInitBreedCat
+        Font: =App.Theme.Font
+        Height: =38
+        HoverFill: =App.Theme.Colors.Lighter70
+        Items: =Choices(ペット情報.犬種の種別)
+        PressedColor: =App.Theme.Colors.PrimaryForeground
+        PressedFill: =App.Theme.Colors.Darker30
+        SelectionColor: =App.Theme.Colors.PrimaryForeground
+        SelectionFill: =App.Theme.Colors.Primary
+        Size: =11
+        Visible: =varShowPetModal
+        Width: =364
+        X: =307
+        Y: =266
+        ZIndex: =89
+
+    lblPetBreedNameField As label:
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(51, 65, 85, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Semibold
+        Height: =22
+        Size: =10
+        Text: ="犬種名"
+        Visible: =varShowPetModal
+        Width: =364
+        X: =695
+        Y: =242
+        ZIndex: =90
+
+    txtPetBreedName As text:
+        BorderColor: =RGBA(186, 198, 214, 1)
+        BorderThickness: =1
+        Default: =varPetInitBreedName
+        Font: =App.Theme.Font
+        Height: =38
+        HintText: |-
+            ="例: トイプードル"
+        HoverBorderColor: =App.Theme.Colors.Darker40
+        HoverFill: =App.Theme.Colors.Lighter70
+        Size: =11
+        Visible: =varShowPetModal
+        Width: =364
+        X: =695
+        Y: =266
+        ZIndex: =91
+
+    lblPetBirthDateField As label:
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(51, 65, 85, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Semibold
+        Height: =22
+        Size: =10
+        Text: ="生年月日"
+        Visible: =varShowPetModal
+        Width: =140
+        X: =307
+        Y: =320
+        ZIndex: =92
+
+    chkPetUseBirthDate As checkbox:
+        BorderColor: =App.Theme.Colors.Darker40
+        CheckboxBorderColor: =App.Theme.Colors.Primary
+        CheckmarkFill: =App.Theme.Colors.Primary
+        Color: =RGBA(51, 65, 85, 1)
+        Default: =varPetInitUseBirthDate
+        Font: =App.Theme.Font
+        Height: =28
+        HoverColor: =App.Theme.Colors.Darker30
+        Size: =10
+        Text: ="生年月日を設定する"
+        Visible: =varShowPetModal
+        Width: =219
+        X: =452
+        Y: =316
+        ZIndex: =93
+
+    dpPetBirthDate As datepicker:
+        BorderColor: =RGBA(186, 198, 214, 1)
+        CalendarHeaderFill: =App.Theme.Colors.Primary
+        DefaultDate: =varPetInitBirthDate
+        DisplayMode: =If(chkPetUseBirthDate.Value, DisplayMode.Edit, DisplayMode.Disabled)
+        Fill: =If(chkPetUseBirthDate.Value, RGBA(255, 255, 255, 1), RGBA(241, 245, 249, 1))
+        Font: =App.Theme.Font
+        Format: ="yyyy/mm/dd"
+        Height: =38
+        HoverDateFill: =App.Theme.Colors.Lighter70
+        IconBackground: =App.Theme.Colors.Primary
+        IconFill: =App.Theme.Colors.PrimaryForeground
+        SelectedDateFill: =App.Theme.Colors.Primary
+        Size: =11
+        Visible: =varShowPetModal
+        Width: =364
+        X: =307
+        Y: =344
+        ZIndex: =94
+
+    lblPetRabiesDateField As label:
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(51, 65, 85, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Semibold
+        Height: =22
+        Size: =10
+        Text: ="狂犬病ワクチン接種日"
+        Visible: =varShowPetModal
+        Width: =160
+        X: =695
+        Y: =320
+        ZIndex: =95
+
+    chkPetUseRabiesDate As checkbox:
+        BorderColor: =App.Theme.Colors.Darker40
+        CheckboxBorderColor: =App.Theme.Colors.Primary
+        CheckmarkFill: =App.Theme.Colors.Primary
+        Color: =RGBA(51, 65, 85, 1)
+        Default: =varPetInitUseRabiesDate
+        Font: =App.Theme.Font
+        Height: =28
+        HoverColor: =App.Theme.Colors.Darker30
+        Size: =10
+        Text: ="接種日を設定する"
+        Visible: =varShowPetModal
+        Width: =199
+        X: =860
+        Y: =316
+        ZIndex: =96
+
+    dpPetRabiesDate As datepicker:
+        BorderColor: =RGBA(186, 198, 214, 1)
+        CalendarHeaderFill: =App.Theme.Colors.Primary
+        DefaultDate: =varPetInitRabiesDate
+        DisplayMode: =If(chkPetUseRabiesDate.Value, DisplayMode.Edit, DisplayMode.Disabled)
+        Fill: =If(chkPetUseRabiesDate.Value, RGBA(255, 255, 255, 1), RGBA(241, 245, 249, 1))
+        Font: =App.Theme.Font
+        Format: ="yyyy/mm/dd"
+        Height: =38
+        HoverDateFill: =App.Theme.Colors.Lighter70
+        IconBackground: =App.Theme.Colors.Primary
+        IconFill: =App.Theme.Colors.PrimaryForeground
+        SelectedDateFill: =App.Theme.Colors.Primary
+        Size: =11
+        Visible: =varShowPetModal
+        Width: =364
+        X: =695
+        Y: =344
+        ZIndex: =97
+
+    lblPetMixedDateField As label:
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(51, 65, 85, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Semibold
+        Height: =22
+        Size: =10
+        Text: ="混合ワクチン接種日"
+        Visible: =varShowPetModal
+        Width: =160
+        X: =307
+        Y: =398
+        ZIndex: =98
+
+    chkPetUseMixedDate As checkbox:
+        BorderColor: =App.Theme.Colors.Darker40
+        CheckboxBorderColor: =App.Theme.Colors.Primary
+        CheckmarkFill: =App.Theme.Colors.Primary
+        Color: =RGBA(51, 65, 85, 1)
+        Default: =varPetInitUseMixedDate
+        Font: =App.Theme.Font
+        Height: =28
+        HoverColor: =App.Theme.Colors.Darker30
+        Size: =10
+        Text: ="接種日を設定する"
+        Visible: =varShowPetModal
+        Width: =199
+        X: =472
+        Y: =394
+        ZIndex: =99
+
+    dpPetMixedDate As datepicker:
+        BorderColor: =RGBA(186, 198, 214, 1)
+        CalendarHeaderFill: =App.Theme.Colors.Primary
+        DefaultDate: =varPetInitMixedDate
+        DisplayMode: =If(chkPetUseMixedDate.Value, DisplayMode.Edit, DisplayMode.Disabled)
+        Fill: =If(chkPetUseMixedDate.Value, RGBA(255, 255, 255, 1), RGBA(241, 245, 249, 1))
+        Font: =App.Theme.Font
+        Format: ="yyyy/mm/dd"
+        Height: =38
+        HoverDateFill: =App.Theme.Colors.Lighter70
+        IconBackground: =App.Theme.Colors.Primary
+        IconFill: =App.Theme.Colors.PrimaryForeground
+        SelectedDateFill: =App.Theme.Colors.Primary
+        Size: =11
+        Visible: =varShowPetModal
+        Width: =364
+        X: =307
+        Y: =422
+        ZIndex: =100
+
+    lblPetAutoInfo As label:
+        BorderColor: =RGBA(226, 232, 240, 1)
+        BorderThickness: =1
+        Color: =RGBA(71, 85, 105, 1)
+        Fill: =RGBA(248, 250, 252, 1)
+        Font: =App.Theme.Font
+        Height: =62
+        PaddingLeft: =10
+        PaddingRight: =10
+        Size: =10
+        Text: |-
+            ="顧客ID: " & Coalesce(galCustomers.Selected.顧客ID, "-") & "（閲覧中の顧客から自動設定）" & Char(10) & "ペットID: 保存時に自動付番（PET-0001形式）"
+        Visible: =varShowPetModal
+        Width: =364
+        X: =695
+        Y: =398
+        ZIndex: =101
+
+    lblPetModalError As label:
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(185, 28, 28, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Semibold
+        Height: =28
+        Size: =10
+        Text: =varPetModalError
+        Visible: =varShowPetModal && !IsBlank(varPetModalError)
+        Width: =752
+        X: =307
+        Y: =540
+        ZIndex: =102
+
+    rectPetModalFooterLine As rectangle:
+        BorderColor: =App.Theme.Colors.Darker40
+        Fill: =RGBA(226, 232, 240, 1)
+        Height: =1
+        Visible: =varShowPetModal
+        Width: =800
+        X: =283
+        Y: =604
+        ZIndex: =103
+
+    btnPetModalCancel As button:
+        BorderColor: =RGBA(203, 213, 225, 1)
+        BorderThickness: =1
+        Color: =RGBA(51, 65, 85, 1)
+        DisabledBorderColor: =RGBA(244, 244, 244, 1)
+        Fill: =RGBA(241, 245, 249, 1)
+        Font: =App.Theme.Font
+        HoverBorderColor: =App.Theme.Colors.Darker10
+        HoverColor: =App.Theme.Colors.PrimaryForeground
+        HoverFill: =App.Theme.Colors.Darker10
+        OnSelect: =Set(varShowPetModal, false); Set(varPetModalError, "")
+        PressedBorderColor: =App.Theme.Colors.Darker40
+        PressedColor: =Self.Color
+        PressedFill: =App.Theme.Colors.Darker40
+        RadiusBottomLeft: =6
+        RadiusBottomRight: =6
+        RadiusTopLeft: =6
+        RadiusTopRight: =6
+        Size: =11
+        Text: ="キャンセル"
+        Visible: =varShowPetModal
+        Width: =136
+        X: =767
+        Y: =622
+        ZIndex: =104
+
+    btnPetModalSave As button:
+        BorderColor: =App.Theme.Colors.Primary
+        DisabledBorderColor: =RGBA(244, 244, 244, 1)
+        DisplayMode: =If(varPetSaving || IsBlank(galCustomers.Selected.顧客ID), DisplayMode.Disabled, DisplayMode.Edit)
+        Fill: =RGBA(29, 78, 216, 1)
+        Font: =App.Theme.Font
+        HoverBorderColor: =App.Theme.Colors.Darker10
+        HoverColor: =App.Theme.Colors.PrimaryForeground
+        HoverFill: =ColorFade(RGBA(29, 78, 216, 1), -15%)
+        OnSelect: |-
+            =If(IsBlank(galCustomers.Selected) || IsBlank(galCustomers.Selected.顧客ID), Set(varPetModalError, "対象顧客が選択されていません。"), IsBlank(Trim(txtPetName.Text)), Set(varPetModalError, "ペット名を入力してください。"), Set(varPetModalError, ""); Set(varPetSaving, true); With({_petId: With({_latest: First(SortByColumns(ペット情報, "PetId", SortOrder.Descending)).ペットID}, "PET-" & Text(If(IsBlank(_latest), 1, IfError(Value(Substitute(_latest, "PET-", "")), 0) + 1), "0000"))}, IfError(Patch(ペット情報, Defaults(ペット情報), {タイトル: Left(Trim(txtPetName.Text), 255), ペットID: _petId, 顧客: {Id: galCustomers.Selected.ID, Value: galCustomers.Selected.顧客ID}, 顧客ID: galCustomers.Selected.顧客ID, ペット名: Trim(txtPetName.Text), 犬種の種別: If(IsBlank(ddPetBreedCategory.Selected.Value), Blank(), {Value: ddPetBreedCategory.Selected.Value}), 犬種名: Trim(txtPetBreedName.Text), 性別: If(IsBlank(ddPetGender.Selected.Value), Blank(), {Value: ddPetGender.Selected.Value}), 生年月日: If(chkPetUseBirthDate.Value, dpPetBirthDate.SelectedDate, Blank()), 狂犬病ワクチン接種日: If(chkPetUseRabiesDate.Value, dpPetRabiesDate.SelectedDate, Blank()), 混合ワクチン接種日: If(chkPetUseMixedDate.Value, dpPetMixedDate.SelectedDate, Blank())}), Set(varPetSaving, false); Set(varPetModalError, "保存に失敗しました: " & Coalesce(FirstError.Message, "通信または権限エラー")), Refresh(ペット情報); Set(varPetSaving, false); Set(varShowPetModal, false); Notify("ペット情報（" & _petId & "）を登録しました。", NotificationType.Success))))
+        PressedBorderColor: =App.Theme.Colors.Darker40
+        PressedColor: =Self.Color
+        PressedFill: =App.Theme.Colors.Darker40
+        RadiusBottomLeft: =6
+        RadiusBottomRight: =6
+        RadiusTopLeft: =6
+        RadiusTopRight: =6
+        Size: =11
+        Text: =If(varPetSaving, "保存中...", "登録する")
+        Visible: =varShowPetModal
+        Width: =144
+        X: =915
+        Y: =622
+        ZIndex: =105
+
+    btnOpenContractNav As button:
+        BorderColor: =App.Theme.Colors.Primary
+        DisabledBorderColor: =RGBA(244, 244, 244, 1)
+        Fill: =RGBA(15, 118, 110, 1)
+        Font: =App.Theme.Font
+        Height: =36
+        HoverBorderColor: =App.Theme.Colors.Darker10
+        HoverColor: =App.Theme.Colors.PrimaryForeground
+        HoverFill: =ColorFade(RGBA(15, 118, 110, 1), -15%)
+        OnSelect: |-
+            =Set(varContractFormMode, "new");
+            Set(varSelectedContract, Blank());
+            Set(varSavedContract, Blank());
+            Set(varClientRequestId, Text(GUID()));
+            Set(varPendingVersion, "");
+            Set(varPendingModified, Blank());
+            Set(varPendingContractId, "");
+            Set(varRecoveryState, "Idle");
+            Set(varRecoveryMessage, "");
+            Set(varContractInitCustomer, galCustomers.Selected);
+            Set(varContractInitOpp, Blank());
+            Set(varContractInitProp, Blank());
+            NewForm(Form3);
+            Navigate(scrContractRegister, ScreenTransition.None)
+        PressedBorderColor: =App.Theme.Colors.Darker40
+        PressedColor: =Self.Color
+        PressedFill: =App.Theme.Colors.Darker40
+        RadiusBottomLeft: =6
+        RadiusBottomRight: =6
+        RadiusTopLeft: =6
+        RadiusTopRight: =6
+        Size: =11
+        Text: ="契約登録"
+        Visible: =!varShowPropModal && !varShowPetModal
+        Width: =86
+        X: =770
+        Y: =14
+        ZIndex: =106
+
+    lblFilterDivision As label:
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(51, 65, 85, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Semibold
+        Height: =18
+        Size: =9
+        Text: ="事業区分"
+        Visible: =!varShowPropModal && !varShowPetModal
+        Width: =170
+        X: =32
+        Y: =170
+        ZIndex: =107
+
+    ddFilterDivision As dropdown:
+        AllowEmptySelection: =false
+        BorderColor: =RGBA(186, 198, 214, 1)
+        BorderThickness: =1
+        ChevronBackground: =App.Theme.Colors.Primary
+        ChevronFill: =App.Theme.Colors.PrimaryForeground
+        ChevronHoverBackground: =App.Theme.Colors.Darker10
+        ChevronHoverFill: =App.Theme.Colors.PrimaryForeground
+        Default: ="すべて"
+        Font: =App.Theme.Font
+        Height: =32
+        HoverFill: =App.Theme.Colors.Lighter70
+        Items: =colFilterDivisions
+        OnChange: =Set(varSelectedPropertyId, Blank()); Set(varSelectedProperty, Blank())
+        PressedColor: =App.Theme.Colors.PrimaryForeground
+        PressedFill: =App.Theme.Colors.Darker30
+        SelectionColor: =App.Theme.Colors.PrimaryForeground
+        SelectionFill: =App.Theme.Colors.Primary
+        Size: =10
+        Visible: =!varShowPropModal && !varShowPetModal
+        Width: =170
+        X: =32
+        Y: =188
+        ZIndex: =108
+
+    lblFilterStatus As label:
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(51, 65, 85, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Semibold
+        Height: =18
+        Size: =9
+        Text: ="顧客ステータス"
+        Visible: =!varShowPropModal && !varShowPetModal
+        Width: =170
+        X: =210
+        Y: =170
+        ZIndex: =109
+
+    ddFilterStatus As dropdown:
+        AllowEmptySelection: =false
+        BorderColor: =RGBA(186, 198, 214, 1)
+        BorderThickness: =1
+        ChevronBackground: =App.Theme.Colors.Primary
+        ChevronFill: =App.Theme.Colors.PrimaryForeground
+        ChevronHoverBackground: =App.Theme.Colors.Darker10
+        ChevronHoverFill: =App.Theme.Colors.PrimaryForeground
+        Default: ="すべて"
+        Font: =App.Theme.Font
+        Height: =32
+        HoverFill: =App.Theme.Colors.Lighter70
+        Items: =colFilterStatuses
+        OnChange: =Set(varSelectedPropertyId, Blank()); Set(varSelectedProperty, Blank())
+        PressedColor: =App.Theme.Colors.PrimaryForeground
+        PressedFill: =App.Theme.Colors.Darker30
+        SelectionColor: =App.Theme.Colors.PrimaryForeground
+        SelectionFill: =App.Theme.Colors.Primary
+        Size: =10
+        Visible: =!varShowPropModal && !varShowPetModal
+        Width: =170
+        X: =210
+        Y: =188
+        ZIndex: =110
+
+    lblFilterSalesRep As label:
+        BorderColor: =App.Theme.Colors.Darker40
+        Color: =RGBA(51, 65, 85, 1)
+        Font: =App.Theme.Font
+        FontWeight: =FontWeight.Semibold
+        Height: =18
+        Size: =9
+        Text: ="担当営業"
+        Visible: =!varShowPropModal && !varShowPetModal
+        Width: =348
+        X: =32
+        Y: =224
+        ZIndex: =111
+
+    ddFilterSalesRep As dropdown:
+        AllowEmptySelection: =false
+        BorderColor: =RGBA(186, 198, 214, 1)
+        BorderThickness: =1
+        ChevronBackground: =App.Theme.Colors.Primary
+        ChevronFill: =App.Theme.Colors.PrimaryForeground
+        ChevronHoverBackground: =App.Theme.Colors.Darker10
+        ChevronHoverFill: =App.Theme.Colors.PrimaryForeground
+        Default: ="すべて"
+        Font: =App.Theme.Font
+        Height: =32
+        HoverFill: =App.Theme.Colors.Lighter70
+        Items: =colFilterSalesReps
+        OnChange: =Set(varSelectedPropertyId, Blank()); Set(varSelectedProperty, Blank())
+        PressedColor: =App.Theme.Colors.PrimaryForeground
+        PressedFill: =App.Theme.Colors.Darker30
+        SelectionColor: =App.Theme.Colors.PrimaryForeground
+        SelectionFill: =App.Theme.Colors.Primary
+        Size: =10
+        Visible: =!varShowPropModal && !varShowPetModal
+        Width: =348
+        X: =32
+        Y: =242
+        ZIndex: =112
