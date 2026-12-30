@@ -13,7 +13,7 @@
 
 ## 2. スキーマ上の前提と責務
 
-`provisioning/schema/lists.json` の WorkHistory では `WorkClass` は必須 Choice（`通常` / `小口`）、`WorkStatus` は必須 Choice（`図面確定`、`建築確認申請許可済み`、`デザイナー打合せ完了`、`発注会完了`、`着工`、`上棟`、`大工完了`、`引き渡し`）。完了値は現行スキーマの `引き渡し` を使う。`Amount`、`CompletedOn`、`StartDate`、`Property` / `PropertyCode` は任意列であるため、本運用では既築物件の両参照を確認し、受注後に合意金額、着工日、完了引渡日を記録する。
+`provisioning/schema/lists.json` の WorkHistory では `WorkClass` は必須 Choice（`通常` / `小口`）、`WorkStatus` は必須 Choice（`デザイナー打合せ開始`、`図面確定`、`建築確認申請許可済み`、`デザイナー打合せ完了`、`発注会完了`、`着工`、`上棟`、`大工完了`、`引き渡し`）。完了値は現行スキーマの `引き渡し` を使う。`Amount`、`CompletedOn`、`StartDate`、`Property` / `PropertyCode` は任意列であるため、本運用では既築物件の両参照を確認し、受注後に合意金額、着工日、完了引渡日を記録する。
 
 | 領域 | 正本・責任 |
 |---|---|

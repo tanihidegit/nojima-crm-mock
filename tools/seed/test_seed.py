@@ -177,7 +177,7 @@ class SeedTests(unittest.TestCase):
         self.assertGreaterEqual(len(first["work_history"]), 500)
         digest = hashlib.sha256(
             repr(first).encode("utf-8")).hexdigest()
-        self.assertEqual(digest, "f0400359cef4586207e08927f09de502de9179d2082d67c6e6034582d1b72ee6")
+        self.assertEqual(digest, "3ea7a3df2e5d150343cb6c3aadac137b94f01b298793fff2472faaf70db9bd12")
 
     def test_counts(self):
         self.assertGreaterEqual(len(DATA["customers"]), 1000)
@@ -303,7 +303,7 @@ class SeedTests(unittest.TestCase):
         self._check_status_rules(d["customers"], d["work_history"])
         self.assertTrue(set(gen.EDGE_CASE_CORP_NAMES) <= {c["Title"] for c in d["customers"]})
         sample_status = {w["WorkStatus"] for w in d["work_history"]}
-        self.assertTrue(sample_status & set(gen.PRE_CONSTRUCTION))
+        self.assertIn("デザイナー打合せ開始", sample_status)
         self.assertTrue(sample_status & set(gen.IN_CONSTRUCTION))
 
     def test_completion_fiscal_year_is_a_calculated_column_not_seeded(self):

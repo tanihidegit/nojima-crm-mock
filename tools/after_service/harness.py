@@ -165,7 +165,7 @@ def create_billable_work(after: dict[str, Any], works: list[dict[str, Any]], *, 
         raise ProtocolError("CUSTOMER_LOOKUP_INVALID", "Customer Lookup と CustomerCode が一致しません")
     row = {"WorkId": new_work_id, "WorkClass": "小口", "Customer": customer_lookup,
            "CustomerCode": customer_code, "Property": after.get("Property"),
-           "PropertyCode": after.get("PropertyCode"), "WorkStatus": choices("WorkHistory", "WorkStatus")[0],
+           "PropertyCode": after.get("PropertyCode"), "WorkStatus": "図面確定",  # 小口の従来値を維持
            "AfterServiceId": after_id, "Title": title or after.get("Summary", "")}
     works.append(row)
     try:

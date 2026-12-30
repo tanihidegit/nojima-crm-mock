@@ -74,7 +74,7 @@ Opportunities のアイテム作成/更新時に評価する。次をすべて�
 | Amount | Opportunities.EstimatedAmount（Number→Currency。空なら空） |
 | AssignedTo | Opportunities.SalesOwner |
 | Source | `Opportunity転記` |
-| WorkStatus | `図面確定`（初期値） |
+| WorkStatus | `デザイナー打合せ開始`（初期値） |
 | OpportunityPhase | `7.契約`（Opportunities.Phase をそのまま転記。読み替えなし） |
 | OpportunityExpectedCloseOn | Opportunities.ExpectedCloseOn |
 | Opportunity / OpportunityCode | 元商談（LookupId）/ OpportunityId |

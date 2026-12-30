@@ -93,7 +93,7 @@ class NormalAndWritebackTests(unittest.TestCase):
         self.assertRegex(work["WorkId"], r"^W\d{5}$")
         self.assertEqual(work["WorkType"], "新築")
         self.assertEqual(work["WorkClass"], "通常")
-        self.assertEqual(work["WorkStatus"], "図面確定")
+        self.assertEqual(work["WorkStatus"], "デザイナー打合せ開始")
         self.assertEqual(work["OpportunityPhase"], "7.契約")
         self.assertEqual(work["Amount"], opp["EstimatedAmount"])
         self.assertEqual(work["AssignedTo"], opp["SalesOwner"])
@@ -334,7 +334,7 @@ class IdempotencyAndLockingTests(unittest.TestCase):
                         "PropertyCode": opp["PropertyCode"],
                         "WorkClass": "通常",
                         "WorkType": "新築",
-                        "WorkStatus": "図面確定",
+                        "WorkStatus": "デザイナー打合せ開始",
                         "Source": "Opportunity転記",
                         "RunId": "OPP2WORK-RACE-B",
                         "OpportunityPhase": "7.契約",
@@ -482,7 +482,7 @@ class IdempotencyAndLockingTests(unittest.TestCase):
                     "PropertyCode": work_a["PropertyCode"],
                     "WorkClass": "通常",
                     "WorkType": "新築",
-                    "WorkStatus": "図面確定",
+                    "WorkStatus": "デザイナー打合せ開始",
                     "Source": "Opportunity転記",
                     "RunId": "OPP2WORK-B-T2",
                     "OpportunityPhase": "7.契約",
@@ -688,7 +688,7 @@ class IdempotencyAndLockingTests(unittest.TestCase):
                     "PropertyCode": work_a["PropertyCode"],
                     "WorkClass": "通常",
                     "WorkType": "新築",
-                    "WorkStatus": "図面確定",
+                    "WorkStatus": "デザイナー打合せ開始",
                     "Source": "システム入力",
                     "Opportunity": opp["Id"],
                     "OpportunityCode": "OPP-0001",
@@ -746,7 +746,7 @@ class IdempotencyAndLockingTests(unittest.TestCase):
                 "PropertyCode": opp["PropertyCode"],
                 "WorkClass": "通常",
                 "WorkType": "新築",
-                "WorkStatus": "図面確定",
+                "WorkStatus": "デザイナー打合せ開始",
                 "Source": "Opportunity転記",
                 "RunId": "OPP2WORK-ORPHAN-T1",
                 "OpportunityPhase": "7.契約",
@@ -802,7 +802,7 @@ class IdempotencyAndLockingTests(unittest.TestCase):
                 "PropertyCode": opp["PropertyCode"],
                 "WorkClass": "通常",
                 "WorkType": "内装リフォーム",
-                "WorkStatus": "図面確定",
+                "WorkStatus": "デザイナー打合せ開始",
                 "Source": "Opportunity転記",
                 "RunId": "OPP2WORK-ORPHAN-T1",
                 "OpportunityPhase": "7.契約",
@@ -837,7 +837,7 @@ class IdempotencyAndLockingTests(unittest.TestCase):
                 "PropertyCode": opp2["PropertyCode"],
                 "WorkClass": "通常",
                 "WorkType": "増改築",
-                "WorkStatus": "図面確定",
+                "WorkStatus": "デザイナー打合せ開始",
                 "Source": ABANDONED_SOURCE,
                 "RunId": "OPP2WORK-BAD-ABANDONED-SWEEP",
                 "OpportunityPhase": "7.契約",
@@ -1130,13 +1130,28 @@ class RollbackViewsAndNegativeControlTests(unittest.TestCase):
         self.assertEqual(verify_store_integrity(store), [])
         self.assertEqual(validate_store_against_contract(store), [])
 
+    def test_customer_history_two_year_boundary_and_initial_lane(self):
+        store, _ = make_store(start=datetime(2026, 12, 2, 0, 1, tzinfo=JST))
+        work = store.get_by_key("WorkHistory", "W00002")
+        for status, completed, visible in [
+            ("デザイナー打合せ開始", "2020-01-01", True),
+            ("引き渡し", None, True),
+            ("引き渡し", "2024-12-01", False),
+            ("引き渡し", "2024-12-01T15:00:00Z", True),
+            ("引き渡し", "2024-12-02", True),
+        ]:
+            with self.subTest(status=status, completed=completed):
+                store.update_item("WorkHistory", work["Id"], {"WorkStatus": status, "CompletedOn": completed})
+                rows = run_named_schema_view(store, "WorkHistory", "顧客別工事履歴")
+                self.assertEqual(visible, any(r["Id"] == work["Id"] for r in rows))
+
     def test_rollback_refuses_progressed_or_manual_work_history(self):
         store, _ = make_store("current")
         opp = store.get_by_key("Opportunities", "OPP-0002")
         store.update_item("Opportunities", opp["Id"], {"Phase": "7.契約", "Outcome": "成約"})
         res = run_opportunity_to_work(store, opp["Id"])
-        # Progress WorkStatus beyond 図面確定 -> MUST refuse rollback deletion
-        store.update_item("WorkHistory", res.work_sp_id, {"WorkStatus": "着工"})
+        # Progress WorkStatus beyond デザイナー打合せ開始 -> MUST refuse rollback deletion
+        store.update_item("WorkHistory", res.work_sp_id, {"WorkStatus": "図面確定"})
 
         rb = rollback_work_history(store, res.work_sp_id)
         self.assertEqual(rb.status, "REFUSED_PROGRESSED")
@@ -1148,7 +1163,7 @@ class RollbackViewsAndNegativeControlTests(unittest.TestCase):
         self.assertEqual(rb_legacy.status, "REFUSED_NOT_TRANSCRIBED")
 
     def test_rollback_refuses_human_edited_amount_or_contract_date_codex_p2(self):
-        # Codex P2 regression: editing Amount or ContractSignedOn while WorkStatus stays 図面確定
+        # Codex P2 regression: editing Amount or ContractSignedOn while WorkStatus stays デザイナー打合せ開始
         # must classify as KEEP_AND_RECONCILE and refuse automatic rollback deletion.
         store, _ = make_store("current")
         opp = store.get_by_key("Opportunities", "OPP-0001")
@@ -1278,7 +1293,7 @@ class RollbackViewsAndNegativeControlTests(unittest.TestCase):
         self.assertTrue(any(r["OpportunityId"] == "OPP-0001" and r["WorkId"] == res.work_id for r in closed_after))
         self.assertTrue(any(r["OpportunityId"] == "OPP-0001" and r["WorkId"] == res.work_id for r in by_cust_opps))
         self.assertTrue(any(r["Id"] == res.work_sp_id and r["PropertyCode"] == "B0001" for r in by_cust_works))
-        self.assertTrue(any(r["Id"] == res.work_sp_id and r["WorkStatus"] == "図面確定" for r in active_works))
+        self.assertTrue(any(r["Id"] == res.work_sp_id and r["WorkStatus"] == "デザイナー打合せ開始" for r in active_works))
         self.assertTrue(any(r["PropertyId"] == "B0001" and r["Customer"] == "C1001" for r in by_cust_props))
         self.assertEqual(unlinked_won, [])
 
@@ -1398,7 +1413,7 @@ class RollbackViewsAndNegativeControlTests(unittest.TestCase):
                 "CustomerCode": opp2["CustomerCode"],
                 "WorkClass": "通常",
                 "WorkType": "増改築",
-                "WorkStatus": "図面確定",
+                "WorkStatus": "デザイナー打合せ開始",
                 "Source": ABANDONED_SOURCE,
                 "RunId": "OPP2WORK-CUR-ABANDONED-SWEEP",
                 "OpportunityPhase": "7.契約",

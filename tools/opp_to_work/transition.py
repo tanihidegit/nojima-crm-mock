@@ -243,7 +243,7 @@ def _build_work_payload(
         "PropertyCode": prop_code,
         "WorkClass": "通常",
         "WorkType": work_type,
-        "WorkStatus": "図面確定",
+        "WorkStatus": "デザイナー打合せ開始",
         "Amount": opp.get("EstimatedAmount"),
         "AssignedTo": opp.get("SalesOwner"),
         "Source": "Opportunity転記",
@@ -1425,7 +1425,7 @@ def identify_rollback_candidates(
             continue
 
         reasons: List[str] = []
-        if work.get("WorkStatus") != "図面確定":
+        if work.get("WorkStatus") != "デザイナー打合せ開始":
             reasons.append(f"WorkStatus progressed ({work.get('WorkStatus')})")
         if work.get("StartDate") or work.get("CompletedOn") or work.get("SalesRecordedOn") or work.get("AfterCompletedOn"):
             reasons.append("Work dates already populated")
@@ -1471,7 +1471,7 @@ def rollback_work_history(
     """Safely roll back a freshly created WorkHistory row per docs/flows/opportunity_to_work_rollback.md.
 
     Order enforced:
-      0. Refuse if row has progressed (WorkStatus != '図面確定', dates set, or downstream ActivityLogs).
+      0. Refuse if row has progressed (WorkStatus != 'デザイナー打合せ開始', dates set, or downstream ActivityLogs).
       1. Update Opportunity FIRST (revert Outcome/Phase if mis-entered win, AND clear WorkId BEFORE delete).
       2. Soft-delete WorkHistory to recycle bin (never hard-delete).
       3. Optionally detach WorkId from linked ActivityLogs.

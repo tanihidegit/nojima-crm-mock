@@ -44,8 +44,8 @@ EDGE_CASE_CORP_NAMES = [
     "株式会社野島建設リフォームアフターサービス統括管理部埼玉北支店(架空)",  # long name
 ]
 
-# WorkStatus (工事状況) 8フェーズ。着工前=PRE_CONSTRUCTION / 施工中=IN_CONSTRUCTION / 引き渡し=DELIVERED
-PRE_CONSTRUCTION = ["図面確定", "建築確認申請許可済み", "デザイナー打合せ完了", "発注会完了"]
+# WorkStatus (工事状況) 9フェーズ。着工前=PRE_CONSTRUCTION / 施工中=IN_CONSTRUCTION / 引き渡し=DELIVERED
+PRE_CONSTRUCTION = ["デザイナー打合せ開始", "図面確定", "建築確認申請許可済み", "デザイナー打合せ完了", "発注会完了"]
 IN_CONSTRUCTION = ["着工", "上棟", "大工完了"]
 DELIVERED = "引き渡し"
 

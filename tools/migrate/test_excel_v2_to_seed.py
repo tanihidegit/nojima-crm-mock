@@ -80,6 +80,13 @@ class MigrationTests(unittest.TestCase):
         output_counts = migrate.validate_output(SCHEMA, self.out)
         self.assertEqual({"CustomersV1": 2, "Properties": 2, "WorkHistory": 2}, output_counts)
 
+    def test_work_status_mapping_survives_new_first_lane(self):
+        for source, expected in (("PLANNED", "図面確定"), ("IN_PROGRESS", "着工"), ("COMPLETED", "引き渡し")):
+            with self.subTest(source=source):
+                self.rewrite("contracts_v2.csv", 1, "WorkStatus", source)
+                data, _ = migrate.transform(self.input_dir, self.config, SCHEMA)
+                self.assertEqual(data["WorkHistory"][1]["WorkStatus"], expected)
+
     def test_unknown_choice_requires_po_decision_and_never_echoes_value(self):
         sentinel = "UNMAPPED-SYNTHETIC-VALUE"
         self.rewrite("contracts_v2.csv", 0, "WorkStatus", sentinel)

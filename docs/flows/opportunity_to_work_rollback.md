@@ -5,7 +5,7 @@
 
 ## 0. 影響範囲の特定
 - WorkHistory: `Source = 'Opportunity転記'` かつ `RunId` が `OPP2WORK-…`（バッチ単位）、または `OpportunityCode = {OPP-xxxx}`（個別）。
-- 対象の WorkHistory が**後続作業済み**（WorkStatus が `図面確定` 以外、ActivityLogs が紐づく、Amount/日付を人が編集済み）なら**削除せず**手順4へ。
+- 対象の WorkHistory が**後続作業済み**（WorkStatus が `デザイナー打合せ開始` 以外、ActivityLogs が紐づく、Amount/日付を人が編集済み）なら**削除せず**手順4へ。
 
 ## 1. WorkHistory の削除（作成直後の誤作成のみ）
 1. 対象行の `WorkId`・`OpportunityCode` を控える（変更前の記録をチケットへ）。

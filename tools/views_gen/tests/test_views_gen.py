@@ -3,6 +3,7 @@
 Run: python -I tools/views_gen/tests/test_views_gen.py
 """
 import copy
+import xml.etree.ElementTree as ET
 import json
 import re
 import sys
@@ -293,10 +294,39 @@ class GeneratorTests(Base):
     def test_or_filter_and_relative_date_caml(self):
         wh = next(e for e in self.views["lists"] if e["list"] == "WorkHistory")["views"]
         ongoing = next(v for v in wh if v["name"] == "進行中の工事")
-        self.assertEqual(len(ongoing["filters"]), 7)  # 引き渡し以外の7フェーズ(インデックスが使えるよう Neq でなく Eq の Or)
+        self.assertEqual(len(ongoing["filters"]), 8)  # 引き渡し以外の8フェーズ(インデックスが使えるよう Neq でなく Eq の Or)
         self.assertTrue(ongoing["caml"].startswith("<Where><Or>"))
         recent = next(v for v in wh if v["name"] == "直近1年の完成")
         self.assertIn('<Today OffsetDays="-365"/>', recent["caml"])
+
+    def test_workhistory_lane_visibility_in_generated_caml(self):
+        wh = next(e for e in self.views["lists"] if e["list"] == "WorkHistory")
+        lanes = next(f["choices"] for f in self.lists["WorkHistory"]["fields"] if f["internalName"] == "WorkStatus")
+        self.assertEqual(("デザイナー打合せ開始", 9, "引き渡し"), (lanes[0], len(lanes), lanes[-1]))
+
+        def matches(node, status, day):
+            if node.tag == "Or":
+                self.assertEqual(2, len(node))
+                return any(matches(child, status, day) for child in node)
+            if node.tag == "Eq":
+                self.assertEqual("WorkStatus", node.find("FieldRef").get("Name"))
+                return status == node.findtext("Value")
+            self.assertEqual("CompletedOn", node.find("FieldRef").get("Name"))
+            if node.tag == "IsNull":
+                return day is None
+            self.assertEqual("Geq", node.tag)
+            return day is not None and day >= int(node.find("Value/Today").get("OffsetDays"))
+
+        for name in ("顧客別工事履歴", "進捗管理ボード", "進行中の工事"):
+            caml = next(v["caml"] for v in wh["views"] if v["name"] == name)
+            if name != "進捗管理ボード":
+                bootstrap = next(v["query"] for v in self.lists["WorkHistory"]["views"] if v["name"] == name)
+                self.assertEqual(caml, bootstrap.replace('Type="Choice"', 'Type="Text"'))
+            where = ET.fromstring(f"<Query>{caml}</Query>").find("Where")[0]
+            for status in lanes:
+                for day in (None, -731, -730, -729):
+                    expected = status != "引き渡し" or (name != "進行中の工事" and (day is None or day >= -730))
+                    self.assertEqual(expected, matches(where, status, day), (name, status, day))
 
     def test_two_year_auto_hide_and_archive_views(self):
         """商談・進行中物件: 完了から2年経過(-730日)を既定ビュー/ボードで非表示、全件表示ビューは無フィルター。"""
