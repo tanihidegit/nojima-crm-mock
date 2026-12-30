@@ -158,7 +158,14 @@ class UrllibGraphTransport(GraphTransport):
         self._token = None
 
     def list_all(self, list_name):
-        url = self._url(list_name) + "?$expand=fields"
+        return self._list_pages(self._url(list_name) + "?$expand=fields")
+
+    def list_columns(self, list_name):
+        return self._list_pages(self._url(list_name).rsplit("/items", 1)[0] + "/columns?$select=name")
+
+    def _list_pages(self, url):
+        # Pin every nextLink to the original collection (same site, list and resource).
+        expected_path = urllib.parse.urlsplit(url).path
         out, seen = [], set()
         pages = 0
         while url:
@@ -175,8 +182,6 @@ class UrllibGraphTransport(GraphTransport):
             url = payload.get("@odata.nextLink")
             if url:
                 p = urllib.parse.urlsplit(url)
-                expected_path = "/v1.0/sites/%s/lists/%s/items" % (
-                    urllib.parse.quote(self.site_id, safe=","), urllib.parse.quote(self.list_ids[list_name], safe=""))
                 if (len(url) > MAX_URL or p.scheme != "https" or p.hostname != "graph.microsoft.com" or p.port not in (None, 443)
                         or p.username or p.password or p.fragment or "\\" in url
                         or any(ord(c) < 32 for c in url)
