@@ -1,0 +1,188 @@
+{
+  "_note": "検証用の置換定義。旧完了日フローと同時稼働禁止。初期 Off、dryRun と syntheticOnly 有効。",
+  "properties": {
+    "displayName": "CRM自動連携_11_進行中物件の着工日・完成引渡日連動",
+    "state": "Stopped",
+    "connectionReferences": {
+      "shared_sharepointonline": {
+        "connectionName": "da13587112b84606911abfd361a96fe4",
+        "source": "Embedded",
+        "id": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"
+      }
+    },
+    "definition": {
+      "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+      "contentVersion": "1.0.0.0",
+      "parameters": {
+        "$authentication": {
+          "defaultValue": {},
+          "type": "SecureObject"
+        },
+        "siteUrl": {
+          "type": "String",
+          "defaultValue": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox"
+        },
+        "workListId": {
+          "type": "String",
+          "defaultValue": "37f87192-e9ee-43cc-9260-83211c84a63e"
+        },
+        "dryRun": {
+          "type": "Bool",
+          "defaultValue": true
+        },
+        "suspended": {
+          "type": "Bool",
+          "defaultValue": false
+        },
+        "syntheticOnly": {
+          "type": "Bool",
+          "defaultValue": true
+        }
+      },
+      "triggers": {
+        "When_work_changes": {
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "connectionName": "shared_sharepointonline",
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+              "operationId": "GetOnUpdatedItems"
+            },
+            "parameters": {
+              "dataset": "@parameters('siteUrl')",
+              "table": "@parameters('workListId')"
+            },
+            "authentication": "@parameters('$authentication')"
+          },
+          "splitOn": "@triggerOutputs()?['body/value']",
+          "recurrence": {
+            "frequency": "Minute",
+            "interval": 5
+          },
+          "runtimeConfiguration": {
+            "concurrency": {
+              "runs": 1
+            }
+          },
+          "conditions": [
+            {
+              "expression": "@and(equals(parameters('siteUrl'),'https://nojimak.sharepoint.com/sites/nojima-crm-sandbox'),equals(parameters('workListId'),'37f87192-e9ee-43cc-9260-83211c84a63e'),equals(parameters('suspended'),false))"
+            },
+            {
+              "expression": "@greater(int(if(isInt(string(triggerBody()?['ID'])),string(triggerBody()?['ID']),'0')),0)"
+            },
+            {
+              "expression": "@or(equals(parameters('syntheticOnly'),false),startsWith(coalesce(triggerBody()?['Title'],''),'[WORK-SYNC-TEST]'))"
+            },
+            {
+              "expression": "@not(equals(triggerBody()?['Source']?['Value'],'Opportunity転記(廃棄)'))"
+            },
+            {
+              "expression": "@contains(createArray('デザイナー打合せ開始','図面確定','建築確認申請許可済み','デザイナー打合せ完了','発注会完了','着工','上棟','大工完了','引き渡し'),coalesce(triggerBody()?['WorkStatus']?['Value'],''))"
+            },
+            {
+              "expression": "@or(and(not(empty(triggerBody()?['CompletedOn'])),not(equals(triggerBody()?['WorkStatus']?['Value'],'引き渡し'))),and(empty(triggerBody()?['CompletedOn']),equals(triggerBody()?['WorkStatus']?['Value'],'引き渡し')),and(empty(triggerBody()?['CompletedOn']),not(empty(triggerBody()?['StartDate'])),contains(createArray('デザイナー打合せ開始','図面確定','建築確認申請許可済み','デザイナー打合せ完了','発注会完了'),coalesce(triggerBody()?['WorkStatus']?['Value'],''))))"
+            }
+          ]
+        }
+      },
+      "actions": {
+        "Get_latest": {
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "connectionName": "shared_sharepointonline",
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+              "operationId": "GetItem"
+            },
+            "parameters": {
+              "dataset": "@parameters('siteUrl')",
+              "table": "@parameters('workListId')",
+              "id": "@int(string(triggerBody()?['ID']))"
+            },
+            "authentication": "@parameters('$authentication')"
+          },
+          "runAfter": {}
+        },
+        "Check_current_version_and_difference": {
+          "type": "If",
+          "expression": "@and(equals(body('Get_latest')?['ID'],triggerBody()?['ID']),not(empty(body('Get_latest')?['@odata.etag'])),not(equals(body('Get_latest')?['@odata.etag'],'*')),equals(body('Get_latest')?['@odata.etag'],triggerBody()?['@odata.etag']),or(equals(parameters('syntheticOnly'),false),startsWith(coalesce(body('Get_latest')?['Title'],''),'[WORK-SYNC-TEST]')),not(equals(body('Get_latest')?['Source']?['Value'],'Opportunity転記(廃棄)')),contains(createArray('デザイナー打合せ開始','図面確定','建築確認申請許可済み','デザイナー打合せ完了','発注会完了','着工','上棟','大工完了','引き渡し'),coalesce(body('Get_latest')?['WorkStatus']?['Value'],'')),or(and(not(empty(body('Get_latest')?['CompletedOn'])),not(equals(body('Get_latest')?['WorkStatus']?['Value'],'引き渡し'))),and(empty(body('Get_latest')?['CompletedOn']),equals(body('Get_latest')?['WorkStatus']?['Value'],'引き渡し')),and(empty(body('Get_latest')?['CompletedOn']),not(empty(body('Get_latest')?['StartDate'])),contains(createArray('デザイナー打合せ開始','図面確定','建築確認申請許可済み','デザイナー打合せ完了','発注会完了'),coalesce(body('Get_latest')?['WorkStatus']?['Value'],'')))))",
+          "actions": {
+            "Plan": {
+              "type": "Compose",
+              "inputs": "@if(not(empty(body('Get_latest')?['CompletedOn'])),'handover',if(equals(body('Get_latest')?['WorkStatus']?['Value'],'引き渡し'),'stamp','start'))",
+              "runAfter": {}
+            },
+            "Effective_date": {
+              "type": "Compose",
+              "inputs": "@formatDateTime(if(equals(outputs('Plan'),'stamp'),convertTimeZone(utcNow(),'UTC','Tokyo Standard Time'),if(equals(outputs('Plan'),'handover'),body('Get_latest')?['CompletedOn'],body('Get_latest')?['StartDate'])),'yyyy-MM-dd')",
+              "runAfter": {
+                "Plan": [
+                  "Succeeded"
+                ]
+              }
+            },
+            "Changed_field": {
+              "type": "Compose",
+              "inputs": "@if(equals(outputs('Plan'),'stamp'),setProperty(json('{}'),'CompletedOn',outputs('Effective_date')),setProperty(json('{}'),'WorkStatus',if(equals(outputs('Plan'),'handover'),'引き渡し','着工')))",
+              "runAfter": {
+                "Effective_date": [
+                  "Succeeded"
+                ]
+              }
+            },
+            "Apply_if_enabled": {
+              "type": "If",
+              "expression": "@and(equals(parameters('dryRun'),false),equals(parameters('suspended'),false),contains(createArray('stamp','handover','start'),outputs('Plan')))",
+              "actions": {
+                "Merge_one_field": {
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_sharepointonline",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                      "operationId": "HttpRequest"
+                    },
+                    "parameters": {
+                      "dataset": "@parameters('siteUrl')",
+                      "parameters/method": "POST",
+                      "parameters/uri": "@concat('_api/web/lists(guid''',parameters('workListId'),''')/items(',string(body('Get_latest')?['ID']),')')",
+                      "parameters/headers": {
+                        "Accept": "application/json;odata=nometadata",
+                        "Content-Type": "application/json;odata=nometadata",
+                        "X-HTTP-Method": "MERGE",
+                        "IF-MATCH": "@body('Get_latest')?['@odata.etag']"
+                      },
+                      "parameters/body": "@string(outputs('Changed_field'))"
+                    },
+                    "authentication": "@parameters('$authentication')",
+                    "retryPolicy": {
+                      "type": "none"
+                    }
+                  },
+                  "runAfter": {}
+                }
+              },
+              "else": {
+                "actions": {}
+              },
+              "runAfter": {
+                "Changed_field": [
+                  "Succeeded"
+                ]
+              }
+            }
+          },
+          "else": {
+            "actions": {}
+          },
+          "runAfter": {
+            "Get_latest": [
+              "Succeeded"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

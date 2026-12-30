@@ -1,0 +1,70 @@
+{
+  "displayName": "CRM自動連携_11_進行中物件の着工日・完成引渡日連動",
+  "environment": {
+    "kind": "sandbox-only",
+    "sharePointSite": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
+    "productionAllowed": false,
+    "realCustomerDataAllowed": false
+  },
+  "lists": {
+    "WorkHistory": "37f87192-e9ee-43cc-9260-83211c84a63e"
+  },
+  "listPath": "Lists/List1",
+  "connectionReferences": {
+    "shared_sharepointonline": {
+      "connectionName": "da13587112b84606911abfd361a96fe4",
+      "source": "Embedded",
+      "id": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"
+    }
+  },
+  "flow": {
+    "file": "flow11_work_status_date_sync.json",
+    "initialState": "Off",
+    "replaces": "工事履歴_引き渡し時_完了日自動設定"
+  },
+  "parameterDeploymentMode": "definition.parameters, bind to solution environment variables before deployment",
+  "environmentVariables": {
+    "nojima_WorkSyncSiteUrl": {
+      "parameter": "siteUrl",
+      "defaultValue": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox"
+    },
+    "nojima_WorkSyncWorkListId": {
+      "parameter": "workListId",
+      "defaultValue": "37f87192-e9ee-43cc-9260-83211c84a63e"
+    },
+    "nojima_WorkSyncDryRun": {
+      "parameter": "dryRun",
+      "defaultValue": true
+    },
+    "nojima_WorkSyncSuspended": {
+      "parameter": "suspended",
+      "defaultValue": false
+    },
+    "nojima_WorkSyncSyntheticOnly": {
+      "parameter": "syntheticOnly",
+      "defaultValue": true
+    }
+  },
+  "preflight": {
+    "syntheticPrefix": "[WORK-SYNC-TEST]",
+    "requiredColumns": [
+      "ID",
+      "Title",
+      "WorkStatus",
+      "StartDate",
+      "CompletedOn",
+      "Source"
+    ],
+    "requiredMetadata": [
+      "@odata.etag"
+    ],
+    "manualLanes": [
+      "図面確定",
+      "建築確認申請許可済み",
+      "デザイナー打合せ完了",
+      "発注会完了",
+      "上棟",
+      "大工完了"
+    ]
+  }
+}

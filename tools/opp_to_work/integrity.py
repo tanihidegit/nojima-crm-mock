@@ -10,10 +10,12 @@ import importlib.util
 import sys
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from .store import (
+    JST,
     KEY_FIELDS,
     KEY_PATTERNS,
     ROOT,
@@ -277,6 +279,15 @@ def _eval_caml_node(store: SandboxStore, list_name: str, item: Dict[str, Any], n
             except ValueError:
                 pass
         return got == want
+    if tag == "Geq" and node.find("Value[@Type='DateTime']/Today") is not None:
+        # WorkHistory uses a date-only site-local cutoff (#341).
+        value = item.get(node.find("FieldRef").get("Name"))
+        if not value:
+            return False
+        dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        actual = dt.astimezone(JST).date() if dt.tzinfo else dt.date()
+        offset = int(node.find("Value/Today").get("OffsetDays", "0"))
+        return actual >= store.now().astimezone(JST).date() + timedelta(days=offset)
     if tag == "IsNull":
         fref = node.find("FieldRef")
         assert fref is not None

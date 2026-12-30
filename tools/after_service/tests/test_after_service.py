@@ -130,6 +130,7 @@ class AfterServiceHarnessTests(unittest.TestCase):
         self.assertEqual("C1001", row["Customer"])
         self.assertEqual("C1001", row["CustomerCode"])
         self.assertIn(row["WorkStatus"], choices("WorkHistory", "WorkStatus"))
+        self.assertEqual(row["WorkStatus"], "図面確定")
         self.assertEqual(("W2001", "W2001"), (self.after["RelatedWork"], self.after["RelatedWorkCode"]))
 
     def test_duplicate_creation_is_idempotent(self):

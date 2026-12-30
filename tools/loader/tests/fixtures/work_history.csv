@@ -1,6 +1,6 @@
 Title,WorkId,Customer,CustomerCode,Property,PropertyCode,ContractCode,WorkClass,WorkType,StartDate,CompletedOn,WorkStatus,Amount,AssignedTo,Source,SalesRecordedOn,RunId,OpportunityPhase,OpportunityExpectedCloseOn,ContractStatus,ContractSignedOn,PlannerName,DesignerName,AfterServiceStatus,AfterCompletedOn,Opportunity,OpportunityCode,AssignedToPerson,PlannerPerson,DesignerPerson
 浴室改修(架空),W00001,C1001,C1001,B0001,B0001,,通常,水回り,2026-05-19,2026-07-19,引き渡し,28060000,小川美咲,システム入力,,,,,,,,,,,,,,,
-設備更新(架空),W00002,C1001,C1001,B0001,B0001,,通常,設備,2026-12-01,,図面確定,,小川美咲,システム入力,,,,,,,,,,,,,,,
+設備更新(架空),W00002,C1001,C1001,B0001,B0001,,通常,設備,2026-12-01,,デザイナー打合せ開始,,小川美咲,システム入力,,,,,,,,,,,,,,,
 増築(架空),W00003,C1003,C1003,B0003,B0003,,通常,増改築,2026-05-23,2026-07-11,引き渡し,24330000,小川美咲,システム入力,,,,,,,,,,,,,,,
 照明器具交換(架空),W00004,C1004,C1004,B0005,B0005,,小口,設備,2026-09-28,2026-10-06,引き渡し,146000,田村誠,過去取込,,,,,,,,,,,,,,,
 雨どい補修(架空),W00005,C1005,C1005,B0006,B0006,,小口,補修・点検,2023-11-13,2023-11-16,引き渡し,135000,田村誠,システム入力,,,,,,,,,,,,,,,

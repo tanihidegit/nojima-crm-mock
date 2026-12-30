@@ -32,6 +32,12 @@
         {
           "field": "WorkStatus",
           "op": "Eq",
+          "value": "デザイナー打合せ開始",
+          "join": "Or"
+        },
+        {
+          "field": "WorkStatus",
+          "op": "Eq",
           "value": "図面確定",
           "join": "Or"
         },
@@ -117,7 +123,7 @@
     {
       "name": "進行中の工事",
       "status": "EXISTS_IN_25",
-      "purpose": "引き渡し以外(7フェーズ)のみ。",
+      "purpose": "引き渡し以外(8フェーズ)のみ。",
       "fields": [
         "PropertyCode",
         "Title",
@@ -131,7 +137,13 @@
         {
           "field": "WorkStatus",
           "op": "Eq",
-          "value": "図面確定"
+          "value": "デザイナー打合せ開始"
+        },
+        {
+          "field": "WorkStatus",
+          "op": "Eq",
+          "value": "図面確定",
+          "join": "Or"
         },
         {
           "field": "WorkStatus",
@@ -244,7 +256,7 @@
       "status": "PROPOSED",
       "viewType": "board",
       "isPublic": true,
-      "purpose": "工事状況(WorkStatus) 8フェーズでグループ化する非既定パブリックボードビュー（旧称: 工事状況別ボード、Item #50/#53）。WorkId非表示・PropertyCode/CustomerCodeカード表面リンク対応。",
+      "purpose": "工事状況(WorkStatus) 9フェーズでグループ化する非既定パブリックボードビュー（旧称: 工事状況別ボード、Item #50/#53）。WorkId非表示・PropertyCode/CustomerCodeカード表面リンク対応。",
       "fields": [
         "Title",
         "CustomerCode",
@@ -269,6 +281,12 @@
         {
           "field": "CompletedOn",
           "op": "IsNull",
+          "join": "Or"
+        },
+        {
+          "field": "WorkStatus",
+          "op": "Eq",
+          "value": "デザイナー打合せ開始",
           "join": "Or"
         },
         {

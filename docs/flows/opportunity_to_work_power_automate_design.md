@@ -240,7 +240,7 @@ Flow-A の「並列度 1」は Flow-A 内部にしか効かず、Flow-B（手動
 | `PropertyCode` | 確認済み `Properties.PropertyId` | 同じ確認済み物件の文字列コード | Text（スキーマ上は任意・索引。既存行互換のため） |
 | `WorkClass` | 固定値 | `'通常'`（`小口` は本フロー対象外） | Choice（必須・索引） |
 | `WorkType` | `Opportunities.WorkCategory` 写像 | `新築工事`→`新築` / `リフォーム工事(100万円以上)`→`内装リフォーム` / `増改築工事`→`増改築` / `大規模リノベーション`→`増改築` | Choice（任意・索引） |
-| `WorkStatus` | 固定初期値 | `'図面確定'`（8フェーズの先頭） | Choice（必須・索引） |
+| `WorkStatus` | 固定初期値 | `'デザイナー打合せ開始'`（9フェーズの先頭） | Choice（必須・索引） |
 | `Amount` | `Opportunities.EstimatedAmount` | 空なら `null`、値ありなら数値そのまま（Number → Currency） | Currency（任意） |
 | `AssignedTo` | `Opportunities.SalesOwner` | そのまま（空なら `null`） | Text（任意） |
 | `Source` | 固定値 | `'Opportunity転記'` | Choice（任意） |
@@ -319,7 +319,7 @@ IF-MATCH: @{variables('varOppEtag')}
 
 - **削除拒否条件（1つでも該当したら `KEEP_AND_RECONCILE` 扱いとし削除しない）**:
   1. `Source` が `Opportunity転記`（または `Opportunity転記(廃棄)`）以外（システム入力・過去取込は対象外）
-  2. `WorkStatus != '図面確定'`（工程が進行済み）
+  2. `WorkStatus != 'デザイナー打合せ開始'`（工程が進行済み）
   3. **`WorkHistory` の全 `DateTime` 列 6 本**（`StartDate`, `CompletedOn`, `SalesRecordedOn`, `ContractSignedOn`, `OpportunityExpectedCloseOn`, `AfterCompletedOn`）のいずれかに値追加または SharePoint バージョン履歴 v1.0 からの変更あり
   4. **`Amount` がバージョン履歴 v1.0 から人手編集済み**
   5. `[OPP2WORK]` 以外の後続 `ActivityLogs` が当該工事へ紐付いている

@@ -178,7 +178,7 @@ def _check_fencing_and_two_stage_sweep() -> Tuple[str, str]:
             "CustomerCode": opp4["CustomerCode"],
             "WorkClass": "通常",
             "WorkType": "増改築",
-            "WorkStatus": "図面確定",
+            "WorkStatus": "デザイナー打合せ開始",
             "Source": "Opportunity転記",
             "RunId": "OPP2WORK-ORPHAN-T1",
             "OpportunityPhase": "7.契約",

@@ -620,13 +620,13 @@ EXISTING_COLUMNS = {   # sha256 of the canonical JSON of the fields as of main e
     # the reviewed autoNumber contract; no columns were added or reordered.
     "CustomersV1": ("c7ddcad301d7b69241c854231cf1bc21e76397c1db461c168876ebd391b00d89", 11),
     "Properties": ("f1986fafb94be0b6081957a07bdef7116beb1121b1d3712214bc2669b40c4332", 7),
-    # WorkHistory: 8フェーズ化(WorkStatus.choices を 計画/施工中/完成引渡済 → 図面確定〜引き渡し の8値へ)に伴い再計測。変更はこの1列の choices のみ。
+    # WorkHistory: Item #294 の9フェーズ化（WorkStatus.choices の先頭にデザイナー打合せ開始を追加）に伴い再計測。変更はこの1列の choices のみ。
     # 商談↔工事紐づき: Source に『Opportunity転記』、WorkType に『新築』を追加（choices のみ）。Q1/Q2 PO承認(HIGH, Refs #60 #45)。
     # Power Automate 連携同期: Source に『Opportunity転記(廃棄)』を追加（choices のみ、非破壊）。
     # P1: WorkId autoNumber={prefix: W, width: 5} is an explicitly reviewed
     # HIGH schema change that removes manual identifier entry.
     # 統一性修正(HIGH): WorkClass の displayName を「工事区分」→「工事規模」へ改名（商談 WorkCategory「工事区分」との同名別体系解消。internalName/型/choices は不変）。
-    "WorkHistory": ("56195c7af73e0778b4b44e2b749ce4ef0857c14f13bf7fa2672899d985189006", 16),
+    "WorkHistory": ("26e37c757af333827201912d72bad01ce4de984fb17ee188ddea844a98bd8598", 16),
 }
 # (list, internalName, type, indexed, choices)
 ADDED_COLUMNS = [
@@ -683,6 +683,18 @@ class SalesforceRetirePhase1SchemaTests(unittest.TestCase):
             self.assertIsNone(x["lookupList"])
         self.assertEqual(len(ADDED_COLUMNS) + len(LINKAGE_COLUMNS) + 7 + 7 + 9 + 1 + 1 + 2 + 1, sum(len(l["fields"]) - EXISTING_COLUMNS[l["internalName"]][1] for l in self.doc["lists"]
                                                   if l["internalName"] in EXISTING_COLUMNS))
+
+    def test_work_status_order_and_active_query(self):
+        wh = self.lists["WorkHistory"]
+        field = next(f for f in wh["fields"] if f["internalName"] == "WorkStatus")
+        lanes = ["デザイナー打合せ開始", "図面確定", "建築確認申請許可済み", "デザイナー打合せ完了",
+                 "発注会完了", "着工", "上棟", "大工完了", "引き渡し"]
+        self.assertEqual(lanes, field["choices"])
+        self.assertNotIn("default", field)
+        query = next(v["query"] for v in wh["views"] if v["name"] == "進行中の工事")
+        for lane in lanes[:-1]:
+            self.assertIn(f'<Value Type="Choice">{lane}</Value>', query)
+        self.assertNotIn(lanes[-1], query)
 
     def test_views_are_unchanged(self):
         self.assertEqual(["顧客検索", "ステータス別", "事業区分別"], [v["name"] for v in self.lists["CustomersV1"]["views"]])

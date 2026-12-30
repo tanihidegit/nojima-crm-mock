@@ -369,7 +369,7 @@ class OpportunityLifecycleAcceptanceTests(unittest.TestCase):
         self.assertEqual(work["CustomerCode"], "C1001")
         self.assertEqual(work["WorkClass"], "通常")
         self.assertEqual(work["WorkType"], "新築")
-        self.assertEqual(work["WorkStatus"], "図面確定")
+        self.assertEqual(work["WorkStatus"], "デザイナー打合せ開始")
         self.assertEqual(work["ContractStatus"], "本契約")
         self.assertEqual(work["ContractSignedOn"], "2026-12-03")
         self.assertEqual(work["Source"], "Opportunity転記")

@@ -55,7 +55,7 @@ SETTLED_DEAL_PHASES = ("受注", "失注")
 OPEN_DEAL_PHASES = ("見積",)
 ORDERED_PHASE = "受注"
 COMPLETED_WORK_STATUS = "完成引渡済"  # 旧Excel(projects.csv)の工事状況の値。新WorkStatusは「引き渡し」
-# 旧3値 → 新WorkStatus 8フェーズ(provisioning/schema/lists.json)。旧値は粒度が粗いため各区分の最初のフェーズへ寄せる。
+# 旧3値 → 新WorkStatus 9フェーズ(provisioning/schema/lists.json)。旧値の対応は従来どおり。商談の新規起票とは独立。
 LEGACY_WORK_STATUS_MAP = {"計画": "図面確定", "施工中": "着工", "完成引渡済": "引き渡し"}
 
 # 新規登録工事は W10000 以降（仕様 §3）。旧工事IDの数字部がこれ以上なら停止する。
