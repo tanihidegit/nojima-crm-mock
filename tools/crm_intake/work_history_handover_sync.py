@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 import sys
 import urllib.parse
 import urllib.request
@@ -116,23 +117,31 @@ def csv_bytes(columns, rows):
     return stream.getvalue().encode("utf-8-sig")
 
 
-def output_directory(path):
+def output_directory(path, *, apply=False):
     out = Path(path).resolve()
     if ROOT in (out, *out.parents) or any((p / ".git").exists() for p in (out, *out.parents)):
         raise SafeError("OUTPUT_IN_REPOSITORY")
-    out.mkdir(parents=True, exist_ok=True, mode=0o700)
-    if any(out.iterdir()):
+    if out.exists() and any(out.iterdir()):
         raise SafeError("OUTPUT_NOT_EMPTY")
+    if apply:
+        # Do not create a directory through a link before the NTFS handle checks.
+        original = Path(path)
+        if ".." in original.parts:
+            raise SafeError("OUTPUT_PATH_INVALID")
+        for part in (original, *original.parents):
+            if part.is_symlink() or (part.exists() and
+                    getattr(part.lstat(), "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+                raise SafeError("OUTPUT_PATH_INVALID")
     return out
 
 
 @contextmanager
-def private_directory(out):
+def private_directory(path):
     """Hold operator-only NTFS directory handles throughout apply (same policy as staged backup)."""
     handles = []
     try:
         if os.name == "nt":
-            _, _, handles = operator_lock._validate_parent(os.fspath(out / "backup.json"))
+            _, _, handles = operator_lock._validate_parent(os.path.join(path, "backup.json"))
             operator_lock._security(handles[-1])
         yield handles
     finally:
@@ -185,8 +194,7 @@ class HandoverTransport(sp.UrllibGraphTransport):
                     info.get("webUrl", "").rstrip("/") != expected_url + "/Lists/" + PATHS[name]):
                 raise SafeError("LIST_PIN_MISMATCH")
             # Graph omits null fields. Confirm all columns exist before accepting an omitted value.
-            columns = self.get(base + "/columns?$select=name")
-            if not set(COLUMNS[name]).issubset({c.get("name") for c in columns.get("value", [])}):
+            if not set(COLUMNS[name]).issubset({c.get("name") for c in self.list_columns(name)}):
                 raise SafeError("REQUIRED_COLUMN_MISSING")
 
     def get_item(self, name, item_id):
@@ -201,8 +209,9 @@ def item_id(item):
 
 
 def etag(item):
-    tag = sp._etag(item)
-    if not isinstance(tag, str) or not re.fullmatch(r'"[^"\x00-\x1f\x7f]+"', tag):
+    # An invalid annotation must never be masked by another version field.
+    tag = item["@odata.etag"] if "@odata.etag" in item else item.get("etag") or item.get("eTag")
+    if not isinstance(tag, str) or not re.fullmatch(r'(?:W/)?"(?!\*")[\x21\x23-\x7e]+"', tag):
         raise SafeError("ETAG_INVALID")
     return tag
 
@@ -275,7 +284,7 @@ def apply_updates(transport, plan, today, out, handles, summary):
 
 
 def execute(args, transport_factory):
-    out = output_directory(args.out_dir)
+    out = output_directory(args.out_dir, apply=args.apply)
     today = datetime.now(JST).date()
     plan, skipped = build_plan(read_export(args.properties, "Properties"),
                                read_export(args.work_history, "WorkHistory"), today)
@@ -284,6 +293,7 @@ def execute(args, transport_factory):
                "updates": len(plan), "skipped": len(skipped), "applied": 0, "plan_sha256": sp.digest(raw),
                "skip_reasons": dict(Counter(row["reason"] for row in skipped))}
     if not args.apply:
+        out.mkdir(parents=True, exist_ok=True, mode=0o700)
         for name, data in (("plan.csv", raw), ("skipped.csv", csv_bytes(SKIP_FIELDS, skipped)),
                            ("summary.json", json_bytes(summary))):
             with (out / name).open("xb") as stream:
@@ -299,14 +309,17 @@ def execute(args, transport_factory):
     lock, pin = sp.execute_gate(args)
     if pin["url"] != SANDBOX_SITE:
         raise SafeError("SITE_PIN_MISMATCH")
-    site_id = ",".join((urllib.parse.urlsplit(pin["url"]).hostname, pin["site_guid"], pin["web_guid"]))
-    with lock, private_directory(out) as handles:
+    site_id = ",".join((urllib.parse.urlsplit(pin["url"]).hostname, pin["site_guid"].lower(), pin["web_guid"].lower()))
+    with lock:
         transport = transport_factory(os.environ["CRM_GRAPH_TOKEN"], site_id)
         try:
             transport.verify_site_and_lists(pin["url"])
-            apply_updates(transport, plan, today, out, handles, summary)
-            with sp._exclusive_open(out / "summary.json", True, handles) as stream:
-                persist(stream, json_bytes(summary))
+            # Inherit the operator-only Windows DACL, then verify the original path and its ACL.
+            out.mkdir(parents=True, exist_ok=True)
+            with private_directory(args.out_dir) as handles:
+                apply_updates(transport, plan, today, out, handles, summary)
+                with sp._exclusive_open(out / "summary.json", True, handles) as stream:
+                    persist(stream, json_bytes(summary))
         finally:
             transport.disconnect()
     return summary
@@ -320,7 +333,8 @@ def main(argv=None, transport_factory=HandoverTransport):
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true")
     mode.add_argument("--apply", action="store_true")
-    parser.add_argument("--flows-off", action="store_true", help="Flow 11・旧フロー停止確認済み")
+    parser.add_argument("--flows-off", action="store_true",
+                        help="旧404・Flow 11・OPP2WORK（商談→工事 自動作成）の停止と下流フローの停止または対象除外を確認済み")
     parser.add_argument("--expected-count", type=int)
     parser.add_argument("--plan-sha256")
     parser.add_argument("--pin")

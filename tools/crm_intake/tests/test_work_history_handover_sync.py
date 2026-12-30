@@ -6,10 +6,12 @@ import io
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
@@ -99,6 +101,41 @@ class ExportFixture(unittest.TestCase):
 
 
 class CliTest(ExportFixture):
+    def test_relative_and_case_varied_repository_paths(self):
+        paths = [os.path.relpath(ROOT / "tools" / "forbidden")]
+        if os.name == "nt":
+            paths.append(str(ROOT / "tools" / "forbidden").swapcase())
+        for path in paths:
+            with self.subTest(path=path), self.assertRaisesRegex(sync.SafeError, "OUTPUT_IN_REPOSITORY"):
+                sync.output_directory(path)
+
+    def test_repository_link_when_supported(self):
+        link = self.base / "checkout"
+        try:
+            link.symlink_to(ROOT, target_is_directory=True)
+        except OSError as exc:
+            if getattr(exc, "winerror", None) != 1314:  # Windows lacks symlink privilege.
+                raise
+            # On Windows, directory junctions are available without symlink privileges.
+            subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(ROOT)], check=True, capture_output=True)
+            self.addCleanup(link.rmdir)
+        with self.assertRaisesRegex(sync.SafeError, "OUTPUT_IN_REPOSITORY"):
+            sync.output_directory(link / "tools" / "forbidden")
+
+    def test_private_directory_validates_raw_route_and_releases_handles_on_error(self):
+        route = os.path.join(str(self.base), "nested", "..", "out")
+        for fail_security in (False, True):
+            nt = Mock()
+            nt._validate_parent.return_value = ("", "", [1, 2, 3])
+            if fail_security:
+                nt._security.side_effect = OSError("access denied")
+            with patch.object(sync, "operator_lock", nt), patch.object(sync, "os", SimpleNamespace(name="nt", path=os.path)):
+                with self.assertRaises(OSError):
+                    with sync.private_directory(route):
+                        raise OSError("backup failed")
+            nt._validate_parent.assert_called_once_with(os.path.join(route, "backup.json"))
+            self.assertEqual(nt.k32.CloseHandle.call_args_list, [call(3), call(2), call(1)])
+
     def test_default_offline_and_reports(self):
         self.works.append(work(2, Source="Opportunity転記"))
         self.export()
@@ -146,6 +183,8 @@ class GraphTest(ExportFixture):
         self.calls, self.writes = [], []
         self.status, self.tag = 204, '"v1"'
         self.change = {}
+        self.paged = False
+        self.annotations = {}
         self.renamed, self.wrong_site, self.missing_column = False, False, False
 
     def enter_patch(self, patcher):
@@ -176,13 +215,16 @@ class GraphTest(ExportFixture):
                     ("other" if self.renamed else sync.PATHS[name])}
         else:
             rows = self.props if name == "Properties" else self.works
-            items = [{"id": str(i), "eTag": self.tag, "fields": row.copy()} for i, row in enumerate(rows, 1)]
+            items = [{"id": str(i), "eTag": self.tag, "fields": row.copy(), **self.annotations}
+                     for i, row in enumerate(rows, 1)]
             if path.endswith("/items"):
                 data = {"value": items}
             else:
                 data = items[int(path.split("/")[-1]) - 1]
                 data["fields"].update(self.change.get(name, {}))
                 data["eTag"] = self.change.get("etag", self.tag)
+        if self.paged and "value" in data and "page=2" not in url:
+            data = {"value": [], "@odata.nextLink": path.lower() + "?page=2"}
         return 200, {}, sync.json_bytes(data)
 
     def approval(self):
@@ -227,6 +269,29 @@ class GraphTest(ExportFixture):
         self.lock.__enter__.side_effect = sync.operator_lock.LockBusyError()
         self.assertEqual(self.invoke(*args), 2)
         self.factory.assert_not_called()
+        self.assertFalse(self.out.exists())
+
+    def test_zero_updates_does_not_create_output(self):
+        self.props[0]["CompletionDate"] = ""
+        self.export()
+        self.assertEqual(self.invoke(*self.approval()), 2)
+        self.assertIn("COUNT_MISMATCH_OR_LIMIT", self.stderr.getvalue())
+        self.factory.assert_not_called()
+        self.assertFalse(self.out.exists())
+
+    def test_dot_component_rejected_before_mkdir(self):
+        path = self.base / "missing" / ".." / "out"
+        self.assertEqual(self.invoke(*self.approval(), out=path), 2)
+        self.assertIn("OUTPUT_PATH_INVALID", self.stderr.getvalue())
+        self.assertFalse((self.base / "missing").exists())
+        self.assertFalse((self.base / "out").exists())
+
+    def test_lock_cleanup_error_after_patch_is_not_a_retry(self):
+        self.lock.__exit__.side_effect = sync.operator_lock.LockCleanupError()
+        self.assertEqual(self.invoke(*self.approval()), 2)
+        self.assertIn("LOCK_CLEANUP_FAILED_ACTION_MAY_HAVE_COMPLETED", self.stderr.getvalue())
+        self.assertEqual(len(self.writes), 1)
+        self.assertIsNone(self.client._token)
 
     def test_above_hard_cap(self):
         self.props, self.works = [prop(i) for i in range(161)], [work(i) for i in range(161)]
@@ -248,7 +313,28 @@ class GraphTest(ExportFixture):
             with patch.object(self, attr, True):
                 self.assertEqual(self.invoke(*args), 2)
                 self.assertIsNone(self.client._token)
+                self.assertFalse(self.out.exists())
         self.assertFalse(self.writes)
+
+    def test_uppercase_pin_paged_items_and_columns(self):
+        self.pin.write_bytes(sync.json_bytes({"url": sync.SANDBOX_SITE, "site_guid": "A" + GUID[1:],
+                                             "web_guid": "B" + GUID[1:]}))
+        self.paged = True
+        self.assertEqual(self.invoke(*self.approval()), 0, self.stderr.getvalue())
+        self.assertEqual(self.client.site_id, self.client.site_id.lower())
+        for collection in ("columns", "items"):
+            self.assertEqual(sum(url.endswith("/" + collection + "?page=2") for _, url in self.calls), 2)
+        self.assertEqual(len(self.writes), 1)
+
+    def test_columns_reject_cross_resource_host_and_loop(self):
+        client = sync.HandoverTransport("mock", f"nojimak.sharepoint.com,{GUID},{GUID}")
+        url = client._url("WorkHistory").rsplit("/", 1)[0] + "/columns?$select=name"
+        for link in (url.replace("columns", "items"), url.replace("graph.microsoft.com", "other.invalid"),
+                     url.replace(sync.LIST_IDS["WorkHistory"], sync.LIST_IDS["Properties"]), url):
+            client.request = Mock(return_value=(200, {}, {"value": [], "@odata.nextLink": link}))
+            with self.assertRaisesRegex(sync.SafeError, "PAGINATION_(URL_INVALID|LOOP)"):
+                client.list_columns("WorkHistory")
+            client.request.assert_called_once_with("GET", url)
 
     def test_preflight_reject_duplicate_and_unapproved_new_candidate(self):
         args = self.approval()
@@ -274,6 +360,22 @@ class GraphTest(ExportFixture):
             self.assertEqual(self.invoke(*args, out=out), 0)
             self.assertIn("SKIP_CHANGED", (out / "results.jsonl").read_text())
         self.assertFalse(self.writes)
+
+    def test_odata_weak_etag_preferred_in_backup_and_if_match(self):
+        self.tag = "unquoted"
+        self.annotations = {"etag": '"stale"', "@odata.etag": 'W/"current,2"'}
+        self.assertEqual(self.invoke(*self.approval()), 0, self.stderr.getvalue())
+        _, _, sent, backup = self.writes[0]
+        self.assertEqual(sent, 'W/"current,2"')
+        self.assertEqual(backup["items"][0]["ETag"], sent)
+        self.assertEqual(sync.etag({"etag": '"x"'}), '"x"')
+        self.assertEqual(sync.etag({"eTag": 'W/"x"'}), 'W/"x"')
+
+    def test_invalid_annotation_never_falls_back(self):
+        for tag in (None, "", "*", '"*"', '""', 'W/""', "v1", "W/v1", 'w/"v1"', ' "x"', '"v 1"',
+                    '"x"\r\n', '"a\tb"', '"a\x7fb"', '"a"b"', '"a","b"'):
+            with self.subTest(tag=tag), self.assertRaisesRegex(sync.SafeError, "ETAG_INVALID"):
+                sync.etag({"@odata.etag": tag, "eTag": '"valid"'})
 
     def test_missing_and_wildcard_etag(self):
         args = self.approval()
