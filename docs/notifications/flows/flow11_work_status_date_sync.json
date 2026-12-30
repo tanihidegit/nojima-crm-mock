@@ -106,7 +106,12 @@
         },
         "Check_current_version_and_difference": {
           "type": "If",
-          "expression": "@and(equals(body('Get_latest')?['ID'],triggerBody()?['ID']),not(empty(body('Get_latest')?['@odata.etag'])),not(equals(body('Get_latest')?['@odata.etag'],'*')),equals(body('Get_latest')?['@odata.etag'],triggerBody()?['@odata.etag']),or(equals(parameters('syntheticOnly'),false),startsWith(coalesce(body('Get_latest')?['Title'],''),'[WORK-SYNC-TEST]')),not(equals(body('Get_latest')?['Source']?['Value'],'Opportunity転記(廃棄)')),contains(createArray('デザイナー打合せ開始','図面確定','建築確認申請許可済み','デザイナー打合せ完了','発注会完了','着工','上棟','大工完了','引き渡し'),coalesce(body('Get_latest')?['WorkStatus']?['Value'],'')),or(and(not(empty(body('Get_latest')?['CompletedOn'])),not(equals(body('Get_latest')?['WorkStatus']?['Value'],'引き渡し'))),and(empty(body('Get_latest')?['CompletedOn']),equals(body('Get_latest')?['WorkStatus']?['Value'],'引き渡し')),and(empty(body('Get_latest')?['CompletedOn']),not(empty(body('Get_latest')?['StartDate'])),contains(createArray('デザイナー打合せ開始','図面確定','建築確認申請許可済み','デザイナー打合せ完了','発注会完了'),coalesce(body('Get_latest')?['WorkStatus']?['Value'],'')))))",
+          "expression": {
+            "equals": [
+              "@and(equals(body('Get_latest')?['ID'],triggerBody()?['ID']),not(empty(body('Get_latest')?['@odata.etag'])),not(equals(body('Get_latest')?['@odata.etag'],'*')),equals(body('Get_latest')?['@odata.etag'],triggerBody()?['@odata.etag']),or(equals(parameters('syntheticOnly'),false),startsWith(coalesce(body('Get_latest')?['Title'],''),'[WORK-SYNC-TEST]')),not(equals(body('Get_latest')?['Source']?['Value'],'Opportunity転記(廃棄)')),contains(createArray('デザイナー打合せ開始','図面確定','建築確認申請許可済み','デザイナー打合せ完了','発注会完了','着工','上棟','大工完了','引き渡し'),coalesce(body('Get_latest')?['WorkStatus']?['Value'],'')),or(and(not(empty(body('Get_latest')?['CompletedOn'])),not(equals(body('Get_latest')?['WorkStatus']?['Value'],'引き渡し'))),and(empty(body('Get_latest')?['CompletedOn']),equals(body('Get_latest')?['WorkStatus']?['Value'],'引き渡し')),and(empty(body('Get_latest')?['CompletedOn']),not(empty(body('Get_latest')?['StartDate'])),contains(createArray('デザイナー打合せ開始','図面確定','建築確認申請許可済み','デザイナー打合せ完了','発注会完了'),coalesce(body('Get_latest')?['WorkStatus']?['Value'],'')))))",
+              true
+            ]
+          },
           "actions": {
             "Plan": {
               "type": "Compose",
@@ -124,7 +129,7 @@
             },
             "Changed_field": {
               "type": "Compose",
-              "inputs": "@if(equals(outputs('Plan'),'stamp'),setProperty(json('{}'),'CompletedOn',outputs('Effective_date')),setProperty(json('{}'),'WorkStatus',if(equals(outputs('Plan'),'handover'),'引き渡し','着工')))",
+              "inputs": "@if(equals(outputs('Plan'),'stamp'),setProperty(json('{}'),'CompletedOn',concat(outputs('Effective_date'),'T00:00:00Z')),setProperty(json('{}'),'WorkStatus',if(equals(outputs('Plan'),'handover'),'引き渡し','着工')))",
               "runAfter": {
                 "Effective_date": [
                   "Succeeded"
@@ -133,7 +138,12 @@
             },
             "Apply_if_enabled": {
               "type": "If",
-              "expression": "@and(equals(parameters('dryRun'),false),equals(parameters('suspended'),false),contains(createArray('stamp','handover','start'),outputs('Plan')))",
+              "expression": {
+                "equals": [
+                  "@and(equals(parameters('dryRun'),false),equals(parameters('suspended'),false),contains(createArray('stamp','handover','start'),outputs('Plan')))",
+                  true
+                ]
+              },
               "actions": {
                 "Merge_one_field": {
                   "type": "OpenApiConnection",

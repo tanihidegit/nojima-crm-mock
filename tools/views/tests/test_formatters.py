@@ -149,7 +149,7 @@ class FormatterTests(unittest.TestCase):
         self.assertLess(max(rgb(cs["小口のみ"])) - min(rgb(cs["小口のみ"])), 8)  # 灰
         ws = palette(load("work_status.json"))[0]
         for k in ("デザイナー打合せ開始", "図面確定", "建築確認申請許可済み", "デザイナー打合せ完了", "発注会完了"):
-            self.assertEqual(ws[k], cs["小口のみ"])  # 灰(着工前の4フェーズ)
+            self.assertEqual(ws[k], cs["小口のみ"])  # 灰(着工前の5フェーズ)
         for k in ("着工", "上棟", "大工完了"):
             self.assertEqual(ws[k], cs["商談中"])  # 橙(施工中の3フェーズ)
         self.assertEqual(ws["引き渡し"], cs["OB"])  # 緑

@@ -97,13 +97,17 @@ def simulate(event, latest=None, now=NOW, **settings):
     def run(expr):
         return evaluate(expr, event, event if latest is None else latest, {**PARAMS, **settings}, outputs, now)
 
+    def condition(action):
+        expression, expected = action["expression"]["equals"]
+        return run(expression) is expected
+
     if not all(run(c["expression"]) for c in TRIGGER["conditions"]):
         return "filtered", None
-    if not run(CHECK["expression"]):
+    if not condition(CHECK):
         return "stale", None
     for key in ("Plan", "Effective_date", "Changed_field"):
         outputs[key] = run(STEPS[key]["inputs"])
-    if not run(APPLY["expression"]):
+    if not condition(APPLY):
         return "dryRun", None
     return "merge", json.loads(run(WRITE["parameters"]["parameters/body"]))
 
@@ -148,6 +152,26 @@ class WorkStatusDateSync(unittest.TestCase):
         self.assertEqual({"Plan", "Effective_date", "Changed_field", "Apply_if_enabled"}, set(STEPS))
         self.assertEqual(["Compose"] * 3, [STEPS[k]["type"] for k in ("Plan", "Effective_date", "Changed_field")])
         self.assertEqual(["If"] * 2, [CHECK["type"], APPLY["type"]])
+
+    def test_all_if_actions_have_boolean_object_expressions(self):
+        def conditions(node):
+            if isinstance(node, dict):
+                if node.get("type") == "If":
+                    yield node["expression"]
+                for value in node.values():
+                    yield from conditions(value)
+            elif isinstance(node, list):
+                for value in node:
+                    yield from conditions(value)
+
+        expressions = list(conditions(ACTIONS))
+        self.assertEqual(2, len(expressions))
+        for expression in expressions:
+            self.assertIsInstance(expression, dict)
+            self.assertEqual({"equals"}, set(expression))
+            predicate, expected = expression["equals"]
+            self.assertTrue(predicate.startswith("@and("))
+            self.assertIs(expected, True)
 
     def test_guid_and_conditional_merge(self):
         self.assertNotIn("getbytitle", json.dumps(FLOW).lower())
@@ -215,7 +239,7 @@ class WorkStatusDateSync(unittest.TestCase):
                         if completed and state != "引き渡し":
                             expected = {"WorkStatus": "引き渡し"}
                         elif not completed and state == "引き渡し":
-                            expected = {"CompletedOn": "2027-01-01"}
+                            expected = {"CompletedOn": "2027-01-01T00:00:00Z"}
                         elif start and state in LANES[:5]:
                             expected = {"WorkStatus": "着工"}
                         self.assertEqual(("merge" if expected else "filtered", expected), simulate(work, dryRun=False))
@@ -226,7 +250,7 @@ class WorkStatusDateSync(unittest.TestCase):
     def test_no_reverse_with_manual_drag(self):
         for status in ("着工", "上棟", "大工完了"):
             self.assertEqual(("filtered", None), simulate(row(status, "2026-01-01"), dryRun=False))
-        self.assertEqual(("merge", {"CompletedOn": "2027-01-01"}),
+        self.assertEqual(("merge", {"CompletedOn": "2027-01-01T00:00:00Z"}),
                          simulate(row("引き渡し", "2026-01-01"), dryRun=False))
 
     def test_preserve_historical_completion(self):
@@ -238,9 +262,16 @@ class WorkStatusDateSync(unittest.TestCase):
                 simulate(work, dryRun=False)
 
     def test_midnight_jst(self):
-        for minute, expected in (("14:59", "2026-03-31"), ("15:00", "2026-04-01")):
-            self.assertEqual(("merge", {"CompletedOn": expected}),
-                             simulate(row("引き渡し"), now=f"2026-03-31T{minute}:00Z", dryRun=False))
+        jst = timezone(timedelta(hours=9))
+        for now in ("2026-03-31T14:59:59Z", "2026-03-31T15:00:00Z", NOW):
+            with self.subTest(now=now):
+                result, payload = simulate(row("引き渡し"), now=now, dryRun=False)
+                self.assertEqual("merge", result)
+                stamp = payload["CompletedOn"]
+                self.assertRegex(stamp, r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T00:00:00Z$")
+                saved = datetime.fromisoformat(stamp).astimezone(jst)
+                self.assertEqual(9, saved.hour)
+                self.assertEqual(datetime.fromisoformat(now).astimezone(jst).date(), saved.date())
 
     def test_manual_stages_are_never_write_targets(self):
         self.assertEqual(LANES[1:5] + LANES[6:8], BINDING["preflight"]["manualLanes"])
