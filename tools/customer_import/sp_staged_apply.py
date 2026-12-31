@@ -885,7 +885,7 @@ def execute_gate(args, *, expected_lists=None):
         lists = pin["lists"]
         if (not isinstance(lists, dict) or set(lists) != set(expected_lists)
                 or any(not isinstance(v, str) or not GUID.fullmatch(v)
-                       or v.lower() != expected_lists[k] for k, v in lists.items())):
+                       or v.lower() != expected_lists[k].lower() for k, v in lists.items())):
             raise SafeError("LIST_PIN_INVALID")
     if (not all(isinstance(pin[k], str) for k in ("url", "site_guid", "web_guid"))
             or not GUID.fullmatch(pin["site_guid"]) or not GUID.fullmatch(pin["web_guid"])):

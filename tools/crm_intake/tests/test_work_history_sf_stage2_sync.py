@@ -8,8 +8,10 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
+import urllib.request
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
@@ -222,6 +224,20 @@ class Planning(Fixture):
         self.rules["creates"][0]["customer"] = "X9"
         self.reject("CREATE_INVALID")
 
+    def test_multiple_creates_reserve_ids_and_check_planned_duplicates(self):
+        self.customers.append({"Id": 5, "CustomerId": "X5"})
+        self.sf.append(record("E", "図面確定", completed=""))
+        self.rules["creates"].append({"sf_id": "E", "customer": "X5", "class": "通常"})
+        self.reject("COUNT_LIMIT")
+        with patch.object(s, "MAX_CREATES", 2):
+            self.rules["creates"][1]["customer"] = "X4"
+            self.reject("CREATE_ALREADY_EXISTS")
+            self.rules["creates"][1]["customer"] = "X5"
+            plan = self.plan()
+        self.assertEqual([a["fields"]["WorkId"] for a in plan if a["action"] == "CREATE_WORK"],
+                         ["W00005", "W00006"])
+        self.assertEqual(s.read_csv(self.out / "skipped.csv"), [])
+
     def test_duplicate_work_id(self):
         self.works.append(work(5, 2, WorkId="W00001"))
         self.reject("INVALID_OR_DUPLICATE_KEY")
@@ -269,6 +285,20 @@ class Planning(Fixture):
             self.addCleanup(link.rmdir)
         self.assertEqual(self.invoke(out=link / "out"), 2)
         self.assertFalse((target / "out").exists())
+
+    def test_broken_junction_rejected_before_directory_creation(self):
+        link, target = self.base / "broken", self.base / "target"
+        target.mkdir()
+        if os.name == "nt":
+            subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], check=True, capture_output=True)
+            self.addCleanup(link.rmdir)
+        else:
+            link.symlink_to(target, target_is_directory=True)
+        target.rmdir()
+        self.assertFalse(link.exists())
+        self.assertTrue(os.path.lexists(link))
+        with self.assertRaisesRegex(s.SafeError, "PATH_INVALID"):
+            s.external_path(link / "out", output=True)
 
 
 class Live(Fixture):
@@ -365,6 +395,8 @@ class Live(Fixture):
         self.assertTrue(url.startswith(s.SANDBOX_SITE + "/_api/web/lists(guid'"))
         name = next(k for k, v in s.LIST_IDS.items() if v in url)
         if request.method == "POST":
+            self.assertEqual(request.get_header("Content-type"), "application/json;odata=verbose")
+            self.recycle_request = request
             if self.write("POST", url, {}, request.get_header("If-match")):
                 return self.response({}, 412)
             return self.response({"d": {"Recycle": GUID}})
@@ -374,6 +406,14 @@ class Live(Fixture):
                                         "__metadata": {"etag": self.rest_tag}}})
         self.checks.append((name, url))
         return self.response({"d": {"results": [{"Id": 99}] if self.ref == name and self.writes else []}})
+
+    def test_recycle_content_type_survives_urllib_preprocessing(self):
+        self.assertEqual(self.invoke(*self.approved), 0, self.error)
+        handler = urllib.request.HTTPSHandler()
+        urllib.request.build_opener(urllib.request.ProxyHandler({}), handler)
+        prepared = handler.do_request_(self.recycle_request)
+        self.assertEqual(prepared.get_header("Content-type"), "application/json;odata=verbose")
+        self.assertNotIn("application/x-www-form-urlencoded", dict(prepared.header_items()).values())
 
     def test_full_apply_transport_and_private_journal(self):
         self.assertEqual(self.invoke(*self.approved), 0, self.error)
@@ -450,6 +490,14 @@ class Live(Fixture):
             self.assertEqual(self.invoke(*self.approved), 2, name)
         self.factory.assert_not_called()
         self.assertFalse(self.out.exists())
+
+    def test_expected_list_guids_case_insensitive(self):
+        args = SimpleNamespace(pin=str(self.base / "pin.json"), approval="PO-APPROVED:#294",
+                               pin_sha256=s.sp.digest((self.base / "pin.json").read_bytes()))
+        expected = {name: guid.upper() for name, guid in s.LIST_IDS.items()}
+        lock, pin = s.sp.execute_gate(args, expected_lists=expected)
+        self.assertIs(lock, self.lock)
+        self.assertEqual(pin, self.pin)
 
     def test_site_list_lookup_gates(self):
         for attr in ("bad_site", "wrong_path", "bad_lookup"):

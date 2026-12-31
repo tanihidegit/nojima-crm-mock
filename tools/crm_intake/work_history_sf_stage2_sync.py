@@ -64,7 +64,7 @@ def external_path(value, output=False):
             and not str(path).startswith(("\\\\", "//")),
             "PATH_INVALID")
     for part in (path, *path.parents):
-        require(not part.is_symlink() and not (part.exists() and
+        require(not part.is_symlink() and not (os.path.lexists(part) and
                 getattr(part.lstat(), "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT),
                 "PATH_INVALID")
         if os.name == "nt" and part.name:
@@ -304,9 +304,12 @@ def build_plan(sf, rows, decisions, today):
             updates.append(dict(action=ACTIONS[0], WorkId=wid, id=work["id"], fields=fields, before=work, sf_id=sid))
         else:
             skipped.append(dict(WorkId=wid, reason="UNCHANGED"))
+    # Reserve planned IDs, titles and customers without changing the snapshot used for pairs and skips.
+    reserved = works.copy()
     for rule in creates:
-        fields = create_fields(works, customers, rule, sf, today)
+        fields = create_fields(reserved, customers, rule, sf, today)
         require(rule["sf_id"] not in mapped, "SF_REUSED")
+        reserved[fields["WorkId"]] = fields
         mapped[rule["sf_id"]] = fields["WorkId"]
         additions.append(dict(action=ACTIONS[1], WorkId=fields["WorkId"], fields=fields, sf_id=rule["sf_id"]))
 
@@ -409,6 +412,7 @@ class Transport:
         url = SANDBOX_SITE + "/_api/web/lists(guid'" + LIST_IDS[name] + "')/items" + suffix
         headers = {"Authorization": "Bearer " + self._rest_token, "Accept": "application/json;odata=verbose"}
         if tag:
+            headers["Content-Type"] = "application/json;odata=verbose"
             headers["If-Match"] = etag({"eTag": tag})
         request = urllib.request.Request(url, headers=headers, method="POST" if tag else "GET",
                                          data=b"" if tag else None)
