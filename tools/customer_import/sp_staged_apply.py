@@ -860,7 +860,7 @@ def rollback_run(transport, snapshot, run_id):
             "customer_ids_unique": unique, "lookup_healthy": lookup_ok}
 
 
-def execute_gate(args):
+def execute_gate(args, *, expected_lists=None):
     if os.environ.get("CRM_SANDBOX_LIVE") != LIVE or any(os.environ.get(n) for n in CI_ENV_NAMES):
         raise SafeError("LIVE_GATE_REJECTED")
     if not args.approval or not args.approval.startswith("PO-APPROVED:"):
@@ -876,10 +876,19 @@ def execute_gate(args):
         raise SafeError("PIN_INVALID") from None
     if digest(raw) != args.pin_sha256.lower():
         raise SafeError("PIN_FINGERPRINT_MISMATCH")
-    if not isinstance(pin, dict) or set(pin) != {"url", "site_guid", "web_guid"}:
+    keys = {"url", "site_guid", "web_guid"}
+    if expected_lists is not None:
+        keys.add("lists")
+    if not isinstance(pin, dict) or set(pin) != keys:
         raise SafeError("PIN_INVALID")
-    guid = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
-    if not all(isinstance(pin.get(k), str) for k in pin) or not guid.fullmatch(pin["site_guid"]) or not guid.fullmatch(pin["web_guid"]):
+    if expected_lists is not None:
+        lists = pin["lists"]
+        if (not isinstance(lists, dict) or set(lists) != set(expected_lists)
+                or any(not isinstance(v, str) or not GUID.fullmatch(v)
+                       or v.lower() != expected_lists[k].lower() for k, v in lists.items())):
+            raise SafeError("LIST_PIN_INVALID")
+    if (not all(isinstance(pin[k], str) for k in ("url", "site_guid", "web_guid"))
+            or not GUID.fullmatch(pin["site_guid"]) or not GUID.fullmatch(pin["web_guid"])):
         raise SafeError("PIN_INVALID")
     from tools.loader import site_guard
     try:
