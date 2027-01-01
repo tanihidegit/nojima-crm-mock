@@ -106,3 +106,18 @@ SharePoint のLookup IDを解決してからペットを作成します。
 ```sh
 python -I tools/migration/tests/test_sf_dogrun_to_crm.py
 ```
+
+## 物件 `BuiltAgeBand`（築年帯）旧値一括移行
+
+`builtageband_migration.py` は SharePoint `Properties`（`物件`）リストに残存する `BuiltAgeBand` 旧値（`築2年未満` / `2〜10年` / `10〜20年` / `平成6年以前` 等）を、`provisioning/schema/lists.json`（新 8 区分）および `Flow09`/`Flow10` と同一の `CompletionDate` 基準（PR #340 暦年差）で安全に移行するツールです。
+
+- 既定は **dry-run（書込なし）** で `builtageband_migration_plan.csv` と `builtageband_migration_report.json` を出力します。
+- 保護 2 区分（`未実施` / `要望なし`）および `CompletionDate` 欠損行は常にスキップします（`BuiltYear` へのフォールバックなし）。
+- `--legacy-only` を指定すると、観察済み旧値＋空欄（`CompletionDate` あり）の 691 件相当のみを対象にし、既存 SSOT 値はスキップします。
+- `--apply` 指定時のみ、再読取＋`Modified`/ETag 検証＋上限キャップ（`--max-updates` 既定 50）付きで `BuiltAgeBand` 1 列のみを MERGE 更新します。
+
+手順詳細は [built_age_band_migration_runbook.md](../../docs/flows/built_age_band_migration_runbook.md) を参照してください。
+
+```sh
+python -I tools/migration/tests/test_builtageband_migration.py
+```
