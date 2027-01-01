@@ -1,8 +1,8 @@
 {
   "generator": "tools/views_gen/generate.py",
   "status": "unverified: not applied to or checked against any SharePoint tenant",
-  "schemaSha256": "abb818994f26987a65a0a16a265896182d5d7ebe61c67c517247247d42cafb8e",
-  "specSha256": "a0a4108aa064906ded16e098c3fa1c83158099a1bcc307d28b9ad4f631139094",
+  "schemaSha256": "ca0dc9f70ae206797bed02c6211966810e473ee493485ef8e8045d51e6210f1a",
+  "specSha256": "46f74be3e9317423890b5ca9e7d82566a7424024fc71eff24d54550c698ea7ba",
   "lists": [
     {
       "list": "CustomersV1",
@@ -2577,6 +2577,68 @@
             "threshold": "unverified"
           },
           "status": "unverified: not applied to or checked against any SharePoint tenant"
+        },
+        {
+          "name": "点検予定ボード",
+          "isDefaultCandidate": false,
+          "fields": [
+            "Title",
+            "InspectionId",
+            "PropertyCode",
+            "CustomerCode",
+            "InspectionType",
+            "InspectionStatus",
+            "ScheduledOn",
+            "Inspector"
+          ],
+          "filters": [
+            {
+              "field": "ScheduledOn",
+              "op": "Geq",
+              "value": {
+                "today_offset_days": 0
+              }
+            },
+            {
+              "field": "ScheduledOn",
+              "op": "Leq",
+              "value": {
+                "today_offset_days": 730
+              }
+            },
+            {
+              "field": "InspectionStatus",
+              "op": "Eq",
+              "value": "予定"
+            }
+          ],
+          "groupBy": "InspectionType",
+          "orderBy": [
+            {
+              "field": "ScheduledOn",
+              "ascending": true
+            }
+          ],
+          "rowLimit": 1000,
+          "caml": "<Where><And><And><Geq><FieldRef Name=\"ScheduledOn\"/><Value Type=\"DateTime\"><Today OffsetDays=\"0\"/></Value></Geq><Leq><FieldRef Name=\"ScheduledOn\"/><Value Type=\"DateTime\"><Today OffsetDays=\"730\"/></Value></Leq></And><Eq><FieldRef Name=\"InspectionStatus\"/><Value Type=\"Text\">予定</Value></Eq></And></Where><GroupBy Collapse=\"TRUE\" GroupLimit=\"30\"><FieldRef Name=\"InspectionType\"/></GroupBy><OrderBy><FieldRef Name=\"ScheduledOn\"/></OrderBy>",
+          "specStatus": "PROPOSED",
+          "safety": {
+            "firstFilterField": "ScheduledOn",
+            "firstFilterIndexed": true,
+            "firstFilterOpIndexable": true,
+            "orderByIndexed": {
+              "ScheduledOn": true
+            },
+            "groupByIndexed": true,
+            "lookupColumnsInView": 0,
+            "lookupColumnLimit": 12,
+            "notes": [],
+            "threshold": "unverified"
+          },
+          "status": "unverified: not applied to or checked against any SharePoint tenant",
+          "viewType": "board",
+          "isPublic": true,
+          "viewFormatting": "view_formatting/PropertyInspection.InspectionBoard.board.json"
         }
       ]
     }
@@ -2679,6 +2741,13 @@
       "file": "view_formatting/Opportunities.SalesPhaseBoard.board.json",
       "list": "Opportunities",
       "appliesToView": "営業フェーズ別ボード",
+      "kind": "board",
+      "status": "unverified: not applied to or checked against any SharePoint tenant"
+    },
+    {
+      "file": "view_formatting/PropertyInspection.InspectionBoard.board.json",
+      "list": "PropertyInspection",
+      "appliesToView": "点検予定ボード",
       "kind": "board",
       "status": "unverified: not applied to or checked against any SharePoint tenant"
     },

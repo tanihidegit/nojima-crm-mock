@@ -27,7 +27,7 @@ ROOT = Path(__file__).resolve().parents[2]
 # スキーマを意図して変更したら、独立レビューのうえここを更新する。P1 の顧客既定値と
 # 自動採番、および Salesforce 取込追跡（CustomersV1.SalesforceId/Email・CustomerImportLedger 拡張）は
 # HIGH 領域であり、この pin 更新は独立レビューを受ける PR 内の変更である。
-EXPECTED_CONTRACT_HASH = "a47a7e4d2bc7552a0aab39214b3675dc7a3b8d3e27d542c045b98b64343a3ea1"
+EXPECTED_CONTRACT_HASH = "0f26892034028cf966b42f7145e528542a6dc2d62a01a9f89aac8bfef98ad7ad"
 SAMPLE_FILES = ("customers.csv", "properties.csv", "work_history.csv")
 DEFAULT_SAMPLE_ROWS = 30
 REQUIRED_DOCS = (

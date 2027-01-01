@@ -213,7 +213,7 @@ class GeneratorTests(Base):
     def test_deterministic_and_valid(self):
         self.assertEqual(self.files, generate.generate(inputs()))
         self.assertEqual([], validate.validate_generated(self.files, self.lists))
-        self.assertEqual(16, len(self.files))
+        self.assertEqual(17, len(self.files))
 
     def test_payments_default_view_and_outstanding_filter(self):
         by = {e["list"]: e["views"] for e in self.views["lists"]}["Payments"]
@@ -290,6 +290,51 @@ class GeneratorTests(Base):
         text = json.dumps(doc, ensure_ascii=False)
         for ref in ("[$CustomerCode]", "[$PropertyCode]", "[$ScheduledOn]", "[$Status]", "[$Title]"):
             self.assertIn(ref, text)
+
+    def test_property_inspection_board_view_and_threshold_safety(self):
+        views = {entry["list"]: entry["views"] for entry in self.views["lists"]}["PropertyInspection"]
+        board = next(v for v in views if v["name"] == "点検予定ボード")
+        self.assertFalse(board["isDefaultCandidate"])
+        self.assertEqual("board", board["viewType"])
+        self.assertTrue(board["isPublic"])
+        self.assertEqual("InspectionType", board["groupBy"])
+        self.assertEqual(1000, board["rowLimit"])
+        self.assertEqual([
+            {"field": "ScheduledOn", "op": "Geq", "value": {"today_offset_days": 0}},
+            {"field": "ScheduledOn", "op": "Leq", "value": {"today_offset_days": 730}},
+            {"field": "InspectionStatus", "op": "Eq", "value": "予定"},
+        ], board["filters"])
+        self.assertEqual([{"field": "ScheduledOn", "ascending": True}], board["orderBy"])
+        self.assertEqual("ScheduledOn", board["safety"]["firstFilterField"])
+        self.assertTrue(board["safety"]["firstFilterIndexed"])
+        self.assertTrue(board["safety"]["firstFilterOpIndexable"])
+        self.assertEqual({"ScheduledOn": True}, board["safety"]["orderByIndexed"])
+        self.assertTrue(board["safety"]["groupByIndexed"])
+        self.assertEqual(0, board["safety"]["lookupColumnsInView"])
+        self.assertEqual([], board["safety"]["notes"])
+        self.assertNotIn("<Neq", board["caml"])
+        self.assertNotIn("<Or>", board["caml"])
+        query = ET.fromstring(f"<Query>{board['caml']}</Query>")
+        self.assertEqual(["Where", "GroupBy", "OrderBy"], [node.tag for node in query])
+        self.assertIn('<Today OffsetDays="0"/>', board["caml"])
+        self.assertIn('<Today OffsetDays="730"/>', board["caml"])
+        self.assertIn('<Eq><FieldRef Name="InspectionStatus"/><Value Type="Text">予定</Value></Eq>', board["caml"])
+        self.assertIn('<GroupBy Collapse="TRUE" GroupLimit="30"><FieldRef Name="InspectionType"/></GroupBy>', board["caml"])
+        self.assertIn('<OrderBy><FieldRef Name="ScheduledOn"/></OrderBy>', board["caml"])
+        self.assertEqual("view_formatting/PropertyInspection.InspectionBoard.board.json", board["viewFormatting"])
+        for col in ("Title", "InspectionId", "PropertyCode", "CustomerCode", "InspectionType", "InspectionStatus", "ScheduledOn", "Inspector"):
+            self.assertIn(col, board["fields"])
+        doc = self.vfmt("PropertyInspection.InspectionBoard.board.json")
+        self.assertEqual(generate.BOARD_SCHEMA_URL, doc["$schema"])
+        self.assertFalse(doc["hideSelection"])
+        self.assertEqual([], validate.validate_board_format("pi.json", doc, self.lists, "PropertyInspection", board["fields"]))
+        text = json.dumps(doc, ensure_ascii=False)
+        for ref in ("[$Title]", "[$InspectionId]", "[$PropertyCode]", "[$CustomerCode]", "[$ScheduledOn]", "[$InspectionStatus]", "[$Inspector]"):
+            self.assertIn(ref, text)
+        bad_doc = copy.deepcopy(doc)
+        bad_doc["formatter"]["children"][1]["children"].append({"elmType": "div", "txtContent": "[$ResultNote]"})
+        self.assertTrue(any("not present in target view fields" in e
+                            for e in validate.validate_board_format("pi.json", bad_doc, self.lists, "PropertyInspection", board["fields"])))
 
     def test_or_filter_and_relative_date_caml(self):
         wh = next(e for e in self.views["lists"] if e["list"] == "WorkHistory")["views"]
@@ -371,7 +416,7 @@ class GeneratorTests(Base):
             "Vendors": ["業者一覧", "有効業者一覧", "業者区分別", "工種区分ボード"],
             "SubcontractAssignments": ["協力業者割当一覧", "工種別割当", "物件別割当"],
             "PropertyEquipment": ["設備メーカー仕様一覧", "設備区分別"],
-            "PropertyInspection": ["点検記録一覧", "点検種別別"],
+            "PropertyInspection": ["点検記録一覧", "点検種別別", "点検予定ボード"],
         }
         for lname, names in expected.items():
             self.assertEqual(names, [v["name"] for v in by[lname]])
@@ -1595,7 +1640,7 @@ class CliTests(Base):
         import tempfile
         with tempfile.TemporaryDirectory() as d:
             out = Path(d)
-            self.assertEqual(16, len(generate.check_outputs(self.files, out)))  # missing => differ
+            self.assertEqual(17, len(generate.check_outputs(self.files, out)))  # missing => differ
             generate.write_outputs(self.files, out)
             self.assertEqual([], generate.check_outputs(self.files, out))
             (out / "views.json").write_text("{}", encoding="utf-8")

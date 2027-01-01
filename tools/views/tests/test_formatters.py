@@ -165,14 +165,14 @@ class FormatterTests(unittest.TestCase):
                     self.assertNotIn(key, doc)
                 self.assertNotIn(Path(name).stem, names)
                 self.assertNotIn(name, existing_files)
-        # views.json は既存28件に新規5リストのビュー12件と Vendors 工種区分ボードを追加・列書式10件・ボード書式4件
+        # views.json は既存28件に新規5リストのビュー12件、Vendors工種区分ボード、PropertyInspection点検予定ボードを追加・列書式10件・ボード書式6件
         self.assertEqual(len(VIEWS["columnFormatting"]), 10)
         after_service_formatter = next(
             item for item in VIEWS["columnFormatting"]
             if item["list"] == "AfterService" and item["appliesToColumn"] == "AfterServiceId"
         )
         self.assertEqual("column_formatting/AfterService.AfterServiceId.column.json", after_service_formatter["file"])
-        self.assertEqual(len(VIEWS.get("viewFormatting", [])), 5)
+        self.assertEqual(len(VIEWS.get("viewFormatting", [])), 6)
         self.assertIn("要補完Payments", names)
         # 45 + 「全件表示(アーカイブ含む)」(WorkHistory/Opportunities同名のため集合では1件) + 「引渡し年度別」
         self.assertEqual(len(names), 47)

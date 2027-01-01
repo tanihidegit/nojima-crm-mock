@@ -4250,7 +4250,7 @@
           "displayName": "予定日",
           "type": "DateTime",
           "required": false,
-          "indexed": false,
+          "indexed": true,
           "unique": false,
           "choices": [],
           "lookupList": null,

@@ -47,6 +47,53 @@
         }
       ],
       "rowLimit": 100
+    },
+    {
+      "name": "点検予定ボード",
+      "status": "PROPOSED",
+      "purpose": "点検記録の予定案件を点検種別(InspectionType)のレーンで確認するボード。6,452件超の5,000件ビュー閾値対策として、索引列 ScheduledOn の今後2年以内(今日〜+730日)を先頭フィルターに置き、InspectionStatus = 予定 で絞り込む。",
+      "fields": [
+        "Title",
+        "InspectionId",
+        "PropertyCode",
+        "CustomerCode",
+        "InspectionType",
+        "InspectionStatus",
+        "ScheduledOn",
+        "Inspector"
+      ],
+      "filters": [
+        {
+          "field": "ScheduledOn",
+          "op": "Geq",
+          "value": {
+            "today_offset_days": 0
+          }
+        },
+        {
+          "field": "ScheduledOn",
+          "op": "Leq",
+          "value": {
+            "today_offset_days": 730
+          }
+        },
+        {
+          "field": "InspectionStatus",
+          "op": "Eq",
+          "value": "予定"
+        }
+      ],
+      "groupBy": "InspectionType",
+      "orderBy": [
+        {
+          "field": "ScheduledOn",
+          "ascending": true
+        }
+      ],
+      "rowLimit": 1000,
+      "viewType": "board",
+      "isPublic": true,
+      "note": "SharePoint 5,000件ビュー閾値対策: InspectionStatus=予定 のみでは6,449件で閾値超過するため、索引列 ScheduledOn (今日〜+730日) を先頭フィルターに指定。過去分や2年超の予定は「点検記録一覧」で物件ID等の索引列フィルターと併用して確認する。実機モダンKanbanボードでViewQueryをREST更新する際は、レーン設定(InspectionType)をViewData側で保持しViewQueryはWhere+OrderByのみとする運用も可。"
     }
   ]
 }

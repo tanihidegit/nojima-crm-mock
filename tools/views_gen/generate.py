@@ -739,6 +739,31 @@ def build_view_formats(inputs, overrides=None):
             },
         }
         meta["AfterService.InspectionBoard.board.json"] = ("AfterService", "点検予定ボード", "board")
+
+    insp_spec = inputs["specs"].get("PropertyInspection", {})
+    insp_boards = {v["name"] for v in insp_spec.get("views", []) if v.get("viewType") == "board"}
+    if "PropertyInspection" in lists and "点検予定ボード" in insp_boards:
+        docs["PropertyInspection.InspectionBoard.board.json"] = {
+            "$schema": BOARD_SCHEMA_URL,
+            "hideSelection": False,
+            "formatter": {
+                "elmType": "div",
+                "attributes": {"class": "sp-card-container"},
+                "children": [
+                    _board_default_click_button(),
+                    _board_card_body([
+                        _board_title_row(),
+                        _board_meta_row("点検ID: ", "[$InspectionId]"),
+                        _board_meta_row("物件ID: ", "[$PropertyCode]"),
+                        _board_meta_row("顧客ID: ", "[$CustomerCode]"),
+                        _board_meta_row("予定日: ", "[$ScheduledOn]", is_date=True),
+                        _board_meta_row("実施状況: ", "[$InspectionStatus]"),
+                        _board_meta_row("点検担当: ", "[$Inspector]"),
+                    ]),
+                ],
+            },
+        }
+        meta["PropertyInspection.InspectionBoard.board.json"] = ("PropertyInspection", "点検予定ボード", "board")
     return docs, meta
 
 
