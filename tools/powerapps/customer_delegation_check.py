@@ -71,6 +71,28 @@ FORBIDDEN_IN_GALLERY_ITEMS = (
 )
 
 
+def extract_salesrep_prefix(staff_name: str) -> str:
+    """Power Fx equivalent of First(Split(Trim(Substitute(担当者名, '　', ' ')), ' ')).Value."""
+    normalized = " ".join((staff_name or "").replace("\u3000", " ").split())
+    if not normalized:
+        return ""
+    return normalized.split(" ", 1)[0]
+
+
+def matches_salesrep_filter(selected_value: Optional[str], customer_sales_rep: Optional[str]) -> bool:
+    """Evaluate the Screen1 ddFilterSalesRep predicate offline for verification tests."""
+    val = (selected_value or "").strip()
+    if not val or val == "すべて":
+        return True
+    prefix = extract_salesrep_prefix(val)
+    if not prefix:
+        return True
+    rep = (customer_sales_rep or "").strip()
+    if not rep:
+        return False
+    return rep.lower().startswith(prefix.lower())
+
+
 def extract_control_block(source: str, control_header: str) -> Optional[str]:
     idx = source.find(control_header)
     if idx < 0:
@@ -156,7 +178,11 @@ def check(yaml_text: str, schema: dict) -> List[Dict[str, str]]:
             ("Choices('顧客V1(検証用)'.顧客ステータス)", "MISSING_STATUS_CHOICES"),
             ('SortByColumns(社内担当者マスタ, "SortOrder", SortOrder.Ascending, "ID", SortOrder.Ascending)', "MISSING_STAFF_CACHE"),
             ("Filter(colStaffMasterCache, 有効 = true)", "MISSING_STAFF_ACTIVE_LOCAL_FILTER"),
-            ("{ Value: 担当者名 }", "MISSING_STAFF_VALUE_PROJECTION"),
+            ('{ Value: "すべて", MatchPrefix: "" }', "MISSING_STAFF_ALL_MATCH_PREFIX"),
+            (
+                '{ Value: 担当者名, MatchPrefix: First(Split(Trim(Substitute(担当者名, "　", " ")), " ")).Value }',
+                "MISSING_STAFF_MATCH_PREFIX_FORMULA",
+            ),
         ):
             if req not in on_visible:
                 fail(code, f"Screen1.OnVisible missing required expression: {req}")
@@ -176,14 +202,28 @@ def check(yaml_text: str, schema: dict) -> List[Dict[str, str]]:
         for token, code in FORBIDDEN_IN_GALLERY_ITEMS:
             if token in items:
                 fail(code, f"galCustomers.Items must not contain {token}")
+        if re.search(r"\bSplit\s*\(", items):
+            fail("NON_DELEGABLE_SPLIT", "galCustomers.Items must not call Split() inside Filter; precompute MatchPrefix in Screen1.OnVisible")
+        if re.search(r"\bFirst\s*\(", items):
+            fail("NON_DELEGABLE_FIRST", "galCustomers.Items must not call First() inside Filter; precompute MatchPrefix in Screen1.OnVisible")
+        if re.search(r"\bWith\s*\(", items):
+            fail("WITH_BREAKS_PAGING", "galCustomers.Items must not wrap SharePoint query in With(), which breaks Gallery incremental loading")
         if re.search(r"\bin\b", items):
             fail("NON_DELEGABLE_IN_OPERATOR", "galCustomers.Items must not use non-delegable 'in' operator")
         if re.search(r"\bID\s*[<>]", items):
             fail("NON_DELEGABLE_ID_RANGE", "SharePoint built-in ID does not support delegable > or < comparison")
 
+        if re.search(r"担当営業\s*=\s*ddFilterSalesRep\.Selected\.Value", items):
+            fail(
+                "EXACT_SALESREP_MATCH_MISMATCH",
+                "galCustomers.Items must not exact-match 担当営業 = ddFilterSalesRep.Selected.Value "
+                "(full name in master vs surname-only SalesRep yields ~0 hits); use StartsWith(担当営業, ddFilterSalesRep.Selected.MatchPrefix)",
+            )
+
         required_item_clauses = (
             ("Filter(\n'顧客V1(検証用)',", "MISSING_CUSTOMERS_FILTER"),
-            ('担当営業 = ddFilterSalesRep.Selected.Value', "MISSING_SALESREP_FILTER"),
+            ("IsBlank(ddFilterSalesRep.Selected.MatchPrefix)", "MISSING_SALESREP_BLANK_GUARD"),
+            ("StartsWith(担当営業, ddFilterSalesRep.Selected.MatchPrefix)", "MISSING_SALESREP_FILTER"),
             ('事業区分.Value = ddFilterDivision.Selected.Value', "MISSING_DIVISION_FILTER"),
             ('顧客ステータス.Value = ddFilterStatus.Selected.Value', "MISSING_STATUS_FILTER"),
             ("StartsWith(顧客ID, Trim(txtCustomerSearch.Text))", "MISSING_SEARCH_CUSTOMER_ID"),
@@ -229,6 +269,12 @@ def check(yaml_text: str, schema: dict) -> List[Dict[str, str]]:
             on_change = extract_property(block, "OnChange") or ""
             if "Set(varSelectedPropertyId, Blank())" not in on_change:
                 fail("MISSING_DROPDOWN_ONCHANGE", f"{header.strip()} OnChange must clear varSelectedPropertyId")
+            if header.strip().startswith("ddFilterSalesRep "):
+                if extract_property(block, "Value") != '="Value"':
+                    fail(
+                        "MISSING_SALESREP_DISPLAY_VALUE",
+                        'ddFilterSalesRep must set Value: ="Value" to display full 担当者名 from multi-column colFilterSalesReps',
+                    )
 
     # 6. Verify clear buttons reset search + all 3 filters
     for btn_header in ("    btnClearAll As button:", "    btnClearSearch As button:"):

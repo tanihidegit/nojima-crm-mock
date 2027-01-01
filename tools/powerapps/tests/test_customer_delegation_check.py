@@ -1,5 +1,6 @@
-"""Offline tests and mutation checks for the Screen1 customer delegation proposal (P0#3)."""
+"""Offline tests and mutation checks for the Screen1 customer delegation proposal (P0#3 / P1-2)."""
 import copy
+import difflib
 import json
 import sys
 import unittest
@@ -37,9 +38,26 @@ class CustomerDelegationCheckTests(unittest.TestCase):
         patch_text = checker.DEFAULT_PATCH.read_text(encoding="utf-8")
         self.assertIn("-        Items: =FirstN(", patch_text)
         self.assertIn("+            =SortByColumns(", patch_text)
+        self.assertIn("StartsWith(担当営業, ddFilterSalesRep.Selected.MatchPrefix)", patch_text)
+        self.assertIn('Value: ="Value"', patch_text)
+
+        # Verify patch stays exactly synchronized with baseline -> proposal diff
+        expected_diff = list(
+            difflib.unified_diff(
+                PUBLISHED_BASELINE.read_text(encoding="utf-8-sig").splitlines(),
+                PROPOSAL_YAML.splitlines(),
+                fromfile="a/docs/powerapps/contract_v1/Screen1.published-20261229.fx.yaml",
+                tofile="b/docs/powerapps/customer_delegation_v1/Screen1.delegation-proposal.fx.yaml",
+                lineterm="",
+            )
+        )
+        self.assertEqual(expected_diff, patch_text.splitlines())
+
         doc_text = DESIGN_DOC.read_text(encoding="utf-8")
         self.assertIn("Screen1.delegation-proposal.fx.yaml", doc_text)
         self.assertIn("App Checker", doc_text)
+        self.assertIn("MatchPrefix", doc_text)
+        self.assertIn("INTERNAL_STAFF_MASTER_SALESREP_SYNC_RUNBOOK.md", doc_text)
 
     def test_reintroducing_firstn_is_rejected(self):
         mutated = PROPOSAL_YAML.replace("=SortByColumns(", "=FirstN(SortByColumns(", 1)
@@ -62,8 +80,8 @@ class CustomerDelegationCheckTests(unittest.TestCase):
 
     def test_non_delegable_id_range_and_countrows_are_rejected(self):
         mutated_id = PROPOSAL_YAML.replace(
-            '担当営業 = ddFilterSalesRep.Selected.Value',
-            '担当営業 = ddFilterSalesRep.Selected.Value && ID > varCursorId',
+            "StartsWith(担当営業, ddFilterSalesRep.Selected.MatchPrefix)",
+            "StartsWith(担当営業, ddFilterSalesRep.Selected.MatchPrefix) && ID > varCursorId",
             1,
         )
         self.assertIn("NON_DELEGABLE_ID_RANGE", _codes(mutated_id))
@@ -105,6 +123,78 @@ class CustomerDelegationCheckTests(unittest.TestCase):
     def test_missing_filter_reset_is_rejected(self):
         mutated = PROPOSAL_YAML.replace("Reset(ddFilterSalesRep); ", "", 1)
         self.assertIn("INCOMPLETE_FILTER_RESET", _codes(mutated))
+
+    def test_exact_salesrep_match_regression_is_rejected(self):
+        mutated = PROPOSAL_YAML.replace(
+            "IsBlank(ddFilterSalesRep.Selected.MatchPrefix) || StartsWith(担当営業, ddFilterSalesRep.Selected.MatchPrefix)",
+            "担当営業 = ddFilterSalesRep.Selected.Value",
+            1,
+        )
+        found = _codes(mutated)
+        self.assertIn("EXACT_SALESREP_MATCH_MISMATCH", found)
+        self.assertIn("MISSING_SALESREP_FILTER", found)
+
+    def test_inline_first_split_in_gallery_items_is_rejected_for_delegation(self):
+        mutated = PROPOSAL_YAML.replace(
+            "StartsWith(担当営業, ddFilterSalesRep.Selected.MatchPrefix)",
+            'StartsWith(担当営業, First(Split(ddFilterSalesRep.Selected.Value, " ")).Value)',
+            1,
+        )
+        found = _codes(mutated)
+        self.assertIn("NON_DELEGABLE_SPLIT", found)
+        self.assertIn("NON_DELEGABLE_FIRST", found)
+
+    def test_wrapping_gallery_items_in_with_is_rejected(self):
+        mutated = PROPOSAL_YAML.replace(
+            "=SortByColumns(",
+            "=With({_p: ddFilterSalesRep.Selected.MatchPrefix}, SortByColumns(",
+            1,
+        )
+        found = _codes(mutated)
+        self.assertIn("WITH_BREAKS_PAGING", found)
+        self.assertIn("ITEMS_NOT_DIRECT_SORTBYCOLUMNS", found)
+
+    def test_missing_fullwidth_space_normalization_in_onvisible_is_rejected(self):
+        mutated = PROPOSAL_YAML.replace(
+            'MatchPrefix: First(Split(Trim(Substitute(担当者名, "　", " ")), " ")).Value',
+            'MatchPrefix: First(Split(担当者名, " ")).Value',
+            1,
+        )
+        self.assertIn("MISSING_STAFF_MATCH_PREFIX_FORMULA", _codes(mutated))
+
+    def test_missing_salesrep_dropdown_display_value_is_rejected(self):
+        mutated = PROPOSAL_YAML.replace('        Value: ="Value"\n', "", 1)
+        self.assertIn("MISSING_SALESREP_DISPLAY_VALUE", _codes(mutated))
+
+    def test_salesrep_notation_mismatch_matching_semantics(self):
+        # Full name (half-width space) in master -> surname-only and full-name SalesRep both match
+        self.assertEqual("若宮", checker.extract_salesrep_prefix("若宮 兼太郎"))
+        self.assertTrue(checker.matches_salesrep_filter("若宮 兼太郎", "若宮"))
+        self.assertTrue(checker.matches_salesrep_filter("若宮 兼太郎", "若宮 兼太郎"))
+        self.assertTrue(checker.matches_salesrep_filter("若宮 兼太郎", "若宮　兼太郎"))
+        self.assertFalse(checker.matches_salesrep_filter("若宮 兼太郎", "友井"))
+        self.assertFalse(checker.matches_salesrep_filter("若宮 兼太郎", ""))
+        self.assertFalse(checker.matches_salesrep_filter("若宮 兼太郎", None))
+
+        # Full name with full-width space (U+3000) and surrounding spaces
+        self.assertEqual("友井", checker.extract_salesrep_prefix("友井　裕介"))
+        self.assertTrue(checker.matches_salesrep_filter("友井　裕介", "友井"))
+        self.assertEqual("柏原", checker.extract_salesrep_prefix("　柏原  太郎 "))
+        self.assertTrue(checker.matches_salesrep_filter("　柏原  太郎 ", "柏原"))
+        self.assertFalse(checker.matches_salesrep_filter("　柏原  太郎 ", "若宮"))
+
+        # Surname-only / role entries (including previously unregistered staff)
+        for rep in ("坂下", "村井", "板澤", "村椿", "水上", "部長"):
+            self.assertEqual(rep, checker.extract_salesrep_prefix(rep))
+            self.assertTrue(checker.matches_salesrep_filter(rep, rep))
+        self.assertFalse(checker.matches_salesrep_filter("村井", "村椿"))
+        self.assertFalse(checker.matches_salesrep_filter("村椿", "村井"))
+
+        # "すべて" / Blank matches all records including empty SalesRep
+        self.assertTrue(checker.matches_salesrep_filter("すべて", "若宮"))
+        self.assertTrue(checker.matches_salesrep_filter("すべて", ""))
+        self.assertTrue(checker.matches_salesrep_filter("", ""))
+        self.assertTrue(checker.matches_salesrep_filter(None, "坂下"))
 
 
 if __name__ == "__main__":

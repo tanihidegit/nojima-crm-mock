@@ -71,7 +71,7 @@ FirstN(
 | `顧客ID` | `CustomerId` | Text（必須・一意） | `true` | `StartsWith`, `=`, `SortByColumns` | 検索・昇順ソートキー |
 | `タイトル` | `Title` | Text（必須） | 標準列（※5,000件超前に索引確認） | `StartsWith`, `=` | 顧客名検索 |
 | `顧客名(正規化)` | `NameNormalized` | Text | `true` | `StartsWith`, `=` | 顧客名検索（新規顧客フォールバック含む） |
-| `担当営業` | `SalesRep` | Text | `true` | `=`, `StartsWith` | サーバー側フィルタ（`ddFilterSalesRep`） |
+| `担当営業` | `SalesRep` | Text | `true` | `StartsWith`, `=` | サーバー側フィルタ（`ddFilterSalesRep`、姓前方一致） |
 | `事業区分` | `BusinessDivision` | Choice | `true` | `.Value = ...` | サーバー側フィルタ（`ddFilterDivision`） |
 | `顧客ステータス` | `CustomerStatus` | Choice | `true` | `.Value = ...` | サーバー側フィルタ（`ddFilterStatus`） |
 | `ID` | `ID` | Counter（主キー） | `true` | **`=` のみ（`>`, `<` は非委任）** | `galCustomers.Default` の `LookUp(..., ID = ...)` |
@@ -98,37 +98,47 @@ ClearCollect(
     colStaffMasterCache,
     SortByColumns(社内担当者マスタ, "SortOrder", SortOrder.Ascending, "ID", SortOrder.Ascending)
 );
-ClearCollect(colFilterSalesReps, { Value: "すべて" });
+ClearCollect(colFilterSalesReps, { Value: "すべて", MatchPrefix: "" });
 Collect(
     colFilterSalesReps,
-    ForAll(Filter(colStaffMasterCache, 有効 = true), { Value: 担当者名 })
+    ForAll(
+        Filter(colStaffMasterCache, 有効 = true),
+        {
+            Value: 担当者名,
+            MatchPrefix: First(Split(Trim(Substitute(担当者名, "　", " ")), " ")).Value
+        }
+    )
 )
 ```
 
 **設計判断の根拠**:
 - **`担当営業` に `Distinct('顧客V1(検証用)', 担当営業)` を使わない理由**: `Distinct` は SharePoint で非委任であり、委任警告が発生するうえ先頭 2,000 件しか走査できない。すでにアプリ接続済みの `社内担当者マスタ`（数十名規模）をソースとする。
 - **`社内担当者マスタ` を 2 段階取得する理由**: `Filter(社内担当者マスタ, 有効 = true)` を SharePoint へ直接実行すると Boolean 列の委任警告が発生する（`docs/home/SANDBOX_INTERNAL_STAFF_MASTER_UPDATE.md` L110 参照）。先に `SortByColumns(社内担当者マスタ, "SortOrder", ..., "ID", ...)` で全件（数十件）をローカルコレクション `colStaffMasterCache` へ `ClearCollect` し、メモリ上で `Filter(colStaffMasterCache, 有効 = true)` することで **委任警告 0 件** を実現する。
-- **`ForAll(..., { Value: 担当者名 })` を使う理由**: Power Apps のオーサリング版差異による `Distinct` 出力列名（`Result` vs `Value`）の不整合を避け、必ず単一列 `{ Value: Text }` に統一するため。
+- **`ForAll(..., { Value: 担当者名, MatchPrefix: First(Split(Trim(Substitute(担当者名, "　", " ")), " ")).Value })` を使う理由（P1-2 表記不一致・委任両立設計）**:
+  - **表記不一致の解消**: `社内担当者マスタ.担当者名` はフルネーム（例: `若宮 兼太郎`・`友井 裕介`、全角スペース区切り混在あり）である一方、`顧客V1.SalesRep` の実データは姓のみ（例: `若宮`・`友井`・`部長`・`柏原`・`坂下`）が大半を占める。当初案の完全一致（`担当営業 = ddFilterSalesRep.Selected.Value`）ではほぼ全件 0 ヒットになるため、**姓（空白区切り先頭トークン）による `StartsWith` 前方一致**へ変更する。
+  - **全角スペース・前後空白の吸収**: `Substitute(担当者名, "　", " ")` で全角スペースを半角へ正規化し、`Trim(...)` で前後・連続空白を除去してから `First(Split(..., " ")).Value` を取得する。これにより「若宮 兼太郎」「若宮　兼太郎」「坂下」「部長」のいずれも正しい前方一致キー（`若宮` / `坂下` / `部長`）へ正規化される（先頭空白による空文字化＝全件誤ヒットも防止）。
+  - **委任警告 0 件とインクリメンタル読込の両立**: SharePoint 向け `Filter('顧客V1(検証用)', StartsWith(担当営業, First(Split(...)).Value))` のように `Filter` 述語内へ `First` / `Split` を直接記述すると、Power Apps で非委任警告が発生する。また `galCustomers.Items` 全体を `With(...)` でラップすると Gallery 標準の 100 件単位インクリメンタル読込が阻害される。ローカルコレクション `colFilterSalesReps` 構築時（`Screen1.OnVisible`）に `MatchPrefix` を事前計算し、ドロップダウン `ddFilterSalesRep` に `Value: ="Value"`（表示列をフルネームに固定）を設定することで、`Filter` 側は純粋なスカラー参照 `StartsWith(担当営業, ddFilterSalesRep.Selected.MatchPrefix)` となり、**委任警告 0 件＋2,000 件超ページング＋表記不一致解消**を同時に満たす。
+  - **既知のトレードオフと将来整備**: 同姓担当者（例: `佐藤 太郎` と `佐藤 花子`）や片方の姓が他方の接頭辞となるケース（例: `林` と `林田`）は、`顧客V1.SalesRep` 側が姓のみ保持である限り `StartsWith` で同姓／接頭辞側がまとめて抽出される。将来的に `顧客V1.SalesRep` をフルネームまたは `InternalStaffMaster` 参照（Lookup）へ正規化した後は完全一致へ移行可能。
 - **`事業区分` / `顧客ステータス` に `Choices(...)` を使う理由**:
   - `Choices('顧客V1(検証用)'.事業区分)` は Choice 列のメタデータを直接読むため委任警告 0 件。
   - PR #361（`06c3c9a`）でスキーマ正本が `["野島建設", "ドッグラン", "Nw"]` へ改称された過渡期においても、接続先 SharePoint の実定義（改称前 `建設`/`ドッグラン`/`建設・ドッグラン`、改称後 `野島建設`/`ドッグラン`/`Nw`）へ自動追従し、ハードコードによる選択肢ドリフトを防ぐ。
 - **既存データに関する運用前提・注意事項**:
   1. `DOGRUN_MIGRATION_SUMMARY_20261229.md` のとおり、sandbox の既存顧客 2,484 件のうち 2,180 件は `BusinessDivision` が未設定（空）である。`ddFilterDivision = "すべて"` のときは空値を含む全 2,484 件が返却される。特定区分を選択した場合はその区分が設定済みの項目のみ抽出される（既存 2,180 件への一括設定は別データ整備タスク）。
-  2. `SANDBOX_INTERNAL_STAFF_MASTER_UPDATE.md` L114 のとおり、sandbox の `社内担当者マスタ` には検証サンプル 5 名が投入されている。実運用で `ddFilterSalesRep` が期待どおりヒットするよう、実担当者への差し替え（`担当者名` と `顧客V1.担当営業` の表記一致）を運用前提とする。
-  3. （関連観察・本 PR 対象外）`Screen1` のペットタブ表示条件（L139, L1640 等）は現行 `"ドッグラン" || "建設・ドッグラン"` を参照している。sandbox へ PR #361 の選択肢名称変更（`"Nw"`）を実適用する際は、ペットタブ条件も `"Nw"` 対応へ追従する別タスクを起票すること。
+  2. `顧客V1.SalesRep` には `坂下`（131件）・`村井`（70件）・`板澤`（53件）・`村椿`（33件）・`水上`（33件）など、`社内担当者マスタ` に未登録の担当者が存在する。これらをドロップダウン候補へ含めるため、専用データ移行ツール [`tools/migration/sync_internal_staff_from_salesrep.py`](../../tools/migration/sync_internal_staff_from_salesrep.py) および運用手順書 [`INTERNAL_STAFF_MASTER_SALESREP_SYNC_RUNBOOK.md`](INTERNAL_STAFF_MASTER_SALESREP_SYNC_RUNBOOK.md) に従い、実機反映前に未登録担当者の登録を実施する（なお `InternalStaffMaster` のスキーマ `provisioning/schema/lists.json` 自体の変更は**不要**）。
+  3. （関連観察・PR #370 にて対応済み）`Screen1` のペットタブ表示条件は PR #370（`af2b71e`）で `"Nw"` へ追従済み。
 
 #### (2) サーバー側フィルタ式の構造（委任安全パターン）
 
 各フィルタ条件は以下の形式で記述する。
 
 ```powerfx
-(IsBlank(ddFilterSalesRep.Selected.Value) || ddFilterSalesRep.Selected.Value = "すべて" || 担当営業 = ddFilterSalesRep.Selected.Value)
+(IsBlank(ddFilterSalesRep.Selected.Value) || ddFilterSalesRep.Selected.Value = "すべて" || IsBlank(ddFilterSalesRep.Selected.MatchPrefix) || StartsWith(担当営業, ddFilterSalesRep.Selected.MatchPrefix))
 && (IsBlank(ddFilterDivision.Selected.Value) || ddFilterDivision.Selected.Value = "すべて" || 事業区分.Value = ddFilterDivision.Selected.Value)
 && (IsBlank(ddFilterStatus.Selected.Value) || ddFilterStatus.Selected.Value = "すべて" || 顧客ステータス.Value = ddFilterStatus.Selected.Value)
 ```
 
-- `IsBlank(ddFilter*.Selected.Value)` および `ddFilter*.Selected.Value = "すべて"` は SharePoint 列を参照しないローカル式のため、クエリ送信前に定数評価され **委任警告を出さない**（`OnVisible` 完了前の瞬間的な Blank 状態でも安全に全件側へフォールバックする）。
-- 値選択時はそれぞれ SharePoint OData の `$filter=SalesRep eq '...'`・`BusinessDivision eq '...'`・`CustomerStatus eq '...'` としてサーバー側で評価される。
+- `IsBlank(ddFilter*.Selected.Value)`・`ddFilter*.Selected.Value = "すべて"`・`IsBlank(ddFilterSalesRep.Selected.MatchPrefix)` は SharePoint 列を参照しないローカル式のため、クエリ送信前に定数評価され **委任警告を出さない**（`OnVisible` 完了前の瞬間的な Blank 状態でも安全に全件側へフォールバックする）。
+- 値選択時はそれぞれ SharePoint OData の `$filter=startswith(SalesRep,'...')`・`BusinessDivision eq '...'`・`CustomerStatus eq '...'` としてサーバー側で評価される。
 
 ---
 
@@ -247,7 +257,7 @@ Collect(
             =SortByColumns(
                 Filter(
                     '顧客V1(検証用)',
-                    (IsBlank(ddFilterSalesRep.Selected.Value) || ddFilterSalesRep.Selected.Value = "すべて" || 担当営業 = ddFilterSalesRep.Selected.Value)
+                    (IsBlank(ddFilterSalesRep.Selected.Value) || ddFilterSalesRep.Selected.Value = "すべて" || IsBlank(ddFilterSalesRep.Selected.MatchPrefix) || StartsWith(担当営業, ddFilterSalesRep.Selected.MatchPrefix))
                         && (IsBlank(ddFilterDivision.Selected.Value) || ddFilterDivision.Selected.Value = "すべて" || 事業区分.Value = ddFilterDivision.Selected.Value)
                         && (IsBlank(ddFilterStatus.Selected.Value) || ddFilterStatus.Selected.Value = "すべて" || 顧客ステータス.Value = ddFilterStatus.Selected.Value)
                         && (
@@ -299,11 +309,11 @@ python -I tools/ci/run_all_tests.py
 ```
 
 `tools/powerapps/customer_delegation_check.py` は以下を自動検証する（`provisioning/schema/lists.json` 照合含む）:
-1. `galCustomers.Items` に `FirstN(`・`Search(`・` in `・`Distinct(`・`CountRows(`・`AddColumns(`・`DropColumns(`・`ShowColumns(` が含まれないこと。
+1. `galCustomers.Items` に `FirstN(`・`Search(`・` in `・`Distinct(`・`CountRows(`・`AddColumns(`・`DropColumns(`・`ShowColumns(`・`Split(`・`First(`・`With(` が含まれないこと（また `担当営業 = ddFilterSalesRep.Selected.Value` のような完全一致への退行を禁止）。
 2. `galCustomers.Items` が `SortByColumns(Filter('顧客V1(検証用)', ...), "CustomerId", SortOrder.Ascending)` に直接バインドされていること。
-3. 3 軸フィルタ（`担当営業 =`・`事業区分.Value =`・`顧客ステータス.Value =`）と 3 列検索（`StartsWith(顧客ID, ...)`・`StartsWith(タイトル, ...)`・`StartsWith('顧客名(正規化)', ...)`）がすべて揃い、対応する `CustomersV1` 列（`CustomerId`・`NameNormalized`・`SalesRep`・`BusinessDivision`・`CustomerStatus`）が `lists.json` で `indexed: true` であること。
+3. 3 軸フィルタ（`StartsWith(担当営業, ddFilterSalesRep.Selected.MatchPrefix)`・`事業区分.Value =`・`顧客ステータス.Value =`）と 3 列検索（`StartsWith(顧客ID, ...)`・`StartsWith(タイトル, ...)`・`StartsWith('顧客名(正規化)', ...)`）がすべて揃い、対応する `CustomersV1` 列（`CustomerId`・`NameNormalized`・`SalesRep`・`BusinessDivision`・`CustomerStatus`）が `lists.json` で `indexed: true` であること。
 4. `galCustomers` で `DelayItemLoading: =true` および `LoadingSpinner: =LoadingSpinner.Data` が有効であること。
-5. `Screen1.OnVisible` が `Choices('顧客V1(検証用)'.事業区分)`・`Choices('顧客V1(検証用)'.顧客ステータス)`・`colStaffMasterCache`（SharePoint 直 `Filter(社内担当者マスタ, 有効 = true)` 禁止、`Distinct('顧客V1(検証用)', ...)` 禁止）でフィルタ候補を初期化していること。
+5. `Screen1.OnVisible` が `Choices('顧客V1(検証用)'.事業区分)`・`Choices('顧客V1(検証用)'.顧客ステータス)`・`colStaffMasterCache`（SharePoint 直 `Filter(社内担当者マスタ, 有効 = true)` 禁止、`Distinct('顧客V1(検証用)', ...)` 禁止）でフィルタ候補を初期化し、`colFilterSalesReps` に全角空白正規化付きの `MatchPrefix` を事前計算しており、`ddFilterSalesRep` が `Value: ="Value"` で表示列を明示していること。
 6. 左ペイン新規 6 コントロールが `rectLeftPanel` 内に収まり、既存コントロールおよび相互間で座標重複がなく、`Visible: =!varShowPropModal && !varShowPetModal` を持つこと。
 7. `btnClearAll.OnSelect` / `btnClearSearch.OnSelect` が全 4 入力（検索ボックス＋3 ドロップダウン）を `Reset(...)` すること。
 8. 既存の契約登録ナビ・契約一覧タブの定義を破壊していないこと。
@@ -318,7 +328,7 @@ python -I tools/ci/run_all_tests.py
    - 適用前のベースライン（`CONTRACT_REGISTRATION_20261229.md` 記録: 数式エラー `0` 件、既存警告 `18` 件、`Screen1` 委任警告 `0` 件）と比較し、**`Screen1` の新規委任警告が 0 件（全体警告数の増加 0 件、エラー 0 件）** であることを確認する。
 4. **Power Apps Monitor による OData 委任クエリ確認**:
    - Studio 上部メニュー **高度なツール > モニター** を開き、プレビュー画面で検索・3 軸フィルタを操作する。
-   - `getRows` イベントの `request.url` に `$filter`（例: `BusinessDivision eq 'ドッグラン'`・`startswith(CustomerId,'C24')`）および `$orderby=CustomerId asc`・`$top=100` が含まれており、クライアント側フィルタ落ちしていないことを確認する。
+   - `getRows` イベントの `request.url` に `$filter`（例: `startswith(SalesRep,'若宮')`・`BusinessDivision eq 'ドッグラン'`・`startswith(CustomerId,'C24')`）および `$orderby=CustomerId asc`・`$top=100` が含まれており、クライアント側フィルタ落ちしていないことを確認する。
 
 ### 5.3 実機プレイヤー受け入れテストケース（実機公開前に検証）
 
@@ -329,7 +339,7 @@ python -I tools/ci/run_all_tests.py
 | T3 | 委任証明（Data Row Limit 一時縮小テスト） | Studio 上で一時的にデータ行の制限を `5` に変更し、2,001 件目以降の顧客ID検索・`事業区分 = ドッグラン` 絞込を実行（テスト後 `2000` へ戻す） | 制限 5 件未満の位置にない 2,001 件目以降の顧客がヒットする（サーバー側委任の決定的証明） |
 | T4 | 事業区分フィルタ | `ddFilterDivision` で `ドッグラン`（296件）等を選択 | `読込済 100件〜・絞込中` → スクロールで `296件・絞込中` まで全件表示。該当区分以外の顧客が混入しない |
 | T5 | 顧客ステータスフィルタ | `ddFilterStatus` で `OB` / `商談中` / `見込み` / `小口のみ` を切替 | 選択ステータスに一致する顧客のみ表示され、詳細バッジのステータスと一致する |
-| T6 | 担当営業フィルタ | `ddFilterSalesRep` で有効担当者を選択（`社内担当者マスタ` に無効担当者 `IsActive=false` がある場合は非表示確認） | 有効担当者のみ候補表示され、一致する担当営業の顧客のみ表示される |
+| T6 | 担当営業フィルタ（フルネーム→姓前方一致＋未登録者補完） | `ddFilterSalesRep` でフルネーム有効担当者（例: `若宮 兼太郎`・`友井 裕介`、全角スペース含む）および補完登録した未登録担当者（`坂下` 等）を選択（`IsActive=false` は非表示確認） | プルダウンにはフルネーム（`Value` 列）が表示され、選択すると姓前方一致（`startswith(SalesRep,'若宮')` 等）で姓のみ登録の `顧客V1` レコードも漏れなくヒットすること |
 | T7 | 複合フィルタ＋検索 | `事業区分`＋`顧客ステータス`＋`担当営業`＋`txtCustomerSearch` を同時指定 | AND 条件で絞り込まれ、件数ラベルに `・絞込中` が付与される |
 | T8 | クリア連動 | `btnClearSearch`（解除）および `btnClearAll`（全表示 / クリア）を押下 | 検索欄が空、3 ドロップダウンがすべて `"すべて"`、物件絞込 `varSelectedPropertyId` が解除される |
 | T9 | モーダル非干渉 | 物件追加モーダル（`+ 物件を追加`）およびペット追加モーダル（`+ ペットを追加`）を開く | 3 フィルタおよびラベルが非表示になり、モーダル上に透過・重畳しない |
