@@ -78,7 +78,7 @@
 +            )
          Layout: =Layout.Vertical
          LoadingSpinner: =LoadingSpinner.Data
-         OnSelect: =Set(varSelectedPropertyId, Blank()); Set(varSelectedProperty, Blank()); If(varCustTab = "pets" && !(galCustomers.Selected.事業区分.Value = "ドッグラン" || galCustomers.Selected.事業区分.Value = "建設・ドッグラン"), Set(varCustTab, "properties"))
+         OnSelect: =Set(varSelectedPropertyId, Blank()); Set(varSelectedProperty, Blank()); If(varCustTab = "pets" && !(galCustomers.Selected.事業区分.Value = "ドッグラン" || galCustomers.Selected.事業区分.Value = "Nw"), Set(varCustTab, "properties"))
 @@ -141,7 +173,7 @@
          TemplateSize: =78
          Width: =348

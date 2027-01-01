@@ -136,7 +136,7 @@ Screen1 As screen:
         Items: =FirstN(SortByColumns(Filter('顧客V1(検証用)', IsBlank(Trim(txtCustomerSearch.Text)) || StartsWith(顧客ID, Trim(txtCustomerSearch.Text)) || StartsWith(タイトル, Trim(txtCustomerSearch.Text)) || StartsWith('顧客名(正規化)', Trim(txtCustomerSearch.Text))), "CustomerId", SortOrder.Ascending), 2000)
         Layout: =Layout.Vertical
         LoadingSpinner: =LoadingSpinner.Data
-        OnSelect: =Set(varSelectedPropertyId, Blank()); Set(varSelectedProperty, Blank()); If(varCustTab = "pets" && !(galCustomers.Selected.事業区分.Value = "ドッグラン" || galCustomers.Selected.事業区分.Value = "建設・ドッグラン"), Set(varCustTab, "properties"))
+        OnSelect: =Set(varSelectedPropertyId, Blank()); Set(varSelectedProperty, Blank()); If(varCustTab = "pets" && !(galCustomers.Selected.事業区分.Value = "ドッグラン" || galCustomers.Selected.事業区分.Value = "Nw"), Set(varCustTab, "properties"))
         TemplatePadding: =4
         TemplateSize: =78
         Width: =348
@@ -1637,7 +1637,7 @@ Screen1 As screen:
         RadiusTopRight: =6
         Size: =10
         Text: ="ペット情報（" & galPets.AllItemsCount & "件）"
-        Visible: =galCustomers.Selected.事業区分.Value = "ドッグラン" || galCustomers.Selected.事業区分.Value = "建設・ドッグラン"
+        Visible: =galCustomers.Selected.事業区分.Value = "ドッグラン" || galCustomers.Selected.事業区分.Value = "Nw"
         Width: =130
         X: =1220
         Y: =232
@@ -1648,7 +1648,7 @@ Screen1 As screen:
         BorderThickness: =1
         Fill: =RGBA(248, 250, 252, 1)
         Height: =478
-        Visible: =Coalesce(varCustTab, "properties") = "pets" && (galCustomers.Selected.事業区分.Value = "ドッグラン" || galCustomers.Selected.事業区分.Value = "建設・ドッグラン")
+        Visible: =Coalesce(varCustTab, "properties") = "pets" && (galCustomers.Selected.事業区分.Value = "ドッグラン" || galCustomers.Selected.事業区分.Value = "Nw")
         Width: =938
         X: =412
         Y: =274
@@ -1660,7 +1660,7 @@ Screen1 As screen:
         FontWeight: =FontWeight.Bold
         Height: =28
         Text: ="ペット情報（" & galPets.AllItemsCount & "件）"
-        Visible: =Coalesce(varCustTab, "properties") = "pets" && (galCustomers.Selected.事業区分.Value = "ドッグラン" || galCustomers.Selected.事業区分.Value = "建設・ドッグラン")
+        Visible: =Coalesce(varCustTab, "properties") = "pets" && (galCustomers.Selected.事業区分.Value = "ドッグラン" || galCustomers.Selected.事業区分.Value = "Nw")
         Width: =680
         X: =432
         Y: =286
@@ -1698,7 +1698,7 @@ Screen1 As screen:
         RadiusTopRight: =6
         Size: =11
         Text: ="＋ ペットを追加"
-        Visible: =Coalesce(varCustTab, "properties") = "pets" && (galCustomers.Selected.事業区分.Value = "ドッグラン" || galCustomers.Selected.事業区分.Value = "建設・ドッグラン")
+        Visible: =Coalesce(varCustTab, "properties") = "pets" && (galCustomers.Selected.事業区分.Value = "ドッグラン" || galCustomers.Selected.事業区分.Value = "Nw")
         Width: =156
         X: =1178
         Y: =284
@@ -1715,7 +1715,7 @@ Screen1 As screen:
         LoadingSpinner: =LoadingSpinner.Data
         TemplatePadding: =4
         TemplateSize: =80
-        Visible: =Coalesce(varCustTab, "properties") = "pets" && (galCustomers.Selected.事業区分.Value = "ドッグラン" || galCustomers.Selected.事業区分.Value = "建設・ドッグラン")
+        Visible: =Coalesce(varCustTab, "properties") = "pets" && (galCustomers.Selected.事業区分.Value = "ドッグラン" || galCustomers.Selected.事業区分.Value = "Nw")
         Width: =906
         X: =428
         Y: =324
@@ -1789,7 +1789,7 @@ Screen1 As screen:
         Height: =36
         Size: =11
         Text: ="この顧客に紐づくペット情報はありません（「＋ ペットを追加」から登録できます）"
-        Visible: =Coalesce(varCustTab, "properties") = "pets" && (galCustomers.Selected.事業区分.Value = "ドッグラン" || galCustomers.Selected.事業区分.Value = "建設・ドッグラン") && galPets.AllItemsCount = 0
+        Visible: =Coalesce(varCustTab, "properties") = "pets" && (galCustomers.Selected.事業区分.Value = "ドッグラン" || galCustomers.Selected.事業区分.Value = "Nw") && galPets.AllItemsCount = 0
         Width: =906
         X: =428
         Y: =440
