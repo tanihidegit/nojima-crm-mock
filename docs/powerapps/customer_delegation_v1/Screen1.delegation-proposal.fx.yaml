@@ -16,8 +16,8 @@ Screen1 As screen:
         ClearCollect(colFilterStatuses, { Value: "すべて" });
         Collect(colFilterStatuses, Choices('顧客V1(検証用)'.顧客ステータス));
         ClearCollect(colStaffMasterCache, SortByColumns(社内担当者マスタ, "SortOrder", SortOrder.Ascending, "ID", SortOrder.Ascending));
-        ClearCollect(colFilterSalesReps, { Value: "すべて" });
-        Collect(colFilterSalesReps, ForAll(Filter(colStaffMasterCache, 有効 = true), { Value: 担当者名 }))
+        ClearCollect(colFilterSalesReps, { Value: "すべて", MatchPrefix: "" });
+        Collect(colFilterSalesReps, ForAll(Filter(colStaffMasterCache, 有効 = true), { Value: 担当者名, MatchPrefix: First(Split(Trim(Substitute(担当者名, "　", " ")), " ")).Value }))
 
     rectHeader As rectangle:
         BorderColor: =App.Theme.Colors.Darker40
@@ -153,7 +153,7 @@ Screen1 As screen:
             =SortByColumns(
                 Filter(
                     '顧客V1(検証用)',
-                    (IsBlank(ddFilterSalesRep.Selected.Value) || ddFilterSalesRep.Selected.Value = "すべて" || 担当営業 = ddFilterSalesRep.Selected.Value)
+                    (IsBlank(ddFilterSalesRep.Selected.Value) || ddFilterSalesRep.Selected.Value = "すべて" || IsBlank(ddFilterSalesRep.Selected.MatchPrefix) || StartsWith(担当営業, ddFilterSalesRep.Selected.MatchPrefix))
                         && (IsBlank(ddFilterDivision.Selected.Value) || ddFilterDivision.Selected.Value = "すべて" || 事業区分.Value = ddFilterDivision.Selected.Value)
                         && (IsBlank(ddFilterStatus.Selected.Value) || ddFilterStatus.Selected.Value = "すべて" || 顧客ステータス.Value = ddFilterStatus.Selected.Value)
                         && (
@@ -2455,6 +2455,7 @@ Screen1 As screen:
         SelectionColor: =App.Theme.Colors.PrimaryForeground
         SelectionFill: =App.Theme.Colors.Primary
         Size: =10
+        Value: ="Value"
         Visible: =!varShowPropModal && !varShowPetModal
         Width: =348
         X: =32
