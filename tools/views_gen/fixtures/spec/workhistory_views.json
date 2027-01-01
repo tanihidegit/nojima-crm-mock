@@ -256,7 +256,7 @@
       "status": "PROPOSED",
       "viewType": "board",
       "isPublic": true,
-      "purpose": "工事状況(WorkStatus) 9フェーズでグループ化する非既定パブリックボードビュー（旧称: 工事状況別ボード、Item #50/#53）。WorkId非表示・PropertyCode/CustomerCodeカード表面リンク対応。",
+      "purpose": "工事状況(WorkStatus)の非既定パブリックカンバンボードビュー（Item #297）。CAMLは全カードを返すためGroupByなし。WorkId非表示・PropertyCode/CustomerCodeカード表面リンク対応。",
       "fields": [
         "Title",
         "CustomerCode",
@@ -327,7 +327,6 @@
           "join": "Or"
         }
       ],
-      "groupBy": "WorkStatus",
       "orderBy": [
         {
           "field": "StartDate",
