@@ -256,7 +256,7 @@
       "status": "PROPOSED",
       "viewType": "board",
       "isPublic": true,
-      "purpose": "工事状況(WorkStatus) 9フェーズでグループ化する非既定パブリックボードビュー（旧称: 工事状況別ボード、Item #50/#53）。WorkId非表示・PropertyCode/CustomerCodeカード表面リンク対応。",
+      "purpose": "工事状況(WorkStatus)の非既定パブリックカンバンボードビュー（Item #297）。CAMLは全カードを返すためGroupByなし。WorkId非表示・PropertyCode/CustomerCodeカード表面リンク対応。",
       "fields": [
         "Title",
         "CustomerCode",
@@ -327,7 +327,6 @@
           "join": "Or"
         }
       ],
-      "groupBy": "WorkStatus",
       "orderBy": [
         {
           "field": "StartDate",
@@ -335,7 +334,7 @@
         }
       ],
       "rowLimit": 100,
-      "note": "2年経過の自動非表示: 引き渡し完了(WorkStatus=引き渡し)かつ完成日(CompletedOn)が730日より前の工事を除外。データは削除せず、全件表示は「全件表示(アーカイブ含む)」ビューで確認する。"
+      "note": "2年経過の自動非表示: 引き渡し完了(WorkStatus=引き渡し)は CompletedOn が設定され、730日以内の工事だけ表示する。CompletedOn が空の引渡し行と730日より前の工事は除外する。データは削除せず、全件表示は「全件表示(アーカイブ含む)」ビューで確認する。"
     },
     {
       "name": "引渡し年度別",

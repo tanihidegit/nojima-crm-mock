@@ -2,7 +2,7 @@
   "generator": "tools/views_gen/generate.py",
   "status": "unverified: not applied to or checked against any SharePoint tenant",
   "schemaSha256": "abb818994f26987a65a0a16a265896182d5d7ebe61c67c517247247d42cafb8e",
-  "specSha256": "9e8ce943308be435caa84c6c9e51b3d28076fc89f4bbfda4aaf2840f460f7a09",
+  "specSha256": "a0a4108aa064906ded16e098c3fa1c83158099a1bcc307d28b9ad4f631139094",
   "lists": [
     {
       "list": "CustomersV1",
@@ -1008,7 +1008,7 @@
               "join": "Or"
             }
           ],
-          "groupBy": "WorkStatus",
+          "groupBy": null,
           "orderBy": [
             {
               "field": "StartDate",
@@ -1016,7 +1016,7 @@
             }
           ],
           "rowLimit": 100,
-          "caml": "<Where><Or><Or><Or><Or><Or><Or><Or><Or><Geq><FieldRef Name=\"CompletedOn\"/><Value Type=\"DateTime\"><Today OffsetDays=\"-730\"/></Value></Geq><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">デザイナー打合せ開始</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">図面確定</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">建築確認申請許可済み</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">デザイナー打合せ完了</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">発注会完了</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">着工</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">上棟</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">大工完了</Value></Eq></Or></Where><GroupBy Collapse=\"TRUE\" GroupLimit=\"30\"><FieldRef Name=\"WorkStatus\"/></GroupBy><OrderBy><FieldRef Name=\"StartDate\"/></OrderBy>",
+          "caml": "<Where><Or><Or><Or><Or><Or><Or><Or><Or><Geq><FieldRef Name=\"CompletedOn\"/><Value Type=\"DateTime\"><Today OffsetDays=\"-730\"/></Value></Geq><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">デザイナー打合せ開始</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">図面確定</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">建築確認申請許可済み</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">デザイナー打合せ完了</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">発注会完了</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">着工</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">上棟</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">大工完了</Value></Eq></Or></Where><OrderBy><FieldRef Name=\"StartDate\"/></OrderBy>",
           "specStatus": "PROPOSED",
           "safety": {
             "firstFilterField": "CompletedOn",
@@ -1025,7 +1025,7 @@
             "orderByIndexed": {
               "StartDate": false
             },
-            "groupByIndexed": true,
+            "groupByIndexed": null,
             "lookupColumnsInView": 2,
             "lookupColumnLimit": 12,
             "notes": [

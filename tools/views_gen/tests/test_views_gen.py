@@ -303,6 +303,14 @@ class GeneratorTests(Base):
         wh = next(e for e in self.views["lists"] if e["list"] == "WorkHistory")
         lanes = next(f["choices"] for f in self.lists["WorkHistory"]["fields"] if f["internalName"] == "WorkStatus")
         self.assertEqual(("デザイナー打合せ開始", 9, "引き渡し"), (lanes[0], len(lanes), lanes[-1]))
+        board = next(v for v in wh["views"] if v["name"] == "進捗管理ボード")
+        self.assertIsNone(board["groupBy"])
+        self.assertNotIn("<GroupBy", board["caml"])
+        query_nodes = ET.fromstring(f"<Query>{board['caml']}</Query>")
+        self.assertEqual(["Where", "OrderBy"], [node.tag for node in query_nodes])
+        self.assertIsNone(board["safety"]["groupByIndexed"])
+        self.assertIn('<OrderBy><FieldRef Name="StartDate"/></OrderBy>', board["caml"])
+        self.assertEqual(8, sum(f["field"] == "WorkStatus" for f in board["filters"]))
 
         def matches(node, status, day):
             if node.tag == "Or":
@@ -415,7 +423,8 @@ class GeneratorTests(Base):
         self.assertEqual("board", board["viewType"])
         self.assertTrue(board["isPublic"])
         self.assertFalse(board["isDefaultCandidate"])
-        self.assertEqual("WorkStatus", board["groupBy"])
+        self.assertIsNone(board["groupBy"])
+        self.assertNotIn("<GroupBy", board["caml"])
         self.assertEqual([{"field": "StartDate", "ascending": True}], board["orderBy"])
         self.assertEqual("view_formatting/WorkHistory.ProgressBoard.board.json", board["viewFormatting"])
         self.assertIn("CustomerCode", board["fields"])
