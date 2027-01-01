@@ -279,11 +279,6 @@
           }
         },
         {
-          "field": "CompletedOn",
-          "op": "IsNull",
-          "join": "Or"
-        },
-        {
           "field": "WorkStatus",
           "op": "Eq",
           "value": "デザイナー打合せ開始",
