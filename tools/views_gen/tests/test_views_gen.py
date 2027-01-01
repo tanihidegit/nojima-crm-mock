@@ -306,6 +306,9 @@ class GeneratorTests(Base):
         board = next(v for v in wh["views"] if v["name"] == "進捗管理ボード")
         self.assertIsNone(board["groupBy"])
         self.assertNotIn("<GroupBy", board["caml"])
+        query_nodes = ET.fromstring(f"<Query>{board['caml']}</Query>")
+        self.assertEqual(["Where", "OrderBy"], [node.tag for node in query_nodes])
+        self.assertIsNone(board["safety"]["groupByIndexed"])
         self.assertIn('<OrderBy><FieldRef Name="StartDate"/></OrderBy>', board["caml"])
         self.assertEqual(8, sum(f["field"] == "WorkStatus" for f in board["filters"]))
 
