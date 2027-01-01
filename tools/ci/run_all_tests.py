@@ -53,6 +53,7 @@ SUITES = [
     Suite(name="migration_sf", path="tools/migration/tests/test_sf_to_crm.py"),
     Suite(name="migration_dogrun", path="tools/migration/tests/test_sf_dogrun_to_crm.py", min_tests=6),
     Suite(name="migration_internal_staff_sync", path="tools/migration/tests/test_sync_internal_staff_from_salesrep.py", min_tests=10),
+    Suite(name="migration_builtageband", path="tools/migration/tests/test_builtageband_migration.py", min_tests=20),
     Suite(name="customer_import", path="tools/customer_import/tests/test_customer_import.py"),
     Suite(name="customer_excel_dry_run", path="tools/customer_import/tests/test_excel_dry_run.py"),
     Suite(name="customer_enriched_dry_run", path="tools/customer_import/tests/test_enriched_dry_run.py"),
