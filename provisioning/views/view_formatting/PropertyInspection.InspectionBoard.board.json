@@ -1,0 +1,107 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/sp/v2/board-formatting.schema.json",
+  "hideSelection": false,
+  "formatter": {
+    "elmType": "div",
+    "attributes": {
+      "class": "sp-card-container"
+    },
+    "children": [
+      {
+        "elmType": "button",
+        "customRowAction": {
+          "action": "defaultClick"
+        },
+        "attributes": {
+          "class": "sp-card-defaultClickButton"
+        }
+      },
+      {
+        "elmType": "div",
+        "attributes": {
+          "class": "ms-bgColor-white sp-css-borderColor-neutralLight sp-card-borderHighlight sp-card-subContainer sp-card-subContainer-borderRadius"
+        },
+        "style": {
+          "padding": "12px",
+          "display": "flex",
+          "flex-direction": "column",
+          "gap": "6px"
+        },
+        "children": [
+          {
+            "elmType": "p",
+            "txtContent": "=if([$Title] == '', '–', [$Title])",
+            "attributes": {
+              "title": "[$Title]",
+              "class": "ms-fontColor-neutralPrimary sp-card-content sp-card-highlightedContent"
+            },
+            "style": {
+              "margin": "0",
+              "font-weight": "600"
+            }
+          },
+          {
+            "elmType": "div",
+            "txtContent": "=if([$InspectionId] == '', '', '点検ID: ' + [$InspectionId])",
+            "attributes": {
+              "class": "ms-fontColor-neutralSecondary"
+            },
+            "style": {
+              "display": "=if([$InspectionId] == '', 'none', 'block')"
+            }
+          },
+          {
+            "elmType": "div",
+            "txtContent": "=if([$PropertyCode] == '', '', '物件ID: ' + [$PropertyCode])",
+            "attributes": {
+              "class": "ms-fontColor-neutralSecondary"
+            },
+            "style": {
+              "display": "=if([$PropertyCode] == '', 'none', 'block')"
+            }
+          },
+          {
+            "elmType": "div",
+            "txtContent": "=if([$CustomerCode] == '', '', '顧客ID: ' + [$CustomerCode])",
+            "attributes": {
+              "class": "ms-fontColor-neutralSecondary"
+            },
+            "style": {
+              "display": "=if([$CustomerCode] == '', 'none', 'block')"
+            }
+          },
+          {
+            "elmType": "div",
+            "txtContent": "=if(toString([$ScheduledOn]) == '', '', '予定日: ' + toLocaleDateString([$ScheduledOn]))",
+            "attributes": {
+              "class": "ms-fontColor-neutralSecondary"
+            },
+            "style": {
+              "display": "=if(toString([$ScheduledOn]) == '', 'none', 'block')"
+            }
+          },
+          {
+            "elmType": "div",
+            "txtContent": "=if([$InspectionStatus] == '', '', '実施状況: ' + [$InspectionStatus])",
+            "attributes": {
+              "class": "ms-fontColor-neutralSecondary"
+            },
+            "style": {
+              "display": "=if([$InspectionStatus] == '', 'none', 'block')"
+            }
+          },
+          {
+            "elmType": "div",
+            "txtContent": "=if([$Inspector] == '', '', '点検担当: ' + [$Inspector])",
+            "attributes": {
+              "class": "ms-fontColor-neutralSecondary"
+            },
+            "style": {
+              "display": "=if([$Inspector] == '', 'none', 'block')"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -3517,7 +3517,7 @@
           "name": "ScheduledOn",
           "type": "DateTime",
           "required": false,
-          "indexed": false,
+          "indexed": true,
           "unique": false,
           "choices": [],
           "lookupList": null,
