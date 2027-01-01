@@ -325,7 +325,10 @@ class GeneratorTests(Base):
             where = ET.fromstring(f"<Query>{caml}</Query>").find("Where")[0]
             for status in lanes:
                 for day in (None, -731, -730, -729):
-                    expected = status != "引き渡し" or (name != "進行中の工事" and (day is None or day >= -730))
+                    if name == "進捗管理ボード" and status == "引き渡し":
+                        expected = day is not None and day >= -730
+                    else:
+                        expected = status != "引き渡し" or (name != "進行中の工事" and (day is None or day >= -730))
                     self.assertEqual(expected, matches(where, status, day), (name, status, day))
 
     def test_two_year_auto_hide_and_archive_views(self):
@@ -334,7 +337,14 @@ class GeneratorTests(Base):
         wh, op = by["WorkHistory"], by["Opportunities"]
         for v in (wh["顧客別工事履歴"], wh["進捗管理ボード"]):
             self.assertIn('<Geq><FieldRef Name="CompletedOn"/><Value Type="DateTime"><Today OffsetDays="-730"/>', v["caml"])
-            self.assertNotIn("<Neq", v["caml"])  # Neq禁止: 引き渡し以外のEq Or結合
+            self.assertNotIn("<Neq", v["caml"])  # Neq禁止: フェーズはEq Or結合
+        board = wh["進捗管理ボード"]
+        self.assertNotIn("<IsNull><FieldRef Name=\"CompletedOn\"/></IsNull>", board["caml"])
+        self.assertEqual({"CompletedOn": 1, "WorkStatus": 8}, {
+            field: sum(f["field"] == field for f in board["filters"])
+            for field in ("CompletedOn", "WorkStatus")
+        })
+        # The board retains the eight active phases and only dated handovers from the last 730 days.
         for v in (op["顧客別商談"], op["終了商談一覧"]):
             self.assertIn('<Today OffsetDays="-730"/>', v["caml"])
             self.assertIn("契約解除", v["caml"])  # 成約以外(進行中/失注/契約解除)はEqのOr結合で常に表示
