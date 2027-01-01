@@ -317,19 +317,24 @@ class GeneratorTests(Base):
             self.assertEqual("Geq", node.tag)
             return day is not None and day >= int(node.find("Value/Today").get("OffsetDays"))
 
-        for name in ("顧客別工事履歴", "進捗管理ボード", "進行中の工事"):
+        visible_handover_days = {
+            "顧客別工事履歴": {None, -730, -729, 0, 1},
+            "進捗管理ボード": {-730, -729, 0, 1},
+            "進行中の工事": set(),
+        }
+        for name, visible_days in visible_handover_days.items():
             caml = next(v["caml"] for v in wh["views"] if v["name"] == name)
             if name != "進捗管理ボード":
                 bootstrap = next(v["query"] for v in self.lists["WorkHistory"]["views"] if v["name"] == name)
                 self.assertEqual(caml, bootstrap.replace('Type="Choice"', 'Type="Text"'))
             where = ET.fromstring(f"<Query>{caml}</Query>").find("Where")[0]
             for status in lanes:
-                for day in (None, -731, -730, -729):
-                    expected = status != "引き渡し" or (name != "進行中の工事" and (day is None or day >= -730))
+                for day in (None, -731, -730, -729, 0, 1):
+                    expected = status != "引き渡し" or day in visible_days
                     self.assertEqual(expected, matches(where, status, day), (name, status, day))
 
     def test_two_year_auto_hide_and_archive_views(self):
-        """商談・進行中物件: 完了から2年経過(-730日)を既定ビュー/ボードで非表示、全件表示ビューは無フィルター。"""
+        """商談・進行中物件の対象ビューは730日前を含み、全件表示ビューは無フィルター。"""
         by = {e["list"]: {v["name"]: v for v in e["views"]} for e in self.views["lists"]}
         wh, op = by["WorkHistory"], by["Opportunities"]
         for v in (wh["顧客別工事履歴"], wh["進捗管理ボード"]):

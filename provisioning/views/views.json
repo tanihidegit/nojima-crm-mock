@@ -2,7 +2,7 @@
   "generator": "tools/views_gen/generate.py",
   "status": "unverified: not applied to or checked against any SharePoint tenant",
   "schemaSha256": "abb818994f26987a65a0a16a265896182d5d7ebe61c67c517247247d42cafb8e",
-  "specSha256": "8cae8ff131713060871d7a34cb29c39e76357f23a146e376ef7629ecc1d3d91a",
+  "specSha256": "73307be9f93e643a7429197e11e47d04bc144fbb3f3f30086ca3b2e41ac3740c",
   "lists": [
     {
       "list": "CustomersV1",
@@ -960,11 +960,6 @@
               }
             },
             {
-              "field": "CompletedOn",
-              "op": "IsNull",
-              "join": "Or"
-            },
-            {
               "field": "WorkStatus",
               "op": "Eq",
               "value": "デザイナー打合せ開始",
@@ -1021,7 +1016,7 @@
             }
           ],
           "rowLimit": 100,
-          "caml": "<Where><Or><Or><Or><Or><Or><Or><Or><Or><Or><Geq><FieldRef Name=\"CompletedOn\"/><Value Type=\"DateTime\"><Today OffsetDays=\"-730\"/></Value></Geq><IsNull><FieldRef Name=\"CompletedOn\"/></IsNull></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">デザイナー打合せ開始</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">図面確定</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">建築確認申請許可済み</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">デザイナー打合せ完了</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">発注会完了</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">着工</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">上棟</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">大工完了</Value></Eq></Or></Where><GroupBy Collapse=\"TRUE\" GroupLimit=\"30\"><FieldRef Name=\"WorkStatus\"/></GroupBy><OrderBy><FieldRef Name=\"StartDate\"/></OrderBy>",
+          "caml": "<Where><Or><Or><Or><Or><Or><Or><Or><Or><Geq><FieldRef Name=\"CompletedOn\"/><Value Type=\"DateTime\"><Today OffsetDays=\"-730\"/></Value></Geq><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">デザイナー打合せ開始</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">図面確定</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">建築確認申請許可済み</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">デザイナー打合せ完了</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">発注会完了</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">着工</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">上棟</Value></Eq></Or><Eq><FieldRef Name=\"WorkStatus\"/><Value Type=\"Text\">大工完了</Value></Eq></Or></Where><GroupBy Collapse=\"TRUE\" GroupLimit=\"30\"><FieldRef Name=\"WorkStatus\"/></GroupBy><OrderBy><FieldRef Name=\"StartDate\"/></OrderBy>",
           "specStatus": "PROPOSED",
           "safety": {
             "firstFilterField": "CompletedOn",
