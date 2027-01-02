@@ -116,6 +116,7 @@ SUITES = [
     Suite(name="powerapps_auto_linkage_e2e", path="tools/powerapps/tests/test_auto_linkage_e2e_cases.py", min_tests=6),
     Suite(name="powerapps_auto_linkage_review", path="tools/powerapps/tests/test_auto_linkage_review_regressions.py", min_tests=20),
     Suite(name="powerapps_built_age_band_flow", path="tools/powerapps/tests/test_built_age_band_flow.py", min_tests=28),
+    Suite(name="powerapps_auto_linkage_package", path="tools/powerapps/tests/test_auto_linkage_package.py", min_tests=15),
     Suite(name="powerapps_built_age_band_package", path="tools/powerapps/tests/test_built_age_band_package.py", min_tests=20),
     Suite(name="powerapps_work_status_date_sync", path="tools/powerapps/tests/test_work_status_date_sync.py", min_tests=18),
     Suite(name="opp_lifecycle_acceptance", path="tools/opp_to_work/tests/test_opportunity_lifecycle_acceptance.py", min_tests=5),

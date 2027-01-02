@@ -104,3 +104,35 @@ WDLの[if公式資料](https://learn.microsoft.com/en-us/azure/logic-apps/expres
 これは実テナントでのeager/lazy挙動を観測したという意味ではありません。
 サーバーのETag・一意性・タイムアウト・nullable column挙動を証明するものではありません。
 実機のOff状態と旧成功履歴は、v2のimport成功・E2E成功・本番稼働の証拠には使いません。
+
+## 既存ソリューション更新用パッケージ（Flow07/08）
+
+実機の読取り専用照合（`pac env fetch`、Default環境 `6688ec74-1f29-4f33-b0d1-95b704a57218`、2027-01-02）:
+
+| 項目 | 実測値 |
+|---|---|
+| ソリューション | `NojimaCRM_AutoLinkage_Sandbox` v1.0.0.0 / Unmanaged |
+| Publisher | `DefaultPublisherorg6d54f206`（prefix `new` / option prefix 10000） |
+| Flow07 WorkflowId | `c99aca1e-6d61-56d0-88e2-9f4821f41839`（上記ソリューション所属・Draft） |
+| Flow08 WorkflowId | `2600939b-4909-5543-92c8-24a07723eae5`（同・Draft） |
+| Connection Reference | `new_sharedsharepointonline_9c18c`（shared_sharepointonline、同ソリューション所属） |
+
+Flow07/08は単一ソリューションに所属しているため、同じUniqueName・WorkflowIdでimportすると新規重複フローではなく既存フローが更新されます。
+パッケージはv1.0.0.1、Flow07/08とこのConnection Referenceのみを含み、Flow09/10/11や他ソリューションには触れません。
+import後もDraft(Off)で、ONへの切替は本書の承認ゲート後に別途実施します。
+
+- 生成: `python -X utf8 tools/powerapps/auto_linkage_package.py --build` → `dist/flows/NojimaCRM_AutoLinkage_Sandbox_1_0_0_1.zip`
+- 構造検証: `--verify [ZIP]`（OPC Part URI、content types、solution/customizations、workflowId、connection reference、Draft、サンドボックスsite、破壊操作なし）
+- 配備前検証: `--verify-deployment [ZIP]`（全パーツを現行 flow07/08 ソースJSONから再生成した内容とバイト単位で照合。改名・改ざん・余剰パーツ・ソース乖離は失敗）
+- 既定（初回import用）: Stopped相当 / `dryRun=true` / `dataScope=synthetic`
+- 初回パッケージ SHA-256: `4b28f9c87b12c7ff7e17665fa74133d24c5873ef1e1b1ff8c5a2e680a81acd5d`
+
+| mode | dryRun | dataScope | 出力先 |
+|---|---|---|---|
+| `default` | true | synthetic | `dist/flows/` |
+| `synthetic-live` | false | synthetic | リポジトリ外の `--out` のみ |
+| `business-dryrun` | true | business | 同上 |
+| `business-live` | false | business | 同上 + `--confirm-business-write`（別途オーナー承認） |
+
+非既定modeはファイル名にmode名（例 `_synthetic_live`）が必須で、リポジトリ内への出力は拒否されます。
+検証時は同じ `--mode` を指定します。本パッケージ生成は読取りのみで、import・ON切替・実データ書込みは行いません。
