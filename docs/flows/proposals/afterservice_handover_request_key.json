@@ -1,5 +1,5 @@
 {
-  "status": "proposal-only-not-consumed-by-provisioning-or-contract",
+  "status": "applied-to-canonical-schema-live-column-must-be-added-first",
   "approvedForDeployment": false,
   "targetList": "AfterService",
   "field": {
@@ -14,9 +14,20 @@
     "lookupList": null,
     "lookupField": null
   },
+  "sandboxProbe": {
+    "date": "2027-01-02",
+    "existingBlankRowsIndexedAndUniqueEnforcement": "HTTP 204 success (AfterService 920 items, 10/20 indexes used)",
+    "omittedNullEmptyStringConsecutivePosts": "all HTTP 201; stored as null",
+    "duplicateOrCaseDifferentValue": "HTTP 500 SPDuplicateValuesFoundException (rejected)"
+  },
+  "deploymentOrder": [
+    "1. Merge the schema PR, then IMMEDIATELY add the live AfterService.HandoverRequestKey column (Text, Indexed=true, EnforceUniqueValues=true) BEFORE running any live reader/loader built from the new crm_contract.json",
+    "2. Only then deploy/run readers, loaders and Flow08 that use the new contract",
+    "Reason: crm_contract.json now includes HandoverRequestKey in the AfterService $select; a live read against a tenant without the column returns HTTP 400"
+  ],
   "releaseGates": [
-    "Separate HIGH schema PR and individual owner approval",
-    "Sandbox verification of multiple existing blank values and omitted/null/empty values through all existing writers",
+    "Separate HIGH schema PR and individual owner approval (this PR; approvedForDeployment stays false until the owner approves the merge and live column addition)",
+    "Sandbox verification of multiple existing blank values and omitted/null/empty values through all existing writers: PASSED 2027-01-02",
     "Confirm exact InternalName, Text type, Indexed and EnforceUniqueValues before using the Flow08 candidate",
     "If compatibility fails, do not deploy; redesign with mandatory keys for all writers or a dedicated claims list"
   ]

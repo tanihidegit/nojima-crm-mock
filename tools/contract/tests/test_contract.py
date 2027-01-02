@@ -790,7 +790,7 @@ class ActivityLogsTests(unittest.TestCase):
         self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService", "Vendors", "SubcontractAssignments", "Payments", "MonthlyPaymentsSnapshot", "MonthlyPaymentsSnapshotLine", "CustomerImportLedger", "PropertyEquipment", "PropertyInspection", "Contracts", "OpportunityCategoryMaster", "InternalStaffMaster", "PetInfo"], [l["internalName"] for l in doc["lists"]])
         by = {l["internalName"]: l for l in doc["lists"]}
         self.assertEqual({"CustomersV1": 25, "Properties": 22, "WorkHistory": 30, "ActivityLogs": 11,
-                          "Opportunities": 70, "AfterService": 21, "Vendors": 16, "SubcontractAssignments": 14, "Payments": 20,
+                          "Opportunities": 70, "AfterService": 22, "Vendors": 16, "SubcontractAssignments": 14, "Payments": 20,
                           "MonthlyPaymentsSnapshot": 11, "MonthlyPaymentsSnapshotLine": 12, "CustomerImportLedger": 21, "PropertyEquipment": 12, "PropertyInspection": 12, "Contracts": 12, "OpportunityCategoryMaster": 3, "InternalStaffMaster": 4, "PetInfo": 13},
                          {name: len(lst["fields"]) for name, lst in by.items()})
         for name, (_digest, n) in EXISTING_COLUMNS.items():
@@ -1199,8 +1199,8 @@ class AfterServiceContractTests(unittest.TestCase):
         self.assertTrue(C.is_key("AfterService", "AS-0001"))
         self.assertFalse(C.is_key("AfterService", "C1001"))
         self.assertFalse(C.is_key("AfterService", "AS-123"))
-        self.assertEqual(21, len(a["fields"]))
-        self.assertEqual(12, sum(1 for f in a["fields"] if f["indexed"]))
+        self.assertEqual(22, len(a["fields"]))
+        self.assertEqual(13, sum(1 for f in a["fields"] if f["indexed"]))
         self.assertEqual(3, sum(1 for f in a["fields"] if f["type"] == "Lookup"))
         by = {f["name"]: f for f in a["fields"]}
         self.assertEqual(self.STATUSES, by["Status"]["choices"])
@@ -1214,6 +1214,20 @@ class AfterServiceContractTests(unittest.TestCase):
         self.assertTrue(not by["RelatedWorkCode"]["required"] and by["RelatedWorkCode"]["indexed"])
         self.assertFalse(by["Customer"]["required"] or by["Customer"]["indexed"])
         self.assertFalse(by["Property"]["required"] or by["Property"]["indexed"])
+        # HandoverRequestKey: optional unique key (blank/omitted/null/"" must stay writable; SPO verified 2027-01-02)
+        hk = by["HandoverRequestKey"]
+        self.assertEqual(("Text", False, True, True, 255), (hk["type"], hk["required"], hk["indexed"], hk["unique"], hk["maxLength"]))
+        self.assertEqual(([], None, None), (hk["choices"], hk["lookupList"], hk["lookupField"]))
+        self.assertIn("HandoverRequestKey", C.select_expand("AfterService")[0].split(","))
+
+    def test_handover_request_key_blank_compatible_and_bounded(self):
+        for v in (None, ""):
+            C.validate_item("AfterService", self._item(HandoverRequestKey=v))   # null / empty string stay valid
+        legacy = self._item(); legacy.pop("HandoverRequestKey", None)
+        C.validate_item("AfterService", legacy)                                  # omitted (legacy rows / existing writers)
+        self.assertEqual("HRK-1", C.validate_item("AfterService", self._item(HandoverRequestKey="HRK-1"))["HandoverRequestKey"])
+        with self.assertRaises(C.ContractError):
+            C.validate_item("AfterService", self._item(HandoverRequestKey="x" * 256))
 
     def test_validation_and_lying_fixtures(self):
         dto = C.validate_item("AfterService", self._item())
