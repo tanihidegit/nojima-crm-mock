@@ -1,10 +1,10 @@
 """Build + verify the unmanaged Power Automate solution package for BuiltAgeBand flow09/flow10.
 
 Offline only (stdlib). Reads docs/notifications/flows/flow09/flow10 reference JSON (PR #360) and
-emits dist/flows/NojimaBuiltAgeBandRemediation_1_0_0_1.zip. Never contacts SharePoint/Power Automate.
+emits dist/flows/NojimaBuiltAgeBandRemediation_1_0_0_2.zip. Never contacts SharePoint/Power Automate.
 
 Package guarantees (checked by verify_package):
-  * unmanaged solution (v1.0.0.1); both workflows are Draft (StateCode 0 = Off) on import
+  * unmanaged solution (v1.0.0.2); both workflows are Draft (StateCode 0 = Off) on import
   * no embedded tenant connection ids: connections are bound through connection references
     (admin maps them to sandbox-owned connections at import)
   * every SharePoint dataset == sandbox site, every table == existing 物件 list GUID
@@ -34,8 +34,8 @@ from tools.powerapps import built_age_band_sync as sync  # noqa: E402
 SANDBOX_SITE = "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox"
 PROPERTIES_LIST_GUID = "274d16a4-25c7-426c-9df6-236f291cb48e"
 SOLUTION_NAME = "NojimaBuiltAgeBandRemediation"
-VERSION = "1.0.0.1"
-ZIP_PATH = ROOT / "dist" / "flows" / "NojimaBuiltAgeBandRemediation_1_0_0_1.zip"
+VERSION = "1.0.0.2"
+ZIP_PATH = ROOT / "dist" / "flows" / "NojimaBuiltAgeBandRemediation_1_0_0_2.zip"
 FLOWS_DIR = ROOT / "docs" / "notifications" / "flows"
 # Fixed GUIDs keep the zip reproducible and re-import an upgrade of the same flows.
 FLOWS = [

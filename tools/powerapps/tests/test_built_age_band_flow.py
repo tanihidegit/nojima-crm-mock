@@ -48,6 +48,7 @@ def _prop(
         "CompletionDate": completion_date,
         "BuiltAgeBand": {"Value": band} if band is not None else None,
         "Modified": modified,
+        "@odata.etag": '"1"',
     }
     if built_year is not None:
         row["BuiltYear"] = built_year
@@ -157,6 +158,53 @@ class BuiltAgeBandStaticVerificationTests(unittest.TestCase):
         self.assertIn("FLOW10_CIRCUIT_BREAKER_CAP", codes)
         self.assertIn("FLOW10_LOOP_CONCURRENCY", codes)
 
+    def test_conditional_merge_mutations_are_refused_for_both_flows(self):
+        for number, source, get_name, check in (
+            (9, self.flow09, "Get_Property_Latest", mod.verify_flow09),
+            (10, self.flow10, "Get_Property_Latest_In_Sweep", mod.verify_flow10),
+        ):
+            cases = (
+                ("MERGE_ETAG", lambda p: p["parameters/headers"].update({"IF-MATCH": "*"})),
+                ("MERGE_ETAG", lambda p: p["parameters/headers"].pop("IF-MATCH")),
+                ("PARTIAL_PATCH_ONLY", lambda p: p.update({"parameters/body": '{"BuiltAgeBand":"10年点検","Title":"stale"}'})),
+                ("PARTIAL_PATCH_ONLY", lambda p: p.update({"parameters/body": {"BuiltAgeBand": "@outputs('Compose_TargetBand')"}})),
+                ("MERGE_TARGET", lambda p: p.update({"parameters/method": "PUT"})),
+                ("MERGE_TARGET", lambda p: p.update({"parameters/uri": "_api/web/lists/other/items(1)"})),
+            )
+            for code, mutate in cases:
+                with self.subTest(flow=number, code=code):
+                    bad = copy.deepcopy(source)
+                    request = mod._find_actions_by_operation(bad["properties"]["definition"]["actions"], "HttpRequest")[0][1]
+                    mutate(request["inputs"]["parameters"])
+                    self.assertIn(f"FLOW{number:02d}_{code}", {v["code"] for v in check(bad, self.ssot)})
+
+    def test_mutation_etag_gate_and_mutation_retry_are_required(self):
+        for number, source, condition, check in (
+            (9, self.flow09, "Condition_Safe_To_Patch", mod.verify_flow09),
+            (10, self.flow10, "Condition_Latest_Safe_To_Patch", mod.verify_flow10),
+        ):
+            bad = copy.deepcopy(source)
+            actions = bad["properties"]["definition"]["actions"]
+            request = mod._find_actions_by_operation(actions, "HttpRequest")[0][1]
+            request["inputs"]["retryPolicy"] = {"type": "exponential", "count": 2}
+            # The helper returns a shallow dict; replace the original gate via traversal.
+            def remove_gate(obj):
+                if isinstance(obj, dict):
+                    if condition in obj:
+                        obj[condition]["expression"] = "@equals(1,1)"
+                    for value in obj.values():
+                        remove_gate(value)
+            remove_gate(actions)
+            codes = {v["code"] for v in check(bad, self.ssot)}
+            self.assertIn(f"FLOW{number:02d}_PATCH_RETRY_POLICY", codes)
+            self.assertIn("FLOW09_SCOPE_GUARD_MISSING" if number == 9 else "FLOW10_LATEST_GUARD_MISSING", codes)
+
+    def test_mutation_flow10_overlapping_runs_rejected(self):
+        bad = copy.deepcopy(self.flow10)
+        trigger = bad["properties"]["definition"]["triggers"]["Recurrence_Annual_BuiltAgeBand_Sweep"]
+        trigger.pop("runtimeConfiguration")
+        self.assertIn("FLOW10_RUN_CONCURRENCY", {v["code"] for v in mod.verify_flow10(bad, self.ssot)})
+
     def test_mutation_flow10_missing_latest_allowlist_or_modified_guard_fails(self):
         bad = copy.deepcopy(self.flow10)
         latest_cond = (
@@ -200,6 +248,13 @@ class BuiltAgeBandStaticVerificationTests(unittest.TestCase):
 
 
 class BuiltAgeBandMappingAndGuardTests(unittest.TestCase):
+    def test_missing_or_wildcard_etag_refuses_update(self):
+        for etag in (None, "", "*", 1):
+            item = _prop(band="1年点検")
+            item["@odata.etag"] = etag
+            decision = mod.evaluate_property_update(item, item, TODAY, dry_run=False)
+            self.assertEqual(decision.reason, "MISSING_OR_UNSAFE_ETAG")
+
     def test_target_band_matches_gen_seed_ssot_across_all_ages(self):
         for age in range(0, 81):
             year = TODAY.year - age

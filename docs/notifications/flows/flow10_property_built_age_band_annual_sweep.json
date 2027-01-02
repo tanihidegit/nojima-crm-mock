@@ -1,5 +1,5 @@
 {
-  "_note": "検証専用・初期 Stopped(Off)・dryRun 既定 true・allowLegacyValueMigration 既定 false・maxUpdatesPerRun 既定 50。現在 ON の『物件 築年帯年次更新』(次回 2027-01-01 00:05 JST・差分なし全件更新) を置換するための差分限定・サーキットブレーカー・実行サマリ可視化/通知付きスイープ参考定義。dryRun / allowLegacyValueMigration / maxUpdatesPerRun は definition-level パラメータのため、solution 化時は環境変数バインド、未導入時はフロー OFF 状態での定義更新・再インポートにより切り替える。cap 到達(varCapReachedCount>0)または同時更新スキップ(varConcurrentSkipCount>0)時は通知メールおよび Compose_Sweep_Summary で残件数を可視化し、手動再実行で完了させる。",
+  "_note": "検証専用・初期 Stopped(Off)・dryRun 既定 true・allowLegacyValueMigration 既定 false・maxUpdatesPerRun 既定 50。現在 ON の『物件 築年帯年次更新』(次回 2027-01-01 00:05 JST・差分なし全件更新) を置換するための差分限定・サーキットブレーカー・実行サマリ可視化/通知付きスイープ参考定義。dryRun / allowLegacyValueMigration / maxUpdatesPerRun は definition-level パラメータのため、solution 化時は環境変数バインド、未導入時はフロー OFF 状態での定義更新・再インポートにより切り替える。cap 到達(varCapReachedCount>0)または同時更新スキップ(varConcurrentSkipCount>0)時は通知メールおよび Compose_Sweep_Summary で残件数を可視化し、手動再実行で完了させる。 更新はSharePoint REST MERGEでBuiltAgeBand単一列のみ。再読取の@odata.etagをIF-MATCHに指定し、欠損/ワイルドカードは拒否。更新リトライなし。412/応答不明時は停止して独立再読取し、自動再試行しない。",
   "properties": {
     "displayName": "CRM自動連携_10_物件築年帯年次更新（差分限定・安全版）",
     "state": "Stopped",
@@ -17,7 +17,7 @@
     },
     "definition": {
       "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
-      "contentVersion": "1.0.0.0",
+      "contentVersion": "1.0.0.2",
       "parameters": {
         "$authentication": {
           "defaultValue": {},
@@ -53,6 +53,11 @@
             "interval": 12,
             "timeZone": "Tokyo Standard Time",
             "startTime": "2027-01-01T00:15:00+09:00"
+          },
+          "runtimeConfiguration": {
+            "concurrency": {
+              "runs": 1
+            }
           }
         }
       },
@@ -314,7 +319,7 @@
                         },
                         "Condition_Latest_Safe_To_Patch": {
                           "type": "If",
-                          "expression": "@and(not(empty(string(coalesce(body('Get_Property_Latest_In_Sweep')?['ID'],'')))),equals(string(coalesce(body('Get_Property_Latest_In_Sweep')?['ID'],'')),string(coalesce(items('Apply_to_each_Property')?['ID'],''))),equals(coalesce(body('Get_Property_Latest_In_Sweep')?['Modified'],''),coalesce(items('Apply_to_each_Property')?['Modified'],'')),not(equals(coalesce(body('Get_Property_Latest_In_Sweep')?['BuiltAgeBand/Value'],''),'未実施')),not(equals(coalesce(body('Get_Property_Latest_In_Sweep')?['BuiltAgeBand/Value'],''),'要望なし')),or(contains(createArray('','1ヶ月点検','1年点検','2年点検','10年点検','20年点検','20年以上'),coalesce(body('Get_Property_Latest_In_Sweep')?['BuiltAgeBand/Value'],'')),and(equals(parameters('allowLegacyValueMigration'),true),contains(createArray('築2年未満','2〜10年','10〜20年','平成6年以前'),coalesce(body('Get_Property_Latest_In_Sweep')?['BuiltAgeBand/Value'],'')))),not(equals(coalesce(body('Get_Property_Latest_In_Sweep')?['BuiltAgeBand/Value'],''),outputs('Compose_TargetBand'))))",
+                          "expression": "@and(not(empty(body('Get_Property_Latest_In_Sweep')?['@odata.etag'])),not(equals(body('Get_Property_Latest_In_Sweep')?['@odata.etag'],'*')),not(empty(string(coalesce(body('Get_Property_Latest_In_Sweep')?['ID'],'')))),equals(string(coalesce(body('Get_Property_Latest_In_Sweep')?['ID'],'')),string(coalesce(items('Apply_to_each_Property')?['ID'],''))),equals(coalesce(body('Get_Property_Latest_In_Sweep')?['Modified'],''),coalesce(items('Apply_to_each_Property')?['Modified'],'')),not(equals(coalesce(body('Get_Property_Latest_In_Sweep')?['BuiltAgeBand/Value'],''),'未実施')),not(equals(coalesce(body('Get_Property_Latest_In_Sweep')?['BuiltAgeBand/Value'],''),'要望なし')),or(contains(createArray('','1ヶ月点検','1年点検','2年点検','10年点検','20年点検','20年以上'),coalesce(body('Get_Property_Latest_In_Sweep')?['BuiltAgeBand/Value'],'')),and(equals(parameters('allowLegacyValueMigration'),true),contains(createArray('築2年未満','2〜10年','10〜20年','平成6年以前'),coalesce(body('Get_Property_Latest_In_Sweep')?['BuiltAgeBand/Value'],'')))),not(equals(coalesce(body('Get_Property_Latest_In_Sweep')?['BuiltAgeBand/Value'],''),outputs('Compose_TargetBand'))))",
                           "actions": {
                             "Patch_Property_BuiltAgeBand_In_Sweep": {
                               "type": "OpenApiConnection",
@@ -322,20 +327,22 @@
                                 "host": {
                                   "connectionName": "shared_sharepointonline",
                                   "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
-                                  "operationId": "PatchItem"
+                                  "operationId": "HttpRequest"
                                 },
                                 "parameters": {
                                   "dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
-                                  "table": "274d16a4-25c7-426c-9df6-236f291cb48e",
-                                  "id": "@body('Get_Property_Latest_In_Sweep')?['ID']",
-                                  "item/BuiltAgeBand/Value": "@outputs('Compose_TargetBand')"
+                                  "parameters/method": "POST",
+                                  "parameters/uri": "@concat('_api/web/lists(guid''274d16a4-25c7-426c-9df6-236f291cb48e'')/items(',string(body('Get_Property_Latest_In_Sweep')?['ID']),')')",
+                                  "parameters/headers": {
+                                    "Accept": "application/json;odata=nometadata",
+                                    "Content-Type": "application/json;odata=nometadata",
+                                    "X-HTTP-Method": "MERGE",
+                                    "IF-MATCH": "@body('Get_Property_Latest_In_Sweep')?['@odata.etag']"
+                                  },
+                                  "parameters/body": "@string(setProperty(json('{}'),'BuiltAgeBand',outputs('Compose_TargetBand')))"
                                 },
                                 "retryPolicy": {
-                                  "type": "exponential",
-                                  "count": 2,
-                                  "interval": "PT30S",
-                                  "minimumInterval": "PT10S",
-                                  "maximumInterval": "PT2M"
+                                  "type": "none"
                                 },
                                 "authentication": "@parameters('$authentication')"
                               },
