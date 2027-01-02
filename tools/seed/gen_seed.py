@@ -116,7 +116,7 @@ HEADERS = {
     "after_service": ["Title", "AfterServiceId", "CustomerCode", "PropertyCode", "RelatedWorkCode",
                       "Customer", "Property", "Status", "Category", "InspectionClass", "InspectionCompleted", "Priority", "AssignedTo",
                       "ReceivedOn", "ScheduledOn", "CompletedOn", "WarrantyType", "IsBillable",
-                      "Summary", "ResolutionNote", "RelatedWork", "AssignedToPerson"],
+                      "Summary", "ResolutionNote", "RelatedWork", "AssignedToPerson", "HandoverRequestKey"],
     "payments": ["Title", "PaymentId", "WorkId", "CustomerId", "WorkCode", "CustomerCode", "Opportunity", "OpportunityCode",
                  "PaymentType", "PaymentStatus", "InvoiceDate", "DueDate", "ReceivedDate", "Amount", "Source", "ReceivedAmount",
                  "PaymentMethod", "BankAccount", "Memo", "RunId", "GenerationId"],

@@ -84,17 +84,19 @@ class FlowChecks(unittest.TestCase):
         self.assertIn("parameters('dataScope')", params["item/Title"])
         self.assertIn("EnforceUniqueValues", json.dumps(self.flows[1]))
 
-    def test_schema_proposal_is_separate_from_live_contract(self):
+    def test_handover_request_key_schema_matches_approved_proposal(self):
         schema = json.loads((ROOT / "provisioning/schema/lists.json").read_text(encoding="utf-8"))
         fields = next(l["fields"] for l in schema["lists"] if l["internalName"] == "AfterService")
-        self.assertNotIn("HandoverRequestKey", {f["internalName"] for f in fields})
-        contract = json.loads((ROOT / "docs/contract/crm_contract.json").read_text(encoding="utf-8"))
-        self.assertNotIn("HandoverRequestKey", contract["lists"]["AfterService"]["select"])
+        by = {f["internalName"]: f for f in fields}
         proposal = json.loads((ROOT / "docs/flows/proposals/afterservice_handover_request_key.json").read_text(encoding="utf-8"))
-        self.assertFalse(proposal["approvedForDeployment"])
-        key = proposal["field"]
-        self.assertEqual(("Text", True, True, False), (key["type"], key["unique"], key["indexed"], key["required"]))
-        self.assertFalse(next(f for f in fields if f["internalName"] == "RelatedWorkCode")["unique"])
+        self.assertEqual(proposal["field"], by["HandoverRequestKey"])
+        key = by["HandoverRequestKey"]
+        self.assertEqual(("Text", False, True, True), (key["type"], key["required"], key["indexed"], key["unique"]))
+        contract = json.loads((ROOT / "docs/contract/crm_contract.json").read_text(encoding="utf-8"))
+        self.assertIn("HandoverRequestKey", contract["lists"]["AfterService"]["select"].split(","))
+        self.assertEqual("2027-01-02", proposal["sandboxProbe"]["date"])
+        self.assertIn("BEFORE", " ".join(proposal["deploymentOrder"]))
+        self.assertFalse(by["RelatedWorkCode"]["unique"])
 
     def test_pagination_uses_formal_low_profile_policy(self):
         scans = [n for n in walk(self.flows[1]) if isinstance(n, dict) and n.get("type") == "OpenApiConnection"
