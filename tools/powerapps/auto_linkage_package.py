@@ -201,10 +201,10 @@ def build(zip_path: Path = ZIP_PATH, mode: str = DEFAULT_MODE, confirm_business_
     guard_output(Path(zip_path), mode, confirm_business_write)
     zip_path = Path(zip_path)
     zip_path.parent.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_STORED) as z:
         for name, data in sorted(build_files(mode).items()):
             zi = zipfile.ZipInfo(name, ZIP_DATE)
-            zi.compress_type = zipfile.ZIP_DEFLATED
+            zi.compress_type = zipfile.ZIP_STORED  # stored: byte-identical across zlib versions/platforms
             zi.external_attr = 0o644 << 16
             z.writestr(zi, data)
     return zip_path
