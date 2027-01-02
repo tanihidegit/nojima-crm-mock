@@ -63,6 +63,7 @@ SUITES = [
     Suite(name="opportunity_lost_phase", path="tools/opportunity_import/tests/test_sf_lost_phase_update.py"),
     Suite(name="opportunity_ledger", path="tools/opportunity_import/tests/test_build_opp_ledger.py", min_tests=10),
     Suite(name="opportunity_property_ledger", path="tools/opportunity_import/tests/test_build_opp_property_ledger.py", min_tests=10),
+    Suite(name="opportunity_property_audit", path="tools/opportunity_import/tests/test_audit_property_links.py", min_tests=10),
     Suite(name="legacy_link", path="tools/legacy_link/test_legacy_panel_builder.py"),
     Suite(name="verify", path="tools/verify/test_audit_verifier.py"),
     Suite(name="schema_diff", path="tools/schema_diff/tests/test_schema_diff.py"),

@@ -1,7 +1,8 @@
 {
-  "_note": "検証専用・初期 Off。契約済（OData__x5951__x7d04__x72b6__x614b_/Value='契約済'）で顧客ID・商談ID・物件IDの文字列コードが全一致する合成契約だけを商談の成約ゲートへ同期する（Contracts の Lookup 列は参照しない）。工事作成は既存の商談→工事フローの責務であり、本フローは工事・物件・契約を新規作成または削除しない。",
+  "_note": "Item306 review candidate. Off/dry-run/synthetic defaults. Business writes require independent review, schema preflight and separate owner approval; no deployment by this generator.",
   "properties": {
     "displayName": "CRM自動連携_07_契約済みを成約へ同期",
+    "state": "Stopped",
     "connectionReferences": {
       "shared_sharepointonline": {
         "connectionName": "da13587112b84606911abfd361a96fe4",
@@ -11,44 +12,337 @@
     },
     "definition": {
       "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
-      "contentVersion": "1.0.0.0",
-      "parameters": {"$authentication": {"defaultValue": {}, "type": "SecureObject"}},
+      "contentVersion": "2.0.0.0",
+      "parameters": {
+        "$authentication": {
+          "defaultValue": {},
+          "type": "SecureObject"
+        },
+        "dryRun": {
+          "defaultValue": true,
+          "type": "Bool"
+        },
+        "dataScope": {
+          "defaultValue": "synthetic",
+          "type": "String"
+        }
+      },
       "triggers": {
         "When_contract_created_or_modified": {
           "type": "OpenApiConnection",
-          "inputs": {"host": {"connectionName": "shared_sharepointonline", "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline", "operationId": "GetOnUpdatedItems"}, "parameters": {"dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox", "table": "a2e71d8b-d8dc-405b-ab80-763a36dc44f2"}, "authentication": "@parameters('$authentication')"},
+          "inputs": {
+            "host": {
+              "connectionName": "shared_sharepointonline",
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+              "operationId": "GetOnUpdatedItems"
+            },
+            "parameters": {
+              "dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
+              "table": "a2e71d8b-d8dc-405b-ab80-763a36dc44f2"
+            },
+            "authentication": "@parameters('$authentication')",
+            "retryPolicy": {
+              "type": "none"
+            }
+          },
+          "runtimeConfiguration": {
+            "secureData": {
+              "properties": [
+                "inputs",
+                "outputs"
+              ]
+            },
+            "concurrency": {
+              "runs": 1
+            }
+          },
           "splitOn": "@triggerOutputs()?['body/value']",
-          "recurrence": {"frequency": "Minute", "interval": 5},
-          "runtimeConfiguration": {"concurrency": {"runs": 1}},
+          "recurrence": {
+            "frequency": "Minute",
+            "interval": 5
+          },
           "conditions": [
-            {"expression": "@equals(triggerOutputs()?['body/OData__x5951__x7d04__x72b6__x614b_/Value'],'契約済')"},
-            {"expression": "@startsWith(coalesce(triggerOutputs()?['body/Title'],''),'[AUTO-LINK-TEST]')"}
+            {
+              "expression": "@equals(triggerBody()?['OData__x5951__x7d04__x72b6__x614b_']?['Value'],'契約済')"
+            },
+            {
+              "expression": "@or(and(equals(parameters('dataScope'),'synthetic'),startsWith(coalesce(triggerBody()?['Title'],''),'[AUTO-LINK-TEST]')),and(equals(parameters('dataScope'),'business'),not(startsWith(coalesce(triggerBody()?['Title'],''),'[AUTO-LINK-TEST]'))))"
+            },
+            {
+              "expression": "@and(not(empty(trim(string(coalesce(triggerBody()?['ID'],''))))),not(empty(trim(string(coalesce(triggerBody()?['OData__x9867__x5ba2_ID'],''))))),not(empty(trim(string(coalesce(triggerBody()?['OData__x5546__x8ac7_ID'],''))))),not(empty(trim(string(coalesce(triggerBody()?['OData__x7269__x4ef6_ID'],''))))))"
+            }
           ]
         }
       },
       "actions": {
-        "Get_Opportunity": {
+        "Get_Latest_Contract": {
           "type": "OpenApiConnection",
-          "inputs": {"host": {"connectionName": "shared_sharepointonline", "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline", "operationId": "GetItems"}, "parameters": {"dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox", "table": "a4717e2c-6ae4-4927-abcb-416e927bc396", "$filter": "@concat('OpportunityId eq ''',replace(coalesce(triggerOutputs()?['body/OData__x5546__x8ac7_ID'],''),'''',''''''),'''')", "$top": 2}, "authentication": "@parameters('$authentication')"},
-          "runAfter": {}
-        },
-        "Get_Property": {
-          "type": "OpenApiConnection",
-          "inputs": {"host": {"connectionName": "shared_sharepointonline", "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline", "operationId": "GetItems"}, "parameters": {"dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox", "table": "274d16a4-25c7-426c-9df6-236f291cb48e", "$filter": "@concat('PropertyId eq ''',replace(coalesce(triggerOutputs()?['body/OData__x7269__x4ef6_ID'],''),'''',''''''),'''')", "$top": 2}, "authentication": "@parameters('$authentication')"},
-          "runAfter": {"Get_Opportunity": ["Succeeded"]}
-        },
-        "Condition_Canonical_Links_And_Eligible_Opportunity": {
-          "type": "If",
-          "expression": "@and(not(empty(triggerOutputs()?['body/OData__x9867__x5ba2_ID'])),not(empty(triggerOutputs()?['body/OData__x5546__x8ac7_ID'])),not(empty(triggerOutputs()?['body/OData__x7269__x4ef6_ID'])),equals(length(coalesce(body('Get_Opportunity')?['value'],json('[]'))),1),equals(length(coalesce(body('Get_Property')?['value'],json('[]'))),1),equals(first(body('Get_Opportunity')?['value'])?['CustomerCode'],triggerOutputs()?['body/OData__x9867__x5ba2_ID']),equals(first(body('Get_Opportunity')?['value'])?['PropertyCode'],triggerOutputs()?['body/OData__x7269__x4ef6_ID']),equals(first(body('Get_Property')?['value'])?['CustomerCode'],triggerOutputs()?['body/OData__x9867__x5ba2_ID']),empty(string(coalesce(first(body('Get_Opportunity')?['value'])?['WorkId']?['Id'],first(body('Get_Opportunity')?['value'])?['WorkId#Id'],first(body('Get_Opportunity')?['value'])?['WorkId']?['Value'],''))),not(equals(first(body('Get_Opportunity')?['value'])?['Outcome']?['Value'],'失注')),not(equals(first(body('Get_Opportunity')?['value'])?['Outcome']?['Value'],'契約解除')),not(and(equals(first(body('Get_Opportunity')?['value'])?['Phase']?['Value'],'7.契約'),equals(first(body('Get_Opportunity')?['value'])?['Outcome']?['Value'],'成約'))))",
-          "actions": {
-            "Update_Opportunity_To_Won": {
-              "type": "OpenApiConnection",
-              "inputs": {"host": {"connectionName": "shared_sharepointonline", "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline", "operationId": "PatchItem"}, "parameters": {"dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox", "table": "a4717e2c-6ae4-4927-abcb-416e927bc396", "id": "@first(body('Get_Opportunity')?['value'])?['ID']", "item/Phase/Value": "7.契約", "item/Outcome/Value": "成約"}, "authentication": "@parameters('$authentication')"},
-              "runAfter": {}
+          "inputs": {
+            "host": {
+              "connectionName": "shared_sharepointonline",
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+              "operationId": "GetItem"
+            },
+            "parameters": {
+              "dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
+              "table": "a2e71d8b-d8dc-405b-ab80-763a36dc44f2",
+              "id": "@triggerBody()?['ID']"
+            },
+            "authentication": "@parameters('$authentication')",
+            "retryPolicy": {
+              "type": "none"
             }
           },
-          "else": {"actions": {}},
-          "runAfter": {"Get_Property": ["Succeeded"]}
+          "runtimeConfiguration": {
+            "secureData": {
+              "properties": [
+                "inputs",
+                "outputs"
+              ]
+            }
+          },
+          "runAfter": {}
+        },
+        "Condition_Current_Contract": {
+          "type": "If",
+          "expression": "@and(equals(body('Get_Latest_Contract')?['ID'],triggerBody()?['ID']),not(empty(trim(string(coalesce(body('Get_Latest_Contract')?['Modified'],''))))),equals(body('Get_Latest_Contract')?['Modified'],triggerBody()?['Modified']),or(and(equals(parameters('dataScope'),'synthetic'),startsWith(coalesce(body('Get_Latest_Contract')?['Title'],''),'[AUTO-LINK-TEST]')),and(equals(parameters('dataScope'),'business'),not(startsWith(coalesce(body('Get_Latest_Contract')?['Title'],''),'[AUTO-LINK-TEST]')))),equals(body('Get_Latest_Contract')?['OData__x5951__x7d04__x72b6__x614b_']?['Value'],'契約済'),not(empty(trim(string(coalesce(body('Get_Latest_Contract')?['OData__x9867__x5ba2_ID'],''))))),not(empty(trim(string(coalesce(body('Get_Latest_Contract')?['OData__x5546__x8ac7_ID'],''))))),not(empty(trim(string(coalesce(body('Get_Latest_Contract')?['OData__x7269__x4ef6_ID'],''))))))",
+          "actions": {
+            "Get_Opportunity": {
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_sharepointonline",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                  "operationId": "GetItems"
+                },
+                "parameters": {
+                  "dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
+                  "table": "a4717e2c-6ae4-4927-abcb-416e927bc396",
+                  "$filter": "@concat('OpportunityId eq ''',replace(coalesce(body('Get_Latest_Contract')?['OData__x5546__x8ac7_ID'],''),'''',''''''),'''')",
+                  "$top": 2
+                },
+                "authentication": "@parameters('$authentication')",
+                "retryPolicy": {
+                  "type": "none"
+                }
+              },
+              "runtimeConfiguration": {
+                "secureData": {
+                  "properties": [
+                    "inputs",
+                    "outputs"
+                  ]
+                }
+              },
+              "runAfter": {}
+            },
+            "Get_Property": {
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_sharepointonline",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                  "operationId": "GetItems"
+                },
+                "parameters": {
+                  "dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
+                  "table": "274d16a4-25c7-426c-9df6-236f291cb48e",
+                  "$filter": "@concat('PropertyId eq ''',replace(coalesce(body('Get_Latest_Contract')?['OData__x7269__x4ef6_ID'],''),'''',''''''),'''')",
+                  "$top": 2
+                },
+                "authentication": "@parameters('$authentication')",
+                "retryPolicy": {
+                  "type": "none"
+                }
+              },
+              "runtimeConfiguration": {
+                "secureData": {
+                  "properties": [
+                    "inputs",
+                    "outputs"
+                  ]
+                }
+              },
+              "runAfter": {
+                "Get_Opportunity": [
+                  "Succeeded"
+                ]
+              }
+            },
+            "Condition_Unique_Parents": {
+              "type": "If",
+              "expression": "@and(equals(length(coalesce(body('Get_Opportunity')?['value'],json('[]'))),1),equals(length(coalesce(body('Get_Property')?['value'],json('[]'))),1))",
+              "actions": {
+                "Get_Latest_Opportunity": {
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_sharepointonline",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                      "operationId": "GetItem"
+                    },
+                    "parameters": {
+                      "dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
+                      "table": "a4717e2c-6ae4-4927-abcb-416e927bc396",
+                      "id": "@first(body('Get_Opportunity')?['value'])?['ID']"
+                    },
+                    "authentication": "@parameters('$authentication')",
+                    "retryPolicy": {
+                      "type": "none"
+                    }
+                  },
+                  "runtimeConfiguration": {
+                    "secureData": {
+                      "properties": [
+                        "inputs",
+                        "outputs"
+                      ]
+                    }
+                  },
+                  "runAfter": {}
+                },
+                "Condition_Canonical_Links_And_Eligible_Opportunity": {
+                  "type": "If",
+                  "expression": "@and(equals(body('Get_Latest_Opportunity')?['OpportunityId'],body('Get_Latest_Contract')?['OData__x5546__x8ac7_ID']),equals(body('Get_Latest_Opportunity')?['CustomerCode'],body('Get_Latest_Contract')?['OData__x9867__x5ba2_ID']),equals(body('Get_Latest_Opportunity')?['PropertyCode'],body('Get_Latest_Contract')?['OData__x7269__x4ef6_ID']),equals(first(body('Get_Property')?['value'])?['CustomerCode'],body('Get_Latest_Contract')?['OData__x9867__x5ba2_ID']),equals(string(coalesce(body('Get_Latest_Opportunity')?['Property']?['Id'],body('Get_Latest_Opportunity')?['Property#Id'],body('Get_Latest_Opportunity')?['PropertyId'],'')),string(first(body('Get_Property')?['value'])?['ID'])),empty(string(coalesce(body('Get_Latest_Opportunity')?['WorkId'],body('Get_Latest_Opportunity')?['WorkId#Id'],body('Get_Latest_Opportunity')?['WorkIdId'],''))),contains(createArray('進行中','成約'),body('Get_Latest_Opportunity')?['Outcome']?['Value']),contains(createArray('1.資料請求/問い合わせ','2.初回接客','3.資金計画','4.土地提案/決定','5.プラン申込/概算見積り','6.プラン修正/本見積り','7.契約'),body('Get_Latest_Opportunity')?['Phase']?['Value']),not(and(equals(body('Get_Latest_Opportunity')?['Phase']?['Value'],'7.契約'),equals(body('Get_Latest_Opportunity')?['Outcome']?['Value'],'成約'))),not(empty(trim(string(coalesce(body('Get_Latest_Opportunity')?['@odata.etag'],''))))),not(equals(body('Get_Latest_Opportunity')?['@odata.etag'],'*')),or(and(equals(parameters('dataScope'),'synthetic'),startsWith(coalesce(body('Get_Latest_Opportunity')?['Title'],''),'[AUTO-LINK-TEST]')),and(equals(parameters('dataScope'),'business'),not(startsWith(coalesce(body('Get_Latest_Opportunity')?['Title'],''),'[AUTO-LINK-TEST]')))),or(and(equals(parameters('dataScope'),'synthetic'),startsWith(coalesce(first(body('Get_Property')?['value'])?['Title'],''),'[AUTO-LINK-TEST]')),and(equals(parameters('dataScope'),'business'),not(startsWith(coalesce(first(body('Get_Property')?['value'])?['Title'],''),'[AUTO-LINK-TEST]')))))",
+                  "actions": {
+                    "Plan_07": {
+                      "type": "Compose",
+                      "inputs": {
+                        "eligibleCount": 1,
+                        "writeCount": 0
+                      },
+                      "runAfter": {}
+                    },
+                    "Apply_07": {
+                      "type": "If",
+                      "expression": "@equals(parameters('dryRun'),false)",
+                      "actions": {
+                        "Update_Opportunity_To_Won": {
+                          "type": "OpenApiConnection",
+                          "inputs": {
+                            "host": {
+                              "connectionName": "shared_sharepointonline",
+                              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                              "operationId": "HttpRequest"
+                            },
+                            "parameters": {
+                              "dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
+                              "parameters/method": "POST",
+                              "parameters/uri": "@concat('_api/web/lists(guid''a4717e2c-6ae4-4927-abcb-416e927bc396'')/items(',string(body('Get_Latest_Opportunity')?['ID']),')')",
+                              "parameters/headers": {
+                                "Accept": "application/json;odata=nometadata",
+                                "Content-Type": "application/json;odata=nometadata",
+                                "X-HTTP-Method": "MERGE",
+                                "IF-MATCH": "@body('Get_Latest_Opportunity')?['@odata.etag']"
+                              },
+                              "parameters/body": "{\"Phase\":\"7.契約\",\"Outcome\":\"成約\"}"
+                            },
+                            "authentication": "@parameters('$authentication')",
+                            "retryPolicy": {
+                              "type": "none"
+                            }
+                          },
+                          "runtimeConfiguration": {
+                            "secureData": {
+                              "properties": [
+                                "inputs",
+                                "outputs"
+                              ]
+                            }
+                          },
+                          "runAfter": {}
+                        },
+                        "Summary_07_Applied": {
+                          "type": "Compose",
+                          "inputs": {
+                            "eligibleCount": 1,
+                            "writeCount": 1
+                          },
+                          "runAfter": {
+                            "Update_Opportunity_To_Won": [
+                              "Succeeded"
+                            ]
+                          }
+                        }
+                      },
+                      "else": {
+                        "actions": {
+                          "Summary_DRY_RUN_07": {
+                            "type": "Compose",
+                            "inputs": {
+                              "eligibleCount": 0,
+                              "writeCount": 0,
+                              "reason": "DRY_RUN_07"
+                            },
+                            "runAfter": {}
+                          }
+                        }
+                      },
+                      "runAfter": {
+                        "Plan_07": [
+                          "Succeeded"
+                        ]
+                      }
+                    }
+                  },
+                  "else": {
+                    "actions": {
+                      "Summary_CANONICAL_LINKS_OR_STATE": {
+                        "type": "Compose",
+                        "inputs": {
+                          "eligibleCount": 0,
+                          "writeCount": 0,
+                          "reason": "CANONICAL_LINKS_OR_STATE"
+                        },
+                        "runAfter": {}
+                      }
+                    }
+                  },
+                  "runAfter": {
+                    "Get_Latest_Opportunity": [
+                      "Succeeded"
+                    ]
+                  }
+                }
+              },
+              "else": {
+                "actions": {
+                  "Summary_PARENT_CARDINALITY": {
+                    "type": "Compose",
+                    "inputs": {
+                      "eligibleCount": 0,
+                      "writeCount": 0,
+                      "reason": "PARENT_CARDINALITY"
+                    },
+                    "runAfter": {}
+                  }
+                }
+              },
+              "runAfter": {
+                "Get_Property": [
+                  "Succeeded"
+                ]
+              }
+            }
+          },
+          "else": {
+            "actions": {
+              "Summary_STALE_CONTRACT": {
+                "type": "Compose",
+                "inputs": {
+                  "eligibleCount": 0,
+                  "writeCount": 0,
+                  "reason": "STALE_CONTRACT"
+                },
+                "runAfter": {}
+              }
+            }
+          },
+          "runAfter": {
+            "Get_Latest_Contract": [
+              "Succeeded"
+            ]
+          }
         }
       }
     }

@@ -2459,6 +2459,18 @@
           "lookupField": null
         },
         {
+          "internalName": "HandoverRequestKey",
+          "displayName": "初回アフター起票キー",
+          "type": "Text",
+          "required": false,
+          "indexed": true,
+          "unique": true,
+          "choices": [],
+          "maxLength": 255,
+          "lookupList": null,
+          "lookupField": null
+        },
+        {
           "internalName": "Customer",
           "displayName": "顧客",
           "type": "Lookup",

@@ -1,6 +1,10 @@
 {
   "displayName": "CRM自動連携（検証専用）",
-  "version": "1.0.0",
+  "version": "2.0.0",
+  "releaseStatus": "review-candidate-not-deployed",
+  "parameterDeploymentMode": "definition parameters; change only while Off after review and owner approval",
+  "defaultParameters": {"dryRun": true, "dataScope": "synthetic"},
+  "businessMode": {"dataScope": "business", "requiresSeparateOwnerApproval": true, "deploymentVerified": false},
   "environment": {
     "kind": "sandbox-only",
     "sharePointSite": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
@@ -27,7 +31,7 @@
       "file": "flow07_contract_to_opportunity_won.json",
       "displayName": "CRM自動連携_07_契約済みを成約へ同期",
       "initialState": "Off",
-      "purpose": "契約済の合成契約だけを、Contracts 実内部列（OData_ 経由のコード列）と商談・物件の CustomerCode・PropertyCode 全一致で成約ゲートへ進める"
+      "purpose": "既定は合成データdry-run。businessモードはコード・Property Lookup一致と最新ETagで商談のPhase/Outcomeのみ更新する"
     },
     {
       "file": "flow08_work_handover_to_afterservice.json",
@@ -47,7 +51,7 @@
       "Contracts._x5951__x7d04__x72b6__x614b_", "Contracts._x9867__x5ba2_ID", "Contracts._x5546__x8ac7_ID", "Contracts._x7269__x4ef6_ID", "Contracts._x7a0e__x8fbc__x91d1__x984d_",
       "Opportunities.CustomerCode", "Opportunities.Property", "Opportunities.PropertyCode", "Opportunities.WorkId",
       "WorkHistory.WorkId", "WorkHistory.Opportunity", "WorkHistory.OpportunityCode", "WorkHistory.ContractCode", "WorkHistory.WorkStatus",
-      "AfterService.AfterServiceId", "AfterService.RelatedWorkCode", "AfterService.CustomerCode", "AfterService.PropertyCode"
+      "AfterService.AfterServiceId", "AfterService.RelatedWorkCode", "AfterService.CustomerCode", "AfterService.PropertyCode", "AfterService.HandoverRequestKey"
     ],
     "contractsConnectorKeyMap": {
       "_x5951__x7d04__x72b6__x614b_": {
@@ -83,7 +87,8 @@
         "required": true
       }
     },
-    "requiredUniqueIndexes": ["WorkHistory.WorkId", "AfterService.AfterServiceId"],
+    "requiredUniqueIndexes": ["WorkHistory.WorkId", "AfterService.AfterServiceId", "AfterService.HandoverRequestKey"],
+    "schemaDeploymentVerified": false,
     "requiredSyntheticPrefix": "[AUTO-LINK-TEST]"
   }
 }

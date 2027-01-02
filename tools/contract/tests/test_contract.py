@@ -790,7 +790,7 @@ class ActivityLogsTests(unittest.TestCase):
         self.assertEqual(["CustomersV1", "Properties", "WorkHistory", "ActivityLogs", "Opportunities", "AfterService", "Vendors", "SubcontractAssignments", "Payments", "MonthlyPaymentsSnapshot", "MonthlyPaymentsSnapshotLine", "CustomerImportLedger", "PropertyEquipment", "PropertyInspection", "Contracts", "OpportunityCategoryMaster", "InternalStaffMaster", "PetInfo"], [l["internalName"] for l in doc["lists"]])
         by = {l["internalName"]: l for l in doc["lists"]}
         self.assertEqual({"CustomersV1": 25, "Properties": 22, "WorkHistory": 30, "ActivityLogs": 11,
-                          "Opportunities": 70, "AfterService": 21, "Vendors": 16, "SubcontractAssignments": 14, "Payments": 20,
+                          "Opportunities": 70, "AfterService": 22, "Vendors": 16, "SubcontractAssignments": 14, "Payments": 20,
                           "MonthlyPaymentsSnapshot": 11, "MonthlyPaymentsSnapshotLine": 12, "CustomerImportLedger": 21, "PropertyEquipment": 12, "PropertyInspection": 12, "Contracts": 12, "OpportunityCategoryMaster": 3, "InternalStaffMaster": 4, "PetInfo": 13},
                          {name: len(lst["fields"]) for name, lst in by.items()})
         for name, (_digest, n) in EXISTING_COLUMNS.items():
@@ -1199,8 +1199,8 @@ class AfterServiceContractTests(unittest.TestCase):
         self.assertTrue(C.is_key("AfterService", "AS-0001"))
         self.assertFalse(C.is_key("AfterService", "C1001"))
         self.assertFalse(C.is_key("AfterService", "AS-123"))
-        self.assertEqual(21, len(a["fields"]))
-        self.assertEqual(12, sum(1 for f in a["fields"] if f["indexed"]))
+        self.assertEqual(22, len(a["fields"]))
+        self.assertEqual(13, sum(1 for f in a["fields"] if f["indexed"]))
         self.assertEqual(3, sum(1 for f in a["fields"] if f["type"] == "Lookup"))
         by = {f["name"]: f for f in a["fields"]}
         self.assertEqual(self.STATUSES, by["Status"]["choices"])
