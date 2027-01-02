@@ -19,32 +19,32 @@ Flow09/10は直近オーナー決定の停止を維持し、本変更の対象�
 | 合成データ | triggerと参照物件・商談のTitleに`[AUTO-LINK-TEST]`が必要。実行中の合成契約から既存実商談への更新を拒否 |
 | 業務データ | `dataScope=business`時だけ通常Titleを受け付け、合成Titleを除外。未知のscopeは全件拒否 |
 | 更新許可 | `dryRun=false`時だけ。既定のdry-runは読取りと件数Composeのみ |
-| Flow07 | 契約を再取得しtriggerのID/Modified・状態・コードを再検証。親各1件を別Ifで確認後にだけ`first()`を評価 |
+| Flow07 | 契約を再取得しtriggerのID/Modified/ETag・状態・コードを再検証。親各1件を別Ifで確認後にだけ`first()`を評価 |
 | Flow07の商談 | 最新商談のCustomerCode/PropertyCode/Property Lookup IDを物件と照合。WorkId設定済み、未知Phase/Outcome、失注・契約解除、既に成約済みを除外 |
-| Flow07の書込み | 最新商談の非空・非wildcard ETagで`IF-MATCH`付きREST MERGE。Phase/Outcomeの2列だけ。412は失敗停止 |
-| Flow08 | 最新工事のID/Modified、引き渡し、完成引渡日、顧客・物件コードを再検証。未来日は除外。物件各1件・顧客一致が必要 |
+| Flow07の書込み | trimした非空の強い引用形式ETagを検証し、`IF-MATCH`付きREST MERGE。Phase/Outcomeの2列だけ。412は失敗停止 |
+| Flow08 | 最新工事のID/Modified/ETagと必須コードを確認後、別Ifで日付を評価。未来日は除外。物件各1件・顧客一致が必要 |
 | Flow08の重複防止 | 既存RelatedWorkCodeが1件以上なら起票しない。別途一意列HandoverRequestKey=`FLOW08-HANDOVER:<WorkId>`を同一PostItemで設定 |
-| Flow08の採番 | 既存AS-numeric形式を保持。全件走査100,000件到達やint64上限で停止。AS-ID競合でも自動再試行しない |
+| Flow08の採番 | `paginationPolicy.minimumItemCount=5000`。返却件数が5000以上、nextあり、前後のItemCount/LastItemModifiedDate不一致、取得件数とItemCount不一致なら停止。AS-ID競合・int64上限でも停止 |
 | Flow08の直前確認 | 工事を再取得しETag一致を確認してから作成。書込み後の工事変更は別リスト間トランザクションでは保護できない |
-| タイトル・日付 | business時はテスト接頭辞なし。JSTで引渡日から1暦月後を予定日にする。月末とJST境界を実機で検証 |
+| タイトル・日付 | WorkIdは230 UTF-16単位以下で合成Titleを255以下へ制限。business時は接頭辞なし。JSTで引渡日から1暦月後を予定日にする |
 | 履歴 | trigger/コネクタ/中間の個票出力はsecure inputs/outputs。Composeは件数・固定理由のみ |
 
 元のSharePointサイトとList GUID、埋込み接続参照の参照値は維持します。別サイト・別接続への移送機能はありません。
+[独立レビュー全10件への対応表](crm_auto_linkage_review_response.md) に根拠、旧HEAD再現、回帰テストを記録しています。
 生成器 `python -I tools/powerapps/auto_linkage_release.py --write` は2本のローカルJSONだけを再生成します。
 引数なしは生成差分検査です。HTTPクライアント、認証取得、import、ON機能はありません。
 
-## HIGHのスキーマ変更提案
+## 既存契約を保つ段階構成
 
-`provisioning/schema/lists.json` のAfterServiceへ **HandoverRequestKey** を追加し、
-`docs/contract/crm_contract.json`を再生成、preflightの期待schema hashを追従します。
-Text、任意、indexed=true、unique=true、maxLength=255。WorkIdが239文字を超える工事は起票せず保留します。RelatedWorkCodeは一意化しません。
-同一工事の別のアフター受付を禁止するスキーマにはしません。
-生成contractのAfterService `$select`にも新列が入るため、列が存在しないlive環境へ
-新contractだけを先に配信すると既存クライアントの読取りが失敗し得ます。
-schema適用・互換性確認が先で、contract/Flowを後に配備する順序をリリースゲートとします。
+本PRは正本schema、生成contract、schema期待hash、viewsのschema hash、既存seed/loader fixtureを変更しません。
+未適用列が既存AfterServiceの`$select`へ追加されることはありません。
+将来案の **HandoverRequestKey** は [提案JSON](proposals/afterservice_handover_request_key.json) に隔離し、
+`approvedForDeployment=false`です。provisioning/contract生成器はこの提案を読みません。
+提案はText、任意、indexed/unique、maxLength=255。RelatedWorkCodeは一意化しません。
+列案の採用・正本schema/contract更新は別のHIGH PRと実機互換確認・個別承認へ分離します。
 
 Flow08は実行時にHandoverRequestKeyとAfterServiceIdの列メタデータをGETし、
-両方がText・Indexed・EnforceUniqueValues=trueでなければ書込みへ進みません。
+両方のInternalNameが完全一致し、Text・Indexed・EnforceUniqueValues=trueでなければ書込みへ進みません。
 列が無い、権限不足、コネクタ失敗の場合も作成前に停止します。列の作成や設定変更は行いません。
 
 **実機適用前の必須確認:** 任意一意列の空値について、既存の空値が複数あるリストへの追加、
@@ -54,19 +54,25 @@ Flow08は実行時にHandoverRequestKeyとAfterServiceIdの列メタデータを
 非空キーの一意性は [Microsoftの一意列仕様](https://support.microsoft.com/en-us/sharepoint/lists/data-and-lists/create-list-relationships-by-using-lookup-columns) を利用します。
 個票の履歴保護は [secure inputs/outputs](https://learn.microsoft.com/en-us/power-automate/guidance/coding-guidelines/use-secure-inputs-outputs-triggers) に基づき、import後の実設定を確認します。
 
+ページングは [正式なruntimeConfiguration.paginationPolicy](https://learn.microsoft.com/en-us/azure/logic-apps/logic-apps-exceed-default-page-size-with-pagination#workflow-definition---pagination) を使います。
+[Power Automateの上限](https://learn.microsoft.com/en-us/power-automate/limits-and-config#looping-and-debatching-limits) はLowで5000、他profileで100000です。
+実アカウントのライセンスは本作業で確認していないため、候補はLowでも保存可能な5000へ固定します。
+閾値は全件取得の保証ではないため、5000件ちょうどでも安全側に停止し、将来の大規模化は別途IDカーソル方式を設計します。
+
 ## 必要な検証と承認
 
-1. 実装者以外による固定HEADのHIGHレビュー。CIのUbuntu/Windows両方成功と、schema/生成contract/hash/定義の一致を確認。
+1. 実装者以外による固定HEADのHIGHレビュー。CIのUbuntu/Windows両方成功、定義再生成差分0、既存schema/contractに新列を混入していないことを確認。
 2. POが対象environment/site/list、切替時間、責任者、後続商談→工事フロー、復旧責任者を個別承認。
    229件は正規の物件登録・顧客対応台帳を業務側が是正し、再exportで独立再分類。未解決を残して一括ONしない。
 3. 読取りbackupをrepo外へ保存し、Source GUID、全ページ、件数、Modified/ETag、列定義、Flow定義、接続参照、実行履歴を記録。
    今回の最小列スナップショットは監査入力であり、全列復旧backupや履歴監査の代替ではない。
 4. 旧07/08と後続・競合writerを止め、実行中runがないことを確認。権限・接続所有者は変更しない。
-   列追加と一意設定は別承認で管理者が実施。既存AS-IDの重複・不正値、WorkId一意性、既存RelatedWorkCode多重を監査。
+   列追加と一意設定は別HIGH PR・別承認で管理者が実施。既存AS-IDの重複・不正値、WorkId一意性、既存RelatedWorkCode多重を監査。
 5. 既存solutionとFlow IDを確認し、定義をOffで更新する。JSONは参照定義であり、このPRはimport検証済みsolution ZIPを提供しない。
    既存packageへの組込み・接続binding・WDL/OpenAPI検証は実機ゲート。二重Flowを新規作成しない。
 6. 合成データでまずdry-run。正常・不一致・欠損・失注・解除・既存工事・重複親・再保存・未知scope・混在Titleを実施。
-   Flow07でProperty Lookupの実出力形状と`@odata.etag`、REST MERGEの2列差分・412を確認。
+   trigger/GetItem両方の`@odata.etag`の存在と引用形式を確認。欠損時はModifiedのみへfallbackせず保留する。
+   Flow07でProperty Lookupの実出力形状、REST MERGEの2列差分・412を確認。
 7. Flow08で同一工事を再保存、別AS-IDで同じHandoverRequestKeyを競合挿入、AS-ID単独競合、応答喪失を模擬。
    初回は最大1件、競合runは失敗停止、再試行時は既存キー照合で作成なしを確認。
    新列の空値共存試験、既存受付ありskip、月末・うるう年・JST日付境界、未来日、走査上限も確認。
@@ -92,5 +98,9 @@ Flow08は実行時にHandoverRequestKeyとAfterServiceIdの列メタデータを
 
 `test_auto_linkage_e2e_cases.py` は実JSONを限定WDLインタープリターで実行し、合成サーバーで検索・条件・MERGE・Postを検証します。
 未知の式・actionは失敗し、`and`/`or`の全引数を評価することで空配列firstの事故も検出します。
+WDLの[if公式資料](https://learn.microsoft.com/en-us/azure/logic-apps/expression-functions-reference#if)は引数の左から右への評価順を記載していますが、未選択分岐の評価有無までは明記していません。
+以前のlazy前提を取り下げ、harness既定は全引数を左から右へ評価する保守的モデルです。
+加えてlazy-ifモードでも同じ候補の安全性を検証し、必須項目確認と日付変換をaction-level Ifで分離しています。
+これは実テナントでのeager/lazy挙動を観測したという意味ではありません。
 サーバーのETag・一意性・タイムアウト・nullable column挙動を証明するものではありません。
 実機のOff状態と旧成功履歴は、v2のimport成功・E2E成功・本番稼働の証拠には使いません。

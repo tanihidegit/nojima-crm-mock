@@ -1871,7 +1871,7 @@
       "urlName": "Lists/AfterService",
       "keyField": "AfterServiceId",
       "keyPattern": "^AS-[0-9]{4,}$",
-      "select": "Id,Title,AfterServiceId,CustomerCode,PropertyCode,RelatedWorkCode,HandoverRequestKey,Customer/Id,Customer/CustomerId,Property/Id,Property/PropertyId,Status,Category,InspectionClass,InspectionCompleted,Priority,AssignedTo,ReceivedOn,ScheduledOn,CompletedOn,WarrantyType,IsBillable,Summary,ResolutionNote,RelatedWork/Id,RelatedWork/WorkId,AssignedToPerson/Id,AssignedToPerson/Title",
+      "select": "Id,Title,AfterServiceId,CustomerCode,PropertyCode,RelatedWorkCode,Customer/Id,Customer/CustomerId,Property/Id,Property/PropertyId,Status,Category,InspectionClass,InspectionCompleted,Priority,AssignedTo,ReceivedOn,ScheduledOn,CompletedOn,WarrantyType,IsBillable,Summary,ResolutionNote,RelatedWork/Id,RelatedWork/WorkId,AssignedToPerson/Id,AssignedToPerson/Title",
       "expand": "Customer,Property,RelatedWork,AssignedToPerson",
       "fields": [
         {
@@ -1913,17 +1913,6 @@
           "choices": [],
           "lookupList": null,
           "lookupField": null
-        },
-        {
-          "name": "HandoverRequestKey",
-          "type": "Text",
-          "required": false,
-          "indexed": true,
-          "unique": true,
-          "choices": [],
-          "lookupList": null,
-          "lookupField": null,
-          "maxLength": 255
         },
         {
           "name": "Customer",

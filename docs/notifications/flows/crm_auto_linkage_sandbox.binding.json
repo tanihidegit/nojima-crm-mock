@@ -37,7 +37,7 @@
       "file": "flow08_work_handover_to_afterservice.json",
       "displayName": "CRM自動連携_08_引渡工事からアフターを起票",
       "initialState": "Off",
-      "purpose": "引渡済み工事ごとに、CustomerCode・PropertyCode・RelatedWorkCodeだけで重複しない初回アフター受付を作成する"
+      "purpose": "既定はOff/合成データdry-run。最新工事・物件を照合し、別途承認が必要なHandoverRequestKey一意列のInternalName/型/索引/一意性を確認した場合のみ、同一キーによる初回受付を最大1件作成する候補"
     },
     {
       "file": "flow06_inspection_schedule_generate.json",
@@ -89,6 +89,8 @@
     },
     "requiredUniqueIndexes": ["WorkHistory.WorkId", "AfterService.AfterServiceId", "AfterService.HandoverRequestKey"],
     "schemaDeploymentVerified": false,
+    "futureSchemaProposal": "docs/flows/proposals/afterservice_handover_request_key.json",
+    "requiredColumnsAreReleasePrerequisitesNotCurrentSchema": true,
     "requiredSyntheticPrefix": "[AUTO-LINK-TEST]"
   }
 }

@@ -56,7 +56,7 @@ class SchemaTests(unittest.TestCase):
                 expected_keys = (FIELD_KEYS | {"formula", "outputType", "fieldRef"}
                                  if f["type"] == "Calculated" else FIELD_KEYS)
                 self.assertIn(field_keys - {"autoNumber"}, (expected_keys, expected_keys | {"default"}), f["internalName"])
-                if set(f) & LIMIT_KEYS and (l["internalName"], f["internalName"]) != ("AfterService", "HandoverRequestKey"):
+                if set(f) & LIMIT_KEYS:
                     self.assertIn(l["internalName"], ("ActivityLogs", "Opportunities", "CustomerImportLedger"), "limits are new-list only (existing columns are untouched)")
                 self.assertRegex(f["internalName"], NAME_RE)
                 self.assertTrue(f["internalName"].isascii() and len(f["internalName"]) <= 32)
@@ -655,7 +655,6 @@ class AfterServiceSampleTests(unittest.TestCase):
         ("CustomerCode", "顧客ID(文字列)", "Text", True, True, False),
         ("PropertyCode", "物件ID(文字列)", "Text", True, True, False),
         ("RelatedWorkCode", "関連工事ID", "Text", False, True, False),
-        ("HandoverRequestKey", "初回アフター起票キー", "Text", False, True, True),
         ("Customer", "顧客", "Lookup", False, False, False),
         ("Property", "物件", "Lookup", False, False, False),
         ("Status", "対応状況", "Choice", True, True, False),
@@ -685,7 +684,7 @@ class AfterServiceSampleTests(unittest.TestCase):
         self.assertEqual("アフター管理", lst["name"])
         self.assertEqual("genericList", lst["template"])
         fields = lst["fields"]
-        self.assertEqual(22, len(fields))
+        self.assertEqual(21, len(fields))
         self.assertEqual(
             self.EXPECTED_FIELDS,
             [(f["internalName"], f["displayName"], f["type"], f["required"], f["indexed"], f["unique"]) for f in fields],
@@ -704,7 +703,7 @@ class AfterServiceSampleTests(unittest.TestCase):
         self.assertEqual(self.BILLABLE, by["IsBillable"]["choices"])
         self.assertEqual("無償", by["IsBillable"]["default"])
         indexed_count = sum(1 for f in fields if f["indexed"])
-        self.assertEqual(13, indexed_count)
+        self.assertEqual(12, indexed_count)
         self.assertLessEqual(indexed_count, 20)
         lookup_count = sum(1 for f in fields if f["type"] == "Lookup")
         self.assertEqual(3, lookup_count)

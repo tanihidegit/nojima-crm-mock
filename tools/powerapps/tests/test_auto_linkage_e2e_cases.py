@@ -8,7 +8,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 from tools.powerapps import auto_linkage_release as m
-from tools.powerapps.tests.auto_linkage_harness import Conflict, Workflow
+from tools.powerapps.tests.auto_linkage_harness import Conflict, ServiceError, Workflow, evaluate
 
 PHASES = next(f["choices"] for l in json.loads((ROOT / "provisioning/schema/lists.json").read_text(encoding="utf-8"))["lists"]
               if l["internalName"] == "Opportunities" for f in l["fields"] if f["internalName"] == "Phase")
@@ -25,6 +25,8 @@ def fixture(scope="synthetic"):
         "Properties": [row(3, PropertyId="P-1", CustomerCode="C-1")],
         "WorkHistory": [row(4, WorkId="W00001", CustomerCode="C-1", PropertyCode="P-1", WorkStatus={"Value": "引き渡し"}, CompletedOn="2026-12-01T00:00:00Z")],
         "AfterService": [],
+        "__schema": {key: {"InternalName": key, "EnforceUniqueValues": True, "Indexed": True, "TypeAsString": "Text"}
+                     for key in ("HandoverRequestKey", "AfterServiceId")},
     }
 
 
@@ -42,6 +44,8 @@ class RuntimeCases(unittest.TestCase):
             run = self.run_flow(number)
             self.assertEqual([], run.writes)
             self.assertIn("Summary_DRY_RUN_" + str(number).zfill(2), run.visited)
+            summary = run.ctx["bodies"]["Summary_DRY_RUN_" + str(number).zfill(2)]
+            self.assertEqual((1, 0), (summary["eligibleCount"], summary["writeCount"]))
 
     def test_synthetic_and_business_success(self):
         for scope in ("synthetic", "business"):
@@ -151,7 +155,7 @@ class RuntimeCases(unittest.TestCase):
         for field in ("HandoverRequestKey", "AfterServiceId"):
             for broken in ({"EnforceUniqueValues": False}, {"Indexed": False}, {"TypeAsString": "Note"}):
                 db = fixture()
-                db["__schema"] = {field: {"EnforceUniqueValues": True, "Indexed": True, "TypeAsString": "Text", **broken}}
+                db["__schema"][field].update(broken)
                 self.assertEqual([], self.run_flow(8, db, parameters={"dryRun": False}).writes)
 
     def test08_blank_work_codes_status_dates_and_future_handover(self):
@@ -221,10 +225,8 @@ class RuntimeCases(unittest.TestCase):
         db["AfterService"] = [{"AfterServiceId": "AS-9223372036854775807"}]
         self.assertEqual([], self.run_flow(8, db, parameters={"dryRun": False}).writes)
         db = fixture()
-        def full_page(name, run):
-            if name == "Condition_Fresh_Work_And_Complete_Allocation":
-                run.ctx["bodies"]["Get_All_AfterServiceIds"]["value"] = [{}] * 100000
-        self.assertEqual([], self.run_flow(8, db, parameters={"dryRun": False}, hook=full_page).writes)
+        db["AfterService"] = [{"AfterServiceId": f"AS-{i:04d}"} for i in range(5001)]
+        self.assertEqual([], self.run_flow(8, db, parameters={"dryRun": False}).writes)
 
     def test08_lost_create_response_does_not_create_twice_on_replay(self):
         class LostResponse(Workflow):
@@ -250,7 +252,7 @@ class RuntimeCases(unittest.TestCase):
 
     def test08_request_key_length_fails_closed(self):
         db = fixture()
-        db["WorkHistory"][0]["WorkId"] = "W" * 240
+        db["WorkHistory"][0]["WorkId"] = "W" * 231
         self.assertEqual([], self.run_flow(8, db, parameters={"dryRun": False}).writes)
 
 

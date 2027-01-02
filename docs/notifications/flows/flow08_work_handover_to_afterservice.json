@@ -66,7 +66,7 @@
               "expression": "@equals(triggerBody()?['WorkStatus']?['Value'],'引き渡し')"
             },
             {
-              "expression": "@or(and(equals(parameters('dataScope'),'synthetic'),startsWith(coalesce(triggerBody()?['Title'],''),'[AUTO-LINK-TEST]')),and(equals(parameters('dataScope'),'business'),not(startsWith(coalesce(triggerBody()?['Title'],''),'[AUTO-LINK-TEST]'))))"
+              "expression": "@or(and(equals(parameters('dataScope'),'synthetic'),startsWith(trim(string(coalesce(triggerBody()?['Title'],''))),'[AUTO-LINK-TEST]')),and(equals(parameters('dataScope'),'business'),not(startsWith(trim(string(coalesce(triggerBody()?['Title'],''))),'[AUTO-LINK-TEST]'))))"
             },
             {
               "expression": "@and(not(empty(trim(string(coalesce(triggerBody()?['ID'],''))))),not(empty(trim(string(coalesce(triggerBody()?['WorkId'],''))))),not(empty(trim(string(coalesce(triggerBody()?['CustomerCode'],''))))),not(empty(trim(string(coalesce(triggerBody()?['PropertyCode'],''))))),not(empty(trim(string(coalesce(triggerBody()?['CompletedOn'],''))))))"
@@ -86,7 +86,7 @@
             "parameters": {
               "dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
               "parameters/method": "GET",
-              "parameters/uri": "_api/web/lists(guid'6d279634-c169-4acd-9e54-212dd861bd5a')/fields/getbyinternalnameortitle('HandoverRequestKey')?$select=EnforceUniqueValues,Indexed,TypeAsString",
+              "parameters/uri": "_api/web/lists(guid'6d279634-c169-4acd-9e54-212dd861bd5a')/fields/getbyinternalnameortitle('HandoverRequestKey')?$select=InternalName,EnforceUniqueValues,Indexed,TypeAsString",
               "parameters/headers": {
                 "Accept": "application/json;odata=nometadata"
               }
@@ -117,7 +117,7 @@
             "parameters": {
               "dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
               "parameters/method": "GET",
-              "parameters/uri": "_api/web/lists(guid'6d279634-c169-4acd-9e54-212dd861bd5a')/fields/getbyinternalnameortitle('AfterServiceId')?$select=EnforceUniqueValues,Indexed,TypeAsString",
+              "parameters/uri": "_api/web/lists(guid'6d279634-c169-4acd-9e54-212dd861bd5a')/fields/getbyinternalnameortitle('AfterServiceId')?$select=InternalName,EnforceUniqueValues,Indexed,TypeAsString",
               "parameters/headers": {
                 "Accept": "application/json;odata=nometadata"
               }
@@ -143,7 +143,7 @@
         },
         "Condition_Unique_Keys_Ready": {
           "type": "If",
-          "expression": "@and(and(equals(body('Get_HandoverRequestKey_Schema')?['EnforceUniqueValues'],true),equals(body('Get_HandoverRequestKey_Schema')?['Indexed'],true),equals(body('Get_HandoverRequestKey_Schema')?['TypeAsString'],'Text')),and(equals(body('Get_AfterServiceId_Schema')?['EnforceUniqueValues'],true),equals(body('Get_AfterServiceId_Schema')?['Indexed'],true),equals(body('Get_AfterServiceId_Schema')?['TypeAsString'],'Text')))",
+          "expression": "@and(and(equals(body('Get_HandoverRequestKey_Schema')?['InternalName'],'HandoverRequestKey'),equals(body('Get_HandoverRequestKey_Schema')?['EnforceUniqueValues'],true),equals(body('Get_HandoverRequestKey_Schema')?['Indexed'],true),equals(body('Get_HandoverRequestKey_Schema')?['TypeAsString'],'Text')),and(equals(body('Get_AfterServiceId_Schema')?['InternalName'],'AfterServiceId'),equals(body('Get_AfterServiceId_Schema')?['EnforceUniqueValues'],true),equals(body('Get_AfterServiceId_Schema')?['Indexed'],true),equals(body('Get_AfterServiceId_Schema')?['TypeAsString'],'Text')))",
           "actions": {
             "Get_Latest_Work": {
               "type": "OpenApiConnection",
@@ -175,112 +175,50 @@
             },
             "Condition_Current_Work": {
               "type": "If",
-              "expression": "@and(equals(body('Get_Latest_Work')?['ID'],triggerBody()?['ID']),not(empty(trim(string(coalesce(body('Get_Latest_Work')?['Modified'],''))))),equals(body('Get_Latest_Work')?['Modified'],triggerBody()?['Modified']),or(and(equals(parameters('dataScope'),'synthetic'),startsWith(coalesce(body('Get_Latest_Work')?['Title'],''),'[AUTO-LINK-TEST]')),and(equals(parameters('dataScope'),'business'),not(startsWith(coalesce(body('Get_Latest_Work')?['Title'],''),'[AUTO-LINK-TEST]')))),equals(body('Get_Latest_Work')?['WorkStatus']?['Value'],'引き渡し'),not(empty(trim(string(coalesce(body('Get_Latest_Work')?['CompletedOn'],''))))),not(empty(trim(string(coalesce(body('Get_Latest_Work')?['WorkId'],''))))),not(empty(trim(string(coalesce(body('Get_Latest_Work')?['CustomerCode'],''))))),not(empty(trim(string(coalesce(body('Get_Latest_Work')?['PropertyCode'],''))))),lessOrEquals(length(string(coalesce(body('Get_Latest_Work')?['WorkId'],''))),239),lessOrEquals(formatDateTime(convertTimeZone(if(empty(body('Get_Latest_Work')?['CompletedOn']),'9999-01-01T00:00:00Z',body('Get_Latest_Work')?['CompletedOn']),'UTC','Tokyo Standard Time'),'yyyy-MM-dd'),formatDateTime(convertTimeZone(utcNow(),'UTC','Tokyo Standard Time'),'yyyy-MM-dd')))",
+              "expression": "@and(equals(body('Get_Latest_Work')?['ID'],triggerBody()?['ID']),not(empty(trim(string(coalesce(body('Get_Latest_Work')?['Modified'],''))))),equals(body('Get_Latest_Work')?['Modified'],triggerBody()?['Modified']),and(greater(length(trim(string(coalesce(body('Get_Latest_Work')?['@odata.etag'],'')))),2),startsWith(trim(string(coalesce(body('Get_Latest_Work')?['@odata.etag'],''))),'\"'),endsWith(trim(string(coalesce(body('Get_Latest_Work')?['@odata.etag'],''))),'\"'),equals(sub(length(trim(string(coalesce(body('Get_Latest_Work')?['@odata.etag'],'')))),length(replace(trim(string(coalesce(body('Get_Latest_Work')?['@odata.etag'],''))),'\"',''))),2),not(contains(uriComponent(trim(string(coalesce(body('Get_Latest_Work')?['@odata.etag'],'')))),'%0')),not(contains(uriComponent(trim(string(coalesce(body('Get_Latest_Work')?['@odata.etag'],'')))),'%1')),not(contains(uriComponent(trim(string(coalesce(body('Get_Latest_Work')?['@odata.etag'],'')))),'%20')),not(contains(uriComponent(trim(string(coalesce(body('Get_Latest_Work')?['@odata.etag'],'')))),'%7F'))),and(greater(length(trim(string(coalesce(triggerBody()?['@odata.etag'],'')))),2),startsWith(trim(string(coalesce(triggerBody()?['@odata.etag'],''))),'\"'),endsWith(trim(string(coalesce(triggerBody()?['@odata.etag'],''))),'\"'),equals(sub(length(trim(string(coalesce(triggerBody()?['@odata.etag'],'')))),length(replace(trim(string(coalesce(triggerBody()?['@odata.etag'],''))),'\"',''))),2),not(contains(uriComponent(trim(string(coalesce(triggerBody()?['@odata.etag'],'')))),'%0')),not(contains(uriComponent(trim(string(coalesce(triggerBody()?['@odata.etag'],'')))),'%1')),not(contains(uriComponent(trim(string(coalesce(triggerBody()?['@odata.etag'],'')))),'%20')),not(contains(uriComponent(trim(string(coalesce(triggerBody()?['@odata.etag'],'')))),'%7F'))),equals(trim(string(coalesce(body('Get_Latest_Work')?['@odata.etag'],''))),trim(string(coalesce(triggerBody()?['@odata.etag'],'')))),or(and(equals(parameters('dataScope'),'synthetic'),startsWith(trim(string(coalesce(body('Get_Latest_Work')?['Title'],''))),'[AUTO-LINK-TEST]')),and(equals(parameters('dataScope'),'business'),not(startsWith(trim(string(coalesce(body('Get_Latest_Work')?['Title'],''))),'[AUTO-LINK-TEST]')))),equals(body('Get_Latest_Work')?['WorkStatus']?['Value'],'引き渡し'),not(empty(trim(string(coalesce(body('Get_Latest_Work')?['CompletedOn'],''))))),not(empty(trim(string(coalesce(body('Get_Latest_Work')?['WorkId'],''))))),not(empty(trim(string(coalesce(body('Get_Latest_Work')?['CustomerCode'],''))))),not(empty(trim(string(coalesce(body('Get_Latest_Work')?['PropertyCode'],''))))),lessOrEquals(length(string(coalesce(body('Get_Latest_Work')?['WorkId'],''))),230))",
               "actions": {
-                "Get_Property": {
-                  "type": "OpenApiConnection",
-                  "inputs": {
-                    "host": {
-                      "connectionName": "shared_sharepointonline",
-                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
-                      "operationId": "GetItems"
-                    },
-                    "parameters": {
-                      "dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
-                      "table": "274d16a4-25c7-426c-9df6-236f291cb48e",
-                      "$filter": "@concat('PropertyId eq ''',replace(coalesce(body('Get_Latest_Work')?['PropertyCode'],''),'''',''''''),'''')",
-                      "$top": 2
-                    },
-                    "authentication": "@parameters('$authentication')",
-                    "retryPolicy": {
-                      "type": "none"
-                    }
-                  },
-                  "runtimeConfiguration": {
-                    "secureData": {
-                      "properties": [
-                        "inputs",
-                        "outputs"
-                      ]
-                    }
-                  },
-                  "runAfter": {}
-                },
-                "Condition_Unique_Property": {
+                "Condition_Completed_Date": {
                   "type": "If",
-                  "expression": "@and(equals(length(coalesce(body('Get_Property')?['value'],json('[]'))),1))",
+                  "expression": "@lessOrEquals(formatDateTime(convertTimeZone(trim(string(coalesce(body('Get_Latest_Work')?['CompletedOn'],''))),'UTC','Tokyo Standard Time'),'yyyy-MM-dd'),formatDateTime(convertTimeZone(utcNow(),'UTC','Tokyo Standard Time'),'yyyy-MM-dd'))",
                   "actions": {
-                    "Condition_Canonical_Work_Property": {
+                    "Get_Property": {
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "connectionName": "shared_sharepointonline",
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                          "operationId": "GetItems"
+                        },
+                        "parameters": {
+                          "dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
+                          "table": "274d16a4-25c7-426c-9df6-236f291cb48e",
+                          "$filter": "@concat('PropertyId eq ''',replace(coalesce(body('Get_Latest_Work')?['PropertyCode'],''),'''',''''''),'''')",
+                          "$top": 2
+                        },
+                        "authentication": "@parameters('$authentication')",
+                        "retryPolicy": {
+                          "type": "none"
+                        }
+                      },
+                      "runtimeConfiguration": {
+                        "secureData": {
+                          "properties": [
+                            "inputs",
+                            "outputs"
+                          ]
+                        }
+                      },
+                      "runAfter": {}
+                    },
+                    "Condition_Unique_Property": {
                       "type": "If",
-                      "expression": "@and(equals(first(body('Get_Property')?['value'])?['CustomerCode'],body('Get_Latest_Work')?['CustomerCode']),or(and(equals(parameters('dataScope'),'synthetic'),startsWith(coalesce(first(body('Get_Property')?['value'])?['Title'],''),'[AUTO-LINK-TEST]')),and(equals(parameters('dataScope'),'business'),not(startsWith(coalesce(first(body('Get_Property')?['value'])?['Title'],''),'[AUTO-LINK-TEST]')))))",
+                      "expression": "@equals(length(coalesce(body('Get_Property')?['value'],json('[]'))),1)",
                       "actions": {
-                        "Get_Existing_AfterService": {
-                          "type": "OpenApiConnection",
-                          "inputs": {
-                            "host": {
-                              "connectionName": "shared_sharepointonline",
-                              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
-                              "operationId": "GetItems"
-                            },
-                            "parameters": {
-                              "dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
-                              "table": "6d279634-c169-4acd-9e54-212dd861bd5a",
-                              "$filter": "@concat('RelatedWorkCode eq ''',replace(coalesce(body('Get_Latest_Work')?['WorkId'],''),'''',''''''),'''')",
-                              "$top": 2
-                            },
-                            "authentication": "@parameters('$authentication')",
-                            "retryPolicy": {
-                              "type": "none"
-                            }
-                          },
-                          "runtimeConfiguration": {
-                            "secureData": {
-                              "properties": [
-                                "inputs",
-                                "outputs"
-                              ]
-                            }
-                          },
-                          "runAfter": {}
-                        },
-                        "Get_Existing_Request": {
-                          "type": "OpenApiConnection",
-                          "inputs": {
-                            "host": {
-                              "connectionName": "shared_sharepointonline",
-                              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
-                              "operationId": "GetItems"
-                            },
-                            "parameters": {
-                              "dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
-                              "table": "6d279634-c169-4acd-9e54-212dd861bd5a",
-                              "$filter": "@concat('HandoverRequestKey eq ''',replace(coalesce(concat('FLOW08-HANDOVER:',body('Get_Latest_Work')?['WorkId']),''),'''',''''''),'''')",
-                              "$top": 2
-                            },
-                            "authentication": "@parameters('$authentication')",
-                            "retryPolicy": {
-                              "type": "none"
-                            }
-                          },
-                          "runtimeConfiguration": {
-                            "secureData": {
-                              "properties": [
-                                "inputs",
-                                "outputs"
-                              ]
-                            }
-                          },
-                          "runAfter": {
-                            "Get_Existing_AfterService": [
-                              "Succeeded"
-                            ]
-                          }
-                        },
-                        "Condition_Not_Already_Linked": {
+                        "Condition_Canonical_Work_Property": {
                           "type": "If",
-                          "expression": "@and(equals(length(coalesce(body('Get_Existing_AfterService')?['value'],json('[]'))),0),equals(length(coalesce(body('Get_Existing_Request')?['value'],json('[]'))),0))",
+                          "expression": "@and(equals(first(body('Get_Property')?['value'])?['CustomerCode'],body('Get_Latest_Work')?['CustomerCode']),or(and(equals(parameters('dataScope'),'synthetic'),startsWith(trim(string(coalesce(first(body('Get_Property')?['value'])?['Title'],''))),'[AUTO-LINK-TEST]')),and(equals(parameters('dataScope'),'business'),not(startsWith(trim(string(coalesce(first(body('Get_Property')?['value'])?['Title'],''))),'[AUTO-LINK-TEST]')))))",
                           "actions": {
-                            "Get_All_AfterServiceIds": {
+                            "Get_Existing_AfterService": {
                               "type": "OpenApiConnection",
                               "inputs": {
                                 "host": {
@@ -291,7 +229,8 @@
                                 "parameters": {
                                   "dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
                                   "table": "6d279634-c169-4acd-9e54-212dd861bd5a",
-                                  "$top": 5000
+                                  "$filter": "@concat('RelatedWorkCode eq ''',replace(coalesce(body('Get_Latest_Work')?['WorkId'],''),'''',''''''),'''')",
+                                  "$top": 2
                                 },
                                 "authentication": "@parameters('$authentication')",
                                 "retryPolicy": {
@@ -304,65 +243,23 @@
                                     "inputs",
                                     "outputs"
                                   ]
-                                },
-                                "pagination": {
-                                  "minimumItemCount": 100000
                                 }
                               },
                               "runAfter": {}
                             },
-                            "Filter_Valid_AfterServiceIds": {
-                              "type": "Query",
-                              "runtimeConfiguration": {
-                                "secureData": {
-                                  "properties": [
-                                    "inputs",
-                                    "outputs"
-                                  ]
-                                }
-                              },
-                              "inputs": {
-                                "from": "@coalesce(body('Get_All_AfterServiceIds')?['value'],json('[]'))",
-                                "where": "@and(startsWith(coalesce(item()?['AfterServiceId'],''),'AS-'),greater(length(coalesce(item()?['AfterServiceId'],'')),3),isInt(substring(if(greater(length(coalesce(item()?['AfterServiceId'],'')),3),coalesce(item()?['AfterServiceId'],''),'AS-X'),3)))"
-                              },
-                              "runAfter": {
-                                "Get_All_AfterServiceIds": [
-                                  "Succeeded"
-                                ]
-                              }
-                            },
-                            "Select_NumericSuffix": {
-                              "type": "Select",
-                              "runtimeConfiguration": {
-                                "secureData": {
-                                  "properties": [
-                                    "inputs",
-                                    "outputs"
-                                  ]
-                                }
-                              },
-                              "inputs": {
-                                "from": "@body('Filter_Valid_AfterServiceIds')",
-                                "select": "@int(substring(item()?['AfterServiceId'],3))"
-                              },
-                              "runAfter": {
-                                "Filter_Valid_AfterServiceIds": [
-                                  "Succeeded"
-                                ]
-                              }
-                            },
-                            "Get_Work_Before_Create": {
+                            "Get_Existing_Request": {
                               "type": "OpenApiConnection",
                               "inputs": {
                                 "host": {
                                   "connectionName": "shared_sharepointonline",
                                   "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
-                                  "operationId": "GetItem"
+                                  "operationId": "GetItems"
                                 },
                                 "parameters": {
                                   "dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
-                                  "table": "37f87192-e9ee-43cc-9260-83211c84a63e",
-                                  "id": "@body('Get_Latest_Work')?['ID']"
+                                  "table": "6d279634-c169-4acd-9e54-212dd861bd5a",
+                                  "$filter": "@concat('HandoverRequestKey eq ''',replace(coalesce(concat('FLOW08-HANDOVER:',body('Get_Latest_Work')?['WorkId']),''),'''',''''''),'''')",
+                                  "$top": 2
                                 },
                                 "authentication": "@parameters('$authentication')",
                                 "retryPolicy": {
@@ -378,67 +275,272 @@
                                 }
                               },
                               "runAfter": {
-                                "Select_NumericSuffix": [
+                                "Get_Existing_AfterService": [
                                   "Succeeded"
                                 ]
                               }
                             },
-                            "Condition_Fresh_Work_And_Complete_Allocation": {
+                            "Condition_Not_Already_Linked": {
                               "type": "If",
-                              "expression": "@and(equals(body('Get_Work_Before_Create')?['@odata.etag'],body('Get_Latest_Work')?['@odata.etag']),not(empty(trim(string(coalesce(body('Get_Latest_Work')?['@odata.etag'],''))))),not(equals(body('Get_Latest_Work')?['@odata.etag'],'*')),less(length(coalesce(body('Get_All_AfterServiceIds')?['value'],json('[]'))),100000),less(max(union(createArray(0),body('Select_NumericSuffix'))),9223372036854775807))",
+                              "expression": "@and(equals(length(coalesce(body('Get_Existing_AfterService')?['value'],json('[]'))),0),equals(length(coalesce(body('Get_Existing_Request')?['value'],json('[]'))),0))",
                               "actions": {
-                                "Apply_08": {
-                                  "type": "If",
-                                  "expression": "@equals(parameters('dryRun'),false)",
-                                  "actions": {
-                                    "Create_Handover_AfterService": {
-                                      "type": "OpenApiConnection",
-                                      "inputs": {
-                                        "host": {
-                                          "connectionName": "shared_sharepointonline",
-                                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
-                                          "operationId": "PostItem"
-                                        },
-                                        "parameters": {
-                                          "dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
-                                          "table": "6d279634-c169-4acd-9e54-212dd861bd5a",
-                                          "item/Title": "@concat(if(equals(parameters('dataScope'),'synthetic'),'[AUTO-LINK-TEST] ',''),'引渡後アフター ',body('Get_Latest_Work')?['WorkId'])",
-                                          "item/AfterServiceId": "@concat('AS-',formatNumber(add(max(union(createArray(0),body('Select_NumericSuffix'))),1),'0000'))",
-                                          "item/HandoverRequestKey": "@concat('FLOW08-HANDOVER:',body('Get_Latest_Work')?['WorkId'])",
-                                          "item/CustomerCode": "@body('Get_Latest_Work')?['CustomerCode']",
-                                          "item/PropertyCode": "@body('Get_Latest_Work')?['PropertyCode']",
-                                          "item/RelatedWorkCode": "@body('Get_Latest_Work')?['WorkId']",
-                                          "item/Status/Value": "未対応",
-                                          "item/Category/Value": "定期点検",
-                                          "item/InspectionClass/Value": "1ヶ月点検",
-                                          "item/IsBillable/Value": "無償",
-                                          "item/ReceivedOn": "@formatDateTime(convertTimeZone(utcNow(),'UTC','Tokyo Standard Time'),'yyyy-MM-dd')",
-                                          "item/ScheduledOn": "@formatDateTime(addToTime(convertTimeZone(body('Get_Latest_Work')?['CompletedOn'],'UTC','Tokyo Standard Time'),1,'Month'),'yyyy-MM-dd')",
-                                          "item/Summary": "初回アフター（引渡工事から自動起票）"
-                                        },
-                                        "authentication": "@parameters('$authentication')",
-                                        "retryPolicy": {
-                                          "type": "none"
-                                        }
-                                      },
-                                      "runtimeConfiguration": {
-                                        "secureData": {
-                                          "properties": [
-                                            "inputs",
-                                            "outputs"
-                                          ]
-                                        }
-                                      },
-                                      "runAfter": {}
+                                "Get_AfterService_List_Before": {
+                                  "type": "OpenApiConnection",
+                                  "inputs": {
+                                    "host": {
+                                      "connectionName": "shared_sharepointonline",
+                                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                                      "operationId": "HttpRequest"
                                     },
-                                    "Summary_08_Applied": {
+                                    "parameters": {
+                                      "dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
+                                      "parameters/method": "GET",
+                                      "parameters/uri": "_api/web/lists(guid'6d279634-c169-4acd-9e54-212dd861bd5a')?$select=ItemCount,LastItemModifiedDate",
+                                      "parameters/headers": {
+                                        "Accept": "application/json;odata=nometadata"
+                                      }
+                                    },
+                                    "authentication": "@parameters('$authentication')",
+                                    "retryPolicy": {
+                                      "type": "none"
+                                    }
+                                  },
+                                  "runtimeConfiguration": {
+                                    "secureData": {
+                                      "properties": [
+                                        "inputs",
+                                        "outputs"
+                                      ]
+                                    }
+                                  },
+                                  "runAfter": {}
+                                },
+                                "Get_All_AfterServiceIds": {
+                                  "type": "OpenApiConnection",
+                                  "inputs": {
+                                    "host": {
+                                      "connectionName": "shared_sharepointonline",
+                                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                                      "operationId": "GetItems"
+                                    },
+                                    "parameters": {
+                                      "dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
+                                      "table": "6d279634-c169-4acd-9e54-212dd861bd5a",
+                                      "$top": 5000
+                                    },
+                                    "authentication": "@parameters('$authentication')",
+                                    "retryPolicy": {
+                                      "type": "none"
+                                    }
+                                  },
+                                  "runtimeConfiguration": {
+                                    "secureData": {
+                                      "properties": [
+                                        "inputs",
+                                        "outputs"
+                                      ]
+                                    },
+                                    "paginationPolicy": {
+                                      "minimumItemCount": 5000
+                                    }
+                                  },
+                                  "runAfter": {
+                                    "Get_AfterService_List_Before": [
+                                      "Succeeded"
+                                    ]
+                                  }
+                                },
+                                "Get_AfterService_List_After": {
+                                  "type": "OpenApiConnection",
+                                  "inputs": {
+                                    "host": {
+                                      "connectionName": "shared_sharepointonline",
+                                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                                      "operationId": "HttpRequest"
+                                    },
+                                    "parameters": {
+                                      "dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
+                                      "parameters/method": "GET",
+                                      "parameters/uri": "_api/web/lists(guid'6d279634-c169-4acd-9e54-212dd861bd5a')?$select=ItemCount,LastItemModifiedDate",
+                                      "parameters/headers": {
+                                        "Accept": "application/json;odata=nometadata"
+                                      }
+                                    },
+                                    "authentication": "@parameters('$authentication')",
+                                    "retryPolicy": {
+                                      "type": "none"
+                                    }
+                                  },
+                                  "runtimeConfiguration": {
+                                    "secureData": {
+                                      "properties": [
+                                        "inputs",
+                                        "outputs"
+                                      ]
+                                    }
+                                  },
+                                  "runAfter": {
+                                    "Get_All_AfterServiceIds": [
+                                      "Succeeded"
+                                    ]
+                                  }
+                                },
+                                "Filter_Valid_AfterServiceIds": {
+                                  "type": "Query",
+                                  "runtimeConfiguration": {
+                                    "secureData": {
+                                      "properties": [
+                                        "inputs",
+                                        "outputs"
+                                      ]
+                                    }
+                                  },
+                                  "inputs": {
+                                    "from": "@coalesce(body('Get_All_AfterServiceIds')?['value'],json('[]'))",
+                                    "where": "@and(startsWith(coalesce(item()?['AfterServiceId'],''),'AS-'),greater(length(coalesce(item()?['AfterServiceId'],'')),3),isInt(substring(if(greater(length(coalesce(item()?['AfterServiceId'],'')),3),coalesce(item()?['AfterServiceId'],''),'AS-X'),3)))"
+                                  },
+                                  "runAfter": {
+                                    "Get_AfterService_List_After": [
+                                      "Succeeded"
+                                    ]
+                                  }
+                                },
+                                "Select_NumericSuffix": {
+                                  "type": "Select",
+                                  "runtimeConfiguration": {
+                                    "secureData": {
+                                      "properties": [
+                                        "inputs",
+                                        "outputs"
+                                      ]
+                                    }
+                                  },
+                                  "inputs": {
+                                    "from": "@body('Filter_Valid_AfterServiceIds')",
+                                    "select": "@int(substring(item()?['AfterServiceId'],3))"
+                                  },
+                                  "runAfter": {
+                                    "Filter_Valid_AfterServiceIds": [
+                                      "Succeeded"
+                                    ]
+                                  }
+                                },
+                                "Get_Work_Before_Create": {
+                                  "type": "OpenApiConnection",
+                                  "inputs": {
+                                    "host": {
+                                      "connectionName": "shared_sharepointonline",
+                                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                                      "operationId": "GetItem"
+                                    },
+                                    "parameters": {
+                                      "dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
+                                      "table": "37f87192-e9ee-43cc-9260-83211c84a63e",
+                                      "id": "@body('Get_Latest_Work')?['ID']"
+                                    },
+                                    "authentication": "@parameters('$authentication')",
+                                    "retryPolicy": {
+                                      "type": "none"
+                                    }
+                                  },
+                                  "runtimeConfiguration": {
+                                    "secureData": {
+                                      "properties": [
+                                        "inputs",
+                                        "outputs"
+                                      ]
+                                    }
+                                  },
+                                  "runAfter": {
+                                    "Select_NumericSuffix": [
+                                      "Succeeded"
+                                    ]
+                                  }
+                                },
+                                "Condition_Fresh_Work_And_Complete_Allocation": {
+                                  "type": "If",
+                                  "expression": "@and(equals(trim(string(coalesce(body('Get_Work_Before_Create')?['@odata.etag'],''))),trim(string(coalesce(body('Get_Latest_Work')?['@odata.etag'],'')))),and(greater(length(trim(string(coalesce(body('Get_Latest_Work')?['@odata.etag'],'')))),2),startsWith(trim(string(coalesce(body('Get_Latest_Work')?['@odata.etag'],''))),'\"'),endsWith(trim(string(coalesce(body('Get_Latest_Work')?['@odata.etag'],''))),'\"'),equals(sub(length(trim(string(coalesce(body('Get_Latest_Work')?['@odata.etag'],'')))),length(replace(trim(string(coalesce(body('Get_Latest_Work')?['@odata.etag'],''))),'\"',''))),2),not(contains(uriComponent(trim(string(coalesce(body('Get_Latest_Work')?['@odata.etag'],'')))),'%0')),not(contains(uriComponent(trim(string(coalesce(body('Get_Latest_Work')?['@odata.etag'],'')))),'%1')),not(contains(uriComponent(trim(string(coalesce(body('Get_Latest_Work')?['@odata.etag'],'')))),'%20')),not(contains(uriComponent(trim(string(coalesce(body('Get_Latest_Work')?['@odata.etag'],'')))),'%7F'))),and(greater(length(trim(string(coalesce(body('Get_Work_Before_Create')?['@odata.etag'],'')))),2),startsWith(trim(string(coalesce(body('Get_Work_Before_Create')?['@odata.etag'],''))),'\"'),endsWith(trim(string(coalesce(body('Get_Work_Before_Create')?['@odata.etag'],''))),'\"'),equals(sub(length(trim(string(coalesce(body('Get_Work_Before_Create')?['@odata.etag'],'')))),length(replace(trim(string(coalesce(body('Get_Work_Before_Create')?['@odata.etag'],''))),'\"',''))),2),not(contains(uriComponent(trim(string(coalesce(body('Get_Work_Before_Create')?['@odata.etag'],'')))),'%0')),not(contains(uriComponent(trim(string(coalesce(body('Get_Work_Before_Create')?['@odata.etag'],'')))),'%1')),not(contains(uriComponent(trim(string(coalesce(body('Get_Work_Before_Create')?['@odata.etag'],'')))),'%20')),not(contains(uriComponent(trim(string(coalesce(body('Get_Work_Before_Create')?['@odata.etag'],'')))),'%7F'))),less(length(coalesce(body('Get_All_AfterServiceIds')?['value'],json('[]'))),5000),equals(length(coalesce(body('Get_All_AfterServiceIds')?['value'],json('[]'))),body('Get_AfterService_List_Before')?['ItemCount']),equals(body('Get_AfterService_List_Before')?['ItemCount'],body('Get_AfterService_List_After')?['ItemCount']),not(empty(trim(string(coalesce(body('Get_AfterService_List_Before')?['LastItemModifiedDate'],''))))),equals(body('Get_AfterService_List_Before')?['LastItemModifiedDate'],body('Get_AfterService_List_After')?['LastItemModifiedDate']),empty(coalesce(body('Get_All_AfterServiceIds')?['@odata.nextLink'],body('Get_All_AfterServiceIds')?['odata.nextLink'],body('Get_All_AfterServiceIds')?['__next'],'')),less(max(union(createArray(0),body('Select_NumericSuffix'))),9223372036854775807))",
+                                  "actions": {
+                                    "Plan_08": {
                                       "type": "Compose",
                                       "inputs": {
                                         "eligibleCount": 1,
-                                        "writeCount": 1
+                                        "writeCount": 0
+                                      },
+                                      "runAfter": {}
+                                    },
+                                    "Apply_08": {
+                                      "type": "If",
+                                      "expression": "@equals(parameters('dryRun'),false)",
+                                      "actions": {
+                                        "Create_Handover_AfterService": {
+                                          "type": "OpenApiConnection",
+                                          "inputs": {
+                                            "host": {
+                                              "connectionName": "shared_sharepointonline",
+                                              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                                              "operationId": "PostItem"
+                                            },
+                                            "parameters": {
+                                              "dataset": "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox",
+                                              "table": "6d279634-c169-4acd-9e54-212dd861bd5a",
+                                              "item/Title": "@concat(if(equals(parameters('dataScope'),'synthetic'),'[AUTO-LINK-TEST] ',''),'引渡後アフター ',body('Get_Latest_Work')?['WorkId'])",
+                                              "item/AfterServiceId": "@concat('AS-',formatNumber(add(max(union(createArray(0),body('Select_NumericSuffix'))),1),'0000'))",
+                                              "item/HandoverRequestKey": "@concat('FLOW08-HANDOVER:',body('Get_Latest_Work')?['WorkId'])",
+                                              "item/CustomerCode": "@body('Get_Latest_Work')?['CustomerCode']",
+                                              "item/PropertyCode": "@body('Get_Latest_Work')?['PropertyCode']",
+                                              "item/RelatedWorkCode": "@body('Get_Latest_Work')?['WorkId']",
+                                              "item/Status/Value": "未対応",
+                                              "item/Category/Value": "定期点検",
+                                              "item/InspectionClass/Value": "1ヶ月点検",
+                                              "item/IsBillable/Value": "無償",
+                                              "item/ReceivedOn": "@formatDateTime(convertTimeZone(utcNow(),'UTC','Tokyo Standard Time'),'yyyy-MM-dd')",
+                                              "item/ScheduledOn": "@formatDateTime(addToTime(convertTimeZone(trim(string(coalesce(body('Get_Latest_Work')?['CompletedOn'],''))),'UTC','Tokyo Standard Time'),1,'Month'),'yyyy-MM-dd')",
+                                              "item/Summary": "初回アフター（引渡工事から自動起票）"
+                                            },
+                                            "authentication": "@parameters('$authentication')",
+                                            "retryPolicy": {
+                                              "type": "none"
+                                            }
+                                          },
+                                          "runtimeConfiguration": {
+                                            "secureData": {
+                                              "properties": [
+                                                "inputs",
+                                                "outputs"
+                                              ]
+                                            }
+                                          },
+                                          "runAfter": {}
+                                        },
+                                        "Summary_08_Applied": {
+                                          "type": "Compose",
+                                          "inputs": {
+                                            "eligibleCount": 1,
+                                            "writeCount": 1
+                                          },
+                                          "runAfter": {
+                                            "Create_Handover_AfterService": [
+                                              "Succeeded"
+                                            ]
+                                          }
+                                        }
+                                      },
+                                      "else": {
+                                        "actions": {
+                                          "Summary_DRY_RUN_08": {
+                                            "type": "Compose",
+                                            "inputs": {
+                                              "eligibleCount": 1,
+                                              "writeCount": 0,
+                                              "reason": "DRY_RUN_08"
+                                            },
+                                            "runAfter": {}
+                                          }
+                                        }
                                       },
                                       "runAfter": {
-                                        "Create_Handover_AfterService": [
+                                        "Plan_08": [
                                           "Succeeded"
                                         ]
                                       }
@@ -446,35 +548,39 @@
                                   },
                                   "else": {
                                     "actions": {
-                                      "Summary_DRY_RUN_08": {
+                                      "Summary_STALE_WORK_OR_SCAN_CAP": {
                                         "type": "Compose",
                                         "inputs": {
                                           "eligibleCount": 0,
                                           "writeCount": 0,
-                                          "reason": "DRY_RUN_08"
+                                          "reason": "STALE_WORK_OR_SCAN_CAP"
                                         },
                                         "runAfter": {}
                                       }
                                     }
                                   },
-                                  "runAfter": {}
+                                  "runAfter": {
+                                    "Get_Work_Before_Create": [
+                                      "Succeeded"
+                                    ]
+                                  }
                                 }
                               },
                               "else": {
                                 "actions": {
-                                  "Summary_STALE_WORK_OR_SCAN_CAP": {
+                                  "Summary_EXISTING_AFTERSERVICE_OR_REQUEST": {
                                     "type": "Compose",
                                     "inputs": {
                                       "eligibleCount": 0,
                                       "writeCount": 0,
-                                      "reason": "STALE_WORK_OR_SCAN_CAP"
+                                      "reason": "EXISTING_AFTERSERVICE_OR_REQUEST"
                                     },
                                     "runAfter": {}
                                   }
                                 }
                               },
                               "runAfter": {
-                                "Get_Work_Before_Create": [
+                                "Get_Existing_Request": [
                                   "Succeeded"
                                 ]
                               }
@@ -482,58 +588,54 @@
                           },
                           "else": {
                             "actions": {
-                              "Summary_EXISTING_AFTERSERVICE_OR_REQUEST": {
+                              "Summary_PROPERTY_CUSTOMER_OR_SCOPE": {
                                 "type": "Compose",
                                 "inputs": {
                                   "eligibleCount": 0,
                                   "writeCount": 0,
-                                  "reason": "EXISTING_AFTERSERVICE_OR_REQUEST"
+                                  "reason": "PROPERTY_CUSTOMER_OR_SCOPE"
                                 },
                                 "runAfter": {}
                               }
                             }
                           },
-                          "runAfter": {
-                            "Get_Existing_Request": [
-                              "Succeeded"
-                            ]
-                          }
+                          "runAfter": {}
                         }
                       },
                       "else": {
                         "actions": {
-                          "Summary_PROPERTY_CUSTOMER_OR_SCOPE": {
+                          "Summary_PROPERTY_CARDINALITY": {
                             "type": "Compose",
                             "inputs": {
                               "eligibleCount": 0,
                               "writeCount": 0,
-                              "reason": "PROPERTY_CUSTOMER_OR_SCOPE"
+                              "reason": "PROPERTY_CARDINALITY"
                             },
                             "runAfter": {}
                           }
                         }
                       },
-                      "runAfter": {}
+                      "runAfter": {
+                        "Get_Property": [
+                          "Succeeded"
+                        ]
+                      }
                     }
                   },
                   "else": {
                     "actions": {
-                      "Summary_PROPERTY_CARDINALITY": {
+                      "Summary_FUTURE_COMPLETED_DATE": {
                         "type": "Compose",
                         "inputs": {
                           "eligibleCount": 0,
                           "writeCount": 0,
-                          "reason": "PROPERTY_CARDINALITY"
+                          "reason": "FUTURE_COMPLETED_DATE"
                         },
                         "runAfter": {}
                       }
                     }
                   },
-                  "runAfter": {
-                    "Get_Property": [
-                      "Succeeded"
-                    ]
-                  }
+                  "runAfter": {}
                 }
               },
               "else": {

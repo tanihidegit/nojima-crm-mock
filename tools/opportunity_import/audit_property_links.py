@@ -101,7 +101,11 @@ def audit(opps, props, works):
             candidates = {w["PropertyCode"] for w in direct[opp["OpportunityId"]]
                           if w["CustomerCode"] == customer and w["PropertyCode"] in by_code
                           and by_code[w["PropertyCode"]]["CustomerCode"] == customer}
-            reason = "UNAPPROVED_DIRECT_CANDIDATE" if len(candidates) == 1 else "NO_UNIQUE_DIRECT_EVIDENCE"
+            conflicts = any((w["CustomerCode"] and w["CustomerCode"] != customer) or
+                            (w["PropertyCode"] and (w["PropertyCode"] not in by_code or by_code[w["PropertyCode"]]["CustomerCode"] != customer))
+                            for w in direct[opp["OpportunityId"]])
+            reason = ("CONFLICTING_DIRECT_WORK_EVIDENCE" if candidates and conflicts else
+                      "UNAPPROVED_DIRECT_CANDIDATE" if len(candidates) == 1 else "NO_UNIQUE_DIRECT_EVIDENCE")
         results.append({"item_id": opp["Id"], "opportunity_id": opp["OpportunityId"],
                         "status": status, "reason": reason, "outcome": opp["Outcome"]})
     counts = Counter(r["status"] for r in results)
@@ -127,8 +131,9 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     for kind in FIELDS:
         parser.add_argument("--" + kind, type=Path, required=True)
-    parser.add_argument("--expected-opportunities", type=int, required=True,
-                        help="Count from the independently established source manifest")
+    for kind in FIELDS:
+        parser.add_argument("--expected-" + kind, type=int, required=True,
+                            help="Count from the independently established source manifest")
     parser.add_argument("--out-dir", required=True, type=Path)
     args = parser.parse_args(argv)
     try:
@@ -137,8 +142,11 @@ def main(argv=None):
             raise ValueError("OUTPUT_ALREADY_EXISTS_USE_A_NEW_RUN_DIRECTORY")
         paths = {kind: getattr(args, kind) for kind in FIELDS}
         rows, summary = audit(*(read_snapshot(paths[k], k) for k in FIELDS))
-        if args.expected_opportunities <= 0 or len(rows) != args.expected_opportunities:
+        expected = {kind: getattr(args, "expected_" + kind) for kind in FIELDS}
+        actual = {"opportunities": summary["source_opportunities"], "properties": summary["source_properties"], "works": summary["source_works"]}
+        if expected["opportunities"] <= 0 or any(expected[k] < 0 or expected[k] != actual[k] for k in FIELDS):
             raise ValueError("SOURCE_MANIFEST_COUNT_MISMATCH")
+        summary["source_manifest_counts"] = expected
         summary["source_sha256"] = {k: hashlib.sha256(p.read_bytes()).hexdigest() for k, p in paths.items()}
         out.mkdir(parents=True)
         with (out / "classification.csv").open("w", encoding="utf-8-sig", newline="") as fh:

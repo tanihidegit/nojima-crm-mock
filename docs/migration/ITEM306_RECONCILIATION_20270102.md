@@ -58,23 +58,25 @@ live定義JSONの全export/version/parameter値は今回未取得です。repo�
 
 ## 保存場所と再現
 
-個票を含む入力・分類CSVはrepo外の次の場所です。
+個票を含む入力・分類CSVはrepo外の次の場所です。`<outside-repo-scratch>`は担当者が別管理するローカル保存先を表します。
 
-- `C:/Users/tanih/AppData/Roaming/orca/chat-scratch/item306_opportunities_20270102.xml`
-- `C:/Users/tanih/AppData/Roaming/orca/chat-scratch/item306_properties_20270102.xml`
-- `C:/Users/tanih/AppData/Roaming/orca/chat-scratch/item306_works_20270102.xml`
-- `C:/Users/tanih/AppData/Roaming/orca/chat-scratch/item306_audit_20270102_run5/classification.csv`
+- `<outside-repo-scratch>/item306_opportunities_20270102.xml`
+- `<outside-repo-scratch>/item306_properties_20270102.xml`
+- `<outside-repo-scratch>/item306_works_20270102.xml`
+- `<outside-repo-scratch>/item306_audit_20270102_run5/classification.csv`
 - 同ディレクトリ`summary.json`。`--expected-opportunities 269`を明示したrun5/run6で完全一致。
   分類CSVのSHA-256は`8bb8bf10dc9d2fa6f0f32bc5c58531201d318c95788e9cec3a2d7dad0cd92df5`、
   summary JSONは同ディレクトリのファイルを参照（隣接工事の空欄件数1を含む）。
 
 ```powershell
-python -I tools/opportunity_import/audit_property_links.py --opportunities <outside-repo-o.xml> --properties <outside-repo-p.xml> --works <outside-repo-w.xml> --expected-opportunities 269 --out-dir <new-outside-repo-run-directory>
+python -I tools/opportunity_import/audit_property_links.py --opportunities <outside-repo-o.xml> --properties <outside-repo-p.xml> --works <outside-repo-w.xml> --expected-opportunities 269 --expected-properties 1027 --expected-works 1066 --out-dir <new-outside-repo-run-directory>
 ```
 
-全Outcomeを対象にし、manifest件数不一致・欠損列・重複キー・ページ未完了を拒否。CSVも同じ必須列で利用可能です。
+全Outcomeを対象にし、3リスト全てのmanifest件数不一致・欠損列・重複キー・ページ未完了を拒否。CSVも同じ必須列で利用可能です。
+上記run5/run6は初回監査版で保存された履歴であり、今回のコード修正後に実データを再取得したという意味ではありません。
 出力先が別worktreeを含むGitリポジトリ内なら拒否し、既存runは上書きしません。
 一意な直接工事候補が将来見つかっても`UNAPPROVED_DIRECT_CANDIDATE`でunmatchedに残します。
+一致する工事と顧客/物件が矛盾する工事が混在すれば`CONFLICTING_DIRECT_WORK_EVIDENCE`で保留します。
 監査ツールにはCRM書込みや物件生成機能がありません。
 
 **1/5再開判定: NO-GO。** 上流で229件の正規物件・顧客対応を是正し、固定HEADの独立HIGHレビュー、

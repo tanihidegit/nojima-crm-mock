@@ -20,6 +20,8 @@ LISTS = {
     "AfterService": "6d279634-c169-4acd-9e54-212dd861bd5a",
 }
 PREFIX = "[AUTO-LINK-TEST]"
+SCAN_LIMIT = 5000  # Power Automate Low profile; reaching the limit is a stop, never completeness.
+WORK_ID_LIMIT = 230  # synthetic Title: 17-char prefix + 8-char label + WorkId <= 255
 CONTRACT_STATUS = "OData__x5951__x7d04__x72b6__x614b_"
 CONTRACT_CUSTOMER = "OData__x9867__x5ba2_ID"
 CONTRACT_OPP = "OData__x5546__x8ac7_ID"
@@ -35,12 +37,25 @@ def nonblank(value):
     return f"not(empty(trim(string(coalesce({value},'')))))"
 
 
+def token(value):
+    return f"trim(string(coalesce({value},'')))"
+
+
+def valid_etag(value):
+    value = token(value)
+    return "and(" + ",".join((f"greater(length({value}),2)", f"startsWith({value},'\"')",
+        f"endsWith({value},'\"')", f"equals(sub(length({value}),length(replace({value},'\"',''))),2)",
+        *(f"not(contains(uriComponent({value}),'{ch}'))" for ch in ("%0", "%1", "%20", "%7F")))) + ")"
+
+
 def scope(value):
-    test = f"startsWith(coalesce({value},''),'{PREFIX}')"
+    test = f"startsWith({token(value)},'{PREFIX}')"
     return f"or(and(equals(parameters('dataScope'),'synthetic'),{test}),and(equals(parameters('dataScope'),'business'),not({test})))"
 
 
 def conjunction(*clauses):
+    if len(clauses) == 1:
+        return "@" + clauses[0]
     return "@and(" + ",".join(clauses) + ")"
 
 
@@ -56,7 +71,7 @@ def api(operation, table, params=None, previous=None, pagination=False):
         "authentication": "@parameters('$authentication')", "retryPolicy": {"type": "none"}},
         "runtimeConfiguration": {"secureData": {"properties": ["inputs", "outputs"]}}, "runAfter": after(previous)}
     if pagination:
-        result["runtimeConfiguration"]["pagination"] = {"minimumItemCount": 100000}
+        result["runtimeConfiguration"]["paginationPolicy"] = {"minimumItemCount": SCAN_LIMIT}
     return result
 
 
@@ -68,9 +83,9 @@ def compose(value, previous=None):
     return {"type": "Compose", "inputs": value, "runAfter": after(previous)}
 
 
-def condition(expression, actions, previous=None, reason="INELIGIBLE"):
+def condition(expression, actions, previous=None, reason="INELIGIBLE", else_eligible=0):
     return {"type": "If", "expression": expression, "actions": actions,
-            "else": {"actions": {"Summary_" + reason: compose({"eligibleCount": 0, "writeCount": 0, "reason": reason})}},
+            "else": {"actions": {"Summary_" + reason: compose({"eligibleCount": else_eligible, "writeCount": 0, "reason": reason})}},
             "runAfter": after(previous)}
 
 
@@ -79,9 +94,12 @@ def unique(*actions):
 
 
 def latest_gate(action, fields):
+    trigger_etag = token("triggerBody()?['@odata.etag']")
     return conjunction(f"equals({ref(action,'ID')},triggerBody()?['ID'])",
                        nonblank(ref(action, "Modified")),
                        f"equals({ref(action,'Modified')},triggerBody()?['Modified'])",
+                       valid_etag(ref(action, "@odata.etag")), valid_etag("triggerBody()?['@odata.etag']"),
+                       f"equals({token(ref(action,'@odata.etag'))},{trigger_etag})",
                        scope(ref(action, "Title")), *fields)
 
 
@@ -117,7 +135,7 @@ def build07():
         "parameters/method": "POST",
         "parameters/uri": "@concat('_api/web/lists(guid''" + LISTS["Opportunities"] + "'')/items(',string(" + o("ID") + "),')')",
         "parameters/headers": {"Accept": "application/json;odata=nometadata", "Content-Type": "application/json;odata=nometadata",
-                               "X-HTTP-Method": "MERGE", "IF-MATCH": "@" + o("@odata.etag")},
+                               "X-HTTP-Method": "MERGE", "IF-MATCH": "@" + token(o("@odata.etag"))},
         "parameters/body": '{"Phase":"7.契約","Outcome":"成約"}'})
     eligible = conjunction(
         f"equals({o('OpportunityId')},{c(CONTRACT_OPP)})", f"equals({o('CustomerCode')},{c(CONTRACT_CUSTOMER)})",
@@ -127,7 +145,7 @@ def build07():
         f"contains(createArray('進行中','成約'),{o('Outcome')}?['Value'])",
         f"contains(createArray({phase_values}),{o('Phase')}?['Value'])",
         f"not(and(equals({o('Phase')}?['Value'],'7.契約'),equals({o('Outcome')}?['Value'],'成約')))",
-        nonblank(o("@odata.etag")), f"not(equals({o('@odata.etag')},'*'))", scope(o("Title")), scope(p("Title")))
+        valid_etag(o("@odata.etag")), scope(o("Title")), scope(p("Title")))
     unique_actions = {
         "Get_Latest_Opportunity": api("GetItem", "Opportunities", {"id": "@first(body('Get_Opportunity')?['value'])?['ID']"}),
         "Condition_Canonical_Links_And_Eligible_Opportunity": condition(eligible, {
@@ -135,7 +153,7 @@ def build07():
             "Apply_07": condition("@equals(parameters('dryRun'),false)", {
                 "Update_Opportunity_To_Won": merge,
                 "Summary_07_Applied": compose({"eligibleCount": 1, "writeCount": 1}, "Update_Opportunity_To_Won")},
-                "Plan_07", "DRY_RUN_07")}, "Get_Latest_Opportunity", "CANONICAL_LINKS_OR_STATE")}
+                "Plan_07", "DRY_RUN_07", else_eligible=1)}, "Get_Latest_Opportunity", "CANONICAL_LINKS_OR_STATE")}
     current_actions = {
         "Get_Opportunity": query("Opportunities", "OpportunityId", c(CONTRACT_OPP)),
         "Get_Property": query("Properties", "PropertyId", c(CONTRACT_PROPERTY), "Get_Opportunity"),
@@ -154,9 +172,15 @@ def build08():
     p = lambda f: f"first(body('Get_Property')?['value'])?['{f}']"
     # Retain AS-numeric IDs for existing clients. The separate unique request key,
     # not the max+1 allocator or trigger concurrency, prevents duplicate handovers.
-    scan = api("GetItems", "AfterService", {"$top": 5000}, pagination=True)
+    def list_metadata(previous=None):
+        read = api("HttpRequest", "AfterService", previous=previous)
+        read["inputs"]["parameters"] = {"dataset": SITE, "parameters/method": "GET",
+            "parameters/uri": "_api/web/lists(guid'" + LISTS["AfterService"] + "')?$select=ItemCount,LastItemModifiedDate",
+            "parameters/headers": {"Accept": "application/json;odata=nometadata"}}
+        return read
+    scan = api("GetItems", "AfterService", {"$top": SCAN_LIMIT}, previous="Get_AfterService_List_Before", pagination=True)
     valid = {"type": "Query", "runtimeConfiguration": {"secureData": {"properties": ["inputs", "outputs"]}}, "inputs": {"from": "@coalesce(body('Get_All_AfterServiceIds')?['value'],json('[]'))",
-              "where": "@and(startsWith(coalesce(item()?['AfterServiceId'],''),'AS-'),greater(length(coalesce(item()?['AfterServiceId'],'')),3),isInt(substring(if(greater(length(coalesce(item()?['AfterServiceId'],'')),3),coalesce(item()?['AfterServiceId'],''),'AS-X'),3)))"}, "runAfter": after("Get_All_AfterServiceIds")}
+              "where": "@and(startsWith(coalesce(item()?['AfterServiceId'],''),'AS-'),greater(length(coalesce(item()?['AfterServiceId'],'')),3),isInt(substring(if(greater(length(coalesce(item()?['AfterServiceId'],'')),3),coalesce(item()?['AfterServiceId'],''),'AS-X'),3)))"}, "runAfter": after("Get_AfterService_List_After")}
     suffix = {"type": "Select", "runtimeConfiguration": {"secureData": {"properties": ["inputs", "outputs"]}}, "inputs": {"from": "@body('Filter_Valid_AfterServiceIds')", "select": "@int(substring(item()?['AfterServiceId'],3))"}, "runAfter": after("Filter_Valid_AfterServiceIds")}
     create = api("PostItem", "AfterService", {
         "item/Title": "@concat(if(equals(parameters('dataScope'),'synthetic'),'[AUTO-LINK-TEST] ',''),'引渡後アフター '," + w("WorkId") + ")",
@@ -165,18 +189,27 @@ def build08():
         "item/CustomerCode": "@" + w("CustomerCode"), "item/PropertyCode": "@" + w("PropertyCode"), "item/RelatedWorkCode": "@" + w("WorkId"),
         "item/Status/Value": "未対応", "item/Category/Value": "定期点検", "item/InspectionClass/Value": "1ヶ月点検", "item/IsBillable/Value": "無償",
         "item/ReceivedOn": "@formatDateTime(convertTimeZone(utcNow(),'UTC','Tokyo Standard Time'),'yyyy-MM-dd')",
-        "item/ScheduledOn": "@formatDateTime(addToTime(convertTimeZone(" + w("CompletedOn") + ",'UTC','Tokyo Standard Time'),1,'Month'),'yyyy-MM-dd')",
+        "item/ScheduledOn": "@formatDateTime(addToTime(convertTimeZone(" + token(w("CompletedOn")) + ",'UTC','Tokyo Standard Time'),1,'Month'),'yyyy-MM-dd')",
         "item/Summary": "初回アフター（引渡工事から自動起票）"})
-    fresh = conjunction(f"equals({ref('Get_Work_Before_Create','@odata.etag')},{w('@odata.etag')})",
-                        nonblank(w("@odata.etag")), f"not(equals({w('@odata.etag')},'*'))",
-                        "less(length(coalesce(body('Get_All_AfterServiceIds')?['value'],json('[]'))),100000)",
+    values = "coalesce(body('Get_All_AfterServiceIds')?['value'],json('[]'))"
+    fresh = conjunction(f"equals({token(ref('Get_Work_Before_Create','@odata.etag'))},{token(w('@odata.etag'))})",
+                        valid_etag(w("@odata.etag")), valid_etag(ref("Get_Work_Before_Create", "@odata.etag")),
+                        f"less(length({values}),{SCAN_LIMIT})",
+                        f"equals(length({values}),body('Get_AfterService_List_Before')?['ItemCount'])",
+                        "equals(body('Get_AfterService_List_Before')?['ItemCount'],body('Get_AfterService_List_After')?['ItemCount'])",
+                        nonblank(ref("Get_AfterService_List_Before", "LastItemModifiedDate")),
+                        "equals(body('Get_AfterService_List_Before')?['LastItemModifiedDate'],body('Get_AfterService_List_After')?['LastItemModifiedDate'])",
+                        "empty(coalesce(body('Get_All_AfterServiceIds')?['@odata.nextLink'],body('Get_All_AfterServiceIds')?['odata.nextLink'],body('Get_All_AfterServiceIds')?['__next'],''))",
                         "less(max(union(createArray(0),body('Select_NumericSuffix'))),9223372036854775807)")
-    allocator = {"Get_All_AfterServiceIds": scan, "Filter_Valid_AfterServiceIds": valid, "Select_NumericSuffix": suffix,
+    allocator = {"Get_AfterService_List_Before": list_metadata(), "Get_All_AfterServiceIds": scan,
+                 "Get_AfterService_List_After": list_metadata("Get_All_AfterServiceIds"),
+                 "Filter_Valid_AfterServiceIds": valid, "Select_NumericSuffix": suffix,
                  "Get_Work_Before_Create": api("GetItem", "WorkHistory", {"id": "@" + w("ID")}, "Select_NumericSuffix"),
                  "Condition_Fresh_Work_And_Complete_Allocation": condition(fresh, {
+                     "Plan_08": compose({"eligibleCount": 1, "writeCount": 0}),
                      "Apply_08": condition("@equals(parameters('dryRun'),false)", {
                          "Create_Handover_AfterService": create,
-                         "Summary_08_Applied": compose({"eligibleCount": 1, "writeCount": 1}, "Create_Handover_AfterService")}, reason="DRY_RUN_08")},
+                         "Summary_08_Applied": compose({"eligibleCount": 1, "writeCount": 1}, "Create_Handover_AfterService")}, "Plan_08", "DRY_RUN_08", else_eligible=1)},
                      "Get_Work_Before_Create", "STALE_WORK_OR_SCAN_CAP")}
     parents = condition(conjunction(f"equals({p('CustomerCode')},{w('CustomerCode')})", scope(p("Title"))), {
         "Get_Existing_AfterService": query("AfterService", "RelatedWorkCode", w("WorkId")),
@@ -189,22 +222,22 @@ def build08():
                "Condition_Unique_Property": condition(unique("Get_Property"), {"Condition_Canonical_Work_Property": parents}, "Get_Property", "PROPERTY_CARDINALITY")}
     current = latest_gate("Get_Latest_Work", [f"equals({w('WorkStatus')}?['Value'],'引き渡し')", nonblank(w("CompletedOn")),
                                              *(nonblank(w(f)) for f in ("WorkId", "CustomerCode", "PropertyCode")),
-                                             f"lessOrEquals(length(string(coalesce({w('WorkId')},''))),239)",
-                                             f"lessOrEquals(formatDateTime(convertTimeZone(if(empty({w('CompletedOn')}),'9999-01-01T00:00:00Z',{w('CompletedOn')}),'UTC','Tokyo Standard Time'),'yyyy-MM-dd'),formatDateTime(convertTimeZone(utcNow(),'UTC','Tokyo Standard Time'),'yyyy-MM-dd'))"])
+                                             f"lessOrEquals(length(string(coalesce({w('WorkId')},''))),{WORK_ID_LIMIT})"])
+    date_gate = conjunction(f"lessOrEquals(formatDateTime(convertTimeZone({token(w('CompletedOn'))},'UTC','Tokyo Standard Time'),'yyyy-MM-dd'),formatDateTime(convertTimeZone(utcNow(),'UTC','Tokyo Standard Time'),'yyyy-MM-dd'))")
     trigger = ["@equals(triggerBody()?['WorkStatus']?['Value'],'引き渡し')", "@" + scope("triggerBody()?['Title']"),
                conjunction(*(nonblank("triggerBody()?['" + f + "']") for f in ("ID", "WorkId", "CustomerCode", "PropertyCode", "CompletedOn")))]
     guarded_actions = {
         "Get_Latest_Work": api("GetItem", "WorkHistory", {"id": "@triggerBody()?['ID']"}),
-        "Condition_Current_Work": condition(current, actions, "Get_Latest_Work", "STALE_OR_INVALID_WORK")}
+        "Condition_Current_Work": condition(current, {"Condition_Completed_Date": condition(date_gate, actions, reason="FUTURE_COMPLETED_DATE")}, "Get_Latest_Work", "STALE_OR_INVALID_WORK")}
     schema_actions = {}
     for field, previous in (("HandoverRequestKey", None), ("AfterServiceId", "Get_HandoverRequestKey_Schema")):
         read = api("HttpRequest", "AfterService", previous=previous)
         read["inputs"]["parameters"] = {"dataset": SITE, "parameters/method": "GET",
-            "parameters/uri": "_api/web/lists(guid'" + LISTS["AfterService"] + "')/fields/getbyinternalnameortitle('" + field + "')?$select=EnforceUniqueValues,Indexed,TypeAsString",
+            "parameters/uri": "_api/web/lists(guid'" + LISTS["AfterService"] + "')/fields/getbyinternalnameortitle('" + field + "')?$select=InternalName,EnforceUniqueValues,Indexed,TypeAsString",
             "parameters/headers": {"Accept": "application/json;odata=nometadata"}}
         schema_actions["Get_" + field + "_Schema"] = read
     schema_actions["Condition_Unique_Keys_Ready"] = condition(conjunction(*(
-        f"and(equals(body('Get_{field}_Schema')?['EnforceUniqueValues'],true),equals(body('Get_{field}_Schema')?['Indexed'],true),equals(body('Get_{field}_Schema')?['TypeAsString'],'Text'))"
+        f"and(equals(body('Get_{field}_Schema')?['InternalName'],'{field}'),equals(body('Get_{field}_Schema')?['EnforceUniqueValues'],true),equals(body('Get_{field}_Schema')?['Indexed'],true),equals(body('Get_{field}_Schema')?['TypeAsString'],'Text'))"
         for field in ("HandoverRequestKey", "AfterServiceId"))), guarded_actions, "Get_AfterServiceId_Schema", "UNIQUE_KEYS_NOT_READY")
     return base("CRM自動連携_08_引渡工事からアフターを起票", "When_work_created_or_modified", "WorkHistory", trigger, schema_actions)
 

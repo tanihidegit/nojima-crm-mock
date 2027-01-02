@@ -114,6 +114,7 @@ SUITES = [
     Suite(name="powerapps_customer_delegation", path="tools/powerapps/tests/test_customer_delegation_check.py", min_tests=17),
     Suite(name="powerapps_auto_linkage", path="tools/powerapps/tests/test_auto_linkage_flow.py", min_tests=3),
     Suite(name="powerapps_auto_linkage_e2e", path="tools/powerapps/tests/test_auto_linkage_e2e_cases.py", min_tests=6),
+    Suite(name="powerapps_auto_linkage_review", path="tools/powerapps/tests/test_auto_linkage_review_regressions.py", min_tests=20),
     Suite(name="powerapps_built_age_band_flow", path="tools/powerapps/tests/test_built_age_band_flow.py", min_tests=28),
     Suite(name="powerapps_built_age_band_package", path="tools/powerapps/tests/test_built_age_band_package.py", min_tests=20),
     Suite(name="powerapps_work_status_date_sync", path="tools/powerapps/tests/test_work_status_date_sync.py", min_tests=18),

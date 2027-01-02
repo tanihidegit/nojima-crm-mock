@@ -84,12 +84,27 @@ class FlowChecks(unittest.TestCase):
         self.assertIn("parameters('dataScope')", params["item/Title"])
         self.assertIn("EnforceUniqueValues", json.dumps(self.flows[1]))
 
-    def test_schema_has_dedicated_optional_unique_key(self):
+    def test_schema_proposal_is_separate_from_live_contract(self):
         schema = json.loads((ROOT / "provisioning/schema/lists.json").read_text(encoding="utf-8"))
         fields = next(l["fields"] for l in schema["lists"] if l["internalName"] == "AfterService")
-        key = next(f for f in fields if f["internalName"] == "HandoverRequestKey")
+        self.assertNotIn("HandoverRequestKey", {f["internalName"] for f in fields})
+        contract = json.loads((ROOT / "docs/contract/crm_contract.json").read_text(encoding="utf-8"))
+        self.assertNotIn("HandoverRequestKey", contract["lists"]["AfterService"]["select"])
+        proposal = json.loads((ROOT / "docs/flows/proposals/afterservice_handover_request_key.json").read_text(encoding="utf-8"))
+        self.assertFalse(proposal["approvedForDeployment"])
+        key = proposal["field"]
         self.assertEqual(("Text", True, True, False), (key["type"], key["unique"], key["indexed"], key["required"]))
         self.assertFalse(next(f for f in fields if f["internalName"] == "RelatedWorkCode")["unique"])
+
+    def test_pagination_uses_formal_low_profile_policy(self):
+        scans = [n for n in walk(self.flows[1]) if isinstance(n, dict) and n.get("type") == "OpenApiConnection"
+                 and n["inputs"]["host"]["operationId"] == "GetItems" and "paginationPolicy" in n.get("runtimeConfiguration", {})]
+        self.assertEqual(1, len(scans))
+        self.assertEqual({"minimumItemCount": 5000}, scans[0]["runtimeConfiguration"]["paginationPolicy"])
+        for flow in self.flows:
+            for node in walk(flow):
+                if isinstance(node, dict):
+                    self.assertNotIn("pagination", node)
 
     def test_binding_does_not_claim_live_readiness(self):
         self.assertFalse(self.binding["environment"]["productionAllowed"])

@@ -117,7 +117,7 @@ class AuditTests(unittest.TestCase):
                     writer.writeheader()
                     writer.writerows(rows)
                 args += ["--" + kind, str(path)]
-            args += ["--expected-opportunities", "2", "--out-dir", str(root / "out")]
+            args += ["--expected-opportunities", "2", "--expected-properties", "1", "--expected-works", "1", "--out-dir", str(root / "out")]
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(0, m.main(args))
                 self.assertEqual(2, m.main(args))
@@ -137,8 +137,35 @@ class AuditTests(unittest.TestCase):
                     writer.writerows(rows)
                 args += ["--" + kind, str(path)]
             with contextlib.redirect_stderr(io.StringIO()):
-                self.assertEqual(2, m.main(args + ["--expected-opportunities", "269", "--out-dir", str(root / "out")]))
+                self.assertEqual(2, m.main(args + ["--expected-opportunities", "269", "--expected-properties", "1", "--expected-works", "1", "--out-dir", str(root / "out")]))
             self.assertFalse((root / "out").exists())
+
+    def test_properties_and_works_truncated_csv_are_rejected(self):
+        for truncated in ("properties", "works"):
+            with tempfile.TemporaryDirectory() as td:
+                root = Path(td)
+                args = []
+                for kind, rows in zip(m.FIELDS, fixtures()):
+                    path = root / (kind + ".csv")
+                    with path.open("w", encoding="utf-8", newline="") as fh:
+                        writer = csv.DictWriter(fh, fieldnames=m.FIELDS[kind])
+                        writer.writeheader()
+                        writer.writerows([] if kind == truncated else rows)
+                    args += ["--" + kind, str(path)]
+                args += ["--expected-opportunities", "2", "--expected-properties", "1", "--expected-works", "1", "--out-dir", str(root / "out")]
+                with contextlib.redirect_stderr(io.StringIO()):
+                    self.assertEqual(2, m.main(args))
+                self.assertFalse((root / "out").exists())
+
+    def test_mixed_valid_and_conflicting_direct_works_have_explicit_reason(self):
+        for bad in ({"CustomerCode": "C-OTHER", "PropertyCode": "P-1"}, {"CustomerCode": "C-1", "PropertyCode": "P-MISSING"}):
+            opps, props, works = fixtures()
+            opps[0].update(PropertyCode="", PropertyId="")
+            works.append({**works[0], "Id": "5", "WorkId": "W-2", **bad})
+            rows, summary = m.audit(opps, props, works)
+            self.assertEqual("unmatched", rows[0]["status"])
+            self.assertEqual("CONFLICTING_DIRECT_WORK_EVIDENCE", rows[0]["reason"])
+            self.assertEqual(0, summary["linked"])
 
 
 if __name__ == "__main__":
