@@ -206,6 +206,7 @@ def build(zip_path: Path = ZIP_PATH, mode: str = DEFAULT_MODE, confirm_business_
             zi = zipfile.ZipInfo(name, ZIP_DATE)
             zi.compress_type = zipfile.ZIP_STORED  # stored: byte-identical across zlib versions/platforms
             zi.external_attr = 0o644 << 16
+            zi.create_system = 3  # fixed: header bytes must not depend on the build OS
             z.writestr(zi, data)
     return zip_path
 

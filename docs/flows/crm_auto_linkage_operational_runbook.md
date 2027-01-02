@@ -125,7 +125,7 @@ import後もDraft(Off)で、ONへの切替は本書の承認ゲート後に別�
 - 構造検証: `--verify [ZIP]`（OPC Part URI、content types、solution/customizations、workflowId、connection reference、Draft、サンドボックスsite、破壊操作なし）
 - 配備前検証: `--verify-deployment [ZIP]`（全パーツを現行 flow07/08 ソースJSONから再生成した内容とバイト単位で照合。改名・改ざん・余剰パーツ・ソース乖離は失敗）
 - 既定（初回import用）: Stopped相当 / `dryRun=true` / `dataScope=synthetic`
-- 初回パッケージ SHA-256: `170d666a58122dc3f6a4f4992ef576cabcdc6bdfa725fd3fb029b11c3958f1a4`
+- 初回パッケージ SHA-256: `b203ed73b76ec3c1fc6d0620761946bc5f7b526e021cfc7e681b20d015b534d6`
 
 | mode | dryRun | dataScope | 出力先 |
 |---|---|---|---|
