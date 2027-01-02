@@ -1,9 +1,14 @@
 # CRM 自動連携 Flow 07/08 E2E テストケース（実機適用前）
 
+> v2候補の追加試験・実機ゲートは [運用候補runbook](crm_auto_linkage_operational_runbook.md) を正本とする。
+> 下表の接頭辞ケースは `dataScope=synthetic` 時の期待値。
+> オフライン試験は、Pythonの参照判定式ではなく、実際のJSON内WDLとアクショングラフを限定インタープリターで実行する。
+> Power Automateサービス自身での検証や実機E2Eの代替ではない。
+
 対象: `flow07_contract_to_opportunity_won.json` / `flow08_work_handover_to_afterservice.json`。
 本書は **コード・ドキュメントのみ**。SharePoint 実環境の変更、フロー有効化は含まない（実機検証は
 [`crm_auto_linkage_sandbox_runbook.md`](crm_auto_linkage_sandbox_runbook.md) の手順で別承認後に行う）。
-オフライン回帰: `tools/powerapps/tests/test_auto_linkage_e2e_cases.py`（フローのゲート式を参照モデルで再現し、ケース表と JSON 定義の整合を検証）。
+オフライン回帰: `tools/powerapps/tests/test_auto_linkage_e2e_cases.py`（実JSONのゲート・検索・更新・作成順序を合成ストアで実行）。
 
 ## 前提: 商談→物件の紐づけ
 

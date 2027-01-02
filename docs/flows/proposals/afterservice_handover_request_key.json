@@ -1,0 +1,23 @@
+{
+  "status": "proposal-only-not-consumed-by-provisioning-or-contract",
+  "approvedForDeployment": false,
+  "targetList": "AfterService",
+  "field": {
+    "internalName": "HandoverRequestKey",
+    "displayName": "初回アフター起票キー",
+    "type": "Text",
+    "required": false,
+    "indexed": true,
+    "unique": true,
+    "choices": [],
+    "maxLength": 255,
+    "lookupList": null,
+    "lookupField": null
+  },
+  "releaseGates": [
+    "Separate HIGH schema PR and individual owner approval",
+    "Sandbox verification of multiple existing blank values and omitted/null/empty values through all existing writers",
+    "Confirm exact InternalName, Text type, Indexed and EnforceUniqueValues before using the Flow08 candidate",
+    "If compatibility fails, do not deploy; redesign with mandatory keys for all writers or a dedicated claims list"
+  ]
+}
