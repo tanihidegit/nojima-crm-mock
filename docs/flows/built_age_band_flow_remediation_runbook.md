@@ -4,7 +4,7 @@
 > 対象環境（実機適用時・PO/管理者承認後のみ）: `https://nojimak.sharepoint.com/sites/nojima-crm-sandbox` / Power Automate `Default-6688ec74-1f29-4f33-b0d1-95b704a57218`（本番接続・実顧客データ禁止）。
 > 関連定義: [flow09_property_built_age_band_sync.json](../notifications/flows/flow09_property_built_age_band_sync.json)、[flow10_property_built_age_band_annual_sweep.json](../notifications/flows/flow10_property_built_age_band_annual_sweep.json)、[built_age_band_sandbox.binding.json](../notifications/flows/built_age_band_sandbox.binding.json)、[after_service_inspection_board_runbook.md](after_service_inspection_board_runbook.md)。
 
-> **B5 更新（2027-01-02）**: OPC Part URIを維持し、ETag条件付きMERGEを追加したunmanaged solution `.zip`（v1.0.0.2）を生成済み → [built_age_band_package_import_runbook.md](built_age_band_package_import_runbook.md)（`dist/flows/NojimaBuiltAgeBandRemediation_1_0_0_2.zip`）。環境変数バインドは引き続き未実装（`definition.parameters`）。
+> **B5 更新（2027-01-02）**: OPC Part URIを維持し、ETag条件付きMERGEを追加したunmanaged solution `.zip`（v1.0.0.3）を生成済み → [built_age_band_package_import_runbook.md](built_age_band_package_import_runbook.md)（`dist/flows/NojimaBuiltAgeBandRemediation_1_0_0_3.zip`）。環境変数バインドは引き続き未実装（`definition.parameters`）。
 
 ---
 

@@ -18,6 +18,45 @@ def row(item_id=1, completion="2020-01-01", band="10年点検"):
 
 
 class AuditTests(unittest.TestCase):
+    def test_review_reproducer_does_not_pass_skipped_legacy_or_valued_missing_dates(self):
+        rows = [row(1, "2020/01/05", "築2年未満"), row(2, "", "2年点検"), row(3, None, "築2年未満")]
+        result = audit.audit(rows, date(2027, 1, 2), 3)
+        self.assertFalse(result["classification_pass"])
+        self.assertEqual(result["legacy_total"], 2)
+        self.assertEqual(result["mismatch_total"], 0)
+        self.assertEqual(result["classification_issues"], {
+            "LEGACY_VALUE_REMAINS": 2, "INVALID_COMPLETION_DATE": 1, "MISSING_DATE_WITH_VALUE": 2})
+
+    def test_invalid_future_and_missing_with_values_fail_individually(self):
+        for completion, issue in (("not-iso", "INVALID_COMPLETION_DATE"),
+                                  ("2028-01-01", "FUTURE_COMPLETION_DATE"),
+                                  (None, "MISSING_DATE_WITH_VALUE")):
+            for band in audit.AUTO + audit.PROTECTED + audit.LEGACY:
+                with self.subTest(completion=completion, band=band):
+                    result = audit.audit([row(completion=completion, band=band)], date(2027, 1, 2), 1)
+                    self.assertFalse(result["classification_pass"])
+                    self.assertEqual(result["classification_issues"][issue], 1)
+        for completion in ("not-iso", "2028-01-01"):
+            self.assertFalse(audit.audit([row(completion=completion, band="")], date(2027, 1, 2), 1)["classification_pass"])
+
+    def test_accepted_64_missing_date_blanks_still_pass_without_restart_authorization(self):
+        rows = [row(i, None, "") for i in range(1, 65)] + [row(i) for i in range(65, 1028)]
+        result = audit.audit(rows, date(2027, 1, 2), 1027)
+        self.assertTrue(result["classification_pass"])
+        self.assertEqual(result["classification_issues"], {})
+        self.assertEqual(result["classifications"], {"MISSING_COMPLETION_DATE": 64, "MATCH": 963})
+        self.assertFalse(result["restart_authorized"])
+
+    def test_cli_date_anomaly_has_nonzero_exit_even_with_zero_mismatches(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "input.json"
+            source.write_text(json.dumps([row(completion="2020/01/05")]), encoding="utf-8")
+            result = subprocess.run([sys.executable, "-X", "utf8", str(Path(audit.__file__)),
+                "--input", str(source), "--expected-count", "1", "--as-of", "2027-01-02"],
+                capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertFalse(json.loads(result.stdout)["classification_pass"])
+
     def test_independent_rule_agrees_at_all_year_boundaries(self):
         for years in range(100):
             completion = date(2027 - years, 1, 1)

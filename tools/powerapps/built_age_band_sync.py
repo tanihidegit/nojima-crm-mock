@@ -82,6 +82,35 @@ class SweepResult:
     reasons: Dict[str, int] = field(default_factory=dict)
 
 
+def etag_status_expression(get_name: str) -> str:
+    """WDL emits a fixed diagnostic label, never the ETag or item values."""
+    raw = f"body('{get_name}')?['@odata.etag']"
+    return (f"@if(empty(string(coalesce({raw},''))),'MISSING_ETAG',"
+            f"if(and(equals({raw},string({raw})),not(empty(trim(string({raw})))),"
+            f"not(equals(trim(string({raw})),'*'))),'AVAILABLE','INVALID_ETAG'))")
+
+
+FLOW09_SKIP_SUMMARY = {
+    "action": "SKIP",
+    "reason": "@if(not(equals(outputs('Compose_Latest_ETagStatus'),'AVAILABLE')),outputs('Compose_Latest_ETagStatus'),if(equals(parameters('dryRun'),true),'DRY_RUN','OTHER_SAFETY_GATE'))",
+    "dryRun": "@parameters('dryRun')",
+}
+
+
+def etag_skip_reason(raw: Any) -> Optional[str]:
+    if raw is None or raw == "":
+        return "MISSING_ETAG"
+    if not isinstance(raw, str) or not raw.strip() or raw.strip() == "*":
+        return "INVALID_ETAG"
+    return None
+
+
+def summarize_sync_skip(latest_item: Mapping[str, Any], *, dry_run: bool) -> Dict[str, Any]:
+    """Mirror Flow09's else-branch Compose; input rows never enter the output."""
+    return {"action": "SKIP", "reason": etag_skip_reason(latest_item.get("@odata.etag"))
+            or ("DRY_RUN" if dry_run else "OTHER_SAFETY_GATE"), "dryRun": dry_run}
+
+
 def load_ssot_built_age_band_choices(schema_path: Path = SCHEMA_PATH) -> Tuple[str, ...]:
     """Read Properties.BuiltAgeBand choices from provisioning/schema/lists.json."""
     schema = json.loads(schema_path.read_text(encoding="utf-8-sig"))
@@ -261,9 +290,9 @@ def evaluate_property_update(
     latest_mod = str(latest_item.get("Modified") or "")
     if trig_mod != latest_mod:
         return Decision("SKIP", "CONCURRENT_MODIFICATION", latest_band, None)
-    etag = latest_item.get("@odata.etag")
-    if not isinstance(etag, str) or not etag or etag == "*":
-        return Decision("SKIP", "MISSING_OR_UNSAFE_ETAG", latest_band, None)
+    etag_reason = etag_skip_reason(latest_item.get("@odata.etag"))
+    if etag_reason:
+        return Decision("SKIP", etag_reason, latest_band, None)
 
     comp_date, err = _validate_completion_date(latest_item, today_jst)
     if err is not None:
@@ -599,13 +628,26 @@ def verify_flow09(flow: Mapping[str, Any], ssot_choices: Tuple[str, ...]) -> Lis
         "triggerOutputs()?['body/Modified']",
         "parameters('dryRun')",
         "parameters('allowLegacyValueMigration')",
-        "not(empty(body('Get_Property_Latest')?['@odata.etag']))",
-        "not(equals(body('Get_Property_Latest')?['@odata.etag'],'*'))",
+        "not(empty(string(coalesce(body('Get_Property_Latest')?['@odata.etag'],''))))",
+        "not(equals(trim(string(coalesce(body('Get_Property_Latest')?['@odata.etag'],''))),'*'))",
+        "equals(outputs('Compose_Latest_ETagStatus'),'AVAILABLE')",
         "未実施",
         "要望なし",
     ):
         if token not in safe_expr:
             fail("FLOW09_SCOPE_GUARD_MISSING", f"Condition_Safe_To_Patch missing required guard: {token}")
+
+    status = _find_action_by_name(actions, "Compose_Latest_ETagStatus")
+    if (not status or status.get("type") != "Compose"
+            or status.get("inputs") != etag_status_expression("Get_Property_Latest")
+            or status.get("runAfter") != {"Compose_TargetBand": ["Succeeded"]}
+            or (safe_cond or {}).get("runAfter") != {"Compose_Latest_ETagStatus": ["Succeeded"]}):
+        fail("FLOW09_ETAG_DIAGNOSTIC", "ETag status must be computed before the safe-write gate")
+    skip_actions = (safe_cond or {}).get("else", {}).get("actions", {})
+    skip_summary = skip_actions.get("Compose_Sync_Skip_Summary", {})
+    if (set(skip_actions) != {"Compose_Sync_Skip_Summary"} or skip_summary.get("type") != "Compose"
+            or skip_summary.get("inputs") != FLOW09_SKIP_SUMMARY or skip_summary.get("runAfter") != {}):
+        fail("FLOW09_SKIP_SUMMARY", "skip summary must contain only action, fixed reason, and dryRun (no item data)")
 
     for path, expr in _collect_wdl_expressions(defn):
         err = check_wdl_expression(expr)
@@ -717,8 +759,9 @@ def verify_flow10(flow: Mapping[str, Any], ssot_choices: Tuple[str, ...]) -> Lis
         "要望なし",
         "parameters('allowLegacyValueMigration')",
         "outputs('Compose_TargetBand')",
-        "not(empty(body('Get_Property_Latest_In_Sweep')?['@odata.etag']))",
-        "not(equals(body('Get_Property_Latest_In_Sweep')?['@odata.etag'],'*'))",
+        "not(empty(string(coalesce(body('Get_Property_Latest_In_Sweep')?['@odata.etag'],''))))",
+        "not(equals(trim(string(coalesce(body('Get_Property_Latest_In_Sweep')?['@odata.etag'],''))),'*'))",
+        "equals(" + etag_status_expression("Get_Property_Latest_In_Sweep")[1:] + ",'AVAILABLE')",
         *AUTO_DERIVED_BANDS,
         *OBSERVED_LEGACY_BANDS,
     ):

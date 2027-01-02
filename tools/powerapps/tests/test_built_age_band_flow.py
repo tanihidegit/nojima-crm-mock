@@ -205,6 +205,26 @@ class BuiltAgeBandStaticVerificationTests(unittest.TestCase):
         trigger.pop("runtimeConfiguration")
         self.assertIn("FLOW10_RUN_CONCURRENCY", {v["code"] for v in mod.verify_flow10(bad, self.ssot)})
 
+    def test_flow09_missing_or_leaking_skip_summary_is_rejected(self):
+        for mutation in ("missing", "raw_item", "raw_etag"):
+            bad = copy.deepcopy(self.flow09)
+            actions = bad["properties"]["definition"]["actions"]["Scope_Main"]["actions"]["Condition_Valid_Trigger_Id"]["actions"]
+            skipped = actions["Condition_Safe_To_Patch"]["else"]["actions"]
+            if mutation == "missing":
+                skipped.clear()
+            else:
+                skipped["Compose_Sync_Skip_Summary"]["inputs"] = "@body('Get_Property_Latest')" if mutation == "raw_item" else "@body('Get_Property_Latest')?['@odata.etag']"
+            self.assertIn("FLOW09_SKIP_SUMMARY", {v["code"] for v in mod.verify_flow09(bad, self.ssot)})
+
+    def test_flow09_status_must_be_computed_and_gate_the_write(self):
+        bad = copy.deepcopy(self.flow09)
+        actions = bad["properties"]["definition"]["actions"]["Scope_Main"]["actions"]["Condition_Valid_Trigger_Id"]["actions"]
+        actions["Compose_Latest_ETagStatus"]["inputs"] = "AVAILABLE"
+        actions["Condition_Safe_To_Patch"]["expression"] = actions["Condition_Safe_To_Patch"]["expression"].replace("equals(outputs('Compose_Latest_ETagStatus'),'AVAILABLE'),", "")
+        codes = {v["code"] for v in mod.verify_flow09(bad, self.ssot)}
+        self.assertIn("FLOW09_ETAG_DIAGNOSTIC", codes)
+        self.assertIn("FLOW09_SCOPE_GUARD_MISSING", codes)
+
     def test_mutation_flow10_missing_latest_allowlist_or_modified_guard_fails(self):
         bad = copy.deepcopy(self.flow10)
         latest_cond = (
@@ -249,11 +269,25 @@ class BuiltAgeBandStaticVerificationTests(unittest.TestCase):
 
 class BuiltAgeBandMappingAndGuardTests(unittest.TestCase):
     def test_missing_or_wildcard_etag_refuses_update(self):
-        for etag in (None, "", "*", 1):
+        for etag, expected in ((None, "MISSING_ETAG"), ("", "MISSING_ETAG"),
+                               ("*", "INVALID_ETAG"), (" * ", "INVALID_ETAG"),
+                               ("   ", "INVALID_ETAG"), (1, "INVALID_ETAG"), (False, "INVALID_ETAG")):
             item = _prop(band="1年点検")
             item["@odata.etag"] = etag
             decision = mod.evaluate_property_update(item, item, TODAY, dry_run=False)
-            self.assertEqual(decision.reason, "MISSING_OR_UNSAFE_ETAG")
+            self.assertEqual(decision.action, "SKIP")
+            self.assertIsNone(decision.patch_payload)
+            self.assertEqual(decision.reason, expected)
+            self.assertEqual(mod.summarize_sync_skip(item, dry_run=False),
+                             {"action": "SKIP", "reason": expected, "dryRun": False})
+
+    def test_skip_summary_distinguishes_dry_run_and_other_gate_without_item_data(self):
+        item = dict(_prop(), Title="private-sentinel", PropertyNotes="private-notes")
+        for dry_run, expected in ((True, "DRY_RUN"), (False, "OTHER_SAFETY_GATE")):
+            summary = mod.summarize_sync_skip(item, dry_run=dry_run)
+            self.assertEqual(summary, {"action": "SKIP", "reason": expected, "dryRun": dry_run})
+            self.assertNotIn("private", json.dumps(summary))
+            self.assertNotIn("@odata.etag", json.dumps(summary))
 
     def test_target_band_matches_gen_seed_ssot_across_all_ages(self):
         for age in range(0, 81):

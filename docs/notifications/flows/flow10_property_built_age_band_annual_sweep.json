@@ -17,7 +17,7 @@
     },
     "definition": {
       "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
-      "contentVersion": "1.0.0.2",
+      "contentVersion": "1.0.0.3",
       "parameters": {
         "$authentication": {
           "defaultValue": {},
@@ -27,7 +27,7 @@
           "defaultValue": true,
           "type": "Bool",
           "metadata": {
-            "description": "true(既定): PatchItem を実行せず計画件数(varPlannedUpdateCount)のみ集計し、Compose_Sweep_Summary とサマリメールで可視化する。definition-level パラメータのため、solution 化時は環境変数 nojima_BuiltAgeBandDryRun へバインドするか、フロー OFF 状態で定義を更新・再インポートして切り替える。"
+            "description": "true(既定): REST MERGE を実行せず計画件数(varPlannedUpdateCount)のみ集計し、Compose_Sweep_Summary とサマリメールで可視化する。definition-level パラメータのため、solution 化時は環境変数 nojima_BuiltAgeBandDryRun へバインドするか、フロー OFF 状態で定義を更新・再インポートして切り替える。"
           }
         },
         "allowLegacyValueMigration": {
@@ -41,7 +41,7 @@
           "defaultValue": 50,
           "type": "Int",
           "metadata": {
-            "description": "1回の実行で PatchItem を許可する上限件数（サーキットブレーカー）。API スロットリングおよび flow06（点検予定自動生成）の一斉連鎖起動を防ぐ。上限到達時は varCapReachedCount に計上しサマリメールで再実行を促す。solution 化時は環境変数 nojima_BuiltAgeBandMaxUpdatesPerRun へバインドする。"
+            "description": "1回の実行で REST MERGE を許可する上限件数（サーキットブレーカー）。API スロットリングおよび flow06（点検予定自動生成）の一斉連鎖起動を防ぐ。上限到達時は varCapReachedCount に計上しサマリメールで再実行を促す。solution 化時は環境変数 nojima_BuiltAgeBandMaxUpdatesPerRun へバインドする。"
           }
         }
       },
@@ -319,7 +319,7 @@
                         },
                         "Condition_Latest_Safe_To_Patch": {
                           "type": "If",
-                          "expression": "@and(not(empty(body('Get_Property_Latest_In_Sweep')?['@odata.etag'])),not(equals(body('Get_Property_Latest_In_Sweep')?['@odata.etag'],'*')),not(empty(string(coalesce(body('Get_Property_Latest_In_Sweep')?['ID'],'')))),equals(string(coalesce(body('Get_Property_Latest_In_Sweep')?['ID'],'')),string(coalesce(items('Apply_to_each_Property')?['ID'],''))),equals(coalesce(body('Get_Property_Latest_In_Sweep')?['Modified'],''),coalesce(items('Apply_to_each_Property')?['Modified'],'')),not(equals(coalesce(body('Get_Property_Latest_In_Sweep')?['BuiltAgeBand/Value'],''),'未実施')),not(equals(coalesce(body('Get_Property_Latest_In_Sweep')?['BuiltAgeBand/Value'],''),'要望なし')),or(contains(createArray('','1ヶ月点検','1年点検','2年点検','10年点検','20年点検','20年以上'),coalesce(body('Get_Property_Latest_In_Sweep')?['BuiltAgeBand/Value'],'')),and(equals(parameters('allowLegacyValueMigration'),true),contains(createArray('築2年未満','2〜10年','10〜20年','平成6年以前'),coalesce(body('Get_Property_Latest_In_Sweep')?['BuiltAgeBand/Value'],'')))),not(equals(coalesce(body('Get_Property_Latest_In_Sweep')?['BuiltAgeBand/Value'],''),outputs('Compose_TargetBand'))))",
+                          "expression": "@and(equals(if(empty(string(coalesce(body('Get_Property_Latest_In_Sweep')?['@odata.etag'],''))),'MISSING_ETAG',if(and(equals(body('Get_Property_Latest_In_Sweep')?['@odata.etag'],string(body('Get_Property_Latest_In_Sweep')?['@odata.etag'])),not(empty(trim(string(body('Get_Property_Latest_In_Sweep')?['@odata.etag'])))),not(equals(trim(string(body('Get_Property_Latest_In_Sweep')?['@odata.etag'])),'*'))),'AVAILABLE','INVALID_ETAG')),'AVAILABLE'),not(empty(string(coalesce(body('Get_Property_Latest_In_Sweep')?['@odata.etag'],'')))),not(equals(trim(string(coalesce(body('Get_Property_Latest_In_Sweep')?['@odata.etag'],''))),'*')),not(empty(string(coalesce(body('Get_Property_Latest_In_Sweep')?['ID'],'')))),equals(string(coalesce(body('Get_Property_Latest_In_Sweep')?['ID'],'')),string(coalesce(items('Apply_to_each_Property')?['ID'],''))),equals(coalesce(body('Get_Property_Latest_In_Sweep')?['Modified'],''),coalesce(items('Apply_to_each_Property')?['Modified'],'')),not(equals(coalesce(body('Get_Property_Latest_In_Sweep')?['BuiltAgeBand/Value'],''),'未実施')),not(equals(coalesce(body('Get_Property_Latest_In_Sweep')?['BuiltAgeBand/Value'],''),'要望なし')),or(contains(createArray('','1ヶ月点検','1年点検','2年点検','10年点検','20年点検','20年以上'),coalesce(body('Get_Property_Latest_In_Sweep')?['BuiltAgeBand/Value'],'')),and(equals(parameters('allowLegacyValueMigration'),true),contains(createArray('築2年未満','2〜10年','10〜20年','平成6年以前'),coalesce(body('Get_Property_Latest_In_Sweep')?['BuiltAgeBand/Value'],'')))),not(equals(coalesce(body('Get_Property_Latest_In_Sweep')?['BuiltAgeBand/Value'],''),outputs('Compose_TargetBand'))))",
                           "actions": {
                             "Patch_Property_BuiltAgeBand_In_Sweep": {
                               "type": "OpenApiConnection",

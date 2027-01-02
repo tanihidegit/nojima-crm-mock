@@ -32,15 +32,18 @@ Flow09が無履歴だった理由も断定しない。旧workerは既に分類�
 
 ## 修正パッケージ
 
-`dist/flows/NojimaBuiltAgeBandRemediation_1_0_0_2.zip` / unmanaged `NojimaBuiltAgeBandRemediation` v1.0.0.2。
+`dist/flows/NojimaBuiltAgeBandRemediation_1_0_0_3.zip` / unmanaged `NojimaBuiltAgeBandRemediation` v1.0.0.3。
 
-SHA-256: `442c90ea5593f9d3b74f24011fece0e0984ce3ceb596652f363153b066441d33`。
+SHA-256: `4cd2b618368c1504fd0bff2fe8556b0d09e23fca138cbbf3c65b0bb00eae323f`。
 
 - 両方Draft/Off、`dryRun=true`、legacy移行false、10上限50、既存sandboxバインドと8区分SSOTを維持。
 - PatchItemをSharePoint `HttpRequest`のPOST/MERGEへ置換。bodyはBuiltAgeBandだけ。必要列を同時送信して検証を回避しない。
 - 最新GetItemの`@odata.etag`をIF-MATCHに指定し、空/ワイルドカードETagを拒否。Modified一致は追加のイベント鮮度検査として維持。再読取後の競合もサーバーで拒否する。
 - 書込retryはnone。412/429/503/timeout等を自動再送しない。応答不明時は独立readbackが先。読み取りの有界retryは維持。
 - Flow10はループ内直列に加え、トリガー/実行単位も`concurrency.runs=1`。
+- Flow09の安全ゲート拒否時は`Compose_Sync_Skip_Summary`で`action=SKIP`・固定`reason`・`dryRun`だけを記録。`MISSING_ETAG`（null/空文字）、`INVALID_ETAG`（非文字列/空白のみ/ワイルドカード）、`DRY_RUN`、`OTHER_SAFETY_GATE`を区別する。複数条件が重なる場合ETag診断を優先し、レコードID/値/ETag原文は含めない。GetItemが有効ETagを返さない場合はno-op成功を稼働成功と見なさず停止。
+
+旧v1.0.0.1と初回レビュー版v1.0.0.2は非推奨・配備禁止として無変更で保持。今回の内容は同version差し替えを避けてv1.0.0.3とした。[配備対象一覧](../../dist/flows/BUILT_AGE_BAND_DEPLOYMENT.md)と`--verify-deployment`で最新の1ファイルだけを選ぶ。ファイル名/内部version/現在のソース全パーツ一致を確認し、旧ZIP改名や同version別内容も拒否する。
 
 [MicrosoftのREST仕様](https://learn.microsoft.com/en-us/sharepoint/dev/sp-add-ins/working-with-lists-and-list-items-with-rest)のMERGE/IF-MATCHを使用。[SharePointコネクタ仕様](https://learn.microsoft.com/en-us/connectors/sharepoint/#send-an-http-request-to-sharepoint)に合わせbodyはJSON文字列を返すWDL式で渡す。実機でのGetItem ETag形式、HttpRequest接続互換性、保存/公開、実行時応答は未検証。オフライン検証のみで利用可能とは判定しない。
 
@@ -61,7 +64,7 @@ solution component IDと実行時IDを取り違えない。
 | 1 | 管理者がDefault環境ID、site/list、既存solution/Flow ID、既存接続所有者/Connectedを読取照合。旧3本もIDでOff確認 | 接続/権限変更が必要なら停止し別承認。旧3本の直前記録だけで当日の停止を代替しない |
 | 2 | 全件の最小列＋Modified/ETag・Flow定義/実行履歴を日付別のrepo外ディレクトリへexport。独立ItemCount・一意ID数・nextLinkを確認 | 取得前後のModified/件数差、欠落ページ、重複ID、unknown、予定外差分があれば停止。現在の行を過去状態に戻す用途にしない |
 | 3 | 下記読取専用監査を同じsnapshotで2回。別担当が既存plannerと照合 | 現snapshotなら全1027・一致963・欠損64・planned0。1/5に件数が変われば新manifestを確認し古い1027に合わせない。691件を再移行しない |
-| 4 | **別途import/公開手順承認後のみ**管理者がv1.0.0.2を既存solutionへOffのまま更新。公開による自動ONの有無を事前確認 | Off/dryRun=true/legacy=false/cap50・単一列MERGE・接続先を保存後再読取。状態を保証できなければ実行しない |
+| 4 | **別途import/公開手順承認後のみ**管理者がv1.0.0.3を既存solutionへOffのまま更新。公開による自動ONの有無を事前確認 | Off/dryRun=true/legacy=false/cap50・単一列MERGE・接続先を保存後再読取。状態を保証できなければ実行しない |
 | 5 | **合成レコード作成とテスト時のONを明示承認後のみ**、隔離した合成専用データで09差分/保護/欠損/未来日/冪等・競合/ETag欠損を検証。10もdry-runを単発検証 | 承認された合成行だけ。正常は期待1回、再保存は追加更新0、保護/欠損/未来日0書込。GetItemの実ETagとMERGEの単一列bodyを確認。既存item37を使わない |
 | 6 | dryRun=falseへの切替・書込pilotの対象IDs/件数/他Flow副作用をPOが個別承認した場合だけ、両方Offで定義を変更して再読取 | 現在planned0なので実物件のbulk migration/pilotは不要。書込経路は合成専用行で1件、独立readbackと他列不変を確認。承認不明なら停止 |
 | 7 | 管理者がFlow09のみ公開/ONの承認を確認し実施、少なくとも2poll（30分）監視。Flow10は引き続きOff | 過剰実行、自己再起動、予期しない書込、通知失敗、下流06等の連鎖があれば09/10 Offと履歴保全 |
@@ -75,11 +78,11 @@ solution component IDと実行時IDを取り違えない。
 ```powershell
 python -X utf8 tools/migration/builtageband_audit.py --input <repo外のexport.xml> --expected-count <独立ItemCount> --as-of 2027-01-05 --out <repo外の新規report.json>
 python -X utf8 tools/powerapps/built_age_band_sync.py
-python -X utf8 tools/powerapps/built_age_band_package.py --verify dist/flows/NojimaBuiltAgeBandRemediation_1_0_0_2.zip
+python -X utf8 tools/powerapps/built_age_band_package.py --verify-deployment dist/flows/NojimaBuiltAgeBandRemediation_1_0_0_3.zip
 python -I tools/ci/run_all_tests.py
 ```
 
-監査exit 0は分類整合、2は不一致/unknown、1は入力/完全性エラー。0でも再開承認・過去の移行証跡・バックアップを証明しない。出力は集計とsource SHAのみ、既存出力を上書きしない。レコード別ログや個人データをrepoに追加しない。
+監査exit 0は分類整合、2は不一致/unknown/旧値残存/不正日/未来日/日付欠損なのに値あり、1は入力/完全性エラー。`classification_issues`に原因別件数を出し、日付欠損かつ空欄64件は従来どおり許容する。この厳格化は保護値を含む実データを変更する指示ではない。0でも再開承認・過去の移行証跡・バックアップを証明しない。出力は集計とsource SHAのみ、既存出力を上書きしない。レコード別ログや個人データをrepoに追加しない。
 
 ## 停止と復旧
 
@@ -91,7 +94,7 @@ python -I tools/ci/run_all_tests.py
 
 ## オフライン検証証跡
 
-- Flow参照/静的/変異テスト34件、package20件、全件監査9件がPASS。監査テストには旧値0でも誤分類を検出するケース、暦年/JST境界、欠損/未来/保護/未知値、件数/一意ID、ページ欠落、Atom XMLを含む。
+- Flow参照/静的/変異テスト37件、package24件、全件監査13件がPASS。初回レビューMINORの再現（旧値/自動算定値と欠損/不正/未来日の組合せ）、欠損空欄64件の維持、ETagスキップ可視化と個人情報非出力、旧ZIP/改名/同version別内容の配備拒否を回帰テストに含む。
 - `python -I tools/ci/run_all_tests.py`: `72/77 suites passed, 4 with skips, 0 known-fail (xfail), 0 failed`。skipは未検証として残し、実機検証の代替にしない。
 - 最終ZIPは.NET `System.IO.Packaging`で4パーツ読取可、PAC公式CLIでunpack→pack→再verify成功。import/実行は未実施。
 - 生のaudit/版履歴/保存定義はrepo外。Gitに含めるのは合成テスト、コード、package、集計と操作計画だけ。

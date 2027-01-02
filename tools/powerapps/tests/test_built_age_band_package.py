@@ -41,6 +41,36 @@ class PackageTests(unittest.TestCase):
     def test_fresh_build_passes(self):
         self.assertEqual(pkg.verify_package(self.zip), [])
 
+    def test_current_canonical_package_is_the_only_deployable_filename(self):
+        with tempfile.TemporaryDirectory() as directory:
+            current = pkg.build(Path(directory) / pkg.ZIP_PATH.name)
+            self.assertEqual(pkg.verify_deployment(current), [])
+            old_name = Path(directory) / "NojimaBuiltAgeBandRemediation_1_0_0_1.zip"
+            old_name.write_bytes(current.read_bytes())
+            self.assertIn("DEPLOY_FILENAME", {v["code"] for v in pkg.verify_deployment(old_name)})
+
+    def test_retained_historical_archives_are_rejected_without_modification(self):
+        for version in ("1_0_0_1", "1_0_0_2"):
+            old = ROOT / "dist" / "flows" / f"NojimaBuiltAgeBandRemediation_{version}.zip"
+            before = old.read_bytes()
+            codes = {v["code"] for v in pkg.verify_deployment(old)}
+            self.assertIn("DEPLOY_FILENAME", codes)
+            self.assertIn("SOL_VERSION", codes)
+            self.assertEqual(old.read_bytes(), before)
+
+    def test_renaming_old_archive_to_current_name_does_not_allow_deployment(self):
+        with tempfile.TemporaryDirectory() as directory:
+            renamed = Path(directory) / pkg.ZIP_PATH.name
+            renamed.write_bytes((ROOT / "dist/flows/NojimaBuiltAgeBandRemediation_1_0_0_2.zip").read_bytes())
+            self.assertIn("SOL_VERSION", {v["code"] for v in pkg.verify_deployment(renamed)})
+
+    def test_same_version_with_different_source_parts_cannot_deploy(self):
+        with tempfile.TemporaryDirectory() as directory:
+            altered = Path(directory) / pkg.ZIP_PATH.name
+            _rewrite(self.zip, altered, lambda n, b: b.replace(b'"templateName": null', b'"templateName": "unreviewed"') if n.startswith("Workflows/") else b)
+            self.assertEqual(pkg.verify_package(altered), [])
+            self.assertEqual({v["code"] for v in pkg.verify_deployment(altered)}, {"DEPLOY_SOURCE_MISMATCH"})
+
     def test_build_is_deterministic(self):
         b = pkg.build(self.dir / "q.zip")
         self.assertEqual(hashlib.sha256(b.read_bytes()).hexdigest(), hashlib.sha256(self.zip.read_bytes()).hexdigest())

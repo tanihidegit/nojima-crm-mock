@@ -91,6 +91,7 @@ def audit(rows: list[dict], as_of: date, expected_count: int) -> dict:
     dates: Counter = Counter()
     current: Counter = Counter()
     transitions: Counter = Counter()
+    missing_date_with_value = 0
     for row in rows:
         if not {"CompletionDate", "BuiltAgeBand", "Modified"}.issubset(row):
             raise AuditError("MISSING_REQUIRED_COLUMNS")
@@ -112,6 +113,8 @@ def audit(rows: list[dict], as_of: date, expected_count: int) -> dict:
         current[band or "BLANK" if known else "UNKNOWN"] += 1
         completion, status = _completion(row["CompletionDate"], as_of)
         dates[status] += 1
+        if status == "MISSING_COMPLETION_DATE" and band != "":
+            missing_date_with_value += 1
         if band in PROTECTED:
             reason = "PROTECTED_VALUE"
         elif not known:
@@ -128,16 +131,28 @@ def audit(rows: list[dict], as_of: date, expected_count: int) -> dict:
                 transitions[(band or "BLANK", target)] += 1
         classifications[reason] += 1
     mismatches = sum(classifications[key] for key in ("LEGACY_MISMATCH", "BLANK_MISMATCH", "AUTO_MISMATCH"))
+    legacy_total = sum(current[value] for value in LEGACY)
+    # A skipped row is not evidence of correct classification. Only blank-with-
+    # missing-date is the accepted missing-date state; it still needs PO acceptance.
+    issues = {key: count for key, count in {
+        "CLASSIFICATION_MISMATCH": mismatches,
+        "UNKNOWN_CURRENT_VALUE": classifications["UNKNOWN_CURRENT_VALUE"],
+        "LEGACY_VALUE_REMAINS": legacy_total,
+        "INVALID_COMPLETION_DATE": dates["INVALID_COMPLETION_DATE"],
+        "FUTURE_COMPLETION_DATE": dates["FUTURE_COMPLETION_DATE"],
+        "MISSING_DATE_WITH_VALUE": missing_date_with_value,
+    }.items() if count}
     return {
         "mode": "offline-read-only-audit", "rule": "PR340-JST-calendar-year-difference",
         "as_of_jst": as_of.isoformat(), "total": len(rows), "unique_ids": len(seen),
         "current_distribution": dict(sorted(current.items())),
         "date_status": dict(sorted(dates.items())),
         "classifications": dict(sorted(classifications.items())),
-        "legacy_total": sum(current[value] for value in LEGACY),
+        "legacy_total": legacy_total,
         "mismatch_total": mismatches,
         "transitions": [{"from": old, "to": new, "count": count} for (old, new), count in sorted(transitions.items())],
-        "classification_pass": mismatches == 0 and classifications["UNKNOWN_CURRENT_VALUE"] == 0,
+        "classification_issues": issues,
+        "classification_pass": not issues,
         "migration_attribution_proven": False,
         "restart_authorized": False,
     }
