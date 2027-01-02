@@ -82,6 +82,35 @@ class SweepResult:
     reasons: Dict[str, int] = field(default_factory=dict)
 
 
+def etag_status_expression(get_name: str) -> str:
+    """WDL emits a fixed diagnostic label, never the ETag or item values."""
+    raw = f"body('{get_name}')?['@odata.etag']"
+    return (f"@if(empty(string(coalesce({raw},''))),'MISSING_ETAG',"
+            f"if(and(equals({raw},string({raw})),not(empty(trim(string({raw})))),"
+            f"not(equals(trim(string({raw})),'*'))),'AVAILABLE','INVALID_ETAG'))")
+
+
+FLOW09_SKIP_SUMMARY = {
+    "action": "SKIP",
+    "reason": "@if(not(equals(outputs('Compose_Latest_ETagStatus'),'AVAILABLE')),outputs('Compose_Latest_ETagStatus'),if(equals(parameters('dryRun'),true),'DRY_RUN','OTHER_SAFETY_GATE'))",
+    "dryRun": "@parameters('dryRun')",
+}
+
+
+def etag_skip_reason(raw: Any) -> Optional[str]:
+    if raw is None or raw == "":
+        return "MISSING_ETAG"
+    if not isinstance(raw, str) or not raw.strip() or raw.strip() == "*":
+        return "INVALID_ETAG"
+    return None
+
+
+def summarize_sync_skip(latest_item: Mapping[str, Any], *, dry_run: bool) -> Dict[str, Any]:
+    """Mirror Flow09's else-branch Compose; input rows never enter the output."""
+    return {"action": "SKIP", "reason": etag_skip_reason(latest_item.get("@odata.etag"))
+            or ("DRY_RUN" if dry_run else "OTHER_SAFETY_GATE"), "dryRun": dry_run}
+
+
 def load_ssot_built_age_band_choices(schema_path: Path = SCHEMA_PATH) -> Tuple[str, ...]:
     """Read Properties.BuiltAgeBand choices from provisioning/schema/lists.json."""
     schema = json.loads(schema_path.read_text(encoding="utf-8-sig"))
@@ -240,7 +269,8 @@ def evaluate_property_update(
     """Evaluate flow09 Scope_Main with ID gate, fresh re-read, and concurrent-update protection.
 
     Never falls back to BuiltYear when CompletionDate is missing or invalid.
-    Produces a minimal partial patch containing ONLY item/BuiltAgeBand/Value.
+    Produces a connector-neutral decision payload for BuiltAgeBand only. The
+    deployed transport uses REST MERGE with the latest ETag (no automatic retry).
     """
     trigger_id = parse_item_id(trigger_item)
     if trigger_id is None:
@@ -260,6 +290,9 @@ def evaluate_property_update(
     latest_mod = str(latest_item.get("Modified") or "")
     if trig_mod != latest_mod:
         return Decision("SKIP", "CONCURRENT_MODIFICATION", latest_band, None)
+    etag_reason = etag_skip_reason(latest_item.get("@odata.etag"))
+    if etag_reason:
+        return Decision("SKIP", etag_reason, latest_band, None)
 
     comp_date, err = _validate_completion_date(latest_item, today_jst)
     if err is not None:
@@ -472,6 +505,38 @@ def _check_bounded_retry(action: Mapping[str, Any]) -> bool:
     return rp.get("type") == "exponential" and 1 <= int(rp.get("count", 0)) <= 3
 
 
+def _verify_conditional_merge(actions: Mapping[str, Any], get_name: str, prefix: str) -> List[Dict[str, str]]:
+    """Require the reviewed single-column REST request, including an atomic ETag check."""
+    errors: List[Dict[str, str]] = []
+    def fail(code: str, message: str) -> None:
+        errors.append({"code": f"{prefix}_{code}", "message": message})
+    writes = _find_actions_by_operation(actions, "HttpRequest")
+    if len(writes) != 1 or _find_actions_by_operation(actions, "PatchItem"):
+        fail("PATCH_COUNT", "exactly one conditional REST MERGE and no PatchItem required")
+        return errors
+    request = writes[0][1]["inputs"]
+    params = request.get("parameters", {})
+    expected_uri = ("@concat('_api/web/lists(guid''" + PROPERTIES_LIST_GUID
+                    + "'')/items(',string(body('" + get_name + "')?['ID']),')')")
+    expected_headers = {
+        "Accept": "application/json;odata=nometadata",
+        "Content-Type": "application/json;odata=nometadata",
+        "X-HTTP-Method": "MERGE",
+        "IF-MATCH": f"@body('{get_name}')?['@odata.etag']",
+    }
+    if (params.get("dataset") != SANDBOX_SITE or params.get("parameters/uri") != expected_uri
+            or params.get("parameters/method") != "POST"):
+        fail("MERGE_TARGET", "MERGE must use the pinned list and latest item ID")
+    if params.get("parameters/headers") != expected_headers:
+        fail("MERGE_ETAG", "MERGE must condition on the latest ETag, never a wildcard")
+    if (params.get("parameters/body") != "@string(setProperty(json('{}'),'BuiltAgeBand',outputs('Compose_TargetBand')))"
+            or set(params) != {"dataset", "parameters/method", "parameters/uri", "parameters/headers", "parameters/body"}):
+        fail("PARTIAL_PATCH_ONLY", "MERGE must update only BuiltAgeBand")
+    if request.get("retryPolicy") != {"type": "none"}:
+        fail("PATCH_RETRY_POLICY", "ambiguous mutation results must never be retried automatically")
+    return errors
+
+
 def verify_flow09(flow: Mapping[str, Any], ssot_choices: Tuple[str, ...]) -> List[Dict[str, str]]:
     """Statically verify flow09_property_built_age_band_sync.json safety invariants."""
     violations: List[Dict[str, str]] = []
@@ -552,17 +617,7 @@ def verify_flow09(flow: Mapping[str, Any], ssot_choices: Tuple[str, ...]) -> Lis
     elif not _check_bounded_retry(get_items[0][1]):
         fail("FLOW09_REREAD_RETRY_POLICY", "flow09 GetItem must set bounded exponential retryPolicy")
 
-    patches = _find_actions_by_operation(actions, "PatchItem")
-    if len(patches) != 1:
-        fail("FLOW09_PATCH_COUNT", f"flow09 must have exactly 1 PatchItem (found {len(patches)})")
-    else:
-        _, patch_action = patches[0]
-        patch_params = patch_action["inputs"]["parameters"]
-        item_keys = sorted(k for k in patch_params if k.startswith("item/"))
-        if item_keys != ["item/BuiltAgeBand/Value"]:
-            fail("FLOW09_PARTIAL_PATCH_ONLY", f"PatchItem must only write item/BuiltAgeBand/Value (got {item_keys})")
-        if not _check_bounded_retry(patch_action):
-            fail("FLOW09_RETRY_POLICY", "PatchItem must set bounded exponential retryPolicy")
+    violations.extend(_verify_conditional_merge(actions, "Get_Property_Latest", "FLOW09"))
 
     safe_cond = _find_action_by_name(actions, "Condition_Safe_To_Patch")
     safe_expr = str((safe_cond or {}).get("expression", ""))
@@ -573,11 +628,26 @@ def verify_flow09(flow: Mapping[str, Any], ssot_choices: Tuple[str, ...]) -> Lis
         "triggerOutputs()?['body/Modified']",
         "parameters('dryRun')",
         "parameters('allowLegacyValueMigration')",
+        "not(empty(string(coalesce(body('Get_Property_Latest')?['@odata.etag'],''))))",
+        "not(equals(trim(string(coalesce(body('Get_Property_Latest')?['@odata.etag'],''))),'*'))",
+        "equals(outputs('Compose_Latest_ETagStatus'),'AVAILABLE')",
         "未実施",
         "要望なし",
     ):
         if token not in safe_expr:
             fail("FLOW09_SCOPE_GUARD_MISSING", f"Condition_Safe_To_Patch missing required guard: {token}")
+
+    status = _find_action_by_name(actions, "Compose_Latest_ETagStatus")
+    if (not status or status.get("type") != "Compose"
+            or status.get("inputs") != etag_status_expression("Get_Property_Latest")
+            or status.get("runAfter") != {"Compose_TargetBand": ["Succeeded"]}
+            or (safe_cond or {}).get("runAfter") != {"Compose_Latest_ETagStatus": ["Succeeded"]}):
+        fail("FLOW09_ETAG_DIAGNOSTIC", "ETag status must be computed before the safe-write gate")
+    skip_actions = (safe_cond or {}).get("else", {}).get("actions", {})
+    skip_summary = skip_actions.get("Compose_Sync_Skip_Summary", {})
+    if (set(skip_actions) != {"Compose_Sync_Skip_Summary"} or skip_summary.get("type") != "Compose"
+            or skip_summary.get("inputs") != FLOW09_SKIP_SUMMARY or skip_summary.get("runAfter") != {}):
+        fail("FLOW09_SKIP_SUMMARY", "skip summary must contain only action, fixed reason, and dryRun (no item data)")
 
     for path, expr in _collect_wdl_expressions(defn):
         err = check_wdl_expression(expr)
@@ -620,6 +690,8 @@ def verify_flow10(flow: Mapping[str, Any], ssot_choices: Tuple[str, ...]) -> Lis
         fail("FLOW10_TRIGGER", "flow10 must use Recurrence trigger")
     elif trigger.get("recurrence", {}).get("timeZone") != "Tokyo Standard Time":
         fail("FLOW10_TIMEZONE", "flow10 trigger must use Tokyo Standard Time")
+    if (trigger or {}).get("runtimeConfiguration", {}).get("concurrency", {}).get("runs") != 1:
+        fail("FLOW10_RUN_CONCURRENCY", "annual/manual runs must be serialized, not just loop iterations")
 
     actions = defn.get("actions", {})
     if "Scope_Main" not in actions or "Condition_FailureOrErrors" not in actions:
@@ -687,6 +759,9 @@ def verify_flow10(flow: Mapping[str, Any], ssot_choices: Tuple[str, ...]) -> Lis
         "要望なし",
         "parameters('allowLegacyValueMigration')",
         "outputs('Compose_TargetBand')",
+        "not(empty(string(coalesce(body('Get_Property_Latest_In_Sweep')?['@odata.etag'],''))))",
+        "not(equals(trim(string(coalesce(body('Get_Property_Latest_In_Sweep')?['@odata.etag'],''))),'*'))",
+        "equals(" + etag_status_expression("Get_Property_Latest_In_Sweep")[1:] + ",'AVAILABLE')",
         *AUTO_DERIVED_BANDS,
         *OBSERVED_LEGACY_BANDS,
     ):
@@ -725,16 +800,7 @@ def verify_flow10(flow: Mapping[str, Any], ssot_choices: Tuple[str, ...]) -> Lis
     if len(summary_emails) != 1:
         fail("FLOW10_SUMMARY_EMAIL_MISSING", f"flow10 Scope_Main must send 1 summary email (found {len(summary_emails)})")
 
-    patches = _find_actions_by_operation(actions, "PatchItem")
-    if len(patches) != 1:
-        fail("FLOW10_PATCH_COUNT", f"flow10 must have exactly 1 PatchItem (found {len(patches)})")
-    else:
-        patch_params = patches[0][1]["inputs"]["parameters"]
-        item_keys = sorted(k for k in patch_params if k.startswith("item/"))
-        if item_keys != ["item/BuiltAgeBand/Value"]:
-            fail("FLOW10_PARTIAL_PATCH_ONLY", f"flow10 PatchItem must only write item/BuiltAgeBand/Value (got {item_keys})")
-        if not _check_bounded_retry(patches[0][1]):
-            fail("FLOW10_PATCH_RETRY_POLICY", "flow10 PatchItem must set bounded exponential retryPolicy")
+    violations.extend(_verify_conditional_merge(actions, "Get_Property_Latest_In_Sweep", "FLOW10"))
 
     rereads = _find_actions_by_operation(actions, "GetItem")
     if len(rereads) != 1:

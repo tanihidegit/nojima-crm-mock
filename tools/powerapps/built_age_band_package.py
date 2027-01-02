@@ -1,17 +1,17 @@
 """Build + verify the unmanaged Power Automate solution package for BuiltAgeBand flow09/flow10.
 
 Offline only (stdlib). Reads docs/notifications/flows/flow09/flow10 reference JSON (PR #360) and
-emits dist/flows/NojimaBuiltAgeBandRemediation_1_0_0_1.zip. Never contacts SharePoint/Power Automate.
+emits dist/flows/NojimaBuiltAgeBandRemediation_1_0_0_3.zip. Never contacts SharePoint/Power Automate.
 
 Package guarantees (checked by verify_package):
-  * unmanaged solution (v1.0.0.1); both workflows are Draft (StateCode 0 = Off) on import
+  * unmanaged solution (v1.0.0.3); both workflows are Draft (StateCode 0 = Off) on import
   * no embedded tenant connection ids: connections are bound through connection references
     (admin maps them to sandbox-owned connections at import)
   * every SharePoint dataset == sandbox site, every table == existing 物件 list GUID
   * dryRun=true, allowLegacyValueMigration=false, maxUpdatesPerRun=50 defaults
   * BuiltAgeBand choices in flow == provisioning/schema/lists.json (SSOT, never modified here)
   * every ZIP part name and Workflow JsonFileName is an ASCII-only OPC-compliant Part URI
-Usage: python -X utf8 tools/powerapps/built_age_band_package.py [--build] [--verify ZIP]
+Usage: python -X utf8 tools/powerapps/built_age_band_package.py [--build] [--verify ZIP | --verify-deployment ZIP]
 """
 from __future__ import annotations
 
@@ -34,8 +34,8 @@ from tools.powerapps import built_age_band_sync as sync  # noqa: E402
 SANDBOX_SITE = "https://nojimak.sharepoint.com/sites/nojima-crm-sandbox"
 PROPERTIES_LIST_GUID = "274d16a4-25c7-426c-9df6-236f291cb48e"
 SOLUTION_NAME = "NojimaBuiltAgeBandRemediation"
-VERSION = "1.0.0.1"
-ZIP_PATH = ROOT / "dist" / "flows" / "NojimaBuiltAgeBandRemediation_1_0_0_1.zip"
+VERSION = "1.0.0.3"
+ZIP_PATH = ROOT / "dist" / "flows" / "NojimaBuiltAgeBandRemediation_1_0_0_3.zip"
 FLOWS_DIR = ROOT / "docs" / "notifications" / "flows"
 # Fixed GUIDs keep the zip reproducible and re-import an upgrade of the same flows.
 FLOWS = [
@@ -350,18 +350,38 @@ def verify_package(zip_path: Path, root: Path = ROOT) -> List[Dict[str, str]]:
     return v
 
 
+def verify_deployment(zip_path: Path) -> List[Dict[str, str]]:
+    """Only the current canonical filename and exact reviewed source parts may deploy.
+
+    Structural --verify remains available for PAC round trips. Historical ZIPs
+    are retained for evidence; renaming one does not make it deployable.
+    """
+    violations = verify_package(zip_path)
+    if zip_path.name != ZIP_PATH.name:
+        violations.append({"code": "DEPLOY_FILENAME", "message": f"deploy only {ZIP_PATH.name}; older archives are deprecated"})
+    if not violations:
+        with zipfile.ZipFile(zip_path) as archive:
+            actual = {name: archive.read(name) for name in archive.namelist()}
+        if actual != build_files():
+            violations.append({"code": "DEPLOY_SOURCE_MISMATCH", "message": "ZIP parts differ from current sources; version alone is insufficient"})
+    return violations
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--build", action="store_true", help="rebuild the zip, then verify it")
-    ap.add_argument("--verify", type=Path, default=ZIP_PATH)
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--verify", type=Path, help="structural validation, including offline PAC round trips")
+    mode.add_argument("--verify-deployment", type=Path, help="require current canonical filename and exact source parts; use before approved deployment")
     a = ap.parse_args(argv)
+    target = a.verify_deployment or a.verify or ZIP_PATH
     if a.build:
-        sys.stdout.write(f"built {build(a.verify)}\n")
-    viol = verify_package(a.verify)
+        sys.stdout.write(f"built {build(target)}\n")
+    viol = verify_deployment(target) if a.verify_deployment else verify_package(target)
     for x in viol:
         sys.stdout.write(f"FAIL [{x['code']}]: {x['message']}\n")
     if not viol:
-        sys.stdout.write(f"OK: {a.verify.name} passes BuiltAgeBand package checks (unmanaged, flows Off, sandbox-only).\n")
+        sys.stdout.write(f"OK: {target.name} passes BuiltAgeBand package checks (unmanaged, flows Off, sandbox-only).\n")
     return 1 if viol else 0
 
 

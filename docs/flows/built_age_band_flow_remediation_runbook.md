@@ -1,10 +1,10 @@
 # 物件「築年帯自動振り分け」フロー是正・停止・置換 runbook（P0）
 
-> 状態: **コード・手順案（リポジトリ提案のみ・実機変更は未実施）**。SharePoint / Power Automate 実環境、実データ、公開設定、および HIGH 領域（`provisioning/schema/lists.json`）は一切変更しない。
+> 2027-01-02更新: **本版はコード・手順案、実機変更なし**。既存Flow09/10はPO決定で停止中。[1/5再開レビュー資料](built_age_band_restart_20270105.md)の現況/承認ゲートを優先し、過去の移行件数や期日をそのまま再実行しない。HIGH領域 `provisioning/schema/lists.json` は未変更。
 > 対象環境（実機適用時・PO/管理者承認後のみ）: `https://nojimak.sharepoint.com/sites/nojima-crm-sandbox` / Power Automate `Default-6688ec74-1f29-4f33-b0d1-95b704a57218`（本番接続・実顧客データ禁止）。
 > 関連定義: [flow09_property_built_age_band_sync.json](../notifications/flows/flow09_property_built_age_band_sync.json)、[flow10_property_built_age_band_annual_sweep.json](../notifications/flows/flow10_property_built_age_band_annual_sweep.json)、[built_age_band_sandbox.binding.json](../notifications/flows/built_age_band_sandbox.binding.json)、[after_service_inspection_board_runbook.md](after_service_inspection_board_runbook.md)。
 
-> **B5 更新（2026-12-31）**: OPC Part URI 是正済み unmanaged solution `.zip`（v1.0.0.1）を生成済み → [built_age_band_package_import_runbook.md](built_age_band_package_import_runbook.md)（`dist/flows/NojimaBuiltAgeBandRemediation_1_0_0_1.zip`）。環境変数バインドは引き続き未実装（`definition.parameters`）。
+> **B5 更新（2027-01-02）**: OPC Part URIを維持し、ETag条件付きMERGEを追加したunmanaged solution `.zip`（v1.0.0.3）を生成済み → [built_age_band_package_import_runbook.md](built_age_band_package_import_runbook.md)（`dist/flows/NojimaBuiltAgeBandRemediation_1_0_0_3.zip`）。環境変数バインドは引き続き未実装（`definition.parameters`）。
 
 ---
 
@@ -90,9 +90,9 @@
      - **自己再トリガー遮断（差分ゲート）**: `currentBand != targetBand`。自身が更新した直後のイベントおよび他列編集はトリガー段で即 `false` となり、フロー実行・API コールともに **0 回**。
   3. **ID ゲート＋最新再読取＋同時更新ガード**: `Scope_Main` 内で `Condition_Valid_Trigger_Id` を通過したときのみ `Get_Property_Latest`（`GetItem`）を実行し、`Latest.ID == Trigger.ID` かつ `Latest.Modified == Trigger.Modified` を検証。トリガー後に別更新が入っていれば古いイベントを安全スキップし、後続の最新イベントで評価する（stale overwrite 防止）。
   4. **二重チェック＋キルスイッチ＋最小部分パッチ**:
-     - `dryRun`（既定 **`true`**）が `false` のときのみ `PatchItem` を実行。
-     - `PatchItem` は **`item/BuiltAgeBand/Value` の 1 列のみ** を送信（`Title`/`City`/`CompletionDate` 等の同時編集を破壊しない）。
-     - 抑制的 `retryPolicy`（`exponential`, `count: 2`, `PT30S`〜`PT2M`）で 429 リトライ増幅を防止。
+     - `dryRun`（既定 **`true`**）が `false` のときのみREST MERGEを実行。
+     - bodyは **`BuiltAgeBand` の1列のみ**。最新GetItemのETagをIF-MATCHに指定し、空/ワイルドカードは拒否。再読取後の競合も412で拒否する。
+     - 書込retryはnone。412/429/503/timeout/応答不明時は停止して独立再読取し、自動再送しない。GetItemの有界retryは維持。
   5. **失敗可視化**: `Scope_Main` 外の `Condition_FailureOrErrors` で異常時のみ所有者通知＋`Terminate(Failed)`（サイレント失敗なし）。
 
 ### 4.2 `flow10`（`CRM自動連携_10_物件築年帯年次更新（差分限定・安全版）`）
@@ -148,7 +148,7 @@
 1. `flow09` および `flow10` を **Off 状態（`"state": "Stopped"`）**、かつ **`dryRun=true`, `allowLegacyValueMigration=false`** のまま検証環境へインポートする（solution 化済みなら環境変数で管理、未導入なら §4.3 の再デプロイ手順を使用）。
 2. 接続（`shared_sharepointonline` / `shared_office365`）が `nojima-crm-sandbox` 専用であることを確認する。
 3. テスト用物件レコード 1 件のみで `flow09` の挙動を確認する:
-   - `dryRun=true`: トリガー発火しても `PatchItem` が実行されないこと。
+   - `dryRun=true`: トリガー発火しても書込用REST MERGEが実行されないこと。
    - §4.3 の手順で `dryRun=false` へ切り替えて 1 件テスト:
      - `CompletionDate` 空欄 / 未来日 → トリガー不発・無更新。
      - `BuiltAgeBand = 未実施` / `要望なし` → トリガー不発・上書きされない。
